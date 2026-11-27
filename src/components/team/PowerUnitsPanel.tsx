@@ -1,0 +1,1092 @@
+import React from 'react'
+import {
+  Gauge,
+  CheckCircle2,
+  AlertTriangle,
+  History,
+  ShieldCheck,
+  ShieldAlert,
+  Zap,
+  Activity,
+  Cpu,
+  PlusCircle,
+  Coins,
+} from 'lucide-react'
+import { CarComponentRecord, ComponentUsageEvent } from '@/services/teamManagement'
+import { CareerRecord, CareerStateRecord } from '@/services/career'
+import { findCanonicalDriver, drivers } from '@/data/game'
+import { assetsResolver } from '@/services/assetsResolver'
+import { DRIVER_PORTRAIT_PLACEHOLDER } from '@/data/driverResolver'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { teamManagementService } from '@/services/teamManagement'
+import { toast } from 'sonner'
+
+export interface PowerUnitsPanelRef {
+  openInstallDialog: (targetComp: CarComponentRecord, carNumber?: 1 | 2) => void
+}
+
+export interface EngineInstallationEligibility {
+  isEligible: boolean
+  ineligibleReason: string | null
+  isInstalled: boolean
+  isInstalledOnOtherCar: boolean
+  isInoperative: boolean
+  isBlockedByWeekend: boolean
+}
+
+/**
+ * Validação canônica de elegibilidade de instalação de unidade de potência.
+ * Centraliza as regras para consumo no PowerUnitsPanel e na Oficina do TeamCarPage.
+ */
+export function checkEngineInstallationEligibility(params: {
+  comp: CarComponentRecord
+  carNumber: 1 | 2
+  components: CarComponentRecord[]
+  isParcFerme?: boolean
+  isSessionInProgress?: boolean
+}): EngineInstallationEligibility {
+  const { comp, carNumber, components, isParcFerme = false, isSessionInProgress = false } = params
+  const isInstalled = Boolean(comp.is_installed)
+  const condition = comp.condition_pct ?? 100
+  const otherCarNumber = carNumber === 1 ? 2 : 1
+  const isInstalledOnOtherCar = components.some(
+    (c) => c.id === comp.id && c.is_installed && c.car_index === otherCarNumber,
+  )
+  const isRetired = comp.status === 'RETIRED'
+  const isZeroCondition = condition <= 0
+  const isInoperative = isRetired || isZeroCondition
+  const isBlockedByWeekend = isParcFerme || isSessionInProgress
+
+  let ineligibleReason: string | null = null
+  if (isInstalledOnOtherCar) {
+    ineligibleReason = `Instalado no Carro #${otherCarNumber}`
+  } else if (isInoperative) {
+    ineligibleReason = 'Unidade Inoperante'
+  } else if (isBlockedByWeekend) {
+    ineligibleReason = isParcFerme ? 'Parque Fechado' : 'Sessão em Andamento'
+  }
+
+  const isEligible = !isInstalled && !ineligibleReason
+
+  return {
+    isEligible,
+    ineligibleReason,
+    isInstalled,
+    isInstalledOnOtherCar,
+    isInoperative,
+    isBlockedByWeekend,
+  }
+}
+
+export interface PowerUnitsPanelProps {
+  career: CareerRecord
+  state: CareerStateRecord
+  components: CarComponentRecord[]
+  seasonYear: number
+  isSessionInProgress?: boolean
+  isParcFerme?: boolean
+  onViewHistory?: (comp: CarComponentRecord) => void
+  onEngineSubstituted?: () => Promise<void> | void
+  readOnly?: boolean
+  targetTeamId?: string
+  carFocus?: 1 | 2
+}
+
+interface ReliabilityInfo {
+  label: string
+  badgeColor: string
+  textColor: string
+  description: string
+}
+
+function computeReliability(conditionPct: number): ReliabilityInfo {
+  if (conditionPct < 15) {
+    return {
+      label: 'Risco Crítico',
+      badgeColor: 'bg-rose-500/20 text-rose-400 border-rose-500/40',
+      textColor: 'text-rose-400',
+      description:
+        'Degradação crítica: Perda severa de potência (~15-20%) e alto risco de quebra mecânica súbita.',
+    }
+  }
+  if (conditionPct < 30) {
+    return {
+      label: 'Risco Elevado',
+      badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+      textColor: 'text-amber-400',
+      description:
+        'Desgaste elevado: Perda perceptível de potência (~5-8%) e risco moderado de falha de ignição.',
+    }
+  }
+  if (conditionPct < 50) {
+    return {
+      label: 'Risco Moderado',
+      badgeColor: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40',
+      textColor: 'text-yellow-400',
+      description: 'Desgaste moderado: Leve perda de rendimento em altas rotações (~2-3%).',
+    }
+  }
+  if (conditionPct < 75) {
+    return {
+      label: 'Operação Estável',
+      badgeColor: 'bg-blue-500/20 text-blue-300 border-blue-500/40',
+      textColor: 'text-blue-400',
+      description: 'Confiabilidade nominal: Desgaste regular sem perda perceptível de potência.',
+    }
+  }
+  return {
+    label: 'Confiabilidade Ótima',
+    badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+    textColor: 'text-emerald-400',
+    description: 'Integridade máxima: Desgaste mínimo e risco residual nulo de falha de ignição.',
+  }
+}
+
+function parseUsageHistory(comp: CarComponentRecord): ComponentUsageEvent[] {
+  return teamManagementService.getEngineUsageHistory(comp)
+}
+
+function computeLifespanEstimate(conditionPct: number): string {
+  if (conditionPct <= 0) {
+    return '0 km (Esgotada)'
+  }
+  // Calibração canônica do modelo (teamManagement.ts: baseWearPerKm = 0.055, ~20% por GP de ~380km)
+  const remainingKm = Math.round(conditionPct / 0.055)
+  const remainingGps = Math.round((conditionPct / 20) * 10) / 10
+  return `~${remainingKm.toLocaleString('pt-BR')} km (~${remainingGps} GPs)`
+}
+
+export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPanelProps>(
+  function PowerUnitsPanel(
+    {
+      career,
+      state,
+      components,
+      seasonYear,
+      isSessionInProgress = false,
+      isParcFerme = false,
+      onViewHistory,
+      onEngineSubstituted,
+      readOnly = false,
+      targetTeamId,
+      carFocus,
+    },
+    ref,
+  ) {
+    // Estado local para controle do Dialog de confirmação de instalação
+    const [pendingInstall, setPendingInstall] = React.useState<{
+      targetComp: CarComponentRecord
+      carNumber: 1 | 2
+      driverName: string
+      currentInstalled: CarComponentRecord | null
+    } | null>(null)
+    const [submitting, setSubmitting] = React.useState(false)
+
+    // Estado local para controle do Dialog de aquisição de nova PU extra
+    const [pendingAcquisition, setPendingAcquisition] = React.useState<{
+      carNumber: 1 | 2
+      driverName: string
+      driverId: string
+      nextUnitNumber: number
+      costUsd: number
+      penaltyPositions: number
+    } | null>(null)
+    const [acquiring, setAcquiring] = React.useState(false)
+
+    // 1. Resolução dos pilotos da equipe (gerenciada por padrão ou consultada)
+    const effectiveTeamId = targetTeamId || career.managed_team_id
+    const isManaged = effectiveTeamId === career.managed_team_id
+
+    const teamConfig = career.teams_config_frozen?.find((tc) => tc.teamId === effectiveTeamId)
+    const d1Id =
+      (isManaged ? state.contracts_ledger?.driver1?.driverId : undefined) || teamConfig?.driver1Id
+    const d2Id =
+      (isManaged ? state.contracts_ledger?.driver2?.driverId : undefined) || teamConfig?.driver2Id
+
+    const driver1 =
+      findCanonicalDriver(d1Id) || (d1Id ? drivers.find((d) => d.id === d1Id) : undefined)
+    const driver2 =
+      findCanonicalDriver(d2Id) || (d2Id ? drivers.find((d) => d.id === d2Id) : undefined)
+
+    const driver1Name =
+      driver1?.nome || (teamConfig?.driver1Id ? `Piloto 1 (${effectiveTeamId})` : 'Piloto 1')
+    const driver2Name =
+      driver2?.nome || (teamConfig?.driver2Id ? `Piloto 2 (${effectiveTeamId})` : 'Piloto 2')
+
+    // 2. Filtragem estrita dos motores pertencentes à temporada selecionada e à equipe em foco
+    const activeEngines = components.filter(
+      (c) =>
+        c.component_type === 'engine' &&
+        (c.season_year || career.current_year) === seasonYear &&
+        (c.team_id ? c.team_id === effectiveTeamId : isManaged),
+    )
+
+    const enginesCar1 = activeEngines
+      .filter((c) => c.car_index === 1 || (d1Id && c.driver_id === d1Id))
+      .sort((a, b) => (a.engine_unit_number || 0) - (b.engine_unit_number || 0))
+
+    const enginesCar2 = activeEngines
+      .filter((c) => c.car_index === 2 || (d2Id && c.driver_id === d2Id && c.car_index !== 1))
+      .sort((a, b) => (a.engine_unit_number || 0) - (b.engine_unit_number || 0))
+
+    // Parâmetros regulamentares canônicos vigentes (extraídos do snapshot congelado da carreira)
+    const rules = career.rules_frozen
+    const costPerExtraUnit =
+      rules?.engineExtraUnitCostUsd ?? (career.rules_frozen?.engineExtraUnitCostUsd || 4_500_000)
+    const fifthPenalty = rules?.fifthEngineGridPenalty ?? 10
+    const subsequentPenalty = rules?.subsequentEngineGridPenalty ?? 5
+
+    const nextUnitCar1 =
+      (enginesCar1.reduce((max, u) => Math.max(max, u.engine_unit_number || 0), 4) || 4) + 1
+    const penaltyCar1 = nextUnitCar1 === 5 ? fifthPenalty : subsequentPenalty
+
+    const nextUnitCar2 =
+      (enginesCar2.reduce((max, u) => Math.max(max, u.engine_unit_number || 0), 4) || 4) + 1
+    const penaltyCar2 = nextUnitCar2 === 5 ? fifthPenalty : subsequentPenalty
+
+    const currentCash = state.cash_balance ?? 0
+    const reservedCash = state.reserved_cash ?? 0
+    const effectiveCash = currentCash - reservedCash
+    const hasCashCar1 = effectiveCash >= costPerExtraUnit
+    const hasCashCar2 = effectiveCash >= costPerExtraUnit
+
+    const handleOpenAcquisitionDialog = (carNumber: 1 | 2) => {
+      if (readOnly || !isManaged) return
+      const driverName = carNumber === 1 ? driver1Name : driver2Name
+      const driverId = (carNumber === 1 ? d1Id : d2Id) || ''
+      const nextUnitNumber = carNumber === 1 ? nextUnitCar1 : nextUnitCar2
+      const penaltyPositions = carNumber === 1 ? penaltyCar1 : penaltyCar2
+
+      setPendingAcquisition({
+        carNumber,
+        driverName,
+        driverId,
+        nextUnitNumber,
+        costUsd: costPerExtraUnit,
+        penaltyPositions,
+      })
+    }
+
+    const handleOpenInstallDialogForTarget = React.useCallback(
+      (targetComp: CarComponentRecord, carNumber?: 1 | 2) => {
+        if (readOnly || !isManaged) return
+        const targetCarNumber: 1 | 2 = carNumber ?? ((targetComp.car_index === 2 ? 2 : 1) as 1 | 2)
+        const driverName = targetCarNumber === 1 ? driver1Name : driver2Name
+        const currentInstalled =
+          (targetCarNumber === 1 ? enginesCar1 : enginesCar2).find((e) => e.is_installed) || null
+        setPendingInstall({
+          targetComp,
+          carNumber: targetCarNumber,
+          driverName,
+          currentInstalled,
+        })
+      },
+      [driver1Name, driver2Name, enginesCar1, enginesCar2, isManaged, readOnly],
+    )
+
+    React.useImperativeHandle(
+      ref,
+      () => ({
+        openInstallDialog: handleOpenInstallDialogForTarget,
+      }),
+      [handleOpenInstallDialogForTarget],
+    )
+
+    const handleConfirmAcquisition = async () => {
+      if (!pendingAcquisition) return
+      try {
+        setAcquiring(true)
+        const newUnit = await teamManagementService.allocateExtraEngineUnit({
+          careerId: career.id,
+          carIndex: pendingAcquisition.carNumber,
+          driverId: pendingAcquisition.driverId || undefined,
+          cost: pendingAcquisition.costUsd,
+        })
+
+        toast.success(
+          `Nova PU #${newUnit.engine_unit_number} adquirida com sucesso para ${pendingAcquisition.driverName}! Alocada no banco de reservas.`,
+        )
+        setPendingAcquisition(null)
+        if (onEngineSubstituted) {
+          await onEngineSubstituted()
+        }
+      } catch (err: unknown) {
+        toast.error(
+          err instanceof Error ? err.message : 'Falha ao solicitar nova unidade de potência',
+        )
+      } finally {
+        setAcquiring(false)
+      }
+    }
+
+    const renderEngineUnitCard = (comp: CarComponentRecord, carNumber: 1 | 2) => {
+      const isInstalled = Boolean(comp.is_installed)
+      const unitNumber = comp.engine_unit_number || 1
+      const condition = comp.condition_pct ?? 100
+      const wearAccumulated = Math.max(0, Math.round((100 - condition) * 10) / 10)
+      const mileageKm = comp.mileage_km || 0
+      const history = parseUsageHistory(comp)
+      const sessionsCount = history.length
+
+      // Contagem distinta de fins de semana (GPs)
+      const weekendSet = new Set<string | number>()
+      history.forEach((evt) => {
+        if (evt.round !== undefined && evt.round !== null) {
+          weekendSet.add(`r_${evt.round}`)
+        } else if (evt.circuitId) {
+          weekendSet.add(`c_${evt.circuitId}`)
+        } else if (evt.eventId) {
+          weekendSet.add(`e_${evt.eventId}`)
+        }
+      })
+      const weekendsCount = weekendSet.size
+
+      let weekendDisplay = '—'
+      let sessionDisplay = '—'
+      if (sessionsCount > 0) {
+        sessionDisplay = `${sessionsCount}`
+        weekendDisplay = weekendsCount > 0 ? `${weekendsCount}` : '—'
+      } else if (mileageKm === 0) {
+        sessionDisplay = '0'
+        weekendDisplay = '0'
+      }
+
+      const reliability = computeReliability(condition)
+      const lifespanEstimate = computeLifespanEstimate(condition)
+      const isFifthOrHigher = unitNumber >= 5
+
+      // Estado operacional canônico
+      let stateLabel = 'Disponível (Banco)'
+      let stateBadgeVariant = 'bg-secondary text-secondary-foreground border-border/50'
+
+      if (isInstalled) {
+        stateLabel = `INSTALADO NO CARRO #${carNumber}`
+        stateBadgeVariant =
+          'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-black shadow-sm'
+      } else if (comp.status === 'RETIRED') {
+        stateLabel = 'Aposentado (Arquivado)'
+        stateBadgeVariant = 'bg-muted/80 text-muted-foreground border-border/30'
+      } else if (comp.status === 'MAINTENANCE') {
+        stateLabel = 'Em Manutenção'
+        stateBadgeVariant = 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+      }
+
+      // Validação canônica de elegibilidade para instalação conforme especificação
+      const { isEligible, ineligibleReason } = checkEngineInstallationEligibility({
+        comp,
+        carNumber,
+        components,
+        isParcFerme,
+        isSessionInProgress,
+      })
+
+      const handleOpenInstallDialog = () => {
+        handleOpenInstallDialogForTarget(comp, carNumber)
+      }
+
+      return (
+        <div
+          key={comp.id}
+          className={`rounded-2xl border p-5 backdrop-blur flex flex-col justify-between space-y-4 transition-all relative overflow-hidden ${
+            isInstalled
+              ? 'border-emerald-500/60 bg-gradient-to-b from-emerald-500/10 via-card/70 to-card/90 shadow-xl shadow-emerald-500/10 ring-1 ring-emerald-500/40'
+              : 'border-border/50 bg-card/40 hover:border-border/80'
+          }`}
+        >
+          {/* Glow de destaque de unidade instalada */}
+          {isInstalled && (
+            <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
+          )}
+
+          <div>
+            {/* Cabeçalho da Unidade: Identificação e Estado */}
+            <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-border/30">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`text-xs font-mono font-black px-2.5 py-0.5 rounded-md border ${
+                    isInstalled
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                      : isFifthOrHigher
+                        ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                        : 'bg-primary/20 text-primary border-primary/30'
+                  }`}
+                >
+                  PU #{unitNumber} {isFifthOrHigher && '(Extra)'}
+                </span>
+
+                {isInstalled ? (
+                  <span className="text-[11px] font-mono font-black px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 flex items-center gap-1 shadow-sm shadow-emerald-500/20">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    INSTALADO
+                  </span>
+                ) : (
+                  <span
+                    className={`text-[10px] font-mono px-2 py-0.5 rounded-md border ${stateBadgeVariant}`}
+                  >
+                    {stateLabel}
+                  </span>
+                )}
+              </div>
+
+              <div className="text-right">
+                <span
+                  className={`text-lg font-black font-mono tracking-tight ${
+                    condition > 70
+                      ? 'text-emerald-400'
+                      : condition > 40
+                        ? 'text-amber-400'
+                        : 'text-rose-400'
+                  }`}
+                >
+                  {condition}%
+                </span>
+              </div>
+            </div>
+
+            {/* Nome e Serial */}
+            <div className="mt-3">
+              <h4 className="font-extrabold text-sm text-foreground tracking-tight">
+                {comp.component_name}
+              </h4>
+              <p className="text-[11px] font-mono text-muted-foreground mt-0.5 truncate">
+                Serial Físico: {comp.physical_serial || '—'}
+              </p>
+            </div>
+
+            {/* Barra de Integridade Visual */}
+            <div className="w-full h-2 rounded-full bg-secondary/80 overflow-hidden mt-3">
+              <div
+                className={`h-full transition-all duration-500 ${
+                  condition > 70
+                    ? 'bg-emerald-500'
+                    : condition > 40
+                      ? 'bg-amber-500'
+                      : 'bg-rose-500'
+                }`}
+                style={{ width: `${Math.max(0, Math.min(100, condition))}%` }}
+              />
+            </div>
+
+            {/* Grid de Métricas do Motor */}
+            <div className="grid grid-cols-2 gap-2 mt-4 pt-2 border-t border-border/30 text-xs font-mono">
+              <div className="bg-background/40 p-2 rounded-lg border border-border/20">
+                <span className="text-[10px] uppercase text-muted-foreground block">Desgaste</span>
+                <span className="font-bold text-foreground">
+                  {wearAccumulated > 0 ? `-${wearAccumulated}%` : '0.0%'}
+                </span>
+              </div>
+
+              <div className="bg-background/40 p-2 rounded-lg border border-border/20">
+                <span className="text-[10px] uppercase text-muted-foreground block">Rodagem</span>
+                <span className="font-bold text-foreground">
+                  {mileageKm.toLocaleString('pt-BR')} km
+                </span>
+              </div>
+
+              <div className="bg-background/40 p-2 rounded-lg border border-border/20">
+                <span className="text-[10px] uppercase text-muted-foreground block">Sessões</span>
+                <span className="font-bold text-foreground">{sessionDisplay}</span>
+              </div>
+
+              <div className="bg-background/40 p-2 rounded-lg border border-border/20">
+                <span className="text-[10px] uppercase text-muted-foreground block">
+                  Fins de Semana
+                </span>
+                <span className="font-bold text-foreground">{weekendDisplay}</span>
+              </div>
+            </div>
+
+            {/* Vida Útil Estimada */}
+            <div className="mt-2.5 p-2 rounded-lg bg-background/50 border border-border/30 text-xs font-mono">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] uppercase text-muted-foreground">
+                  Vida Útil Restante
+                </span>
+                <span className="font-bold text-foreground text-[11px]">{lifespanEstimate}</span>
+              </div>
+            </div>
+
+            {/* Risco de Falha / Confiabilidade */}
+            <div className="mt-2.5 p-2.5 rounded-lg bg-background/50 border border-border/30 text-xs font-mono space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] uppercase text-muted-foreground flex items-center gap-1">
+                  {condition < 30 ? (
+                    <ShieldAlert className="w-3 h-3 text-rose-400" />
+                  ) : (
+                    <ShieldCheck className="w-3 h-3 text-emerald-400" />
+                  )}
+                  Confiabilidade
+                </span>
+                <span
+                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${reliability.badgeColor}`}
+                >
+                  {reliability.label}
+                </span>
+              </div>
+              <p className="text-[10px] text-muted-foreground leading-tight pt-0.5">
+                {reliability.description}
+              </p>
+            </div>
+          </div>
+
+          {/* Rodapé: Acesso aos logs de telemetria canônica e ação de instalação */}
+          <div className="pt-2 border-t border-border/30 flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-mono text-muted-foreground">
+                {isInstalled ? (
+                  <span className="text-emerald-400 font-bold flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Unidade Instalada / Em Uso Ativo
+                  </span>
+                ) : (
+                  <span>Banco de motores</span>
+                )}
+              </span>
+
+              {onViewHistory && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs font-mono text-primary hover:text-primary hover:bg-primary/10 px-2"
+                  onClick={() => onViewHistory(comp)}
+                >
+                  <History className="w-3.5 h-3.5 mr-1" /> Telemetria
+                </Button>
+              )}
+            </div>
+
+            {/* Botão de instalação canônico conforme especificação (oculto e bloqueado se modo somente leitura) */}
+            {!readOnly && !isInstalled && (
+              <div className="pt-1">
+                {isEligible ? (
+                  <Button
+                    size="sm"
+                    className="w-full h-8 text-xs font-bold font-mono bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm"
+                    onClick={handleOpenInstallDialog}
+                  >
+                    <Zap className="w-3.5 h-3.5 mr-1.5" /> Instalar este Motor
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled
+                    className="w-full h-8 text-xs font-mono opacity-60 cursor-not-allowed border-border/50 text-muted-foreground"
+                    title={ineligibleReason || 'Unidade não elegível para instalação'}
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 mr-1.5 text-muted-foreground" />
+                    {ineligibleReason || 'Instalação Bloqueada'}
+                  </Button>
+                )}
+              </div>
+            )}
+            {readOnly && !isInstalled && (
+              <div className="pt-1">
+                <span className="text-[11px] font-mono text-muted-foreground block text-center py-1 bg-secondary/30 rounded border border-border/30">
+                  Unidade em Banco (Somente Consulta)
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      )
+    }
+
+    const handleConfirmInstallation = async () => {
+      if (readOnly || !isManaged) return
+      if (!pendingInstall) return
+      try {
+        setSubmitting(true)
+        const result = await teamManagementService.substituteEngineUnit({
+          careerId: career.id,
+          carIndex: pendingInstall.carNumber,
+          targetComponentId: pendingInstall.targetComp.id,
+          teamId: career.managed_team_id,
+          reason: `Substituição estratégica para sessão de pista no Carro #${pendingInstall.carNumber}`,
+        })
+
+        if (result.penaltyEvent?.incurred) {
+          toast.warning(
+            `Atenção FIA: Introdução da PU #${result.penaltyEvent.unitNumber} gerou evento de penalidade regulamentar! (${result.penaltyEvent.sanctionDescription})`,
+            { duration: 8000 },
+          )
+        } else {
+          toast.success(
+            `PU #${pendingInstall.targetComp.engine_unit_number} instalada com sucesso no Carro #${pendingInstall.carNumber}!`,
+          )
+        }
+
+        setPendingInstall(null)
+        if (onEngineSubstituted) {
+          await onEngineSubstituted()
+        }
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'Falha ao trocar motor')
+      } finally {
+        setSubmitting(false)
+      }
+    }
+
+    return (
+      <div className="space-y-6">
+        {/* Cabeçalho do Painel Unidades de Potência */}
+        <div className="rounded-2xl border border-border/50 bg-card/60 p-6 backdrop-blur space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                <Gauge className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-2xl font-black tracking-tight flex items-center gap-2">
+                  Unidades de Potência
+                </h2>
+                <p className="text-xs font-mono text-muted-foreground mt-0.5">
+                  Painel canônico do pool de 4 motores físicos por piloto (Doc Mestre 13.3).
+                  Rastreio individual de desgaste, quilometragem, sessões e confiabilidade mecânica.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-mono px-3 py-1 rounded-lg bg-background/60 border border-border/40 text-muted-foreground">
+                Temporada: <strong className="text-foreground">{seasonYear}</strong>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* BLOCO 1: PILOTO 1 */}
+        {(!carFocus || carFocus === 1) && (
+          <div className="rounded-2xl border border-border/50 bg-card/40 p-6 backdrop-blur space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/30">
+              <div className="flex items-center gap-4">
+                <img
+                  src={assetsResolver.driver(d1Id)}
+                  alt={driver1Name}
+                  className="w-12 h-12 rounded-xl object-cover border border-border/50 bg-black/40 shadow-md"
+                  onError={(e) => {
+                    e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
+                  }}
+                />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-primary/20 text-primary border border-primary/30">
+                      Carro #1 · Cockpit Titular
+                    </span>
+                    <span className="text-xs font-mono text-muted-foreground">
+                      OV {driver1?.overall || 80}
+                    </span>
+                  </div>
+                  <h3 className="text-xl font-extrabold tracking-tight mt-1 text-foreground">
+                    {driver1Name}
+                  </h3>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-3 text-xs font-mono text-muted-foreground bg-background/50 px-3 py-1.5 rounded-xl border border-border/30">
+                  <span>
+                    Unidades Alocadas:{' '}
+                    <strong className="text-foreground">
+                      {enginesCar1.length}{' '}
+                      {enginesCar1.length > 4 ? `(${enginesCar1.length - 4} extra)` : '/ 4'}
+                    </strong>
+                  </span>
+                  <span>•</span>
+                  <span>
+                    Instalado:{' '}
+                    <strong className="text-emerald-400">
+                      {enginesCar1.find((e) => e.is_installed)
+                        ? `PU #${enginesCar1.find((e) => e.is_installed)?.engine_unit_number}`
+                        : 'Nenhum'}
+                    </strong>
+                  </span>
+                </div>
+
+                {!readOnly && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleOpenAcquisitionDialog(1)}
+                    disabled={acquiring}
+                    className="text-xs font-mono font-bold border-amber-500/40 text-amber-300 hover:bg-amber-500/10 hover:text-amber-200 shadow-sm"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5 mr-1.5 text-amber-400" />
+                    Solicitar Nova Unidade de Potência (PU #{nextUnitCar1})
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {/* Grade de Unidades Físicas do Piloto 1 */}
+            {enginesCar1.length === 0 ? (
+              <div className="p-8 text-center text-xs font-mono text-muted-foreground border border-dashed rounded-xl">
+                {readOnly
+                  ? 'Inventário indisponível para o Carro #1 desta equipe.'
+                  : `Nenhuma unidade de potência registrada para o Carro #1 na temporada ${seasonYear}.`}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {enginesCar1.map((comp) => renderEngineUnitCard(comp, 1))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* BLOCO 2: PILOTO 2 */}
+        {(!carFocus || carFocus === 2) && (
+          <div className="rounded-2xl border border-border/50 bg-card/40 p-6 backdrop-blur space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/30">
+              <div className="flex items-center gap-4">
+                <img
+                  src={assetsResolver.driver(d2Id)}
+                  alt={driver2Name}
+                  className="w-12 h-12 rounded-xl object-cover border border-border/50 bg-black/40 shadow-md"
+                  onError={(e) => {
+                    e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
+                  }}
+                />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-primary/20 text-primary border border-primary/30">
+                      Carro #2 · Cockpit Titular
+                    </span>
+                    <span className="text-xs font-mono text-muted-foreground">
+                      OV {driver2?.overall || 75}
+                    </span>
+                  </div>
+                  <h3 className="text-xl font-extrabold tracking-tight mt-1 text-foreground">
+                    {driver2Name}
+                  </h3>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-3 text-xs font-mono text-muted-foreground bg-background/50 px-3 py-1.5 rounded-xl border border-border/30">
+                  <span>
+                    Unidades Alocadas:{' '}
+                    <strong className="text-foreground">
+                      {enginesCar2.length}{' '}
+                      {enginesCar2.length > 4 ? `(${enginesCar2.length - 4} extra)` : '/ 4'}
+                    </strong>
+                  </span>
+                  <span>•</span>
+                  <span>
+                    Instalado:{' '}
+                    <strong className="text-emerald-400">
+                      {enginesCar2.find((e) => e.is_installed)
+                        ? `PU #${enginesCar2.find((e) => e.is_installed)?.engine_unit_number}`
+                        : 'Nenhum'}
+                    </strong>
+                  </span>
+                </div>
+
+                {!readOnly && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleOpenAcquisitionDialog(2)}
+                    disabled={acquiring}
+                    className="text-xs font-mono font-bold border-amber-500/40 text-amber-300 hover:bg-amber-500/10 hover:text-amber-200 shadow-sm"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5 mr-1.5 text-amber-400" />
+                    Solicitar Nova Unidade de Potência (PU #{nextUnitCar2})
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {/* Grade de Unidades Físicas do Piloto 2 */}
+            {enginesCar2.length === 0 ? (
+              <div className="p-8 text-center text-xs font-mono text-muted-foreground border border-dashed rounded-xl">
+                {readOnly
+                  ? 'Inventário indisponível para o Carro #2 desta equipe.'
+                  : `Nenhuma unidade de potência registrada para o Carro #2 na temporada ${seasonYear}.`}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {enginesCar2.map((comp) => renderEngineUnitCard(comp, 2))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Dialog Canônico de Solicitação de Nova Unidade de Potência Extra */}
+        <Dialog
+          open={!!pendingAcquisition}
+          onOpenChange={(open) => !open && !acquiring && setPendingAcquisition(null)}
+        >
+          <DialogContent className="max-w-lg border-border/60 bg-card/95 backdrop-blur-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-lg font-bold">
+                <PlusCircle className="w-5 h-5 text-amber-400" /> Solicitar Nova Unidade de Potência
+              </DialogTitle>
+              <DialogDescription className="text-xs font-mono">
+                Aquisição física de PU adicional conforme regulamento FIA Art. 28.3 · Temporada{' '}
+                {seasonYear}
+              </DialogDescription>
+            </DialogHeader>
+
+            {pendingAcquisition && (
+              <div className="space-y-4 py-2 text-xs font-mono">
+                {/* Piloto, Carro e Unidade Sequencial */}
+                <div className="rounded-xl border border-border/40 bg-background/50 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between pb-2 border-b border-border/30">
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground">
+                      Piloto e Carro Beneficiado
+                    </span>
+                    <span className="text-xs font-bold text-foreground">
+                      {pendingAcquisition.driverName} (Carro #{pendingAcquisition.carNumber})
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground">
+                      Número Sequencial da Unidade
+                    </span>
+                    <span className="text-xs font-bold font-mono px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                      PU #{pendingAcquisition.nextUnitNumber} (Adicional)
+                    </span>
+                  </div>
+                </div>
+
+                {/* Quadro Financeiro */}
+                <div className="rounded-xl border border-border/40 bg-background/50 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground flex items-center gap-1.5">
+                      <Coins className="w-3.5 h-3.5 text-amber-400" /> Custo de Aquisição
+                      Regulamentar
+                    </span>
+                    <span className="text-xs font-bold text-foreground">
+                      US$ {(pendingAcquisition.costUsd / 1_000_000).toFixed(2)} mi
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground">
+                      Saldo Financeiro Disponível
+                    </span>
+                    <span
+                      className={`text-xs font-bold ${
+                        effectiveCash >= pendingAcquisition.costUsd
+                          ? 'text-emerald-400'
+                          : 'text-rose-400'
+                      }`}
+                    >
+                      US$ {(effectiveCash / 1_000_000).toFixed(2)} mi
+                      {reservedCash > 0 &&
+                        ` (reservas: US$ ${(reservedCash / 1_000_000).toFixed(2)} mi)`}
+                    </span>
+                  </div>
+
+                  {effectiveCash < pendingAcquisition.costUsd && (
+                    <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 text-[11px] text-rose-300 flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+                      <span>
+                        Saldo em caixa insuficiente para realizar a aquisição (requer US${' '}
+                        {(pendingAcquisition.costUsd / 1_000_000).toFixed(2)} mi).
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Penalidade Regulamentar Prevista */}
+                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-amber-300 space-y-2">
+                  <div className="flex items-center gap-1.5 font-bold text-xs">
+                    <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>
+                      Penalidade Regulamentar FIA Prevista: +{pendingAcquisition.penaltyPositions}{' '}
+                      posições no grid
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-amber-200/90">
+                    {pendingAcquisition.nextUnitNumber === 5
+                      ? 'FIA Art. 28.3: A 1ª utilização da 5ª unidade física acarreta a perda de 10 posições no grid de largada.'
+                      : `FIA Art. 28.3: A utilização de unidades subsequentes (PU #${pendingAcquisition.nextUnitNumber}) acarreta a perda de 5 posições no grid de largada.`}
+                  </p>
+                  <div className="pt-2 border-t border-amber-500/30 text-[10px] text-amber-300/80">
+                    <strong>Momento de Aplicação:</strong> A sanção NÃO é aplicada no momento da
+                    compra nem na Corrida Sprint. Ela será aplicada na{' '}
+                    <strong>
+                      primeira utilização regulamentarmente relevante — no grid oficial de largada
+                      do Grande Prêmio (GP)
+                    </strong>
+                    , quando o motor for instalado para uma sessão oficial de classificação/corrida.
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                variant="outline"
+                disabled={acquiring}
+                onClick={() => setPendingAcquisition(null)}
+                className="text-xs font-mono"
+              >
+                Cancelar
+              </Button>
+              <Button
+                disabled={
+                  acquiring || !pendingAcquisition || effectiveCash < pendingAcquisition.costUsd
+                }
+                onClick={handleConfirmAcquisition}
+                className="text-xs font-mono font-bold bg-amber-500 hover:bg-amber-600 text-black shadow-sm"
+              >
+                {acquiring ? 'Processando Compra...' : 'Confirmar Aquisição'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Dialog Canônico de Confirmação de Instalação e Parecer Regulamentar FIA */}
+        <Dialog
+          open={!!pendingInstall}
+          onOpenChange={(open) => !open && !submitting && setPendingInstall(null)}
+        >
+          <DialogContent className="max-w-lg border-border/60 bg-card/95 backdrop-blur-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-lg font-bold">
+                <Zap className="w-5 h-5 text-amber-400" /> Confirmar Instalação de Unidade de
+                Potência
+              </DialogTitle>
+              <DialogDescription className="text-xs font-mono">
+                Cockpit do Carro #{pendingInstall?.carNumber} · {pendingInstall?.driverName} ·
+                Temporada {seasonYear}
+              </DialogDescription>
+            </DialogHeader>
+
+            {pendingInstall && (
+              <div className="space-y-4 py-2 text-xs font-mono">
+                {/* Comparativo: Motor Atual vs Novo Motor Selecionado */}
+                <div className="grid grid-cols-2 gap-3">
+                  {/* Motor Atual */}
+                  <div className="rounded-xl border border-border/40 bg-background/50 p-3 space-y-2">
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground block">
+                      Motor Atual Instalado
+                    </span>
+                    {pendingInstall.currentInstalled ? (
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="font-extrabold text-foreground">
+                            PU #{pendingInstall.currentInstalled.engine_unit_number}
+                          </span>
+                          <span
+                            className={`font-bold ${
+                              pendingInstall.currentInstalled.condition_pct > 70
+                                ? 'text-emerald-400'
+                                : pendingInstall.currentInstalled.condition_pct > 40
+                                  ? 'text-amber-400'
+                                  : 'text-rose-400'
+                            }`}
+                          >
+                            {pendingInstall.currentInstalled.condition_pct}%
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground truncate mt-1">
+                          {pendingInstall.currentInstalled.component_name}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground mt-0.5">
+                          Rodagem:{' '}
+                          {pendingInstall.currentInstalled.mileage_km.toLocaleString('pt-BR')} km
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-muted-foreground italic text-[11px] py-2">
+                        Nenhum motor instalado no momento.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Novo Motor Selecionado */}
+                  <div className="rounded-xl border border-primary/50 bg-primary/10 p-3 space-y-2">
+                    <span className="text-[10px] uppercase font-bold text-primary block">
+                      Novo Motor Selecionado
+                    </span>
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold text-foreground">
+                          PU #{pendingInstall.targetComp.engine_unit_number}
+                          {(pendingInstall.targetComp.engine_unit_number || 1) >= 5 && ' (Extra)'}
+                        </span>
+                        <span
+                          className={`font-bold ${
+                            pendingInstall.targetComp.condition_pct > 70
+                              ? 'text-emerald-400'
+                              : pendingInstall.targetComp.condition_pct > 40
+                                ? 'text-amber-400'
+                                : 'text-rose-400'
+                          }`}
+                        >
+                          {pendingInstall.targetComp.condition_pct}%
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground truncate mt-1">
+                        {pendingInstall.targetComp.component_name}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">
+                        Rodagem: {pendingInstall.targetComp.mileage_km.toLocaleString('pt-BR')} km
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Parecer Regulamentar FIA */}
+                {(pendingInstall.targetComp.engine_unit_number || 1) <= 4 ? (
+                  <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-emerald-300 space-y-1">
+                    <div className="flex items-center gap-1.5 font-bold text-xs">
+                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>Conformidade FIA: Dentro da Cota Homologada</span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-emerald-300/90">
+                      A substituição ocorre dentro do pool regulamentar de 4 unidades alocadas ao
+                      piloto. Nenhuma penalidade desportiva ou financeira será gerada.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-amber-300 space-y-1">
+                    <div className="flex items-center gap-1.5 font-bold text-xs">
+                      <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span>Alerta FIA: Unidade Excedente (&gt;4ª PU Físico)</span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-amber-300/90">
+                      Esta unidade é a #{pendingInstall.targetComp.engine_unit_number} do piloto na
+                      temporada e excede o pool homologado de 4 motores. Caso ainda não tenha sido
+                      instalada em evento oficial, a introdução gera sanção regulamentar prevista no
+                      ledger da FIA.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                variant="outline"
+                disabled={submitting}
+                onClick={() => setPendingInstall(null)}
+                className="text-xs font-mono"
+              >
+                Cancelar
+              </Button>
+              <Button
+                disabled={submitting}
+                onClick={handleConfirmInstallation}
+                className="text-xs font-mono font-bold bg-primary hover:bg-primary/90 text-primary-foreground"
+              >
+                {submitting ? 'Instalando...' : 'Confirmar Instalação'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+    )
+  },
+)

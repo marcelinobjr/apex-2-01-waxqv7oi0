@@ -1,0 +1,81 @@
+{
+  "name": "APEX GP Manager 2.0",
+  "short_name": "APEX GP 2.0",
+  "description": "Simulador de gestão e estratégia de equipes do automobilismo de elite mundial.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#E10600",
+  "background_color": "#0a0d12",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "categories": ["games", "sports", "entertainment"],
+  "icons": [
+    {
+      "src": "/favicon-32x32.png",
+      "sizes": "32x32",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Painel de Gestão",
+      "short_name": "Painel",
+      "description": "Acessar painel e visão geral da equipe",
+      "url": "/painel",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Minha Equipe",
+      "short_name": "Equipe",
+      "description": "Pilotos, carro, finanças e projetos",
+      "url": "/equipe",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Temporada Atual",
+      "short_name": "Temporada",
+      "description": "Calendário, classificação e fim de semana de corrida",
+      "url": "/temporada",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

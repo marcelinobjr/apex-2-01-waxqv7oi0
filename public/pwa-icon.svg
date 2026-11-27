@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Background Gradient -->
+    <radialGradient id="bg-glow" cx="50%" cy="40%" r="65%">
+      <stop offset="0%" stop-color="#15222b" />
+      <stop offset="55%" stop-color="#0a0d12" />
+      <stop offset="100%" stop-color="#05070a" />
+    </radialGradient>
+
+    <!-- Emerald neon accent gradient -->
+    <linearGradient id="emerald-glow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="50%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+
+    <!-- Racing Red gradient -->
+    <linearGradient id="racing-red" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ff2a24" />
+      <stop offset="100%" stop-color="#dc2626" />
+    </linearGradient>
+
+    <!-- Gold accent gradient -->
+    <linearGradient id="apex-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+
+    <!-- Metallic white / silver -->
+    <linearGradient id="metallic-white" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#d1d5db" />
+    </linearGradient>
+
+    <!-- Shadow filter -->
+    <filter id="badge-shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#000000" flood-opacity="0.8" />
+      <feDropShadow dx="0" dy="0" stdDeviation="12" flood-color="#10b981" flood-opacity="0.25" />
+    </filter>
+  </defs>
+
+  <!-- Background base rounded card -->
+  <rect width="512" height="512" rx="112" fill="url(#bg-glow)" />
+
+  <!-- Outer subtle border with emerald tint -->
+  <rect x="8" y="8" width="496" height="496" rx="104" fill="none" stroke="#10b981" stroke-width="2.5" stroke-opacity="0.3" />
+
+  <!-- Inner race border track -->
+  <rect x="24" y="24" width="464" height="464" rx="88" fill="none" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="12 8" stroke-opacity="0.6" />
+
+  <!-- Speed slash lines across top right -->
+  <g opacity="0.18">
+    <polygon points="340,36 380,36 300,140 260,140" fill="#10b981" />
+    <polygon points="400,36 430,36 360,130 330,130" fill="#34d399" />
+    <polygon points="445,46 465,46 415,110 395,110" fill="#e10600" />
+  </g>
+
+  <!-- Central Crest / Monogram Shield -->
+  <g filter="url(#badge-shadow)">
+    <!-- Main APEX Monogram "A" with chevron apex and racing slice -->
+    <!-- Left leg of A (bold aerodynamic polygon) -->
+    <polygon points="256,92 216,92 118,348 178,348 206,272 278,272" fill="url(#metallic-white)" />
+
+    <!-- Right leg of A (racing styled with red slice) -->
+    <polygon points="256,92 296,92 394,348 334,348 306,272 248,272" fill="url(#metallic-white)" />
+
+    <!-- Inner counter triangle cut / contrast -->
+    <polygon points="256,156 220,248 292,248" fill="#0a0d12" />
+
+    <!-- Dynamic emerald speed chevron across the A (The "APEX" speed angle) -->
+    <polygon points="172,254 340,254 326,220 186,220" fill="url(#emerald-glow)" />
+
+    <!-- Racing Red accent winglet at the top vertex -->
+    <polygon points="256,76 288,118 224,118" fill="url(#racing-red)" />
+  </g>
+
+  <!-- Starting lights motif at bottom or sub-badge -->
+  <g transform="translate(186, 382)">
+    <circle cx="16" cy="12" r="7" fill="#dc2626" opacity="0.9" />
+    <circle cx="44" cy="12" r="7" fill="#dc2626" opacity="0.9" />
+    <circle cx="72" cy="12" r="7" fill="#10b981" />
+    <circle cx="100" cy="12" r="7" fill="#10b981" />
+    <circle cx="128" cy="12" r="7" fill="#10b981" />
+    <!-- glow ring around green light -->
+    <circle cx="72" cy="12" r="10" fill="none" stroke="#34d399" stroke-width="1.5" opacity="0.8" />
+  </g>
+
+  <!-- Badge typography "GP 2.0" -->
+  <text x="256" y="440" text-anchor="middle" font-family="'Rajdhani', 'Inter', -apple-system, sans-serif" font-weight="700" font-size="34" letter-spacing="4" fill="#f3f4f6">
+    GP <tspan fill="url(#emerald-glow)">MANAGER</tspan> <tspan fill="#ffb800">2.0</tspan>
+  </text>
+</svg>

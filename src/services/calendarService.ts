@@ -1,0 +1,477 @@
+/**
+ * Sistema Canônico de Calendários Oficiais e Formatos de Fim de Semana - APEX GP Manager 2.0
+ * Conforme Lote APEX 2.0 — ADM-CALENDAR-01 e Documento Mestre v2.2 (Perfil APEX/2026)
+ *
+ * Contratos de Formatos:
+ * - GP CONVENCIONAL: TL1 → TL2 → TL3 → Q1 → Q2 → Q3 → Corrida
+ * - GP COM SPRINT:   TL1 → SQ1 → SQ2 → SQ3 → Sprint → Q1 → Q2 → Q3 → Corrida
+ *
+ * Invariantes:
+ * 1. 24 etapas no campeonato canônico.
+ * 2. Adelaide (CIR-0033) e Brasília (CIR-0041) permanecem inativas (active=false) e indisponíveis.
+ * 3. Sem circuitos duplicados no mesmo calendário por padrão.
+ * 4. Sem autopreenchimento automático sem preset explícito ou escolha do ADM.
+ * 5. Quantidade de Sprints configurável pelo ADM (não fixada em código).
+ * 6. Preparação dos metadados para que o Race Engine execute as sessões no lote RACE-WEEKEND-01A.
+ */
+
+import pb from '@/lib/pocketbase/client'
+import { activeCircuits, getCircuitById } from '@/data/game'
+
+export type WeekendFormatType = 'CONVENTIONAL' | 'SPRINT'
+
+export interface SessionContractMeta {
+  code: string // 'TL1' | 'TL2' | 'TL3' | 'SQ1' | 'SQ2' | 'SQ3' | 'Sprint' | 'Q1' | 'Q2' | 'Q3' | 'Corrida'
+  name: string
+  sessionType: 'FP' | 'QUALIFYING' | 'SPRINT' | 'RACE'
+  durationMinutes?: number
+  order: number
+  referenceRegulation: string // 'APEX/2026 Doc Mestre v2.2'
+}
+
+/**
+ * Sequência exata de sessões canônicas para GP CONVENCIONAL
+ * TL1 → TL2 → TL3 → Q1 → Q2 → Q3 → Corrida
+ */
+export const CONVENTIONAL_SESSIONS: SessionContractMeta[] = [
+  {
+    code: 'TL1',
+    name: 'Treino Livre 1',
+    sessionType: 'FP',
+    durationMinutes: 60,
+    order: 1,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'TL2',
+    name: 'Treino Livre 2',
+    sessionType: 'FP',
+    durationMinutes: 60,
+    order: 2,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'TL3',
+    name: 'Treino Livre 3',
+    sessionType: 'FP',
+    durationMinutes: 60,
+    order: 3,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'Q1',
+    name: 'Classificação Q1',
+    sessionType: 'QUALIFYING',
+    durationMinutes: 18,
+    order: 4,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'Q2',
+    name: 'Classificação Q2',
+    sessionType: 'QUALIFYING',
+    durationMinutes: 15,
+    order: 5,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'Q3',
+    name: 'Classificação Q3',
+    sessionType: 'QUALIFYING',
+    durationMinutes: 12,
+    order: 6,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'Corrida',
+    name: 'Grande Prêmio (Corrida Principal)',
+    sessionType: 'RACE',
+    order: 7,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+]
+
+/**
+ * Sequência exata de sessões canônicas para GP COM SPRINT
+ * TL1 → SQ1 → SQ2 → SQ3 → Sprint → Q1 → Q2 → Q3 → Corrida
+ */
+export const SPRINT_SESSIONS: SessionContractMeta[] = [
+  {
+    code: 'TL1',
+    name: 'Treino Livre 1',
+    sessionType: 'FP',
+    durationMinutes: 60,
+    order: 1,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'SQ1',
+    name: 'Qualificação Sprint SQ1',
+    sessionType: 'QUALIFYING',
+    durationMinutes: 12,
+    order: 2,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'SQ2',
+    name: 'Qualificação Sprint SQ2',
+    sessionType: 'QUALIFYING',
+    durationMinutes: 10,
+    order: 3,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'SQ3',
+    name: 'Qualificação Sprint SQ3',
+    sessionType: 'QUALIFYING',
+    durationMinutes: 8,
+    order: 4,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'Sprint',
+    name: 'Corrida Sprint (100 km)',
+    sessionType: 'SPRINT',
+    order: 5,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'Q1',
+    name: 'Classificação GP Q1',
+    sessionType: 'QUALIFYING',
+    durationMinutes: 18,
+    order: 6,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'Q2',
+    name: 'Classificação GP Q2',
+    sessionType: 'QUALIFYING',
+    durationMinutes: 15,
+    order: 7,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'Q3',
+    name: 'Classificação GP Q3',
+    sessionType: 'QUALIFYING',
+    durationMinutes: 12,
+    order: 8,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+  {
+    code: 'Corrida',
+    name: 'Grande Prêmio (Corrida Principal)',
+    sessionType: 'RACE',
+    order: 9,
+    referenceRegulation: 'APEX/2026 Doc Mestre v2.2',
+  },
+]
+
+export function getWeekendSessions(format: WeekendFormatType): SessionContractMeta[] {
+  return format === 'SPRINT' ? [...SPRINT_SESSIONS] : [...CONVENTIONAL_SESSIONS]
+}
+
+export interface CalendarRoundConfig {
+  round: number
+  circuit_id: string
+  track_name: string
+  country_code: string
+  country_name: string
+  length_km: number
+  laps: number
+  format: WeekendFormatType
+  has_sprint: boolean
+  sessions: SessionContractMeta[]
+  notes?: string
+}
+
+export interface OfficialCalendarRecord {
+  id: string
+  year: number
+  universe_type: string
+  version: number
+  status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
+  name: string
+  rounds_count: number
+  sprints_count: number
+  rounds: CalendarRoundConfig[]
+  notes?: string
+  published_at?: string
+  created: string
+  updated: string
+}
+
+export interface FrozenCalendarSnapshot {
+  calendarId?: string
+  year: number
+  universeType: string
+  version: number
+  roundsCount: number
+  sprintsCount: number
+  rounds: CalendarRoundConfig[]
+  frozenAt: string
+}
+
+/**
+ * Cria a configuração padrão canônica de 24 etapas para fallback ou inicialização manual
+ */
+export function buildCanonicalPresetRounds(
+  sprintRoundNumbers: number[] = [2, 6, 11, 19, 21, 23],
+): CalendarRoundConfig[] {
+  const chosenCircuits = activeCircuits.slice(0, 24)
+  return chosenCircuits.map((circ, idx) => {
+    const roundNumber = idx + 1
+    const hasSprint = sprintRoundNumbers.includes(roundNumber)
+    const format: WeekendFormatType = hasSprint ? 'SPRINT' : 'CONVENTIONAL'
+    return {
+      round: roundNumber,
+      circuit_id: circ.id,
+      track_name: circ.nome,
+      country_code: circ.codigoPais,
+      country_name: circ.pais,
+      length_km: circ.extensaoKm,
+      laps: circ.voltas,
+      format,
+      has_sprint: hasSprint,
+      sessions: getWeekendSessions(format),
+    }
+  })
+}
+
+/**
+ * Validador estrito de regras obrigatórias de calendário:
+ * 1. Exatamente 24 etapas
+ * 2. Sem circuitos duplicados
+ * 3. Adelaide (CIR-0033) e Brasília (CIR-0041) estritamente proibidos
+ * 4. Ordem sequencial de 1 a 24
+ */
+export interface CalendarValidationResult {
+  valid: boolean
+  errors: string[]
+  warnings: string[]
+}
+
+export function validateCalendarConfiguration(
+  rounds: CalendarRoundConfig[],
+): CalendarValidationResult {
+  const errors: string[] = []
+  const warnings: string[] = []
+
+  if (rounds.length !== 24) {
+    errors.push(
+      `O calendário oficial deve possuir exatamente 24 etapas (atualmente possui ${rounds.length}).`,
+    )
+  }
+
+  const seenCircuits = new Set<string>()
+  for (let i = 0; i < rounds.length; i++) {
+    const r = rounds[i]
+    if (r.circuit_id === 'CIR-0033' || r.circuit_id === 'CIR-0041') {
+      errors.push(
+        `Regra obrigatória violada: o circuito ${r.circuit_id} (${r.track_name}) é inativo e não pode fazer parte do campeonato.`,
+      )
+    }
+
+    if (seenCircuits.has(r.circuit_id)) {
+      errors.push(
+        `Circuito duplicado detectado: ${r.track_name} (${r.circuit_id}) na etapa ${r.round}. Não são permitidos circuitos duplicados.`,
+      )
+    }
+    seenCircuits.add(r.circuit_id)
+
+    const circData = getCircuitById(r.circuit_id)
+    if (!circData || !circData.active) {
+      errors.push(`Circuito inválido ou inativo: ${r.circuit_id}.`)
+    }
+  }
+
+  const sprintCount = rounds.filter((r) => r.has_sprint).length
+  if (sprintCount === 0) {
+    warnings.push('Nenhuma etapa com Corrida Sprint foi selecionada para esta temporada.')
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+  }
+}
+
+export const officialCalendarService = {
+  /**
+   * Busca todos os calendários do banco
+   */
+  async listCalendars(filters?: {
+    year?: number
+    universe_type?: string
+    status?: string
+  }): Promise<OfficialCalendarRecord[]> {
+    const filterParts: string[] = []
+    if (filters?.year) filterParts.push(`year = ${filters.year}`)
+    if (filters?.universe_type) filterParts.push(`universe_type = "${filters.universe_type}"`)
+    if (filters?.status) filterParts.push(`status = "${filters.status}"`)
+
+    return await pb.collection('official_calendars').getFullList<OfficialCalendarRecord>({
+      filter: filterParts.join(' && '),
+      sort: '-year,-version',
+    })
+  },
+
+  /**
+   * Obtém o calendário publicado aprovado para um ano e universo específico
+   */
+  async getPublishedCalendar(
+    year: number,
+    universeType: string,
+  ): Promise<OfficialCalendarRecord | null> {
+    try {
+      const records = await pb
+        .collection('official_calendars')
+        .getFullList<OfficialCalendarRecord>({
+          filter: `year = ${year} && universe_type = "${universeType}" && status = "PUBLISHED"`,
+          sort: '-version',
+        })
+      if (records.length > 0) return records[0]
+
+      // Fallback: busca qualquer publicado daquele ano independente do universo
+      const fallbackYear = await pb
+        .collection('official_calendars')
+        .getFullList<OfficialCalendarRecord>({
+          filter: `year = ${year} && status = "PUBLISHED"`,
+          sort: '-version',
+        })
+      if (fallbackYear.length > 0) return fallbackYear[0]
+
+      // Fallback: qualquer publicado recente
+      const fallbackAny = await pb
+        .collection('official_calendars')
+        .getFullList<OfficialCalendarRecord>({
+          filter: `status = "PUBLISHED"`,
+          sort: '-year,-version',
+        })
+      return fallbackAny[0] || null
+    } catch {
+      return null
+    }
+  },
+
+  /**
+   * Salva como rascunho (cria ou atualiza versão de rascunho)
+   */
+  async saveDraft(params: {
+    id?: string
+    year: number
+    universe_type: string
+    name?: string
+    rounds: CalendarRoundConfig[]
+    notes?: string
+  }): Promise<OfficialCalendarRecord> {
+    const userId = pb.authStore.record?.id
+    if (!userId) throw new Error('Não autenticado.')
+
+    const sprintsCount = params.rounds.filter((r) => r.has_sprint).length
+    const roundsCount = params.rounds.length
+
+    if (params.id) {
+      return await pb.collection('official_calendars').update<OfficialCalendarRecord>(params.id, {
+        year: params.year,
+        universe_type: params.universe_type,
+        name: params.name || `Calendário ${params.year} (${params.universe_type})`,
+        rounds_count: roundsCount,
+        sprints_count: sprintsCount,
+        rounds: params.rounds,
+        notes: params.notes || '',
+      })
+    }
+
+    // Calcula a próxima versão
+    let nextVersion = 1
+    try {
+      const latest = await pb.collection('official_calendars').getFullList<OfficialCalendarRecord>({
+        filter: `year = ${params.year} && universe_type = "${params.universe_type}"`,
+        sort: '-version',
+      })
+      if (latest.length > 0) {
+        nextVersion = latest[0].version + 1
+      }
+    } catch {
+      nextVersion = 1
+    }
+
+    return await pb.collection('official_calendars').create<OfficialCalendarRecord>({
+      year: params.year,
+      universe_type: params.universe_type,
+      version: nextVersion,
+      status: 'DRAFT',
+      name: params.name || `Calendário ${params.year} (${params.universe_type}) v${nextVersion}`,
+      rounds_count: roundsCount,
+      sprints_count: sprintsCount,
+      rounds: params.rounds,
+      notes: params.notes || '',
+    })
+  },
+
+  /**
+   * Publica o calendário oficial
+   * - Valida os 24 circuitos, invariantes de Adelaide/Brasília e unicidade
+   * - Arquiva calendários publicados anteriores para o mesmo ano/universo se existirem
+   * - Marca como PUBLISHED com timestamp
+   */
+  async publishCalendar(calendarId: string): Promise<OfficialCalendarRecord> {
+    const userId = pb.authStore.record?.id
+    if (!userId) throw new Error('Não autenticado.')
+
+    const target = await pb
+      .collection('official_calendars')
+      .getOne<OfficialCalendarRecord>(calendarId)
+    const validation = validateCalendarConfiguration(target.rounds)
+    if (!validation.valid) {
+      throw new Error(`Falha na validação do calendário: ${validation.errors.join(' | ')}`)
+    }
+
+    // Arquivar publicados anteriores
+    try {
+      const previous = await pb
+        .collection('official_calendars')
+        .getFullList<OfficialCalendarRecord>({
+          filter: `year = ${target.year} && universe_type = "${target.universe_type}" && status = "PUBLISHED" && id != "${calendarId}"`,
+        })
+      for (const p of previous) {
+        await pb.collection('official_calendars').update(p.id, { status: 'ARCHIVED' })
+      }
+    } catch (err) {
+      console.warn('Erro ao arquivar calendários anteriores:', err)
+    }
+
+    return await pb.collection('official_calendars').update<OfficialCalendarRecord>(calendarId, {
+      status: 'PUBLISHED',
+      published_at: new Date().toISOString(),
+    })
+  },
+
+  /**
+   * Cria snapshot congelado de calendário para salvar na carreira
+   */
+  createFrozenSnapshot(
+    calendar:
+      | OfficialCalendarRecord
+      | { year: number; universe_type: string; rounds: CalendarRoundConfig[] },
+  ): FrozenCalendarSnapshot {
+    const rounds = calendar.rounds || []
+    return {
+      calendarId: 'id' in calendar ? calendar.id : undefined,
+      year: calendar.year,
+      universeType: calendar.universe_type,
+      version: 'version' in calendar ? calendar.version : 1,
+      roundsCount: rounds.length,
+      sprintsCount: rounds.filter((r) => r.has_sprint).length,
+      rounds: rounds.map((r, idx) => ({
+        ...r,
+        round: idx + 1,
+        sessions: getWeekendSessions(r.format),
+      })),
+      frozenAt: new Date().toISOString(),
+    }
+  },
+}

@@ -1,0 +1,390 @@
+/**
+ * APEX GP Manager 2.0 — Interactive Commands & Dynamic Execution Model (RACE-LIVE-02A)
+ *
+ * Especificação:
+ * - Processamento incremental e determinístico da corrida volta a volta.
+ * - Suporta comandos interativos do jogador durante a prova:
+ *   1. Chamar piloto para boxes (próxima passagem ou volta específica, composto novo selecionado, cancelar se pendente).
+ *   2. Gerenciamento de ritmo: POUCO_DESGASTE ('CONSERVATIVE'), EQUILIBRADO ('BALANCED'), MODO_ATAQUE ('AGGRESSIVE').
+ * - Preserva rigorosamente o determinismo: mesma seed + mesmo estado inicial + mesmos comandos = exatamente o mesmo resultado.
+ * - Registra rádio de equipe responsivo com confirmações, rejeições e status de execução.
+ * - Imutabilidade: comandos aplicados em volta V influenciam unicamente voltas >= V.
+ */
+
+import type { TyreCompound } from './raceEngine'
+
+export type TyreCompoundExtended = 'SOFT' | 'MEDIUM' | 'HARD' | 'INTERMEDIATE' | 'WET'
+
+export interface PhysicalTyreSet {
+  id: string
+  compound: TyreCompoundExtended
+  setNumber?: number
+  wearPct: number
+  lifePct?: number
+  condition?: 'NOVO' | 'POUCO_USO' | 'USADO' | 'MUITO_USO'
+  isNew?: boolean
+  isAvailable: boolean
+  allocatedToDriverId?: string
+  allocatedToCarIndex?: 1 | 2
+  lapsUsed: number
+}
+
+export interface PitStopRecord {
+  id: string
+  lap: number
+  driverId: string
+  driverShort: string
+  teamId: string
+  previousCompound: TyreCompoundExtended
+  installedCompound: TyreCompoundExtended
+  tyreSetId?: string
+  crewTimeS: number // Tempo da troca de pneus (variável por nível do Centro de Pit-Stop)
+  pitLaneLossS: number // Perda no pit lane
+  waitingTimeS?: number // Tempo de espera (double stack / tráfego nos boxes)
+  serviceError?: 'WHEEL_STUCK' | 'SLOW_STOP' | 'UNSAFE_RELEASE' | null
+  totalLossS: number // Perda total (crew + espera + pit lane)
+  isDoubleStack: boolean
+  timestamp: string
+}
+
+export type DecisionOrigin =
+  | 'RADIO_ORDER'
+  | 'PLANNED_STOP'
+  | 'DRIVER_REQUEST'
+  | 'WEATHER_FORECAST'
+  | 'SAFETY_CAR_WINDOW'
+
+// ===== RACE-STRATEGY-01: Estratégia pré-corrida canônica =====
+export interface StrategyStintPlan {
+  stintIndex: number
+  plannedStartLap: number // Stint 0 = largada (volta 1); stints seguintes = volta planejada da parada
+  plannedLaps?: number
+  paceMode?: PaceMode
+  compound: TyreCompoundExtended
+  tyreSetId?: string // Conjunto físico escolhido do inventário real
+}
+
+export interface DriverRaceStrategyPlan {
+  driverId: string
+  driverName?: string
+  carIndex: 1 | 2
+  paceMode: PaceMode
+  startingCompound?: TyreCompoundExtended
+  startingTyreSetId?: string
+  totalStints?: number
+  stints: StrategyStintPlan[]
+}
+
+export interface RaceStrategyPlan {
+  careerId: string
+  eventId: string
+  confirmedAt: string
+  drivers: DriverRaceStrategyPlan[]
+}
+
+/**
+ * RACE-STRATEGY-01 — Função canônica de compostos disponíveis no inventário físico
+ * do piloto. Única fonte de verdade para o motor interativo, modais e telas de
+ * estratégia: evita duplicações e dependências circulares (o modelo não importa
+ * o motor; o motor importa o modelo).
+ */
+export function computeAvailableCompounds(
+  state: Pick<InteractiveRaceSessionState, 'playerTyreInventory'> | undefined,
+  driverId: string,
+): TyreCompoundExtended[] {
+  if (!state?.playerTyreInventory) return []
+  const inv = state.playerTyreInventory[driverId] || []
+  const seen = new Set<TyreCompoundExtended>()
+  for (const s of inv) {
+    if (s.isAvailable) seen.add(s.compound)
+  }
+  return Array.from(seen)
+}
+
+export interface PendingPlayerDecision {
+  id: string
+  type:
+    | 'PIT_STOP_COMPOUND'
+    | 'TECHNICAL_ISSUE'
+    | 'WEATHER_CHANGE'
+    | 'TYRE_PUNCTURE'
+    | 'PLANNED_PIT'
+    | 'SPONTANEOUS_PIT_REQUEST'
+    | 'NEUTRALIZATION_PIT_OPPORTUNITY'
+    | 'INCIDENT_ALERT'
+  origin: DecisionOrigin
+  neutralizationType?: import('./raceIncidentModel').NeutralizationType
+  driverId: string
+  driverName: string
+  driverShort: string
+  carIndex: 1 | 2
+  lap: number
+  title: string
+  description: string
+  reason?: string // Ex: 'Desgaste elevado (>75%)', 'Chuva aumentando na pista', 'Perda repentina de aderência'
+  currentPosition?: number
+  gapToLeaderS?: number
+  currentCompound?: TyreCompoundExtended
+  currentWearPct?: number
+  suggestedCompound?: TyreCompoundExtended
+  availableCompounds?: TyreCompoundExtended[]
+  options?: Array<{
+    id: string
+    label: string
+    description?: string
+    compound?: TyreCompoundExtended
+    tyreSetId?: string
+    action: 'BOX_NOW' | 'DELAY_ONE_LAP' | 'CANCEL_OR_REJECT' | 'CHANGE_STRATEGY'
+  }>
+  resolved: boolean
+  resolvedAt?: string
+  chosenOptionId?: string
+  // INJURY-PAUSE-01: linha de estado do piloto em acidente (ileso/lesionado).
+  // Forma estruturada produzida pelo motor (raceInteractiveEngine.injuryLineFor)
+  // a partir do injuryRoster injetado; string mantida para compatibilidade.
+  injuryLine?:
+    | string
+    | {
+        driverId: string
+        severity: string
+        label: string
+        body: string
+        returnsAtRound: number
+        returnsAtSeason?: number
+      }
+}
+
+export interface TrackWeatherState {
+  condition: 'SECO' | 'CHUVA_LEVE' | 'CHUVA_MODERADA' | 'CHUVA_FORTE'
+  rainIntensityPct: number // 0 a 100%
+  trackWaterDepthMm: number // 0 a 10mm de água na pista
+  /** WEATHER-TYRE-02: Nível normalizado de água acumulada na pista 0.0 -> 1.0 */
+  trackWaterLevel?: number // 0.00-0.05 seco; 0.05-0.20 úmido; 0.20-0.45 molhado leve; 0.45-0.70 molhado; 0.70-1.00 muita água / risco aquaplanagem
+  /** WEATHER-TYRE-02: Estado canônico de precipitação */
+  precipitationState?: 'DRY' | 'DRIZZLE' | 'LIGHT_RAIN' | 'MODERATE_RAIN' | 'HEAVY_RAIN'
+  /** WEATHER-TYRE-02: Condição descritiva da pista */
+  trackWaterCondition?: 'SECA' | 'UMIDA' | 'MOLHADA_LEVE' | 'MOLHADA' | 'MUITO_MOLHADA'
+  dryLineFormationPct: number // 0 a 100% de trilho seco
+  drainageRate: number // capacidade de escoamento do asfalto (mm/volta)
+  airTempC: number
+  trackTempC: number
+  sectorGrip: [number, number, number] // Grip de 0.0 (alargado/gelo) a 1.0 (seco emborrachado)
+  weatherTrend?:
+    | 'STABLE'
+    | 'RAIN_APPROACHING'
+    | 'RAIN_INTENSIFYING'
+    | 'RAIN_EASING'
+    | 'TRACK_DRYING'
+  forecastRadar?: {
+    expectedRainInLaps: number | null // null se não há chuva prevista
+    expectedRainPeakIntensityPct: number
+    dryingEstimatedLaps: number | null
+    uncertaintyPct: number // margem de erro da previsão (ex: 15% a 25%)
+    forecastMessage: string
+  }
+  /** WEATHER-TYRE-01: Rastreamento do último estado de alerta emitido para evitar spam no rádio */
+  lastNotifiedWeatherPhase?:
+    | 'DRY'
+    | 'RAIN_APPROACHING'
+    | 'RAIN_STARTED'
+    | 'INTERMEDIATE_WINDOW'
+    | 'WET_WINDOW'
+    | 'RAIN_STOPPED'
+    | 'DRY_LINE_SLICK_WINDOW'
+}
+
+/**
+ * WEATHER-TYRE-01: Tabela canônica de multiplicadores de desgaste por composto e condição de pista.
+ * Centraliza os valores de desgaste para evitar inconsistências entre motor, UI e testes.
+ */
+export const CANONICAL_WEATHER_TYRE_WEAR_CONFIG = {
+  // Pneus de Chuva Extrema (WET)
+  WET: {
+    HEAVY_WATER_WEAR: 0.8, // w >= 2.5mm: condição ideal
+    MODERATE_WATER_WEAR: 1.3, // 1.0 <= w < 2.5mm: piso intermediário
+    DAMP_WATER_WEAR: 2.3, // 0.4 <= w < 1.0mm: pista secando (superaquecimento)
+    DRY_TRACK_WEAR: 3.0, // w < 0.4mm: pista seca (desgaste muito elevado)
+  },
+  // Intermediários (INTERMEDIATE)
+  INTERMEDIATE: {
+    TOO_WET_WEAR: 1.3, // w >= 2.8mm: água excessiva
+    GOLDEN_WINDOW_WEAR: 1.0, // 0.6 <= w < 2.8mm: janela ideal
+    NEAR_DRY_WEAR: 1.6, // 0.2 <= w < 0.6mm: pista quase seca
+    DRY_TRACK_WEAR: 2.5, // w < 0.2mm: pista seca (desgaste elevado)
+  },
+  // Slicks (SOFT, MEDIUM, HARD)
+  SLICK: {
+    TORRENTIAL_WEAR: 2.8, // w >= 2.5mm: delúvio (risco altíssimo, desgaste moderado a alto)
+    WET_TRACK_WEAR: 2.1, // 1.2 <= w < 2.5mm: pista molhada
+    DAMP_TRACK_WEAR: 1.5, // 0.4 <= w < 1.2mm: pista úmida
+    DRY_TRACK_WEAR: 1.0, // w < 0.4mm: condição nominal de piso seco
+  },
+} as const
+
+export type PaceMode = 'CONSERVATIVE' | 'BALANCED' | 'AGGRESSIVE'
+
+export type CommandType = 'CALL_BOX' | 'CANCEL_BOX' | 'SET_PACE' | 'RESOLVE_DECISION'
+
+export type CommandStatus = 'PENDING' | 'EXECUTED' | 'REJECTED' | 'CANCELLED'
+
+export interface DriverCommand {
+  id: string
+  careerId: string
+  eventId: string
+  driverId: string
+  driverName?: string
+  driverShort?: string
+  type: CommandType
+  targetLap: number // Volta em que a ordem foi expedida / deve surtir efeito
+  createdLap: number
+  status: CommandStatus
+  rejectionReason?: string
+  params: {
+    compound?: TyreCompound | TyreCompoundExtended
+    paceMode?: PaceMode
+    tyreSetId?: string
+    decisionId?: string
+    decisionOptionId?: string
+  }
+  timestamp: string
+}
+
+export interface LiveRadioMessage {
+  id: string
+  lap: number
+  channel: 'team' | 'driver1' | 'driver2' | 'race_control'
+  driverId?: string
+  speaker: 'ENGINEER' | 'DRIVER' | 'SYSTEM'
+  text: string
+  severity: 'info' | 'warn' | 'success' | 'error'
+  timestamp: string
+}
+
+export interface InteractiveDriverRuntimeState {
+  driverId: string
+  driverName: string
+  driverShort: string
+  driverNumber: number
+  teamId: string
+  teamName: string
+  teamCode: string
+  teamColor: string
+  isPlayerTeam: boolean
+  carIndex?: 1 | 2
+  // Atributos de performance
+  qualifyingPace: number
+  racePace: number
+  consistency: number
+  overtaking: number
+  defending: number
+  tyreManagement: number
+  starts: number
+  carPerformance: number
+  enginePower: number
+  engineReliability: number
+  // Estado dinâmico da corrida
+  startGridPos: number
+  currentPosition: number
+  currentCompound: TyreCompoundExtended
+  tyresUsed: TyreCompoundExtended[]
+  currentTyreSetId?: string
+  tyreAgeLaps: number
+  tyreWearPct: number
+  pitStopsDone: number
+  pitStopsHistory: PitStopRecord[]
+  pendingPitStop?: {
+    scheduledLap: number
+    targetCompound: TyreCompoundExtended
+    targetTyreSetId?: string
+    commandId?: string
+  }
+  isServingPitStop?: boolean
+  currentServingPitStop?: PitStopRecord
+  plannedStopsLaps: number[]
+  plannedCompounds: TyreCompoundExtended[]
+  currentPaceMode: PaceMode
+  lastSpontaneousRequestLap?: number // RACE-STRATEGY-01: cooldown da solicitação espontânea de parada
+  totalAccumulatedTimeS: number
+  currentLapTimeS: number
+  previousLapTimeS?: number
+  fastestLapS: number
+  gapToLeaderS: number
+  weatherState?: TrackWeatherState // Condição da pista percebida neste momento
+  status: 'FINISHED' | 'DNF_MECHANICAL' | 'DNF_COLLISION' | 'DNS'
+  dnfReason?: string
+  dnfLap?: number
+  damage?: import('./raceIncidentModel').CarDamageState
+  // CAR-COMPONENTS-01C3A: Desgaste e penalidade dos componentes aerodinâmicos instalados (início da sessão)
+  // PU-CONDITION-RACE-01: Condição mecânica efetiva da unidade de potência instalada
+  installedPuConditionPct?: number
+  installedPuComponentId?: string
+  installedFloorWearPct?: number
+  installedDiffuserWearPct?: number
+  aeroWearPenaltyS?: number
+  // SETUP-CAMBER-01E2A1: Cambagem no desempenho de GP e Sprint
+  camberLevel?: number
+  camberNetLapDeltaS?: number
+  // CHASSIS-BREAKDOWN-01: risco mecânico por volta das peças genéricas instaladas
+  // (gearbox, brakes, suspension, front_wing, rear_wing, sidepods) + o componente
+  // crítico que quebra quando o risco dispara. Mesmo modelo do batch (raceEngine).
+  genericComponentsRiskPerLap?: number
+  criticalGenericComponent?: string
+}
+
+export interface InteractiveRaceSessionState {
+  version: 2
+  careerId: string
+  eventId: string
+  circuitId: string
+  seed: string
+  totalLaps: number
+  currentSimulatedLap: number // Quantas voltas já foram calculadas
+  drivers: InteractiveDriverRuntimeState[]
+  commands: DriverCommand[]
+  radioMessages: LiveRadioMessage[]
+  playerTyreInventory: Record<string, PhysicalTyreSet[]> // driverId -> sets
+  spareWingsInventory?: Record<string, import('./raceIncidentModel').RedFlagPhysicalWingPart[]> // teamId ou driverId -> peças de asa sobressalentes
+  rulesetFrozen?: import('@/data/ruleset').FrozenRulesSnapshot // snapshot regulamentar da sessão
+  pendingDecisions: PendingPlayerDecision[]
+  weatherState?: TrackWeatherState
+  // INJURY-PAUSE-01: roster de lesões vigentes injetado pelo chamador (o motor
+  // não fala com o banco) — driverId -> registro de lesão do injuryService.
+  injuryRoster?: Record<string, unknown>
+  isSprintRace?: boolean // Indica se esta sessão interativa é a Corrida Sprint
+  strategyPlan?: RaceStrategyPlan // Estratégia confirmada pré-corrida (estado inicial canônico)
+  pitCenterLevels?: Record<string, number> // teamId -> nível do Centro de Pit-Stop (1..5)
+  pitStopHistory: PitStopRecord[]
+  activeYellowFlags?: import('./raceIncidentModel').YellowFlagState[]
+  activeNeutralization?: import('./raceIncidentModel').NeutralizationState
+  neutralizationsHistory?: import('./raceIncidentModel').NeutralizationState[]
+  activeRedFlag?: import('./raceIncidentModel').RedFlagState
+  redFlagsHistory?: import('./raceIncidentModel').RedFlagState[]
+  resumptionReceipts?: import('./raceIncidentModel').ResumptionReceipt[]
+  lastForcedRestartAtLap?: number // APEX-RACE-RED-01: Volta em que ocorreu retomada forçada
+  forcedRestartActive?: boolean // APEX-RACE-RED-01: Flag ativa indicando retomada sob condições adversas
+  forcedRestartWeatherCondition?: string // APEX-RACE-RED-01: Condição climática nominal no momento da retomada forçada
+  redFlagTyreReceipts?: import('./raceIncidentModel').RedFlagTyreChangeReceipt[]
+  redFlagRepairReceipts?: import('./raceIncidentModel').RedFlagRepairReceipt[]
+  terminationReceipt?: import('./raceIncidentModel').TerminationReceipt
+  incidentsHistory?: import('./raceIncidentModel').RaceIncidentRecord[]
+  fastestLap: {
+    driverId: string
+    driverName: string
+    teamName: string
+    lap: number
+    timeS: number
+  }
+  isFinished: boolean
+  isOfficialized: boolean
+  lapClassificationHistory?: Array<{
+    lap: number
+    order: Array<{
+      driverId: string
+      position: number
+      gapToLeaderS: number
+      totalAccumulatedTimeS: number
+      lapsCompleted: number
+      status: string
+    }>
+  }>
+}

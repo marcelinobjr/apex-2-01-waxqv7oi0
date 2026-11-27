@@ -1,29 +1,378 @@
-/* Main App Component - Handles routing (using react-router-dom), query client and other providers - use this file to add all routes */
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Toaster } from '@/components/ui/toaster'
 import { Toaster as Sonner } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import Index from './pages/Index'
-import NotFound from './pages/NotFound'
-import Layout from './components/Layout'
+import { AuthProvider } from '@/contexts/AuthContext'
+import ProtectedRoute from '@/components/ProtectedRoute'
+import Layout from '@/components/Layout'
+import Index from '@/pages/Index'
+import NotFound from '@/pages/NotFound'
+import { AdminPage } from '@/pages/AdminPage'
+import { MyPlanPage } from '@/pages/MyPlanPage'
+import { PublicCommercialPage } from '@/pages/PublicCommercialPage'
+import { AuthPage, TokenPage } from '@/pages/AuthPages'
+import {
+  CircuitsPage,
+  Dashboard,
+  DriversPage,
+  EnginesPage,
+  StructuresPage,
+  TeamsPage,
+} from '@/pages/GamePages'
+import { DriverAcademyPage } from '@/pages/DriverAcademyPage'
+import CreateCareerWizard from '@/pages/CreateCareerPage'
+import { CareersPage } from '@/pages/CareersPage'
+import { TeamHubPage } from '@/pages/TeamHubPage'
+import { TeamDriversPage } from '@/pages/TeamDriversPage'
+import { TeamCarPage } from '@/pages/TeamCarPage'
+import { TeamProjectsPage } from '@/pages/TeamProjectsPage'
+import { TeamProjectsPageWrapper } from '@/pages/TeamProjectsPageWrapper'
+import { TeamFacilitiesPage } from '@/pages/TeamFacilitiesPage'
+import { TeamFinancesPage } from '@/pages/TeamFinancesPage'
+import { SeasonPage } from '@/pages/SeasonPage'
+import PaddockNewsPage from '@/pages/PaddockNewsPage'
+import { OfficialResultPage } from '@/pages/OfficialResultPage'
+import { StandaloneRaceLivePage } from '@/pages/RaceLivePage'
+import { RaceLiveErrorBoundary } from '@/components/race/RaceLiveErrorBoundary'
+import { WeekendHubPage } from '@/pages/WeekendHubPage'
+import { OfflineCareerPage } from '@/pages/OfflineCareerPage'
+import { TransfersPage } from '@/pages/TransfersPage'
+import AcademySeriesPage from '@/pages/AcademySeriesPage'
+import FeederOverviewPage from '@/pages/FeederOverviewPage'
+import FeederCategoryPage from '@/pages/FeederCategoryPage'
+import { QaTesteAPage } from '@/pages/QaTesteAPage'
+import { QaRoster4bPage } from '@/pages/QaRoster4bPage'
+import { Roster2028PreviewPage } from '@/pages/Roster2028PreviewPage'
+import { SeasonRadarPage } from '@/pages/SeasonRadarPage'
 
-// ONLY IMPORT AND RENDER WORKING PAGES, NEVER ADD PLACEHOLDER COMPONENTS OR PAGES IN THIS FILE
-// AVOID REMOVING ANY CONTEXT PROVIDERS FROM THIS FILE (e.g. TooltipProvider, Toaster, Sonner)
-
-const App = () => (
-  <BrowserRouter>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES MUST BE ADDED HERE */}
-        </Route>
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-    </TooltipProvider>
-  </BrowserRouter>
+const Protected = ({ children }: { children: React.ReactNode }) => (
+  <ProtectedRoute>{children}</ProtectedRoute>
 )
 
-export default App
+const ProtectedAdmin = ({ children }: { children: React.ReactNode }) => (
+  <ProtectedRoute requireAdmin>{children}</ProtectedRoute>
+)
+export default function App() {
+  // Nota ASSETS-01: a geração do manifesto de assets (scripts/generate_manifest.js)
+  // é um passo de build/repositório e NÃO roda aqui — o app apenas consome assets
+  // via src/lib/assets.ts / src/data/driverResolver.ts.
+  return (
+    <BrowserRouter>
+      <TooltipProvider>
+        <AuthProvider>
+          <Toaster />
+          <Sonner richColors />
+          <Routes>
+            <Route element={<Layout />}>
+              <Route path="/" element={<Index />} />
+              <Route path="/login" element={<AuthPage mode="login" />} />
+              <Route path="/signup" element={<AuthPage mode="signup" />} />
+              <Route path="/verify-email" element={<TokenPage type="verify" />} />
+              <Route path="/forgot-password" element={<AuthPage mode="forgot" />} />
+              <Route path="/reset-password" element={<AuthPage mode="reset" />} />
+              <Route path="/confirm-email-change" element={<TokenPage type="email" />} />
+              <Route path="/offline/carreira" element={<OfflineCareerPage />} />
+              <Route
+                path="/painel"
+                element={
+                  <Protected>
+                    <Dashboard />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/transfers"
+                element={
+                  <Protected>
+                    <TransfersPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/categorias-base/academy"
+                element={
+                  <Protected>
+                    <AcademySeriesPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/academy"
+                element={
+                  <Protected>
+                    <AcademySeriesPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/pilotos"
+                element={
+                  <Protected>
+                    <DriversPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/admin/*"
+                element={
+                  <ProtectedRoute requireAdmin>
+                    <AdminPage />
+                  </ProtectedRoute>
+                }
+              />
+              {/* Alias defensivo para compatibilidade com links legados /adm */}
+              <Route path="/adm" element={<Navigate to="/admin" replace />} />
+              <Route path="/adm/*" element={<Navigate to="/admin" replace />} />
+              <Route path="/planos" element={<PublicCommercialPage />} />
+              <Route
+                path="/minha-conta/plano"
+                element={
+                  <ProtectedRoute>
+                    <MyPlanPage />
+                  </ProtectedRoute>
+                }
+              />{' '}
+              <Route
+                path="/carreiras"
+                element={
+                  <Protected>
+                    <CareersPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/carreira/nova"
+                element={
+                  <Protected>
+                    <CreateCareerWizard />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/equipe"
+                element={
+                  <Protected>
+                    <TeamHubPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/equipe/pilotos"
+                element={
+                  <Protected>
+                    <TeamDriversPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/equipe/carro"
+                element={
+                  <Protected>
+                    <TeamCarPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/equipe/projetos"
+                element={
+                  <Protected>
+                    <TeamProjectsPageWrapper />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/equipe/instalacoes"
+                element={
+                  <Protected>
+                    <TeamFacilitiesPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/equipe/financas"
+                element={
+                  <Protected>
+                    <TeamFinancesPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/temporada"
+                element={
+                  <Protected>
+                    <SeasonPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/noticias"
+                element={
+                  <Protected>
+                    <PaddockNewsPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/temporada/resultado/:eventId"
+                element={
+                  <Protected>
+                    <OfficialResultPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/temporada/fim-de-semana/:eventId"
+                element={
+                  <Protected>
+                    <WeekendHubPage />
+                  </Protected>
+                }
+              />
+              {/* RACE-LIVE-ERR-01: boundary de render — exceção no painel live mostra
+                  mensagem legível e nunca derruba a árvore (tela preta). */}
+              <Route
+                path="/temporada/corrida-live/:eventId"
+                element={
+                  <Protected>
+                    <RaceLiveErrorBoundary>
+                      <StandaloneRaceLivePage />
+                    </RaceLiveErrorBoundary>
+                  </Protected>
+                }
+              />
+              {/* Alias defensivo para compatibilidade com links legados */}
+              <Route
+                path="/corrida-live/:eventId"
+                element={
+                  <Protected>
+                    <RaceLiveErrorBoundary>
+                      <StandaloneRaceLivePage />
+                    </RaceLiveErrorBoundary>
+                  </Protected>
+                }
+              />
+              <Route
+                path="/circuitos"
+                element={
+                  <Protected>
+                    <CircuitsPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/equipes"
+                element={
+                  <Protected>
+                    <TeamsPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/transfers"
+                element={
+                  <Protected>
+                    <TransfersPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/transferencias"
+                element={
+                  <Protected>
+                    <TransfersPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/categorias-base"
+                element={
+                  <Protected>
+                    <FeederOverviewPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/categorias-base/f2"
+                element={
+                  <Protected>
+                    <FeederCategoryPage tier="F2" />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/categorias-base/f3"
+                element={
+                  <Protected>
+                    <FeederCategoryPage tier="F3" />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/academy"
+                element={
+                  <Protected>
+                    <AcademySeriesPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/pilotos"
+                element={
+                  <Protected>
+                    <DriversPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/motores"
+                element={
+                  <Protected>
+                    <EnginesPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/estruturas"
+                element={
+                  <Protected>
+                    <StructuresPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/academia"
+                element={
+                  <Protected>
+                    <DriverAcademyPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/equipe/academia"
+                element={
+                  <Protected>
+                    <DriverAcademyPage />
+                  </Protected>
+                }
+              />
+            </Route>
+            {/* APEX-ROSTER-2028-01 — TESTE A: rota de QA (execução real da suíte
+                ADG-01..17 no navegador, fixtures 100% em memória — sem auth,
+                sem ler dados da carreira real). */}
+            <Route path="/qa/teste-a" element={<QaTesteAPage />} />
+            {/* APEX-ROSTER-2028-01 — ETAPA 4A: preview READ-ONLY da regularização
+                de elencos 2028 (auditoria sem escrita, sem decisões automáticas
+                sobre a Audi; sem tocar a carreira real dz6x70tw5ce3vbr). */}
+            <Route path="/roster-2028" element={<Roster2028PreviewPage />} />
+            <Route path="/radar-temporada" element={<SeasonRadarPage />} />
+            {/* APEX-ROSTER-2028-01 — ETAPA 4B: QA da regularização contratual 2028
+                (suíte RRG2B-01..07 em memória + provas contra o hook real; sem auth). */}
+            <Route path="/qa/roster-4b" element={<QaRoster4bPage />} />
+            <Route path="/inicio" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </AuthProvider>
+      </TooltipProvider>
+    </BrowserRouter>
+  )
+}

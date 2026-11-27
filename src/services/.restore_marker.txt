@@ -1,0 +1,9 @@
+/**
+ * APEX GP MANAGER 2.0 — TAREFA OFFLINE-GP-01 (STEP 9)
+ *
+ * Regras de Ouro:
+ * - O GP offline é uma operação atômica: iniciar, completar, persistir via outbox.
+ * - Zero escrita remota direta durante a corrida.
+ * - Homologação canônica via resultAuthorityService.
+ * - Idempotência por chave determinística.
+ */

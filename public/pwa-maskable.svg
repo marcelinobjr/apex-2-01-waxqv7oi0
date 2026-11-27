@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg-mask" cx="50%" cy="45%" r="70%">
+      <stop offset="0%" stop-color="#142129" />
+      <stop offset="60%" stop-color="#0a0d12" />
+      <stop offset="100%" stop-color="#06080b" />
+    </radialGradient>
+
+    <linearGradient id="em-glow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="50%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+
+    <linearGradient id="red-accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ff2a24" />
+      <stop offset="100%" stop-color="#dc2626" />
+    </linearGradient>
+
+    <linearGradient id="silver-fill" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#cbd5e1" />
+    </linearGradient>
+  </defs>
+
+  <!-- Full bleed background for safe area mask cropping -->
+  <rect width="512" height="512" fill="url(#bg-mask)" />
+
+  <!-- Safe area content zone: 10% (51px) to 90% (460px) circle safe zone -->
+  <!-- Centered Apex Monogram "A" scaled down to fit inside 80% circle (diameter 410px) -->
+  <g transform="translate(256, 230) scale(0.82) translate(-256, -220)">
+    <!-- Left leg of A -->
+    <polygon points="256,70 216,70 128,310 184,310 210,240 274,240" fill="url(#silver-fill)" />
+
+    <!-- Right leg of A -->
+    <polygon points="256,70 296,70 384,310 328,310 302,240 248,240" fill="url(#silver-fill)" />
+
+    <!-- Inner counter cut -->
+    <polygon points="256,128 224,216 288,216" fill="#0a0d12" />
+
+    <!-- Speed emerald chevron -->
+    <polygon points="176,224 336,224 322,192 190,192" fill="url(#em-glow)" />
+
+    <!-- Red winglet vertex -->
+    <polygon points="256,56 284,96 228,96" fill="url(#red-accent)" />
+  </g>
+
+  <!-- Starting lights motif positioned safely -->
+  <g transform="translate(196, 345) scale(0.9)">
+    <circle cx="16" cy="12" r="7" fill="#dc2626" opacity="0.9" />
+    <circle cx="44" cy="12" r="7" fill="#dc2626" opacity="0.9" />
+    <circle cx="72" cy="12" r="7" fill="#10b981" />
+    <circle cx="100" cy="12" r="7" fill="#10b981" />
+    <circle cx="128" cy="12" r="7" fill="#10b981" />
+  </g>
+
+  <!-- Text within safe zone -->
+  <text x="256" y="395" text-anchor="middle" font-family="'Rajdhani', 'Inter', -apple-system, sans-serif" font-weight="700" font-size="28" letter-spacing="3" fill="#f3f4f6">
+    GP <tspan fill="url(#em-glow)">MANAGER</tspan> <tspan fill="#ffb800">2.0</tspan>
+  </text>
+</svg>

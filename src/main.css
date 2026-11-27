@@ -1,290 +1,1539 @@
-/* Global styles - Theme, font, utilities, animations and global components */
-
-/* CHANGE THE FONT BELOW TO WHATEVER YOU WANT */
-@import url('https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,100..900;1,100..900&display=swap');
-
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@500;600;700&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    /* Change the colors to match the design system */
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-
-    --primary: 222.2 84% 4.9%;
-    --primary-foreground: 210 40% 98%;
-
-    --secondary: 210 40% 98%;
-    --secondary-foreground: 222.2 84% 4.9%;
-
-    --muted: 210 40% 98%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-
-    --accent: 210 40% 98%;
-    --accent-foreground: 222.2 84% 4.9%;
-
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
-
-    --radius: 0.5rem;
-
-    --sidebar-background: 0 0% 98%;
-
-    --sidebar-foreground: 222.2 84% 4.9%;
-
-    --sidebar-primary: 222.2 84% 4.9%;
-
-    --sidebar-primary-foreground: 0 0% 100%;
-
-    --sidebar-accent: 210 40% 98%;
-
-    --sidebar-accent-foreground: 222.2 84% 4.9%;
-
-    --sidebar-border: 214.3 31.8% 91.4%;
-
-    --sidebar-ring: 222.2 84% 4.9%;
-
-    --chart-1: 34 100% 44%;
-    --chart-2: 189 100% 38%;
-    --chart-3: 209 100% 32%;
-    --chart-4: 42 100% 50%;
-    --chart-5: 33 100% 50%;
+    --background: 216 29% 5%;
+    --foreground: 216 24% 97%;
+    --card: 215 27% 11%;
+    --card-foreground: 216 24% 97%;
+    --popover: 215 27% 11%;
+    --popover-foreground: 216 24% 97%;
+    --primary: 2 100% 44%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 215 25% 16%;
+    --secondary-foreground: 216 24% 97%;
+    --muted: 215 25% 16%;
+    --muted-foreground: 214 15% 66%;
+    --accent: 43 100% 50%;
+    --accent-foreground: 216 29% 5%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 24% 19%;
+    --input: 214 24% 19%;
+    --ring: 43 100% 50%;
+    --radius: 0.375rem;
   }
-
-  .dark {
-    /* Change the colors to match the design system consistent with the dark mode */
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 84% 4.9%;
-
-    --secondary: 222.2 84% 4.9%;
-    --secondary-foreground: 210 40% 98%;
-
-    --muted: 222.2 84% 4.9%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-
-    --accent: 222.2 84% 4.9%;
-    --accent-foreground: 210 40% 98%;
-
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 222.2 84% 4.9%;
-    --input: 222.2 84% 4.9%;
-    --ring: 214.3 31.8% 91.4%;
-    --sidebar-background: 222.2 84% 4.9%;
-    --sidebar-foreground: 210 40% 98%;
-    --sidebar-primary: 222.2 84% 4.9%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 222.2 84% 4.9%;
-    --sidebar-accent-foreground: 210 40% 98%;
-    --sidebar-border: 222.2 84% 4.9%;
-    --sidebar-ring: 222.2 84% 4.9%;
-
-    --chart-1: 270 100% 44%;
-    --chart-2: 164 100% 38%;
-    --chart-3: 43 100% 32%;
-    --chart-4: 340 100% 50%;
-    --chart-5: 10 100% 50%;
+  * {
+    @apply border-border;
   }
-
-  /* NEVER REMOVE THIS */
+  html {
+    scroll-behavior: smooth;
+    background: #0a0d12;
+    /* Suporte a tela cheia e notch no iOS/Android PWA */
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: Inter, sans-serif;
+    margin: 0;
+    overflow-x: hidden;
+    /* Prevenir rolagem elástica estranha ao puxar no iOS standalone */
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  .eyebrow,
+  button,
+  a {
+    font-family: Rajdhani, sans-serif;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible {
+    outline: 2px solid #ffb800 !important;
+    outline-offset: 3px;
+  }
   section[aria-label='Notifications alt+T'] {
     padding: 0 !important;
     margin: 0 !important;
   }
 }
 
-@layer utilities {
-  /* KEEP ALL THE ANIMATIONS CLASSES THAT ARE USED BELOW */
-  @keyframes accordion-down {
-    from {
-      height: 0;
-    }
-    to {
-      height: var(--radix-accordion-content-height);
-    }
+@keyframes kenburns {
+  from {
+    transform: scale(1);
   }
-
-  @keyframes accordion-up {
-    from {
-      height: var(--radix-accordion-content-height);
-    }
-    to {
-      height: 0;
-    }
+  to {
+    transform: scale(1.08);
   }
-
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
+}
+@keyframes lights {
+  0%,
+  100% {
+    opacity: 0.25;
+    box-shadow: none;
   }
-
-  @keyframes fade-out {
-    from {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
-    }
+  45%,
+  75% {
+    opacity: 1;
+    box-shadow: 0 0 20px #e10600;
   }
-
-  @keyframes fade-in-up {
-    from {
-      transform: translateY(10px);
-      opacity: 0;
-    }
-    to {
-      transform: translateY(0);
-      opacity: 1;
-    }
+}
+@keyframes speedline {
+  from {
+    transform: translateX(-120%) skewX(-18deg);
   }
-
-  @keyframes fade-in-down {
-    from {
-      transform: translateY(-10px);
-      opacity: 0;
-    }
-    to {
-      transform: translateY(0);
-      opacity: 1;
-    }
+  to {
+    transform: translateX(220%) skewX(-18deg);
   }
-
-  @keyframes fade-out-up {
-    from {
-      transform: translateY(0);
-      opacity: 1;
-    }
-    to {
-      transform: translateY(-10px);
-      opacity: 0;
-    }
+}
+@keyframes stagger {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
   }
-
-  @keyframes fade-out-down {
-    from {
-      transform: translateY(0);
-      opacity: 1;
-    }
-    to {
-      transform: translateY(10px);
-      opacity: 0;
-    }
+  to {
+    opacity: 1;
+    transform: none;
   }
+}
 
-  @keyframes slide-up {
-    from {
-      transform: translateY(10px);
-      opacity: 0;
-    }
-    to {
-      transform: translateY(0);
-      opacity: 1;
-    }
+.app-shell {
+  /* MOBILE-VIEWPORT-01 (22/11/2026) — TELA PRETA NO CELULAR.
+   *
+   * No celular, `100vh` conta a área que o navegador reserva para a barra de
+   * endereço/barra inferior. Quando essa barra aparece ou some durante a rolagem,
+   * o elemento fica mais alto que a área visível e a parte de baixo — onde estão
+   * os botões de ação — sai da tela. É o sintoma relatado: "telas pretas no celular".
+   *
+   * `100dvh` é a altura REALMENTE visível, e se ajusta quando a barra aparece.
+   * O `100vh` fica como fallback para navegadores antigos que não conhecem `dvh`.
+   */
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #0a0d12;
+  position: relative;
+}
+.app-background {
+  position: fixed;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  z-index: 0;
+}
+.navbar {
+  position: fixed;
+  z-index: 50;
+  top: env(safe-area-inset-top, 0px);
+  left: 0;
+  right: 0;
+  height: 76px;
+  transition: 0.18s;
+}
+.navbar-solid {
+  background: rgba(10, 13, 18, 0.9);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid #242e3b;
+}
+.nav-inner {
+  height: 100%;
+  max-width: 1280px;
+  margin: auto;
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  gap: 40px;
+}
+.brand {
+  display: flex;
+  width: 185px;
+  height: 52px;
+  align-items: center;
+  flex-shrink: 0;
+}
+.brand img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.desktop-nav {
+  display: flex;
+  gap: 28px;
+  margin-left: auto;
+}
+.desktop-nav a {
+  color: #9aa6b5;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+  font-size: 14px;
+  transition: 0.18s;
+}
+.desktop-nav a:hover,
+.desktop-nav a.active {
+  color: #fff;
+}
+.desktop-nav a.active {
+  position: relative;
+}
+.desktop-nav a.active:after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -27px;
+  height: 2px;
+  background: #e10600;
+}
+.nav-actions {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+.user-button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: #f5f7fa;
+  font-weight: 600;
+}
+.user-button [data-radix-avatar-root] {
+  width: 34px;
+  height: 34px;
+}
+.dark-menu,
+.technical-panel {
+  background: #141a23 !important;
+  color: #f5f7fa !important;
+  border: 1px solid #242e3b !important;
+}
+.mobile-menu-button {
+  display: none;
+  color: #fff;
+  margin-left: 12px;
+}
+.mobile-drawer {
+  position: fixed;
+  inset: 0 25% 0 0;
+  background: #0a0d12;
+  z-index: 80;
+  /* Safe areas: conteúdo inicial abaixo do notch/status bar do celular. */
+  padding: calc(24px + env(safe-area-inset-top, 0px)) 24px
+    calc(24px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  border-right: 1px solid #e10600;
+}
+.mobile-drawer > button {
+  align-self: flex-end;
+}
+.mobile-drawer > a:not(.brand),
+.mobile-drawer-scroll > a {
+  font-size: 22px;
+  color: #fff;
+  text-transform: uppercase;
+  animation: stagger 0.35s both;
+}
+/* DRAWER-SCROLL-01 — menu lateral (drawer) rolável no celular.            */
+/* Pedido do usuário: "consegue colocar uma barra rolante nesta aba".       */
+/* O drawer é flex-column; sem max-height o excedente (Circuitos,           */
+/* Equipes, Transfers…) ficava CORTADO sem forma de rolar. A lista agora    */
+/* rola dentro do drawer: marca e botão fechar permanecem fixos.            */
+.mobile-drawer-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* Garante que a lista nunca ultrapasse o drawer (inclui safe areas). */
+  max-height: 100%;
+  overflow-y: auto;
+  /* Rolagem por gesto contida no menu — não propaga para a página atrás. */
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  /* Compensa a borda vermelha à direita para o polegar não colar nela. */
+  padding-right: 10px;
+  /* Safe areas: última opção acessível mesmo com notch/gesto do sistema. */
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+.app-main {
+  /* LAYOUT-STACKING-FIX-01 (24/11/2026) — REGRA FINAL do .app-main:
+   *
+   * position:relative SEM z-index. Os dois lados da história:
+   *
+   * 1) PRECISA de position:relative (v0.0.3xx→v0.0.821 tinha; v0.0.822 removeu):
+   *    sem position, o main fica estático e o .app-background (fixed, z-index:0,
+   *    degradê escuro sobre a foto do pit-wall) pinta POR CIMA de todo o
+   *    conteúdo de todas as páginas do layout ("tudo escuro" em /noticias,
+   *    /categorias-base etc., não clicável).
+   *
+   * 2) NUNCA pode ter z-index (PIT-DECISION-NATIVE-03): position:relative
+   *    sozinho NÃO cria stacking context — a camada fixed nativa z-9999 dos
+   *    boxes da corrida vive no contexto do root e cobre a navbar (fixed,
+   *    z-50) por construção (9999 > 50). Com z-index aqui, o contexto do main
+   *    (z < 50) pintaria o "Fechar" ATRÁS da barra APEX no celular.
+   *
+   * Suíte run_pit_decision_native_suite.mjs P10 valida exatamente isso.
+   *
+   * Altura mínima estável (dvh): o main não encolhe quando o conteúdo muda de
+   * tela, o que parava o rodapé de "pular" e dava impressão de redimensionamento. */
+  position: relative;
+  min-height: max(70vh, calc(100dvh - 160px));
+  padding-top: calc(76px + env(safe-area-inset-top, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.footer {
+  position: relative;
+  z-index: 2;
+  min-height: 68px;
+  padding: 12px 4vw calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid #242e3b;
+  background: #0a0d12;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #9aa6b5;
+  font-size: 12px;
+}
+.footer .brand {
+  width: 44px;
+  height: 36px;
+}
+.landing-main {
+  position: relative;
+}
+.hero {
+  height: 100vh;
+  min-height: 680px;
+  background-size: cover;
+  background-position: center;
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+.hero:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.1) 60%, #0a0d12 100%);
+}
+.hero-copy {
+  position: relative;
+  z-index: 2;
+  width: min(760px, 80vw);
+  margin-left: max(6vw, calc((100vw - 1280px) / 2));
+  padding-top: 50px;
+}
+.hero-logo {
+  width: 420px;
+  height: 120px;
+  object-fit: contain;
+  object-position: left center;
+  margin: 20px 0 8px;
+}
+.hero h1 {
+  font-size: clamp(44px, 5.5vw, 78px);
+  line-height: 0.89;
+  letter-spacing: 0.02em;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin: 0;
+}
+.hero h1 span,
+.dash-welcome h1 span {
+  color: #e10600;
+}
+.hero-copy > p:not(.eyebrow) {
+  color: #b9c1cb;
+  font-size: 17px;
+  max-width: 580px;
+  margin: 24px 0;
+}
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: #ffb800;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.hero-buttons {
+  display: flex;
+  gap: 12px;
+}
+.hero-buttons a,
+.final-cta a {
+  min-width: 155px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+.starting-lights {
+  display: flex;
+  gap: 8px;
+}
+.starting-lights i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #e10600;
+  animation: lights 1.4s both;
+}
+.speed-lines {
+  position: absolute;
+  z-index: 1;
+  left: 15%;
+  top: 33%;
+  width: 38%;
+  height: 4px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: speedline 1.15s 0.5s both;
+}
+.hero-stat {
+  position: absolute;
+  z-index: 2;
+  right: 6vw;
+  bottom: 14%;
+  border-left: 2px solid #e10600;
+  padding: 5px 0 5px 18px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.hero-stat strong {
+  font: 700 48px Rajdhani;
+}
+.hero-stat span {
+  font: 600 12px Rajdhani;
+  text-transform: uppercase;
+  color: #9aa6b5;
+  letter-spacing: 0.08em;
+}
+.scroll-hint {
+  position: absolute;
+  z-index: 3;
+  bottom: 25px;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 600 10px Rajdhani;
+  letter-spacing: 0.2em;
+  color: #9aa6b5;
+}
+.scroll-hint span {
+  color: #e10600;
+  margin-left: 8px;
+}
+.modules-section {
+  padding: 110px max(5vw, calc((100vw - 1280px) / 2));
+  background: #0a0d12;
+}
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-bottom: 34px;
+}
+.section-heading h2,
+.final-cta h2,
+.highlight-heading h2 {
+  font-size: 38px;
+  margin: 4px 0;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.section-heading > p {
+  color: #9aa6b5;
+  max-width: 420px;
+}
+.module-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+}
+.module-card {
+  height: 370px;
+  position: relative;
+  text-align: left;
+  overflow: hidden;
+  border: 1px solid #242e3b;
+  border-radius: 6px;
+  animation: stagger 0.5s both;
+  transition: 0.18s;
+}
+.module-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  border-top: 2px solid #e10600;
+}
+.module-card > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: 0.4s;
+}
+.module-card:hover > img {
+  transform: scale(1.05);
+}
+.module-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 20%, rgba(10, 13, 18, 0.95));
+}
+.module-icon {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  display: grid;
+  place-items: center;
+  background: rgba(10, 13, 18, 0.6);
+}
+.module-info {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 18px;
+}
+.module-info span {
+  font: 600 11px Rajdhani;
+  color: #ffb800;
+  text-transform: uppercase;
+}
+.module-info h3 {
+  font-size: 26px;
+  text-transform: uppercase;
+  margin: 3px 0;
+}
+.module-info p {
+  font: 600 12px Rajdhani;
+  color: #9aa6b5;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.crest-strip {
+  padding: 54px 0;
+  background: #10151c;
+  border-block: 1px solid #242e3b;
+  text-align: center;
+  overflow: hidden;
+}
+.crest-marquee {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  margin-top: 30px;
+  min-width: max-content;
+}
+.crest-marquee img {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  filter: grayscale(0.3);
+  transition: 0.18s;
+}
+.crest-marquee img:hover {
+  filter: none;
+  transform: scale(1.12);
+}
+/* APEX-PERF-08: emblemas vêm do sprite sheet (1 arquivo de 139 KB em vez de
+   20 JPG somando 5,95 MB). A célula é recortada por background-position. */
+.crest-sprite {
+  display: block;
+  width: 64px;
+  height: 64px;
+  background-repeat: no-repeat;
+  filter: grayscale(0.3);
+  transition: 0.18s;
+}
+.crest-sprite:hover {
+  filter: none;
+  transform: scale(1.12);
+}
+.final-cta {
+  padding: 74px max(5vw, calc((100vw - 1280px) / 2));
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  background: linear-gradient(90deg, #161c25, #0a0d12);
+  border-top: 2px solid #e10600;
+}
+.final-cta img {
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+}
+.final-cta .button,
+.final-cta > a {
+  margin-left: auto;
+}
+.auth-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1.08fr 0.92fr;
+  background: #0a0d12;
+}
+.auth-visual {
+  background-size: cover;
+  background-position: center;
+  position: relative;
+  padding: 44px 5vw;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.auth-visual > a img {
+  width: 260px;
+  height: 80px;
+  object-fit: contain;
+}
+.auth-visual h2 {
+  font-size: clamp(38px, 4vw, 62px);
+  line-height: 0.92;
+}
+.auth-visual h2 span {
+  color: #e10600;
+}
+.auth-visual p {
+  color: #b4becb;
+  max-width: 480px;
+}
+.auth-visual small {
+  font: 600 10px Rajdhani;
+  letter-spacing: 0.18em;
+  color: #6e7886;
+}
+.auth-form-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding: 80px 9vw;
+}
+.back-link {
+  position: absolute;
+  left: 40px;
+  top: 35px;
+  color: #9aa6b5;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.auth-form {
+  width: 100%;
+  max-width: 430px;
+}
+.auth-heading svg {
+  color: #e10600;
+}
+.auth-heading h1 {
+  font-size: 42px;
+  margin: 8px 0 0;
+}
+.auth-heading > span {
+  color: #9aa6b5;
+}
+.field {
+  margin-top: 23px;
+}
+.field label {
+  display: block;
+  font: 600 13px Rajdhani;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+}
+.field input,
+.auth-form input {
+  background: #111720;
+  border-color: #2b3543;
+  height: 48px;
+}
+.field small,
+.form-error {
+  color: #ef4444;
+  font-size: 12px;
+  margin-top: 5px;
+  display: block;
+}
+.form-error {
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  padding: 10px;
+}
+.password-input {
+  position: relative;
+}
+.password-input button {
+  position: absolute;
+  right: 12px;
+  top: 13px;
+  color: #8994a3;
+}
+.password-input svg {
+  width: 20px;
+}
+.strength {
+  margin-top: 12px;
+  display: flex;
+  justify-content: space-between;
+  color: #9aa6b5;
+  font-size: 11px;
+}
+.strength div {
+  display: flex;
+  gap: 4px;
+}
+.strength i {
+  width: 42px;
+  height: 3px;
+  background: #29313d;
+}
+.strength i.active {
+  background: #ffb800;
+}
+.form-links {
+  display: flex;
+  justify-content: space-between;
+  margin: 20px 0;
+  color: #9aa6b5;
+  font-size: 12px;
+}
+.form-links label {
+  display: flex;
+  gap: 7px;
+}
+.form-links input {
+  height: auto;
+}
+.form-links a,
+.switch-auth a {
+  color: #ffb800;
+}
+.auth-form > button {
+  width: 100%;
+  margin-top: 25px;
+  text-transform: uppercase;
+}
+.switch-auth {
+  text-align: center;
+  color: #9aa6b5;
+  font-size: 13px;
+  margin-top: 20px;
+}
+.token-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, #202a38, #0a0d12);
+}
+.token-card {
+  width: min(440px, 90vw);
+  padding: 45px;
+  background: #141a23;
+  border: 1px solid #242e3b;
+  text-align: center;
+}
+.token-card > svg {
+  width: 55px;
+  height: 55px;
+  color: #22c55e;
+}
+.token-card h1 {
+  font-size: 34px;
+}
+.token-card p {
+  color: #9aa6b5;
+}
+.token-card button {
+  width: 100%;
+  margin: 15px 0;
+}
+.token-card a {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  color: #ffb800;
+}
+.dashboard,
+.catalog-page {
+  max-width: 1280px;
+  margin: auto;
+  padding: 65px 28px 90px;
+}
+.dash-welcome {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.dash-welcome h1,
+.page-header h1 {
+  font-size: 48px;
+  text-transform: uppercase;
+  margin: 5px 0;
+  line-height: 1;
+}
+.dash-welcome > div > p:last-child,
+.page-header > p:last-child {
+  color: #9aa6b5;
+}
+.dash-avatar {
+  width: 72px !important;
+  height: 72px !important;
+  border: 2px solid #e10600;
+}
+.dashboard-lights {
+  margin: 32px 0;
+}
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+}
+.summary-card {
+  height: 245px;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #242e3b;
+  border-radius: 6px;
+  animation: stagger 0.5s both;
+  transition: 0.18s;
+}
+.summary-card:hover {
+  transform: translateY(-4px);
+  border-top: 2px solid #e10600;
+}
+.summary-card > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.summary-card > div {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.05), #0a0d12);
+}
+.summary-card > svg {
+  position: absolute;
+  top: 15px;
+  left: 15px;
+  color: #ffb800;
+}
+.summary-card > svg:last-child {
+  left: auto;
+  right: 15px;
+  top: auto;
+  bottom: 20px;
+}
+.summary-card p {
+  position: absolute;
+  bottom: 14px;
+  left: 16px;
+}
+.summary-card strong {
+  display: block;
+  font: 700 35px Rajdhani;
+}
+.summary-card span {
+  font: 600 13px Rajdhani;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #9aa6b5;
+}
+.highlight-heading {
+  margin: 75px 0 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.highlight-heading > svg {
+  color: #ffb800;
+  width: 38px;
+  height: 38px;
+}
+.circuit-highlights {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 15px;
+}
+.circuit-highlights a {
+  background: #141a23;
+  border: 1px solid #242e3b;
+  padding-bottom: 18px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.circuit-summary-card .circuit-summary-media {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 135px;
+  background: #ffffff;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid #242e3b;
+  z-index: 0;
+}
+.circuit-summary-card .circuit-summary-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: 0.3s transform;
+}
+.circuit-summary-card:hover .circuit-summary-media img {
+  transform: scale(1.06);
+}
+.module-card.circuit-summary-card .circuit-summary-media {
+  height: 215px;
+}
+.circuit-highlight-media {
+  background: #ffffff;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid #242e3b;
+}
+.circuit-highlights img {
+  width: 100%;
+  height: 220px;
+  object-fit: contain;
+  background: transparent;
+}
+.circuit-highlights span,
+.circuit-highlights h3,
+.circuit-highlights p {
+  margin-left: 18px;
+  margin-right: 18px;
+}
+.circuit-highlights span {
+  font-size: 11px;
+  color: #e10600;
+}
+.circuit-highlights h3 {
+  font-size: 24px;
+  text-transform: uppercase;
+  margin-top: 5px;
+  margin-bottom: 0;
+}
+.circuit-highlights p {
+  color: #9aa6b5;
+  font-size: 13px;
+}
+.page-header {
+  border-left: 3px solid #e10600;
+  padding-left: 22px;
+  margin-bottom: 40px;
+}
+.catalog-toolbar {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  padding: 14px;
+  background: rgba(20, 26, 35, 0.93);
+  border: 1px solid #242e3b;
+  position: sticky;
+  top: 76px;
+  z-index: 15;
+}
+.catalog-toolbar > label {
+  position: relative;
+  width: 300px;
+}
+.catalog-toolbar label > svg {
+  position: absolute;
+  left: 12px;
+  top: 11px;
+  color: #718094;
+}
+.catalog-toolbar input {
+  padding-left: 40px;
+  background: #0d1118;
+}
+.catalog-toolbar label > button {
+  position: absolute;
+  right: 10px;
+  top: 11px;
+}
+.filter-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: auto;
+  flex: 1;
+}
+.filter-chips button {
+  white-space: nowrap;
+  padding: 7px 11px;
+  border: 1px solid #303a48;
+  color: #9aa6b5;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+.filter-chips button.active {
+  background: #e10600;
+  border-color: #e10600;
+  color: #fff;
+}
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 15px;
+  margin-top: 24px;
+}
+.catalog-card {
+  background: #141a23;
+  border: 1px solid #242e3b;
+  border-radius: 6px;
+  overflow: hidden;
+  text-align: left;
+  animation: stagger 0.45s both;
+  transition: 0.18s;
+  position: relative;
+}
+.catalog-card:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 100%;
+  top: 0;
+  height: 2px;
+  background: var(--accent);
+  z-index: 3;
+  transition: 0.18s;
+}
+.catalog-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+}
+.catalog-card:hover:before {
+  right: 0;
+}
+.card-media {
+  height: 210px;
+  background: #18202b;
+  position: relative;
+  overflow: hidden;
+}
+.card-media.circuit-media {
+  background: #ffffff;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: 0.3s;
+}
+.card-media.circuit-media img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.catalog-card:hover .card-media img {
+  transform: scale(1.04);
+}
+.card-media > span {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  background: #0a0d12;
+  color: #ffb800;
+  border: 1px solid #3a4554;
+  padding: 5px 8px;
+  font: 700 12px Rajdhani;
+}
+.card-body {
+  padding: 17px;
+}
+.card-body > p {
+  color: #9aa6b5;
+  font: 600 10px Rajdhani;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.card-body h2 {
+  font-size: 22px;
+  text-transform: uppercase;
+  margin: 3px 0 15px;
+}
+.mini-stats {
+  display: flex;
+  border-top: 1px solid #242e3b;
+  padding-top: 12px;
+  gap: 16px;
+}
+.mini-stats span {
+  display: flex;
+  flex-direction: column;
+}
+.mini-stats small {
+  font-size: 9px;
+  color: #778392;
+  text-transform: uppercase;
+}
+.mini-stats strong {
+  font: 600 13px Rajdhani;
+}
+.empty-result {
+  text-align: center;
+  padding: 70px;
+  color: #9aa6b5;
+}
+.detail-sheet {
+  background: #10151c !important;
+  color: #f5f7fa !important;
+  border-color: #242e3b !important;
+  width: min(520px, 100vw) !important;
+}
+.detail-sheet h2 {
+  font: 700 32px Rajdhani;
+  text-transform: uppercase;
+}
+.detail-image {
+  width: 100%;
+  height: 310px;
+  object-fit: contain;
+  background: #18202b;
+  margin: 25px 0;
+}
+.detail-image.detail-image-circuit {
+  background: #ffffff;
+  padding: 16px;
+  border-radius: 8px;
+}
+.detail-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+.detail-stats div {
+  background: #171e28;
+  border: 1px solid #242e3b;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+}
+.detail-stats span {
+  font-size: 10px;
+  color: #9aa6b5;
+  text-transform: uppercase;
+}
+.detail-stats strong {
+  font: 600 16px Rajdhani;
+}
+.page-loader {
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #0a0d12;
+}
+.page-loader span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #e10600;
+  animation: lights 1.4s infinite;
+}
+.page-loader span:nth-child(2) {
+  animation-delay: 0.12s;
+}
+.page-loader span:nth-child(3) {
+  animation-delay: 0.24s;
+}
+.page-loader span:nth-child(4) {
+  animation-delay: 0.36s;
+}
+.page-loader span:nth-child(5) {
+  animation-delay: 0.48s;
+}
+@media (max-width: 1024px) {
+  .desktop-nav {
+    display: none;
   }
-
-  @keyframes slide-down {
-    from {
-      transform: translateY(-10px);
-      opacity: 0;
-    }
-    to {
-      transform: translateY(0);
-      opacity: 1;
-    }
+  .mobile-menu-button {
+    display: block;
   }
-
-  @keyframes float {
-    0%,
-    100% {
-      transform: translateY(0);
-    }
-    50% {
-      transform: translateY(-10px);
-    }
+  .module-grid,
+  .summary-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
-
-  @keyframes spotlight {
-    from {
-      opacity: 0;
-      transform: translate(-72%, -62%) scale(0.5);
-    }
-    to {
-      opacity: 1;
-      transform: translate(-50%, -40%) scale(1);
-    }
+  .module-card:last-child,
+  .summary-card:last-child {
+    grid-column: span 2;
   }
-
-  .animate-accordion-down {
-    animation: accordion-down 0.2s ease-out;
+  .catalog-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
-
-  .animate-accordion-up {
-    animation: accordion-up 0.2s ease-out;
+  .auth-form-wrap {
+    padding-inline: 6vw;
   }
-
-  .animate-fade-in {
-    animation: fade-in 0.5s ease-out;
+  .crest-marquee {
+    justify-content: flex-start;
+    animation: speedline 26s linear infinite;
   }
-
-  .animate-fade-out {
-    animation: fade-out 0.5s ease-out;
+}
+@media (max-width: 767px) {
+  .navbar {
+    height: 64px;
   }
-
-  .animate-fade-in-up {
-    animation: fade-in-up 0.6s ease-out;
+  .nav-inner {
+    padding: 0 16px;
   }
-
-  .animate-fade-in-down {
-    animation: fade-in-down 0.6s ease-out;
+  .brand {
+    width: 145px;
   }
-
-  .animate-fade-out-up {
-    animation: fade-out-up 0.6s ease-out;
+  .user-button > span,
+  .user-button > svg {
+    display: none;
   }
-
-  .animate-fade-out-down {
-    animation: fade-out-down 0.6s ease-out;
+  .mobile-drawer {
+    right: 10%;
   }
-
-  .animate-slide-up {
-    animation: slide-up 0.6s ease-out;
+  .hero {
+    min-height: 650px;
   }
-
-  .animate-slide-down {
-    animation: slide-down 0.6s ease-out;
+  .hero-copy {
+    margin: 0;
+    padding: 60px 22px 0;
+    width: 100%;
   }
-
-  .animate-float {
-    animation: float 6s ease-in-out infinite;
+  .hero-logo {
+    width: 260px;
+    height: 90px;
   }
+  .hero h1 {
+    font-size: 42px;
+  }
+  .hero-copy > p:not(.eyebrow) {
+    font-size: 14px;
+  }
+  .hero-buttons {
+    flex-direction: column;
+    width: 200px;
+  }
+  .hero-stat {
+    right: 20px;
+    bottom: 8%;
+  }
+  .scroll-hint {
+    display: none;
+  }
+  .modules-section {
+    padding: 80px 18px;
+  }
+  .section-heading {
+    display: block;
+  }
+  .section-heading h2 {
+    font-size: 32px;
+  }
+  .module-grid,
+  .summary-grid,
+  .catalog-grid,
+  .circuit-highlights {
+    grid-template-columns: 1fr;
+  }
+  .module-card {
+    height: 310px;
+  }
+  .module-card:last-child,
+  .summary-card:last-child {
+    grid-column: auto;
+  }
+  .crest-strip {
+    text-align: left;
+    padding-left: 18px;
+  }
+  .final-cta {
+    padding: 50px 20px;
+    display: grid;
+    grid-template-columns: 65px 1fr;
+  }
+  .final-cta h2 {
+    font-size: 28px;
+  }
+  .final-cta > a {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .auth-shell {
+    grid-template-columns: 1fr;
+  }
+  .auth-visual {
+    height: 220px;
+    padding: 20px;
+  }
+  .auth-visual > a img {
+    width: 180px;
+    height: 50px;
+  }
+  .auth-visual > div {
+    display: none;
+  }
+  .auth-form-wrap {
+    padding: 80px 22px 50px;
+  }
+  .back-link {
+    left: 22px;
+    top: 28px;
+  }
+  .auth-heading h1 {
+    font-size: 34px;
+  }
+  .dashboard,
+  .catalog-page {
+    padding: 45px 16px 70px;
+  }
+  .dash-welcome h1,
+  .page-header h1 {
+    font-size: 34px;
+  }
+  .dash-avatar {
+    display: none;
+  }
+  .summary-card {
+    height: 220px;
+  }
+  .circuit-highlights img {
+    height: 190px;
+  }
+  .catalog-toolbar {
+    top: 64px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .catalog-toolbar > label {
+    width: 100%;
+  }
+  .filter-chips {
+    grid-column: 1/-1;
+    order: 3;
+  }
+  .catalog-grid {
+    margin-top: 16px;
+  }
+  .card-media {
+    height: 235px;
+  }
+}
 
-  .animate-spotlight {
-    animation: spotlight 2s ease forwards;
+/* NW-SEASON-UI-01 — estabilidade de layout nas telas de nova temporada
+   (/carreira/nova e /carreiras): elimina a barra de rolagem fantasma e o
+   chacoalho de redimensionamento quando a scrollbar vertical entra e sai. */
+html {
+  /* Reserva o espaço da scrollbar sempre: a largura útil não muda quando o
+     conteúdo cresce, então a página para de "se redimensionar". */
+  scrollbar-gutter: stable;
+}
+/* ===================================================================
+   MOBILE-VIEWPORT-01 (22/11/2026) — TELA PRETA NO CELULAR
+   ===================================================================
+   RELATO: "o apex esta dando umas telas pretas no celular".
+
+   CAUSA: o app dimensiona telas, modais e overlays com `100vh`. No celular,
+   `100vh` inclui a área que o navegador reserva para a barra de endereço e a
+   barra inferior. Quando essas barras aparecem (ao rolar ou ao abrir o teclado),
+   o elemento fica MAIOR que a área visível: o miolo do modal sai da tela e sobra
+   só a moldura escura — a "tela preta".
+
+   Onde isso morde mais: os modais de transição do fim de semana (Classificação,
+   Sprint, GP), que usam `max-h-[94vh]` com `overflow-hidden`, e o fundo de
+   `.app-shell` (`min-height: 100vh`).
+
+   CORREÇÃO: `100dvh` é a altura REALMENTE visível e se ajusta quando a barra
+   aparece ou some. Aplicado como override global (o `100vh` continua como
+   fallback em navegadores antigos que não conhecem `dvh`).
+   =================================================================== */
+@supports (height: 100dvh) {
+  .app-shell,
+  .auth-shell,
+  .token-page {
+    min-height: 100dvh;
+  }
+  .hero,
+  .page-loader {
+    height: 100dvh;
+  }
+  /* Modais de sessão: a altura acompanha a área visível, não a do papel. */
+  [class*='max-h-[94vh]'] {
+    max-height: 94dvh !important;
+  }
+  [class*='min-h-screen'] {
+    min-height: 100dvh;
+  }
+}
+
+/* Em telas baixas (celular deitado, ou com teclado aberto), o modal precisa
+   poder rolar. Antes, `overflow-hidden` no contêiner cortava o conteúdo. */
+@media (max-height: 640px) {
+  [class*='max-h-[94vh]'] {
+    max-height: calc(100dvh - 0.5rem) !important;
+  }
+}
+
+.career-wizard-container {
+  overflow-x: hidden;
+}
+/* Stepper de etapas: permite rolar no celular sem exibir barra de rolagem.
+   Alinhado à esquerda quando transborda — justify-center + overflow escondia
+   o início da lista (etapa 1) e travava a rolagem no início. */
+.career-wizard-stepper {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  justify-content: flex-start;
+  -webkit-overflow-scrolling: touch;
+}
+@media (min-width: 900px) {
+  .career-wizard-stepper {
+    justify-content: center;
+  }
+}
+.career-wizard-stepper::-webkit-scrollbar {
+  display: none;
+}
+/* Grid de equipes da etapa 3: gutter estável evita que os cards mudem de
+   largura quando a lista passa a rolar; contém o scroll dentro da lista. */
+.career-wizard-grid-scroll {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+/* Card principal do wizard: altura mínima estável entre etapas — trocar de
+   etapa não contrai/estica o card nem desloca a barra de navegação inferior. */
+.wizard-card {
+  min-height: clamp(420px, 62vh, 760px);
+}
+/* Etapa 3 no celular: a lista rola dentro do próprio painel, sem alongar a
+   página e sem empurrar os controles para fora da tela. */
+@media (max-width: 767px) {
+  .career-wizard-grid-scroll {
+    max-height: 62vh;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* SCROLLBAR-ALWAYS-01 (v0.0.786) — barra de rolagem SEMPRE VISÍVEL.   */
+/* Pedido literal do usuário: "barra de rodagem, sempre". Aplicada a   */
+/* TODA área efetivamente rolável (página, painéis e diálogos shadcn   */
+/* — incluindo o diálogo de inversão CommissionerSwapDialog), desktop  */
+/* e mobile, sem desaparecer após inatividade.                         */
+/* Não cria barra decorativa: só aparece onde há transbordo real.      */
+/* ------------------------------------------------------------------ */
+
+/* Desktop (WebKit/Chromium/Safari): trilha sempre visível com a         */
+/* identidade APEX (fundo escuro, polegar vermelho F1, hover accent).    */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: hsl(216 29% 7%);
+  border-radius: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: hsl(2 70% 38%);
+  border-radius: 8px;
+  border: 2px solid hsl(216 29% 7%);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: hsl(2 100% 50%);
+}
+*::-webkit-scrollbar-corner {
+  background: hsl(216 29% 7%);
+}
+
+/* Firefox: `scrollbar-color` mantém a barra PERMANENTEMENTE visível     */
+/* (não some por inatividade como o `thin` overlay do Chrome mobile).    */
+@supports (scrollbar-color: red blue) {
+  * {
+    scrollbar-color: hsl(2 70% 38%) hsl(216 29% 7%);
+    scrollbar-width: thin;
+  }
+}
+
+/* Mobile: navegadores móveis usam scrollbar overlay automática que some */
+/* após inatividade e não pode ser forçada nativamente. Indicador        */
+/* personalizado sincronizado com a rolagem real (JS abaixo em           */
+/* src/lib/alwaysVisibleScrollbar.ts) — montado SÓ onde há transbordo    */
+/* real (ResizeObserver + verificação de scrollHeight).                  */
+.apx-scroll-mobile-indicator {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 4px;
+  height: 100%;
+  pointer-events: none;
+  z-index: 50;
+}
+.apx-scroll-mobile-indicator::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: hsl(216 24% 22%);
+}
+.apx-scroll-mobile-indicator-bar {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  min-height: 24px;
+  border-radius: 9999px;
+  background: hsl(2 70% 45%);
+}
+/* Sombras internas discretas sinalizam que há conteúdo além da borda.  */
+.apx-scroll-shadow-top::before,
+.apx-scroll-shadow-bottom::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 4px;
+  height: 24px;
+  pointer-events: none;
+  z-index: 40;
+}
+.apx-scroll-shadow-top::before {
+  top: 0;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent);
+}
+.apx-scroll-shadow-bottom::after {
+  bottom: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.55), transparent);
+}
+/* O contêiner rolável precisa de contexto para o indicador absoluto.   */
+.apx-scroll-host {
+  position: relative;
+}
+@media (min-width: 768px) {
+  .apx-scroll-mobile-indicator,
+  .apx-scroll-shadow-top::before,
+  .apx-scroll-shadow-bottom::after {
+    display: none;
+  }
+}
+@media (pointer: fine) {
+  .apx-scroll-mobile-indicator,
+  .apx-scroll-shadow-top::before,
+  .apx-scroll-shadow-bottom::after {
+    display: none;
   }
 }

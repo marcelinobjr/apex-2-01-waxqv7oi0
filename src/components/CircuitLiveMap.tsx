@@ -1,0 +1,540 @@
+import React, { useEffect, useState, useRef, useMemo } from 'react'
+import { assetsResolver } from '@/services/assetsResolver'
+import type { Circuit } from '@/data/game'
+import type { ReplayCarFrame } from '@/services/raceReplay'
+import type { RaceDriverResult } from '@/services/raceEngine'
+import { Flag, Wrench, RefreshCw } from 'lucide-react'
+
+export interface CircuitLiveMapProps {
+  circuitObj: Circuit
+  liveOrder: Array<{
+    car: ReplayCarFrame
+    drv: { id: string; nome: string; sigla: string; codigoPais?: string }
+    res: RaceDriverResult
+  }>
+  currentLap: number
+  totalLaps: number
+  referenceLapTimeS?: number
+  isFinished?: boolean
+  isRedFlagFrozen?: boolean
+  selectedDriverId?: string | null
+  onSelectDriver?: (driverId: string) => void
+  activeYellowFlags?: Array<{
+    id: string
+    sector: 1 | 2 | 3
+    driverShort: string
+    reason: string
+  }>
+  activeNeutralization?: {
+    type: 'NONE' | 'VSC' | 'SAFETY_CAR' | 'RED_FLAG'
+    phase: string
+    reason?: string
+    incidentSector?: 1 | 2 | 3
+    scBunchingProgress?: number
+  }
+}
+
+interface SvgCircuitData {
+  viewBox: string
+  trackD: string
+  pitD: string | null
+  finishLine: { x1: number; y1: number; x2: number; y2: number } | null
+  finishProgress: number
+  pitEntryProgress: number
+  pitExitProgress: number
+}
+
+interface CarPoint {
+  driverId: string
+  x: number
+  y: number
+  position: number
+  isPlayer: boolean
+  teamColor: string
+  driverShort: string
+  status: string
+}
+
+export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
+  circuitObj,
+  liveOrder,
+  currentLap,
+  totalLaps,
+  referenceLapTimeS = 85,
+  isFinished = false,
+  isRedFlagFrozen = false,
+  selectedDriverId,
+  onSelectDriver,
+  activeYellowFlags = [],
+  activeNeutralization,
+}) => {
+  const [svgData, setSvgData] = useState<SvgCircuitData | null>(null)
+  const [loadingSvg, setLoadingSvg] = useState(true)
+  const [svgError, setSvgError] = useState(false)
+  const [trackReady, setTrackReady] = useState(false)
+
+  const trackPathRef = useRef<SVGPathElement | null>(null)
+  const pitPathRef = useRef<SVGPathElement | null>(null)
+
+  // Carregar e parsear o SVG canônico do circuito (assetsResolver.circuitSvg)
+  useEffect(() => {
+    let active = true
+    setLoadingSvg(true)
+    setSvgError(false)
+    setTrackReady(false)
+
+    const url = assetsResolver.circuitSvg(circuitObj.id)
+
+    fetch(url)
+      .then((res) => {
+        if (!res.ok) throw new Error(`Falha ao obter SVG do circuito: ${res.status}`)
+        return res.text()
+      })
+      .then((text) => {
+        if (!active) return
+        const parser = new DOMParser()
+        const doc = parser.parseFromString(text, 'image/svg+xml')
+        const svgEl = doc.querySelector('svg')
+        const trackEl = doc.querySelector('#track') || doc.querySelector('path')
+        const pitEl = doc.querySelector('#pit')
+        const finishLineEl = doc.querySelector('#finish_line')
+        const startFinishGroup = doc.querySelector('#start_finish')
+
+        const viewBox = svgEl?.getAttribute('viewBox') || '0 0 1600 900'
+        const trackD = trackEl?.getAttribute('d') || ''
+        const pitD = pitEl?.getAttribute('d') || null
+        const finishProgress = parseFloat(
+          finishLineEl?.getAttribute('data-progress') ||
+            startFinishGroup?.getAttribute('data-finish-progress') ||
+            '0.98',
+        )
+        const pitEntryProgress = parseFloat(pitEl?.getAttribute('data-entry-progress') || '0.92')
+        const pitExitProgress = parseFloat(pitEl?.getAttribute('data-exit-progress') || '0.08')
+
+        let finishLine: { x1: number; y1: number; x2: number; y2: number } | null = null
+        if (finishLineEl) {
+          const fx1 = parseFloat(finishLineEl.getAttribute('x1') || '0')
+          const fy1 = parseFloat(finishLineEl.getAttribute('y1') || '0')
+          const fx2 = parseFloat(finishLineEl.getAttribute('x2') || '0')
+          const fy2 = parseFloat(finishLineEl.getAttribute('y2') || '0')
+          // Validar se coordenadas não são 0,0 inválidas e têm comprimento real
+          const lenSq = (fx2 - fx1) ** 2 + (fy2 - fy1) ** 2
+          if (lenSq > 4 && (fx1 !== 0 || fy1 !== 0 || fx2 !== 0 || fy2 !== 0)) {
+            finishLine = { x1: fx1, y1: fy1, x2: fx2, y2: fy2 }
+          }
+        }
+
+        if (!trackD) {
+          throw new Error('Traçado #track não encontrado no SVG.')
+        }
+
+        setSvgData({
+          viewBox,
+          trackD,
+          pitD,
+          finishLine,
+          finishProgress,
+          pitEntryProgress,
+          pitExitProgress,
+        })
+        setLoadingSvg(false)
+      })
+      .catch((err) => {
+        console.warn('Fallback para imagem estática do circuito:', err)
+        if (active) {
+          setSvgError(true)
+          setLoadingSvg(false)
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [circuitObj.id])
+
+  // Confirma montagem do elemento path no DOM para medição do comprimento
+  useEffect(() => {
+    if (svgData && trackPathRef.current) {
+      setTrackReady(true)
+    }
+  }, [svgData])
+
+  // Calcula a posição real de cada carro ao longo do traçado SVG (getPointAtLength)
+  const carPoints = useMemo<CarPoint[]>(() => {
+    if (!svgData || !trackPathRef.current) return []
+    const trackEl = trackPathRef.current
+
+    let totalLen = 0
+    try {
+      totalLen = trackEl.getTotalLength()
+    } catch {
+      return []
+    }
+    if (totalLen <= 0) return []
+
+    const pitEl = pitPathRef.current
+    let totalPitLen = 0
+    if (pitEl) {
+      try {
+        totalPitLen = pitEl.getTotalLength()
+      } catch {
+        totalPitLen = 0
+      }
+    }
+
+    const isRedFlag = isRedFlagFrozen || activeNeutralization?.type === 'RED_FLAG'
+    // Durante bandeira vermelha, os carros congelam totalmente em suas posições estáticas
+    const leaderFrac = isRedFlag ? 0.05 : currentLap - Math.floor(currentLap)
+    const refLapTime = referenceLapTimeS && referenceLapTimeS > 0 ? referenceLapTimeS : 85
+
+    const points: CarPoint[] = []
+
+    for (const { car, drv, res } of liveOrder) {
+      // Exclui carros abandonados de circular na pista
+      if (car.status === 'DNF') continue
+
+      const isPlayer = res.isPlayerTeam
+      let x = 0
+      let y = 0
+      let pointValid = false
+
+      if (car.status === 'PIT' && pitEl && totalPitLen > 0) {
+        // Carro no pit lane: percorre exclusivamente o path #pit
+        const pitProg = (leaderFrac * 1.5) % 1
+        try {
+          const pt = pitEl.getPointAtLength(pitProg * totalPitLen)
+          if (pt && !isNaN(pt.x) && !isNaN(pt.y) && !(pt.x === 0 && pt.y === 0)) {
+            x = pt.x
+            y = pt.y
+            pointValid = true
+          }
+        } catch {
+          pointValid = false
+        }
+      }
+
+      if (!pointValid) {
+        // Carro na pista: posição derivada do progresso real da volta e gap ao líder
+        const gapS = car.gapToLeaderS || 0
+        const gapFrac = (gapS % refLapTime) / refLapTime
+        // Progresso no traçado respeitando o sentido da pista (0 a 1)
+        const carProg = (((leaderFrac - gapFrac) % 1) + 1) % 1
+        const dist = carProg * totalLen
+        try {
+          const pt = trackEl.getPointAtLength(dist)
+          if (pt && !isNaN(pt.x) && !isNaN(pt.y) && !(pt.x === 0 && pt.y === 0)) {
+            x = pt.x
+            y = pt.y
+            pointValid = true
+          }
+        } catch {
+          pointValid = false
+        }
+      }
+
+      // Previne terminantemente bolinha fantasma na origem (0,0) ou fora do circuito
+      if (!pointValid || (x === 0 && y === 0)) {
+        continue
+      }
+
+      points.push({
+        driverId: car.driverId,
+        x,
+        y,
+        position: car.position,
+        isPlayer,
+        teamColor: res.teamColor || '#6366f1',
+        driverShort: res.driverShort || drv.sigla || 'PIL',
+        status: car.status,
+      })
+    }
+
+    return points
+  }, [svgData, trackReady, liveOrder, currentLap, referenceLapTimeS])
+
+  return (
+    <div className="relative rounded-2xl bg-slate-100 dark:bg-slate-100 border-2 border-slate-300 dark:border-slate-300 overflow-hidden shadow-md">
+      {loadingSvg && (
+        <div className="flex items-center justify-center h-[340px] md:h-[420px] text-slate-600 font-mono text-xs gap-2">
+          <RefreshCw className="w-4 h-4 animate-spin text-slate-800" /> Carregando traçado do
+          circuito...
+        </div>
+      )}
+
+      {svgError && (
+        <div className="relative flex items-center justify-center p-4">
+          <img
+            src={assetsResolver.circuitSvg(circuitObj.id) || circuitObj.svgPath}
+            alt={circuitObj.nome}
+            className="w-full h-[340px] md:h-[420px] object-contain opacity-90"
+          />
+        </div>
+      )}
+
+      {svgData && !svgError && (
+        <div className="relative w-full h-[340px] md:h-[440px] flex items-center justify-center p-3">
+          <svg
+            viewBox={svgData.viewBox}
+            className="w-full h-full object-contain filter drop-shadow-sm"
+            preserveAspectRatio="xMidYMid meet"
+          >
+            {/* 1. Asfalto de base da pista (fundo escuro de alto contraste sobre canvas claro) */}
+            <path
+              d={svgData.trackD}
+              fill="none"
+              stroke="#0f172a"
+              strokeWidth="28"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {/* 2. Zebras e delimitação */}
+            <path
+              d={svgData.trackD}
+              fill="none"
+              stroke="#334155"
+              strokeWidth="16"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {/* 3. Traçado oficial e linha ideal da pista */}
+            <path
+              ref={trackPathRef}
+              id="live-track-canonical"
+              d={svgData.trackD}
+              fill="none"
+              stroke={
+                activeNeutralization?.type === 'RED_FLAG'
+                  ? '#dc2626'
+                  : activeNeutralization?.type === 'SAFETY_CAR'
+                    ? '#f97316'
+                    : activeNeutralization?.type === 'VSC'
+                      ? '#eab308'
+                      : activeYellowFlags.length > 0
+                        ? '#eab308'
+                        : '#0284c7'
+              }
+              strokeWidth="4"
+              strokeDasharray={
+                activeNeutralization?.type === 'RED_FLAG'
+                  ? '4 2'
+                  : activeNeutralization?.type === 'SAFETY_CAR'
+                    ? '6 4'
+                    : activeYellowFlags.length > 0 || activeNeutralization?.type === 'VSC'
+                      ? '8 4'
+                      : '12 6'
+              }
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              opacity="0.9"
+              className={
+                activeNeutralization?.type || activeYellowFlags.length > 0 ? 'animate-pulse' : ''
+              }
+            />
+
+            {/* 4. Via dos boxes (#pit) bem distinguível */}
+            {svgData.pitD && (
+              <path
+                ref={pitPathRef}
+                id="live-pit-canonical"
+                d={svgData.pitD}
+                fill="none"
+                stroke="#10b981"
+                strokeWidth="10"
+                strokeDasharray="6 4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity="0.85"
+              />
+            )}
+
+            {/* 5. Linha de Chegada / Largada — renderizada estritamente com geometria válida */}
+            {svgData.finishLine &&
+              !isNaN(svgData.finishLine.x1) &&
+              !isNaN(svgData.finishLine.y1) &&
+              !(
+                svgData.finishLine.x1 === 0 &&
+                svgData.finishLine.y1 === 0 &&
+                svgData.finishLine.x2 === 0 &&
+                svgData.finishLine.y2 === 0
+              ) && (
+                <g id="live-finish-indicator">
+                  <line
+                    x1={svgData.finishLine.x1}
+                    y1={svgData.finishLine.y1}
+                    x2={svgData.finishLine.x2}
+                    y2={svgData.finishLine.y2}
+                    stroke="#d97706"
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                  />
+                  <circle
+                    cx={(svgData.finishLine.x1 + svgData.finishLine.x2) / 2}
+                    cy={(svgData.finishLine.y1 + svgData.finishLine.y2) / 2}
+                    r="7"
+                    fill="#f59e0b"
+                    stroke="#1e293b"
+                    strokeWidth="2"
+                  />
+                </g>
+              )}
+
+            {/* 6. Bolinhas dos carros percorrendo o traçado SVG canônico */}
+            {carPoints.map((car) => {
+              const isSelected = selectedDriverId === car.driverId
+              const isPit = car.status === 'PIT'
+
+              return (
+                <g
+                  key={car.driverId}
+                  transform={`translate(${car.x}, ${car.y})`}
+                  className="cursor-pointer transition-transform hover:scale-125"
+                  onClick={() => onSelectDriver?.(car.driverId)}
+                >
+                  {/* Halo de destaque para o piloto da equipe humana */}
+                  {car.isPlayer && (
+                    <circle
+                      r="22"
+                      fill="none"
+                      stroke="#0284c7"
+                      strokeWidth="3.5"
+                      strokeDasharray="5 3"
+                      opacity="1"
+                      className="animate-spin"
+                      style={{ transformOrigin: 'center' }}
+                    />
+                  )}
+
+                  {/* Halo de piloto selecionado */}
+                  {isSelected && (
+                    <circle r="26" fill="none" stroke="#d97706" strokeWidth="3.5" opacity="1" />
+                  )}
+
+                  {/* Círculo do carro com cor da equipe */}
+                  <circle
+                    r={car.isPlayer ? 16 : 11}
+                    fill={isPit ? '#059669' : car.teamColor}
+                    stroke={car.isPlayer ? '#ffffff' : '#0f172a'}
+                    strokeWidth={car.isPlayer ? 3.5 : 2}
+                    className="drop-shadow-sm"
+                  />
+
+                  {/* Posição no grid / corrida dentro do círculo */}
+                  <text
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize={car.isPlayer ? 10 : 8}
+                    fontWeight="900"
+                    fill="#ffffff"
+                    className="font-mono select-none pointer-events-none"
+                    style={{ textShadow: '0 1px 2px rgba(0,0,0,0.85)' }}
+                  >
+                    {isPit ? 'P' : car.position}
+                  </text>
+
+                  {/* Rótulo do piloto para os carros da equipe ou selecionados */}
+                  {(car.isPlayer || isSelected) && (
+                    <g transform="translate(0, -22)">
+                      <rect
+                        x="-18"
+                        y="-10"
+                        width="36"
+                        height="13"
+                        rx="3"
+                        fill="#0f172a"
+                        stroke={car.isPlayer ? '#0284c7' : '#d97706'}
+                        strokeWidth="1.5"
+                        opacity="0.95"
+                      />
+                      <text
+                        textAnchor="middle"
+                        y="-1"
+                        fontSize="8"
+                        fontWeight="bold"
+                        fill="#ffffff"
+                        className="font-mono select-none pointer-events-none"
+                      >
+                        {car.driverShort}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              )
+            })}
+          </svg>
+        </div>
+      )}
+
+      {/* Banner de Neutralização (SC / VSC) ou Bandeiras Amarelas Ativas */}
+      <div className="absolute top-2 left-3 z-10 flex flex-col gap-1">
+        {activeNeutralization && activeNeutralization.type !== 'NONE' && (
+          <div
+            className={`flex items-center gap-2 ${
+              activeNeutralization.type === 'RED_FLAG'
+                ? 'bg-red-600 border-red-700 text-white'
+                : activeNeutralization.type === 'SAFETY_CAR'
+                  ? 'bg-orange-500 border-orange-600 text-slate-950'
+                  : 'bg-amber-400 border-amber-500 text-slate-950'
+            } font-black font-mono text-xs px-3 py-1.5 rounded-lg border-2 shadow-xl animate-pulse`}
+          >
+            <Flag
+              className={`w-4 h-4 ${activeNeutralization.type === 'RED_FLAG' ? 'fill-white text-white' : 'fill-slate-950 text-slate-950'}`}
+            />
+            <span>
+              {activeNeutralization.type === 'RED_FLAG'
+                ? 'BANDEIRA VERMELHA — SESSÃO SUSPENSA'
+                : activeNeutralization.type === 'SAFETY_CAR'
+                  ? `SAFETY CAR NA PISTA ${activeNeutralization.phase === 'ENDING' ? '(SC IN THIS LAP)' : ''}`
+                  : `VIRTUAL SAFETY CAR (VSC) ${activeNeutralization.phase === 'ENDING' ? '(TERMINANDO)' : ''}`}
+            </span>
+            {activeNeutralization.incidentSector && (
+              <span className="text-[10px] font-bold bg-black/20 px-1.5 py-0.5 rounded">
+                SETOR {activeNeutralization.incidentSector}
+              </span>
+            )}
+          </div>
+        )}
+
+        {(!activeNeutralization || activeNeutralization.type === 'NONE') &&
+          activeYellowFlags.length > 0 &&
+          activeYellowFlags.map((yf) => (
+            <div
+              key={yf.id}
+              className="flex items-center gap-2 bg-yellow-400 text-slate-950 font-black font-mono text-xs px-2.5 py-1.5 rounded-lg border-2 border-yellow-500 shadow-lg animate-pulse"
+            >
+              <Flag className="w-4 h-4 fill-slate-950 text-slate-950" />
+              <span>BANDEIRA AMARELA — SETOR {yf.sector}</span>
+              <span className="text-[10px] font-medium text-slate-800 hidden sm:inline">
+                ({yf.driverShort} · {yf.reason})
+              </span>
+            </div>
+          ))}
+      </div>
+
+      {/* Metadados do circuito no canto superior direito com alto contraste */}
+      <div className="absolute top-2 right-3 font-mono text-[10px] text-slate-800 bg-white/90 px-2 py-1 rounded border border-slate-300 shadow-sm backdrop-blur">
+        {circuitObj.extensaoKm} km · {circuitObj.voltas} voltas ·{' '}
+        {circuitObj.sentidoCorrida === 'horario'
+          ? 'sentido horário'
+          : circuitObj.sentidoCorrida === 'anti-horario'
+            ? 'anti-horário'
+            : 'misto'}
+      </div>
+
+      {/* Legenda dos elementos do mapa */}
+      <div className="absolute bottom-2 left-3 flex items-center gap-3 font-mono text-[10px] text-slate-800 bg-white/90 px-2.5 py-1 rounded-md border border-slate-300 shadow-sm backdrop-blur">
+        <span className="flex items-center gap-1 font-semibold">
+          <span className="w-2.5 h-2.5 rounded-full bg-sky-600 inline-block" /> Sua equipe
+        </span>
+        <span className="flex items-center gap-1 font-semibold">
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block" /> Boxes
+        </span>
+        <span className="flex items-center gap-1 font-semibold">
+          <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" /> Chegada
+        </span>
+        <span className="hidden sm:inline text-[9px] text-slate-500">
+          (traçado SVG canônico · escala real)
+        </span>
+      </div>
+    </div>
+  )
+}

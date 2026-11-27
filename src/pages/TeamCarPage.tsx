@@ -1,0 +1,1031 @@
+import React, { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  Wrench,
+  ShieldAlert,
+  ArrowLeft,
+  RefreshCw,
+  Cpu,
+  Gauge,
+  CheckCircle2,
+  AlertTriangle,
+  History,
+  PlusCircle,
+  RotateCw,
+  Activity,
+  Layers,
+  ChevronDown,
+  ChevronUp,
+  Search,
+} from 'lucide-react'
+import { careerService, CareerRecord, CareerStateRecord } from '@/services/career'
+import { teamManagementService, CarComponentRecord } from '@/services/teamManagement'
+import {
+  PowerUnitsPanel,
+  PowerUnitsPanelRef,
+  checkEngineInstallationEligibility,
+} from '@/components/team/PowerUnitsPanel'
+import { FloorDiffuserPanel } from '@/components/team/FloorDiffuserPanel'
+import { Button } from '@/components/ui/button'
+import { toast } from 'sonner'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import pb from '@/lib/pocketbase/client'
+import { SeasonEventRecord } from '@/services/teamManagement'
+import { weekendStateService } from '@/services/weekendStateService'
+
+export function TeamCarPage() {
+  const [career, setCareer] = useState<CareerRecord | null>(null)
+  const [state, setState] = useState<CareerStateRecord | null>(null)
+  const [components, setComponents] = useState<CarComponentRecord[]>([])
+  const [activeCarTab, setActiveCarTab] = useState<1 | 2>(1)
+  const [activeInventoryTab, setActiveInventoryTab] = useState<'power_units' | 'chassis'>(
+    'power_units',
+  )
+  const [selectedYear, setSelectedYear] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [repairingId, setRepairingId] = useState<string | null>(null)
+  const [allocatingExtra, setAllocatingExtra] = useState(false)
+  const [selectedCompForHistory, setSelectedCompForHistory] = useState<CarComponentRecord | null>(
+    null,
+  )
+  const [loadingHistory, setLoadingHistory] = useState(false)
+  const [isParcFerme, setIsParcFerme] = useState(false)
+  const [isSessionInProgress, setIsSessionInProgress] = useState(false)
+  const powerUnitsPanelRef = React.useRef<PowerUnitsPanelRef | null>(null)
+
+  // MUDANÇA 2: Estado da seção recolhível "Outras equipes — somente consulta"
+  const [otherTeamsOpen, setOtherTeamsOpen] = useState(false)
+  const [selectedOtherTeamId, setSelectedOtherTeamId] = useState<string>('')
+  const [selectedOtherCar, setSelectedOtherCar] = useState<1 | 2>(1)
+  // Estado para armazenar componentes de outras equipes carregados sob demanda
+  const [otherTeamComponentsState, setOtherTeamComponentsState] = useState<CarComponentRecord[]>([])
+  const [loadingOtherTeam, setLoadingOtherTeam] = useState(false)
+
+  const handleOpenComponentHistory = async (comp: CarComponentRecord) => {
+    setSelectedCompForHistory(comp)
+    // Se o componente não tem usage_history populado (omitido na listagem leve) ou precisa de telemetria completa
+    try {
+      setLoadingHistory(true)
+      const fullRecord = await pb.collection('car_components').getOne<CarComponentRecord>(comp.id)
+      if (fullRecord) {
+        setSelectedCompForHistory(fullRecord)
+      }
+    } catch {
+      // Caso getOne falhe, mantém o comp já selecionado sem travar o modal
+    } finally {
+      setLoadingHistory(false)
+    }
+  }
+
+  const loadData = async () => {
+    try {
+      setLoading(true)
+      const activeCareer = await careerService.getActiveCareer()
+      if (activeCareer) {
+        const c = activeCareer
+        setCareer(c)
+        const s = await careerService.getCareerState(c.id)
+        setState(s)
+        // CAR-COMPONENTS-01A: Garantir inventário de Assoalho e Difusor caso a carreira seja preexistente
+        await teamManagementService.ensureAllCompetitorsFloorAndDiffuserInventory(
+          c,
+          c.current_year || 2026,
+        )
+        // CAR-PAGE-LOAD-PERF-01: carregar apenas componentes da equipe gerenciada e omitir usage_history pesado na listagem
+        const comps = await teamManagementService.getCarComponents(
+          c.id,
+          c.managed_team_id,
+          true,
+          c.current_year,
+        )
+        setComponents(comps)
+        if (selectedYear === null) {
+          setSelectedYear(c.current_year)
+        }
+        // Avaliar estado do fim de semana / parque fechado da rodada corrente
+        try {
+          const events = await pb.collection('season_events').getFullList<SeasonEventRecord>({
+            filter: `career_id = "${c.id}"`,
+            sort: 'round',
+          })
+          const activeEv = events.find((ev) => ev.status !== 'COMPLETED')
+          if (activeEv) {
+            const wkState = weekendStateService.getWeekendState(activeEv, c)
+            const currentStage = wkState.currentStage
+            const parcFermeStages = [
+              'Q1',
+              'Q2',
+              'Q3',
+              'SQ1',
+              'SQ2',
+              'SQ3',
+              'Grid',
+              'GridSprint',
+              'Sprint',
+              'Corrida',
+              'Strategy',
+            ]
+            const isPF = parcFermeStages.includes(currentStage)
+            setIsParcFerme(isPF)
+            setIsSessionInProgress(currentStage === 'Sprint' || currentStage === 'Corrida')
+          } else {
+            setIsParcFerme(false)
+            setIsSessionInProgress(false)
+          }
+        } catch {
+          setIsParcFerme(false)
+          setIsSessionInProgress(false)
+        }
+      }
+    } catch {
+      toast.error('Erro ao carregar dados do carro')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadData()
+  }, [])
+
+  // Lista de outras equipes participantes para consulta (excluindo a gerenciada)
+  const otherTeamsList = (career?.teams_config_frozen || []).filter(
+    (t) => t.teamId !== career?.managed_team_id,
+  )
+  const resolvedOtherTeamId =
+    selectedOtherTeamId || (otherTeamsList.length > 0 ? otherTeamsList[0].teamId : '')
+  const currentOtherTeamConfig = otherTeamsList.find((t) => t.teamId === resolvedOtherTeamId)
+
+  const activeYear = selectedYear ?? career?.current_year ?? 2026
+
+  // Ao expandir a seção ou trocar a equipe consultada, busca os componentes da equipe sob demanda
+  useEffect(() => {
+    if (!otherTeamsOpen || !resolvedOtherTeamId || !career) return
+    let active = true
+    const fetchOtherTeamComps = async () => {
+      try {
+        setLoadingOtherTeam(true)
+        const comps = await teamManagementService.getCarComponents(
+          career.id,
+          resolvedOtherTeamId,
+          true,
+          activeYear,
+        )
+        if (active) {
+          setOtherTeamComponentsState(comps)
+        }
+      } catch {
+        if (active) setOtherTeamComponentsState([])
+      } finally {
+        if (active) setLoadingOtherTeam(false)
+      }
+    }
+    fetchOtherTeamComps()
+    return () => {
+      active = false
+    }
+  }, [otherTeamsOpen, resolvedOtherTeamId, career?.id, activeYear])
+
+  if (loading || !career || !state) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh]">
+        <RefreshCw className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    )
+  }
+
+  // MUDANÇA 1: Filtrar a página pela equipe gerenciada usando o mesmo padrão dos painéis
+  // Registros legados sem team_id permanecem visíveis
+  const managedTeamComponents = components.filter((c) =>
+    c.team_id ? c.team_id === career.managed_team_id : true,
+  )
+
+  // Lista de anos com inventário registrado para seleção histórica
+  const recordedYears = Array.from(
+    new Set(managedTeamComponents.map((c) => c.season_year || career.current_year)),
+  ).sort((a, b) => b - a)
+  if (recordedYears.length === 0) recordedYears.push(career.current_year)
+
+  const isHistoricYear = activeYear !== career.current_year
+
+  const carComponents = managedTeamComponents.filter(
+    (c) => c.car_index === activeCarTab && (c.season_year || career.current_year) === activeYear,
+  )
+  const aeroAndChassis = carComponents.filter((c) => c.component_type !== 'engine')
+  const enginesPool = carComponents.filter((c) => c.component_type === 'engine')
+  const installedEngine = enginesPool.find((e) => e.is_installed)
+
+  // Motores utilizados na temporada ativa (que já acumularam km ou histórico de pista)
+  const usedEnginesCount = enginesPool.filter(
+    (e) => (e.mileage_km || 0) > 0 || (e.usage_history && e.usage_history.length > 0),
+  ).length
+  const availableBenchCount = enginesPool.filter(
+    (e) => e.status === 'AVAILABLE_BENCH' || (!e.is_installed && e.status !== 'RETIRED'),
+  ).length
+
+  // Componentes da equipe consultada para verificar se possui inventário
+  const otherTeamComponents = otherTeamComponentsState.filter(
+    (c) =>
+      c.team_id === resolvedOtherTeamId &&
+      (c.season_year || career.current_year) === activeYear &&
+      c.car_index === selectedOtherCar,
+  )
+  const hasOtherTeamInventory = otherTeamComponents.length > 0
+
+  const handleRepair = async (comp: CarComponentRecord) => {
+    // Custo de revisão/manutenção proporcional ao desgaste (INV-04)
+    const baseCost = comp.component_type === 'engine' ? 400_000 : 150_000
+    const wearMultiplier = comp.component_type === 'engine' ? 35_000 : 15_000
+    const cost = Math.round((100 - comp.condition_pct) * wearMultiplier + baseCost)
+
+    try {
+      setRepairingId(comp.id)
+      await teamManagementService.repairComponent(comp.id, career.id, cost)
+      toast.success(`${comp.component_name} revisado e restaurado para 100%!`)
+      await loadData()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Falha na manutenção da peça')
+    } finally {
+      setRepairingId(null)
+    }
+  }
+
+  const handleAllocateExtraEngine = async () => {
+    try {
+      setAllocatingExtra(true)
+      const cost = 1_500_000 // Custo regulamentar de aquisição de PU extra
+      const newUnit = await teamManagementService.allocateExtraEngineUnit({
+        careerId: career.id,
+        carIndex: activeCarTab,
+        cost,
+      })
+      toast.success(
+        `Nova PU #${newUnit.engine_unit_number} alocada no banco de reservas! (Custo: $1.5M debitado do teto/caixa)`,
+      )
+      await loadData()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Falha ao alocar motor extra')
+    } finally {
+      setAllocatingExtra(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6 animate-in fade-in">
+      <div>
+        <Link
+          to="/equipe"
+          className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground mb-2"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" /> Voltar à Central da Equipe
+        </Link>
+        <h1 className="text-3xl font-extrabold tracking-tight">Carro & Inventário Mecânico</h1>
+        <p className="text-sm text-muted-foreground">
+          Gestão de componentes aerodinâmicos, chassi, suspensão, freios, câmbio e do pool
+          regulamentar de motores físicos por piloto (Doc Mestre 13.3 / 13.4).
+        </p>
+      </div>
+
+      {/* Seletor Carro 1 / Carro 2 e Seletor de Temporada (Histórico vs Ativo) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/40 pb-4">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setActiveCarTab(1)}
+            className={`px-5 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 ${
+              activeCarTab === 1
+                ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20'
+                : 'bg-card/50 text-muted-foreground hover:bg-card hover:text-foreground border border-border/40'
+            }`}
+          >
+            <Cpu className="w-4 h-4" /> Carro #1 (Cockpit Piloto 1)
+          </button>
+          <button
+            onClick={() => setActiveCarTab(2)}
+            className={`px-5 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 ${
+              activeCarTab === 2
+                ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20'
+                : 'bg-card/50 text-muted-foreground hover:bg-card hover:text-foreground border border-border/40'
+            }`}
+          >
+            <Cpu className="w-4 h-4" /> Carro #2 (Cockpit Piloto 2)
+          </button>
+        </div>
+
+        {/* Seletor de Seção e Seletor de Ano da Temporada */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5 bg-card/60 p-1 rounded-xl border border-border/40">
+            <button
+              onClick={() => setActiveInventoryTab('power_units')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                activeInventoryTab === 'power_units'
+                  ? 'bg-primary text-primary-foreground shadow'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Gauge className="w-3.5 h-3.5" /> Unidades de Potência
+            </button>
+            <button
+              onClick={() => setActiveInventoryTab('chassis')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                activeInventoryTab === 'chassis'
+                  ? 'bg-primary text-primary-foreground shadow'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" /> Chassi & Transmissão
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono text-muted-foreground">Temporada:</span>
+            <div className="flex items-center gap-1.5 bg-card/60 p-1 rounded-xl border border-border/40">
+              {recordedYears.map((yr) => (
+                <button
+                  key={yr}
+                  onClick={() => setSelectedYear(yr)}
+                  className={`px-3 py-1 rounded-lg text-xs font-mono font-bold transition-all ${
+                    activeYear === yr
+                      ? 'bg-primary text-primary-foreground shadow'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {yr} {yr === career.current_year ? '(Atual)' : '(Histórico)'}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {isHistoricYear && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs font-mono text-amber-300 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <History className="w-4 h-4 shrink-0" />
+            <span>
+              <strong>Visualizando Inventário Histórico Arquivado ({activeYear}):</strong> Todas as
+              peças e motores deste ano estão preservados com sua quilometragem e desgastes finais
+              originais.
+            </span>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            className="border-amber-500/40 text-amber-300 text-xs h-7"
+            onClick={() => setSelectedYear(career.current_year)}
+          >
+            Voltar para {career.current_year} (Atual)
+          </Button>
+        </div>
+      )}
+
+      {activeInventoryTab === 'power_units' && (
+        <>
+          {/* PAINEL CANÔNICO: UNIDADES DE POTÊNCIA (Ponto de entrada canônico de troca) */}
+          <PowerUnitsPanel
+            ref={powerUnitsPanelRef}
+            career={career}
+            state={state}
+            components={components}
+            seasonYear={activeYear}
+            isSessionInProgress={isSessionInProgress}
+            isParcFerme={isParcFerme}
+            onViewHistory={(comp) => handleOpenComponentHistory(comp)}
+            onEngineSubstituted={loadData}
+          />
+
+          {/* Destaque e Operações de Manutenção & Alocação de Unidade Extra */}
+          <div className="rounded-2xl border border-primary/30 bg-primary/5 p-6 backdrop-blur space-y-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> MOTOR ATIVO NO COCKPIT #{activeCarTab}
+                  </span>
+                  {installedEngine?.engine_unit_number &&
+                    installedEngine.engine_unit_number >= 5 && (
+                      <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3" /> PENALIDADE REGULAMENTAR FIA APLICADA
+                      </span>
+                    )}
+                </div>
+                <h2 className="text-2xl font-black tracking-tight">
+                  {installedEngine ? installedEngine.component_name : 'Nenhum motor montado'}
+                </h2>
+                <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-muted-foreground pt-1">
+                  <span>Serial Físico: {installedEngine?.physical_serial || '—'}</span>
+                  <span>•</span>
+                  <span>Quilometragem: {installedEngine?.mileage_km || 0} km</span>
+                  <span>•</span>
+                  <span>Temporada: {installedEngine?.season_year || 2026}</span>
+                </div>
+              </div>
+
+              {installedEngine && (
+                <div className="flex items-center gap-4">
+                  <div className="text-right">
+                    <span className="text-xs font-mono text-muted-foreground block">
+                      Integridade Atual
+                    </span>
+                    <span
+                      className={`text-2xl font-black font-mono ${
+                        installedEngine.condition_pct > 70
+                          ? 'text-emerald-400'
+                          : installedEngine.condition_pct > 40
+                            ? 'text-amber-400'
+                            : 'text-rose-400'
+                      }`}
+                    >
+                      {installedEngine.condition_pct}%
+                    </span>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleOpenComponentHistory(installedEngine)}
+                  >
+                    <History className="w-4 h-4 mr-1.5" /> Telemetria & Histórico
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* Oficina e Revisão das Unidades de Potência do Carro Ativo */}
+            <div className="space-y-4 pt-4 border-t border-border/30">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold flex items-center gap-2">
+                    <Wrench className="w-4 h-4 text-amber-400" /> Oficina & Revisão de Motores —
+                    Cockpit #{activeCarTab}
+                  </h3>
+                  <p className="text-xs font-mono text-muted-foreground mt-0.5">
+                    Revisão técnica de integridade e instalação das unidades de potência alocadas ao
+                    cockpit #{activeCarTab}. A instalação aciona o fluxo canônico com parecer
+                    regulamentar FIA.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-3 bg-card/60 px-3 py-1.5 rounded-xl border border-border/40 text-xs font-mono">
+                    <span>
+                      Utilizados em Pista:{' '}
+                      <strong
+                        className={usedEnginesCount >= 4 ? 'text-amber-400' : 'text-emerald-400'}
+                      >
+                        {usedEnginesCount} / 4
+                      </strong>
+                    </span>
+                    <span>•</span>
+                    <span>
+                      Disponíveis no Banco:{' '}
+                      <strong className="text-foreground">{availableBenchCount}</strong>
+                    </span>
+                  </div>
+
+                  {!isHistoricYear && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-amber-500/30 text-amber-300 hover:bg-amber-500/10"
+                      disabled={allocatingExtra}
+                      onClick={handleAllocateExtraEngine}
+                    >
+                      <PlusCircle className="w-4 h-4 mr-1.5" /> Adicionar PU Extra ($1.5M)
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {enginesPool.map((engComp) => {
+                  const isInstalled = Boolean(engComp.is_installed)
+                  const isFifthOrHigher = (engComp.engine_unit_number || 1) >= 5
+                  const repairCost = Math.round((100 - engComp.condition_pct) * 35_000 + 400_000)
+
+                  // Validação canônica compartilhada de elegibilidade para instalação
+                  const eligibility = checkEngineInstallationEligibility({
+                    comp: engComp,
+                    carNumber: activeCarTab,
+                    components,
+                    isParcFerme,
+                    isSessionInProgress,
+                  })
+
+                  const handleInstallFromWorkshop = () => {
+                    if (powerUnitsPanelRef.current) {
+                      powerUnitsPanelRef.current.openInstallDialog(engComp, activeCarTab)
+                    }
+                  }
+
+                  return (
+                    <div
+                      key={engComp.id}
+                      className={`rounded-xl border p-4 backdrop-blur flex flex-col justify-between space-y-3 transition-all ${
+                        isInstalled
+                          ? 'border-primary/60 bg-primary/10 shadow-lg shadow-primary/10'
+                          : 'border-border/50 bg-card/40 hover:border-border'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span
+                            className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${
+                              isFifthOrHigher
+                                ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                                : 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                            }`}
+                          >
+                            PU #{engComp.engine_unit_number} {isFifthOrHigher && '(Extra)'}
+                          </span>
+                          <span
+                            className={`text-xs font-mono font-bold ${
+                              engComp.condition_pct > 70
+                                ? 'text-emerald-400'
+                                : engComp.condition_pct > 40
+                                  ? 'text-amber-400'
+                                  : 'text-rose-400'
+                            }`}
+                          >
+                            {engComp.condition_pct}%
+                          </span>
+                        </div>
+
+                        <h4 className="font-bold text-sm mt-2">{engComp.component_name}</h4>
+                        <div className="text-[11px] font-mono text-muted-foreground mt-1 space-y-0.5">
+                          <p className="truncate">Serial: {engComp.physical_serial || '—'}</p>
+                          <p>Rodagem: {engComp.mileage_km || 0} km</p>
+                        </div>
+
+                        <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden mt-2.5">
+                          <div
+                            className={`h-full transition-all ${
+                              engComp.condition_pct > 70
+                                ? 'bg-emerald-500'
+                                : engComp.condition_pct > 40
+                                  ? 'bg-amber-500'
+                                  : 'bg-rose-500'
+                            }`}
+                            style={{ width: `${engComp.condition_pct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="pt-2.5 border-t border-border/30 space-y-2">
+                        <div className="flex items-center justify-between text-xs font-mono text-muted-foreground">
+                          <span>Revisão: ${(repairCost / 1_000_000).toFixed(2)}M</span>
+                          <button
+                            onClick={() => handleOpenComponentHistory(engComp)}
+                            className="text-primary hover:underline flex items-center gap-1 text-[11px]"
+                          >
+                            <History className="w-3 h-3" /> Logs
+                          </button>
+                        </div>
+
+                        {/* Ações da Oficina: Revisar PU e Instalar PU */}
+                        <div className="flex flex-col gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="w-full text-xs"
+                            disabled={engComp.condition_pct >= 99 || repairingId === engComp.id}
+                            onClick={() => handleRepair(engComp)}
+                          >
+                            {repairingId === engComp.id ? 'Revisando...' : 'Revisar PU'}
+                          </Button>
+
+                          {/* Ação Instalar PU nos cartões da Oficina */}
+                          {isInstalled ? (
+                            <div className="w-full py-1 text-center text-[11px] font-mono font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-md flex items-center justify-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Instalado neste Cockpit
+                            </div>
+                          ) : eligibility.isEligible ? (
+                            <Button
+                              size="sm"
+                              className="w-full text-xs font-mono font-bold bg-primary hover:bg-primary/90 text-primary-foreground"
+                              onClick={handleInstallFromWorkshop}
+                            >
+                              <Cpu className="w-3.5 h-3.5 mr-1" /> Instalar PU
+                            </Button>
+                          ) : (
+                            <div className="space-y-1">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled
+                                className="w-full text-xs font-mono opacity-60 cursor-not-allowed border-border/50 text-muted-foreground"
+                              >
+                                <AlertTriangle className="w-3.5 h-3.5 mr-1 text-muted-foreground" />
+                                Instalar PU
+                              </Button>
+                              <p className="text-[10px] font-mono text-amber-400/90 text-center leading-tight">
+                                Bloqueio: {eligibility.ineligibleReason}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Componentes Aerodinâmicos e Estruturais (Inventário Completo) */}
+      {activeInventoryTab === 'chassis' && (
+        <div className="space-y-6 pt-2">
+          {/* CAR-COMPONENTS-01B: Painel Operacional Canônico de Substituição de Assoalho e Difusor */}
+          <FloorDiffuserPanel
+            career={career}
+            state={state}
+            components={components}
+            seasonYear={activeYear}
+            activeCarTab={activeCarTab}
+            isSessionInProgress={isSessionInProgress}
+            isParcFerme={isParcFerme}
+            onViewHistory={(comp) => handleOpenComponentHistory(comp)}
+            onComponentSubstituted={loadData}
+            onRepairComponent={handleRepair}
+            repairingId={repairingId}
+          />
+
+          <div className="pt-4 border-t border-border/40">
+            <h2 className="text-xl font-bold flex items-center gap-2">
+              <Layers className="w-5 h-5 text-primary" /> Demais Componentes do Chassi & Transmissão
+              (Carro #{activeCarTab})
+            </h2>
+            <p className="text-xs font-mono text-muted-foreground mt-0.5">
+              Asas dianteira/traseira, radiadores laterais, suspensão pushrod, freios de carbono e
+              câmbio de 8 velocidades com desgaste físico persistente.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {aeroAndChassis
+              .filter((c) => c.component_type !== 'floor' && c.component_type !== 'diffuser')
+              .map((comp) => {
+                const repairCost = Math.round((100 - comp.condition_pct) * 15_000 + 150_000)
+                const isWorn = comp.condition_pct < 60
+                return (
+                  <div
+                    key={comp.id}
+                    className="rounded-xl border border-border/50 bg-card/40 p-5 backdrop-blur flex flex-col justify-between space-y-4"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded bg-secondary text-secondary-foreground">
+                          Nível {comp.level}
+                        </span>
+                        <span
+                          className={`text-xs font-mono font-bold ${
+                            comp.condition_pct > 70
+                              ? 'text-emerald-400'
+                              : comp.condition_pct > 40
+                                ? 'text-amber-400'
+                                : 'text-rose-400'
+                          }`}
+                        >
+                          {comp.condition_pct}% Integridade
+                        </span>
+                      </div>
+                      {/* CHASSIS-BREAKDOWN-01: badge de instalação para acabar com a impressão de peças duplicadas */}
+                      <div className="mt-2">
+                        {comp.is_installed ? (
+                          <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md inline-flex items-center gap-1 text-emerald-400 bg-emerald-500/10 border border-emerald-500/20">
+                            <CheckCircle2 className="w-3 h-3" /> Instalado neste Cockpit
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md inline-flex items-center gap-1 text-amber-400 bg-amber-500/10 border border-amber-500/25">
+                            <Layers className="w-3 h-3" /> Reserva (banco)
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="font-bold text-base mt-2">{comp.component_name}</h3>
+                      <div className="text-[11px] font-mono text-muted-foreground mt-1">
+                        Serial: {comp.physical_serial || '—'}
+                      </div>
+
+                      <div className="w-full h-2 rounded-full bg-secondary overflow-hidden mt-3">
+                        <div
+                          className={`h-full transition-all ${
+                            comp.condition_pct > 70
+                              ? 'bg-emerald-500'
+                              : comp.condition_pct > 40
+                                ? 'bg-amber-500'
+                                : 'bg-rose-500'
+                          }`}
+                          style={{ width: `${comp.condition_pct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-border/30 flex items-center justify-between">
+                      <span className="text-xs font-mono text-muted-foreground">
+                        Custo: ${(repairCost / 1_000).toFixed(0)}k
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 px-2 text-xs"
+                          onClick={() => handleOpenComponentHistory(comp)}
+                        >
+                          <History className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={isWorn ? 'default' : 'outline'}
+                          disabled={comp.condition_pct >= 99 || repairingId === comp.id}
+                          onClick={() => handleRepair(comp)}
+                        >
+                          {repairingId === comp.id ? 'Revisando...' : 'Revisar / Reparar'}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+          </div>
+        </div>
+      )}
+
+      {/* MUDANÇA 2: Seção recolhível "Outras equipes — somente consulta" */}
+      <div className="rounded-2xl border border-border/60 bg-card/30 backdrop-blur overflow-hidden transition-all">
+        <button
+          type="button"
+          onClick={() => {
+            if (!otherTeamsOpen && !selectedOtherTeamId && otherTeamsList.length > 0) {
+              setSelectedOtherTeamId(otherTeamsList[0].teamId)
+            }
+            setOtherTeamsOpen((prev) => !prev)
+          }}
+          className="w-full p-4 flex items-center justify-between text-left hover:bg-card/50 transition-colors"
+        >
+          <div className="flex items-center gap-2">
+            <Search className="w-4 h-4 text-primary" />
+            <span className="font-extrabold text-sm sm:text-base tracking-tight text-foreground">
+              Outras equipes — somente consulta
+            </span>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-secondary text-secondary-foreground border border-border/40 ml-1">
+              Somente leitura
+            </span>
+          </div>
+          <div className="flex items-center gap-2 text-muted-foreground text-xs font-mono">
+            <span>{otherTeamsOpen ? 'Recolher' : 'Expandir'}</span>
+            {otherTeamsOpen ? (
+              <ChevronUp className="w-4 h-4" />
+            ) : (
+              <ChevronDown className="w-4 h-4" />
+            )}
+          </div>
+        </button>
+
+        {otherTeamsOpen && (
+          <div className="p-5 border-t border-border/40 space-y-6 animate-in fade-in">
+            {/* Controles de Consulta: Select de Equipe, Toggle Carro 1 / Carro 2 e Badge */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card/60 p-4 rounded-xl border border-border/40">
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[11px] font-mono uppercase text-muted-foreground font-bold">
+                    Equipe Consultada
+                  </label>
+                  <select
+                    value={resolvedOtherTeamId}
+                    onChange={(e) => setSelectedOtherTeamId(e.target.value)}
+                    className="bg-background border border-border/60 rounded-lg px-3 py-1.5 text-xs font-mono font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary min-w-[200px]"
+                  >
+                    {otherTeamsList.map((t) => (
+                      <option key={t.teamId} value={t.teamId}>
+                        {t.teamName || t.teamId}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-[11px] font-mono uppercase text-muted-foreground font-bold">
+                    Cockpit
+                  </label>
+                  <div className="flex items-center gap-1.5 bg-background/80 p-1 rounded-lg border border-border/40">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOtherCar(1)}
+                      className={`px-3 py-1 rounded text-xs font-mono font-bold transition-all ${
+                        selectedOtherCar === 1
+                          ? 'bg-primary text-primary-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      Carro #1
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOtherCar(2)}
+                      className={`px-3 py-1 rounded text-xs font-mono font-bold transition-all ${
+                        selectedOtherCar === 2
+                          ? 'bg-primary text-primary-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      Carro #2
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Badge indicando claramente a equipe e contexto de consulta */}
+              <div className="flex items-center gap-2">
+                <div className="text-right">
+                  <span className="text-[10px] font-mono uppercase text-muted-foreground block">
+                    Modo de Auditoria Técnica
+                  </span>
+                  <span className="text-xs font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 rounded-md inline-block">
+                    {currentOtherTeamConfig?.teamName || resolvedOtherTeamId} · Carro #
+                    {selectedOtherCar}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Renderização dos painéis em modo somente leitura ou mensagem de indisponibilidade */}
+            {loadingOtherTeam ? (
+              <div className="p-8 rounded-xl border border-dashed border-border/60 bg-card/30 text-center flex items-center justify-center gap-2 text-xs font-mono text-muted-foreground">
+                <RefreshCw className="w-4 h-4 animate-spin text-primary" />
+                Carregando inventário de {currentOtherTeamConfig?.teamName || resolvedOtherTeamId}
+                ...
+              </div>
+            ) : hasOtherTeamInventory ? (
+              <div className="space-y-6">
+                {/* Painel de Unidades de Potência da outra equipe */}
+                <PowerUnitsPanel
+                  career={career}
+                  state={state}
+                  components={otherTeamComponentsState}
+                  seasonYear={activeYear}
+                  isSessionInProgress={isSessionInProgress}
+                  isParcFerme={isParcFerme}
+                  readOnly={true}
+                  targetTeamId={resolvedOtherTeamId}
+                  carFocus={selectedOtherCar}
+                  onViewHistory={(comp) => handleOpenComponentHistory(comp)}
+                />
+
+                {/* Painel de Assoalho e Difusor da outra equipe */}
+                <FloorDiffuserPanel
+                  career={career}
+                  state={state}
+                  components={otherTeamComponentsState}
+                  seasonYear={activeYear}
+                  activeCarTab={selectedOtherCar}
+                  isSessionInProgress={isSessionInProgress}
+                  isParcFerme={isParcFerme}
+                  readOnly={true}
+                  targetTeamId={resolvedOtherTeamId}
+                  onViewHistory={(comp) => handleOpenComponentHistory(comp)}
+                />
+              </div>
+            ) : (
+              <div className="p-8 rounded-xl border border-dashed border-border/60 bg-card/30 text-center space-y-2">
+                <p className="text-sm font-mono font-bold text-foreground">
+                  Inventário indisponível para esta equipe.
+                </p>
+                <p className="text-xs font-mono text-muted-foreground">
+                  Nenhum componente físico registrado para{' '}
+                  {currentOtherTeamConfig?.teamName || resolvedOtherTeamId} no Carro #
+                  {selectedOtherCar} na temporada {activeYear}.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Modal de Histórico de Instalação e Utilizações do Componente */}
+      <Dialog
+        open={!!selectedCompForHistory}
+        onOpenChange={(open) => !open && setSelectedCompForHistory(null)}
+      >
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Activity className="w-5 h-5 text-primary" /> Rastreabilidade & Histórico Físico
+            </DialogTitle>
+            <DialogDescription>
+              {selectedCompForHistory?.component_name} — Serial:{' '}
+              {selectedCompForHistory?.physical_serial || '—'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div>
+              <h4 className="text-sm font-bold flex items-center gap-1.5 mb-2">
+                <RotateCw className="w-4 h-4 text-amber-400" /> Movimentações e Instalações no
+                Chassi
+              </h4>
+              {selectedCompForHistory?.installation_history &&
+              selectedCompForHistory.installation_history.length > 0 ? (
+                <div className="space-y-2 border rounded-xl p-3 bg-card/30">
+                  {selectedCompForHistory.installation_history.map((evt, idx) => (
+                    <div
+                      key={idx}
+                      className="text-xs font-mono border-b border-border/30 last:border-b-0 pb-1.5 pt-1.5 flex justify-between items-center"
+                    >
+                      <div>
+                        <span className="font-bold text-foreground">{evt.action}</span> — Carro #
+                        {evt.car_index}
+                        {evt.reason && (
+                          <span className="text-muted-foreground block text-[11px]">
+                            {evt.reason}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-muted-foreground">
+                        {new Date(evt.timestamp).toLocaleString('pt-BR')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs font-mono text-muted-foreground">
+                  Nenhuma movimentação registrada.
+                </p>
+              )}
+            </div>
+
+            <div>
+              <h4 className="text-sm font-bold flex items-center gap-1.5 mb-2">
+                <Gauge className="w-4 h-4 text-emerald-400" /> Histórico de Sessões de Pista e
+                Desgaste
+                {loadingHistory && (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-primary inline ml-2" />
+                )}
+              </h4>
+              {loadingHistory ? (
+                <div className="p-4 border rounded-xl bg-card/30 text-center flex items-center justify-center gap-2 text-xs font-mono text-muted-foreground">
+                  <RefreshCw className="w-4 h-4 animate-spin text-primary" />
+                  Carregando telemetria e histórico completo da unidade...
+                </div>
+              ) : (
+                (() => {
+                  const usageHistory = selectedCompForHistory
+                    ? teamManagementService.getEngineUsageHistory(selectedCompForHistory)
+                    : []
+                  return usageHistory.length > 0 ? (
+                    <div className="space-y-2 border rounded-xl p-3 bg-card/30">
+                      {usageHistory.map((evt, idx) => (
+                        <div
+                          key={idx}
+                          className="text-xs font-mono border-b border-border/30 last:border-b-0 pb-1.5 pt-1.5 space-y-1"
+                        >
+                          <div className="flex justify-between items-center">
+                            <span className="font-bold text-primary">
+                              {evt.sessionType} {evt.round ? `• Etapa #${evt.round}` : ''}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground">
+                              {new Date(evt.timestamp).toLocaleString('pt-BR')}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-[11px] text-muted-foreground">
+                            <span>
+                              Distância: {evt.distanceKm} km (Desgaste: -{evt.wearDeltaPct}%)
+                            </span>
+                            <span>
+                              Integridade: {evt.conditionBeforePct}% → {evt.conditionAfterPct}%
+                            </span>
+                          </div>
+                          {evt.mechanicalFault && (
+                            <div className="text-[11px] text-rose-400 font-bold flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3" /> {evt.mechanicalFault}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs font-mono text-muted-foreground">
+                      Nenhuma sessão de pista registrada para este componente até o momento.
+                    </p>
+                  )
+                })()
+              )}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSelectedCompForHistory(null)}>
+              Fechar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
