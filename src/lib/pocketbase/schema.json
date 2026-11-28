@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-11-27T16:23:45.891Z",
+  "generatedAt": "2026-11-27T16:28:35.277Z",
   "collections": [
     {
       "name": "users",
       "type": "auth",
       "apiRules": {
-        "list": "id = @request.auth.id",
-        "view": "id = @request.auth.id",
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || id = @request.auth.id)",
         "create": "",
-        "update": "id = @request.auth.id",
-        "delete": "id = @request.auth.id"
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || (id = @request.auth.id && @request.body.role:changed = false && @request.body.is_disabled:changed = false))",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')"
       },
       "fields": [
         {
@@ -37,11 +37,4405 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "role",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["SUPERADMIN", "PLAYER", "admin", "user"]
+        },
+        {
+          "name": "last_login_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "is_disabled",
+          "type": "bool",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
         "CREATE UNIQUE INDEX `idx_tokenKey__pb_users_auth_` ON `users` (`tokenKey`)",
         "CREATE UNIQUE INDEX `idx_email__pb_users_auth_` ON `users` (`email`) WHERE `email` != ''"
+      ]
+    },
+    {
+      "name": "teams",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "team_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "code",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "country_code",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "primary_color_hex",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "secondary_color_hex",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "emblem_asset_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "team_image_asset_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "side_view_asset_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "small_logo_asset_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "active",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "raw",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "engine_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_teams_team_id ON teams (team_id)",
+        "CREATE INDEX idx_teams_display_name ON teams (display_name)"
+      ]
+    },
+    {
+      "name": "drivers",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "driver_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "first_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "last_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "short_code",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "nationality_code",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "birth_date",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "preferred_number",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "portrait_asset_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "active",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "raw",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_drivers_driver_id ON drivers (driver_id)",
+        "CREATE INDEX idx_drivers_display_name ON drivers (display_name)"
+      ]
+    },
+    {
+      "name": "circuits",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "circuit_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "country_code",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "city",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "length_km",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "turn_count",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "layout_asset_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "active",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tipo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "configuracao_tracado",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sentido_corrida",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "abrasividade",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "exigencia_aerodinamica",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "exigencia_motor",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "exigencia_tracao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "exigencia_frenagem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "carga_lateral",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "recuperacao_energia",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "dificuldade_ultrapassagem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "perda_pit_stop_s",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tempo_volta_ref_s",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "altitude_m",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacoes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "svg_asset_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "svg_path",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "track_path_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "svg_track_length_px",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "svg_m_por_px",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "start_finish_progress",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "race_direction",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pit_path_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pit_entry_progress",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pit_exit_progress",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "fonte_dados",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pendencias_validacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "start_line_progress",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "length_geo_km",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "raw",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_circuits_circuit_id ON circuits (circuit_id)",
+        "CREATE INDEX idx_circuits_display_name ON circuits (display_name)"
+      ]
+    },
+    {
+      "name": "engines",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "engine_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "country_code",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "power",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reliability",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "efficiency",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "development_potential",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cost_tier",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "logo_asset_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "logo_file_path",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "active",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "raw",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_engines_engine_id ON engines (engine_id)",
+        "CREATE INDEX idx_engines_display_name ON engines (display_name)"
+      ]
+    },
+    {
+      "name": "managers",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "manager_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "display_order",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "archetype_code",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "role",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "headline_quote",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "profile_text",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ideal_for_1",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ideal_for_2",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ideal_for_3",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "signature",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "image_asset_filename",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "is_enabled",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "record_type",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "raw",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_managers_manager_id ON managers (manager_id)",
+        "CREATE INDEX idx_managers_display_name ON managers (display_name)"
+      ]
+    },
+    {
+      "name": "assets_manifest",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "asset_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "category",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "file_path",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "mime_type",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "alt_text",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "width_px",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "height_px",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asset_version",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sha256",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "source_reference",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "rights_status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "active",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "raw",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_assets_manifest_asset_id ON assets_manifest (asset_id)",
+        "CREATE INDEX idx_assets_manifest_category ON assets_manifest (category)"
+      ]
+    },
+    {
+      "name": "car_baselines",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "team_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "teams"
+        },
+        {
+          "name": "baseline_version",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "aero_downforce",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "aero_efficiency",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "mechanical_grip",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "chassis_balance",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "braking_performance",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tyre_preservation",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "thermal_management",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "chassis_reliability",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "raw",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_car_baselines_team_id ON car_baselines (team_id)"]
+    },
+    {
+      "name": "driver_attributes",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "driver_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "drivers"
+        },
+        {
+          "name": "qualifying_pace",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "race_pace",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "consistency",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "starts",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "overtaking",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "defending",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "wet_weather",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tyre_management",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "adaptability",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "technical_feedback",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pressure_control",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "teamwork",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "potential_max",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "development_rate",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "personality",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "raw",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_driver_attributes_driver_id ON driver_attributes (driver_id)"
+      ]
+    },
+    {
+      "name": "team_attributes",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "team_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "teams"
+        },
+        {
+          "name": "design_center_level",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cfd_cluster_level",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "wind_tunnel_level",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "industrial_structure_level",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "factory_level",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "operations_center_level",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pit_stop_center_level",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "simulator_level",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "driver_academy_level",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "raw",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_team_attributes_team_id ON team_attributes (team_id)"]
+    },
+    {
+      "name": "manager_modifiers",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "manager_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "managers"
+        },
+        {
+          "name": "slot",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "modifier_target",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "modifier_value",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "modifier_kind",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "unit",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "mechanic_status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "source_image",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "raw",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_manager_modifiers_manager_slot ON manager_modifiers (manager_id, slot)"
+      ]
+    },
+    {
+      "name": "import_logs",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "run_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "catalog",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "source_file",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "rows_read",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "columns_detected",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "rows_imported",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "warnings",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "errors",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "messages",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "started_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "finished_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_import_logs_run_catalog ON import_logs (run_id, catalog)",
+        "CREATE INDEX idx_import_logs_created ON import_logs (created DESC)"
+      ]
+    },
+    {
+      "name": "careers",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)"
+      },
+      "fields": [
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "initial_year",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "current_year",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "universe_type",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "manager_archetype_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "managed_team_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "managed_team_power_factor",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "master_seed",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "rules_frozen",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "teams_config_frozen",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "calendar_frozen",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "engine_wear_multiplier",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "aero_wear_multiplier",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "rookie_max_age",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "rookie_fp_fine_usd",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "commissioner",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_careers_user ON careers (user_id)",
+        "CREATE INDEX idx_careers_updated ON careers (updated DESC)"
+      ]
+    },
+    {
+      "name": "career_state",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)"
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "cash_balance",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "cost_cap_budget",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "cost_cap_spent",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "team_morale",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "sponsor_income_annual",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "contracts_ledger",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "facilities_state",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "reserved_cash",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reserved_cost_cap",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "news_last_seen_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_career_state_career ON career_state (career_id)",
+        "CREATE INDEX idx_career_state_user ON career_state (user_id)"
+      ]
+    },
+    {
+      "name": "career_receipts",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)"
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "action_type",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "payload",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_career_receipts_key ON career_receipts (idempotency_key)",
+        "CREATE INDEX idx_career_receipts_career ON career_receipts (career_id)",
+        "CREATE INDEX IF NOT EXISTS idx_receipts_career_action ON career_receipts (career_id, action_type)",
+        "CREATE INDEX IF NOT EXISTS idx_receipts_career_status ON career_receipts (career_id, status)"
+      ]
+    },
+    {
+      "name": "seasons",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)"
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "year",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "current_round",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "total_rounds",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "drivers_standings",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "constructors_standings",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_seasons_career ON seasons (career_id)",
+        "CREATE UNIQUE INDEX idx_seasons_career_year ON seasons (career_id, year)"
+      ]
+    },
+    {
+      "name": "season_events",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)"
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "season_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "seasons"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "round",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "circuit_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "track_name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "country_code",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "results",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "weather",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "weekend_format",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sessions_planned",
+          "type": "json",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_season_events_season ON season_events (season_id)",
+        "CREATE UNIQUE INDEX idx_season_events_round ON season_events (season_id, round)"
+      ]
+    },
+    {
+      "name": "car_components",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)"
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "team_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "car_index",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "component_type",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "component_name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "level",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "condition_pct",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "engine_unit_number",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "physical_serial",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "season_year",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "driver_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "manufacturer_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["ACTIVE_INSTALLED", "AVAILABLE_BENCH", "MAINTENANCE", "RETIRED"]
+        },
+        {
+          "name": "mileage_km",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "penalty_incurred",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "usage_history",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "installation_history",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "is_installed",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "usage_history_rollup",
+          "type": "json",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_car_comp_career ON car_components (career_id)",
+        "CREATE INDEX idx_car_comp_team ON car_components (career_id, team_id)",
+        "CREATE INDEX `idx_car_comp_serial` ON `car_components` (physical_serial)",
+        "CREATE INDEX `idx_car_comp_driver_season` ON `car_components` (career_id, driver_id, season_year)",
+        "CREATE INDEX `idx_car_comp_career_year_status` ON `car_components` (career_id, season_year, status)",
+        "CREATE INDEX `idx_car_comp_pu_season` ON `car_components` (career_id, season_year, car_index, component_type, engine_unit_number)",
+        "CREATE INDEX IF NOT EXISTS idx_car_components_team_installed ON car_components (team_id, is_installed)"
+      ]
+    },
+    {
+      "name": "rd_projects",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)"
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "category",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "cost",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "duration_rounds",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "rounds_remaining",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "outcome_quality",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "attribute_boost",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "target_attributes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "risk_strategy",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "design_center_level",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cfd_cluster_level",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "wind_tunnel_level",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "factory_level",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "operations_center_level",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "industrial_structure_level",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "project_seed",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "result_seed",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "result_rolled_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "component_type",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "component_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "component_serial",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "manufactured_component_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "installed_component_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "installed_car_index",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cancelled_reason",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "spent_cash",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "spend_cap_used",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "released_cash",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "released_cap",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "progress_pct",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "facility_allocations",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "result_detail",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "state_history",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status_canonical",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "PROPOSED",
+            "RESERVED",
+            "RESEARCHING",
+            "DESIGNED",
+            "MANUFACTURING",
+            "READY",
+            "INSTALLED",
+            "FAILED",
+            "CANCELLED"
+          ]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_rd_proj_career ON rd_projects (career_id)",
+        "CREATE INDEX idx_rd_proj_status ON rd_projects (career_id, status)"
+      ]
+    },
+    {
+      "name": "facility_projects",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)"
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "facility_code",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "facility_name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "from_level",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "to_level",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "cost_cash",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "cost_cap",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "rounds_remaining",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "duration_rounds",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "effect_target_service",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "effect_summary",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pending_integration",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reserve_key",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "history",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_fac_proj_career ON facility_projects (career_id)",
+        "CREATE INDEX idx_fac_proj_facility ON facility_projects (career_id, facility_code)"
+      ]
+    },
+    {
+      "name": "team_technical_state",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)"
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "team_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "season_year",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "effective_attributes",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "baseline_attributes",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "source_ledger",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_tts_unique ON team_technical_state (career_id, team_id, season_year)",
+        "CREATE INDEX idx_tts_career ON team_technical_state (career_id)"
+      ]
+    },
+    {
+      "name": "driver_contracts",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)"
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "driver_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "team_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "role",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["PRIMARY_1", "PRIMARY_2", "RESERVE", "ACADEMY"]
+        },
+        {
+          "name": "start_season",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "end_season",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "salary_annual",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "signing_bonus",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "buyout_clause",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "contract_status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "PROPOSED",
+            "NEGOTIATING",
+            "ACCEPTED",
+            "ACTIVE",
+            "FUTURE",
+            "EXPIRED",
+            "TERMINATED",
+            "REJECTED",
+            "CANCELLED"
+          ]
+        },
+        {
+          "name": "source",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "signed_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "terminated_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "termination_reason",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "performance_clauses",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_drv_contracts_career ON driver_contracts (career_id)",
+        "CREATE INDEX idx_drv_contracts_driver ON driver_contracts (career_id, driver_id)",
+        "CREATE INDEX idx_drv_contracts_team ON driver_contracts (career_id, team_id)",
+        "CREATE INDEX idx_drv_contracts_status ON driver_contracts (career_id, contract_status)"
+      ]
+    },
+    {
+      "name": "driver_negotiations",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)"
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "driver_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "team_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "season_year",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "target_role",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "target_start_season",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "target_duration_years",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "offered_salary",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "offered_bonus",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "IN_PROGRESS",
+            "ACCEPTED",
+            "REJECTED",
+            "COUNTER_OFFER",
+            "EXPIRED",
+            "CANCELLED"
+          ]
+        },
+        {
+          "name": "round_number",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "driver_response_message",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "counter_salary",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "counter_bonus",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reserve_receipt_key",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "is_ai_team",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "history",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_drv_neg_career ON driver_negotiations (career_id)",
+        "CREATE INDEX idx_drv_neg_pair ON driver_negotiations (career_id, driver_id, team_id)",
+        "CREATE INDEX idx_drv_neg_status ON driver_negotiations (career_id, status)"
+      ]
+    },
+    {
+      "name": "driver_career_records",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)"
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "driver_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "current_team_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "current_role",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "active_contract_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "future_contract_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "morale",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "reputation",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "market_status",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "career_history",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_dcr_driver_career ON driver_career_records (career_id, driver_id)",
+        "CREATE INDEX idx_dcr_career ON driver_career_records (career_id)",
+        "CREATE INDEX idx_dcr_status ON driver_career_records (career_id, market_status)"
+      ]
+    },
+    {
+      "name": "official_calendars",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "year",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "universe_type",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "version",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["DRAFT", "PUBLISHED", "ARCHIVED"]
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "rounds_count",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "sprints_count",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "rounds",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "published_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_off_cal_year_univ ON official_calendars (year, universe_type)",
+        "CREATE INDEX idx_off_cal_status ON official_calendars (status)"
+      ]
+    },
+    {
+      "name": "access_log",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "view": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "create": "@request.auth.id != ''",
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "user",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "event",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["LOGIN", "LOGOUT", "SIGNUP"]
+        },
+        {
+          "name": "ip",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "user_agent",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_access_log_user ON access_log (user)",
+        "CREATE INDEX idx_access_log_event ON access_log (event)",
+        "CREATE INDEX idx_access_log_created ON access_log (created DESC)"
+      ]
+    },
+    {
+      "name": "engine_wear_config",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "multiplier",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "base_wear_per_km",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "effective_wear_per_km",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "previous_multiplier",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ruleset_version",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "author_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "author_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["PUBLISHED", "ARCHIVED"]
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "published_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_engine_wear_status_pub ON engine_wear_config (status, published_at DESC)",
+        "CREATE INDEX idx_engine_wear_ruleset ON engine_wear_config (ruleset_version)"
+      ]
+    },
+    {
+      "name": "aero_wear_config",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "multiplier",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "base_floor_wear_per_km",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "base_diffuser_wear_per_km",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "effective_floor_wear_per_km",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "effective_diffuser_wear_per_km",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "previous_multiplier",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ruleset_version",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "author_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "author_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["PUBLISHED", "ARCHIVED"]
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "published_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_aero_wear_status_pub ON aero_wear_config (status, published_at DESC)",
+        "CREATE INDEX idx_aero_wear_ruleset ON aero_wear_config (ruleset_version)"
+      ]
+    },
+    {
+      "name": "rookie_quota_config",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "rookie_max_age",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "rookie_fp_fine_usd",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "previous_max_age",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ruleset_version",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "author_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "author_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["PUBLISHED", "ARCHIVED"]
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "published_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_rookie_quota_status_pub ON rookie_quota_config (status, published_at DESC)",
+        "CREATE INDEX idx_rookie_quota_ruleset ON rookie_quota_config (ruleset_version)"
+      ]
+    },
+    {
+      "name": "superlicence_config",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != ''",
+        "update": "@request.auth.id != ''",
+        "delete": "@request.auth.id != ''"
+      },
+      "fields": [
+        {
+          "name": "min_age_provisional_fp",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "min_km_provisional_fp",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "min_age_full_superlicence",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "min_km_full_superlicence",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "superlicence_fee_usd",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "academy_max_age_inclusive",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "ruleset_version",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "author_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "author_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["PUBLISHED", "ARCHIVED"]
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "published_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_sl_status_pub ON superlicence_config (status, published_at DESC)",
+        "CREATE INDEX idx_sl_ruleset ON superlicence_config (ruleset_version)"
+      ]
+    },
+    {
+      "name": "academy_contracts",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)"
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "team_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "driver_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "start_season",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "start_round",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "end_season",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "duration_seasons",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["ACTIVE", "EXPIRED", "RELEASED", "PROMOTED"]
+        },
+        {
+          "name": "origin",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "initial_cost",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "periodic_cost",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_acad_cnt_career ON academy_contracts (career_id)",
+        "CREATE INDEX idx_acad_cnt_team ON academy_contracts (career_id, team_id)",
+        "CREATE INDEX idx_acad_cnt_driver ON academy_contracts (career_id, driver_id)",
+        "CREATE INDEX idx_acad_cnt_status ON academy_contracts (career_id, status)"
+      ]
+    },
+    {
+      "name": "user_entitlements",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')"
+      },
+      "fields": [
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "plan",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["FREE", "PREMIUM", "FOUNDER"]
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["ACTIVE", "INACTIVE", "EXPIRED", "CANCELLED"]
+        },
+        {
+          "name": "max_careers",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "expires_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "metadata",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_user_entitlements_user ON user_entitlements (user_id)",
+        "CREATE INDEX idx_user_entitlements_status ON user_entitlements (status)",
+        "CREATE INDEX idx_user_entitlements_created ON user_entitlements (created DESC)"
+      ]
+    },
+    {
+      "name": "commercial_plans",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')"
+      },
+      "fields": [
+        {
+          "name": "code",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "monthly_price_brl",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "annual_price_brl",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "max_careers",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "features",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "is_active",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sort_order",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_commercial_plans_code ON commercial_plans (code)",
+        "CREATE INDEX idx_commercial_plans_active ON commercial_plans (is_active)"
+      ]
+    },
+    {
+      "name": "administrative_grants",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')"
+      },
+      "fields": [
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "benefit_type",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["PREMIUM_COMPLETE", "PREMIUM_FOUNDER", "PREMIUM_BETA_TESTER"]
+        },
+        {
+          "name": "target_plan",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["FREE", "PREMIUM", "FOUNDER"]
+        },
+        {
+          "name": "origin_reason",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "BETA_TESTER",
+            "COURTESY",
+            "MARKETING",
+            "PARTNERSHIP",
+            "FOUNDER",
+            "INTERNAL_TEST",
+            "OTHER"
+          ]
+        },
+        {
+          "name": "origin_description",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "starts_at",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "expires_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "has_no_expiration",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["ACTIVE", "REVOKED", "EXPIRED"]
+        },
+        {
+          "name": "granted_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "granted_by_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "revoked_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "revoked_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "revocation_reason",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "admin_notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "billing_ref",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "metadata",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_admin_grants_user ON administrative_grants (user_id)",
+        "CREATE INDEX idx_admin_grants_status ON administrative_grants (status)",
+        "CREATE INDEX idx_admin_grants_idem ON administrative_grants (idempotency_key)",
+        "CREATE INDEX idx_admin_grants_created ON administrative_grants (created DESC)"
+      ]
+    },
+    {
+      "name": "grant_audit_logs",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "view": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "create": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "grant_id",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "administrative_grants"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "action",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["GRANT", "EXTEND", "RENEW", "REVOKE", "EXPIRE_SYNC"]
+        },
+        {
+          "name": "performed_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "performed_by_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "previous_state",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "new_state",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ip",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_grant_audit_user ON grant_audit_logs (user_id)",
+        "CREATE INDEX idx_grant_audit_grant ON grant_audit_logs (grant_id)",
+        "CREATE INDEX idx_grant_audit_created ON grant_audit_logs (created DESC)"
+      ]
+    },
+    {
+      "name": "admin_audit_logs",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')",
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "admin_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "admin_email",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "action",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "target_user_id",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "target_user_email",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "career_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "before_state",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "after_state",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ip",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_admin_audit_admin ON admin_audit_logs (admin_id)",
+        "CREATE INDEX idx_admin_audit_target ON admin_audit_logs (target_user_id)",
+        "CREATE INDEX idx_admin_audit_career ON admin_audit_logs (career_id)",
+        "CREATE INDEX idx_admin_audit_action ON admin_audit_logs (action)",
+        "CREATE INDEX idx_admin_audit_created ON admin_audit_logs (created DESC)"
+      ]
+    },
+    {
+      "name": "beta_invites",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || email = @request.auth.email || accepted_by_user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || email = @request.auth.email || accepted_by_user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || email = @request.auth.email)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')"
+      },
+      "fields": [
+        {
+          "name": "email",
+          "type": "email",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "invite_code",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"]
+        },
+        {
+          "name": "target_grant",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["PREMIUM_BETA_TESTER", "PREMIUM_COMPLETE", "NONE"]
+        },
+        {
+          "name": "invited_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "accepted_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "accepted_by_user_id",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "expires_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_beta_invites_email ON beta_invites (email)",
+        "CREATE UNIQUE INDEX idx_beta_invites_code ON beta_invites (invite_code)",
+        "CREATE INDEX idx_beta_invites_status ON beta_invites (status)",
+        "CREATE INDEX idx_beta_invites_created ON beta_invites (created DESC)"
+      ]
+    },
+    {
+      "name": "user_play_sessions",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.body.user_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')"
+      },
+      "fields": [
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "started_at",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "last_active_at",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "ended_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "active_seconds",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "access_period",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["MORNING", "AFTERNOON", "NIGHT", "MIXED"]
+        },
+        {
+          "name": "period_breakdown",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "is_closed",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_user_play_sessions_user ON user_play_sessions (user_id)",
+        "CREATE INDEX idx_user_play_sessions_started ON user_play_sessions (started_at DESC)",
+        "CREATE INDEX idx_user_play_sessions_last_active ON user_play_sessions (last_active_at DESC)",
+        "CREATE INDEX idx_user_play_sessions_user_started ON user_play_sessions (user_id, started_at DESC)",
+        "CREATE INDEX idx_user_play_sessions_closed ON user_play_sessions (is_closed)"
+      ]
+    },
+    {
+      "name": "brand_assets",
+      "type": "base",
+      "apiRules": {
+        "list": "",
+        "view": "",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin')"
+      },
+      "fields": [
+        {
+          "name": "slug",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "kind",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["sprite", "image", "logo", "placeholder"]
+        },
+        {
+          "name": "file",
+          "type": "file",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_brand_assets_slug ON brand_assets (slug)"]
+    },
+    {
+      "name": "paddock_news",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || user_id = @request.auth.id)",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "season_year",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "category",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["F1", "F2", "F3", "ACADEMY", "GERAL"]
+        },
+        {
+          "name": "news_type",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "ROOKIE_BATCH",
+            "RETIREMENT",
+            "TRANSFER",
+            "ACADEMY_PROMOTION",
+            "RACE_RESULT",
+            "FEEDER_RESULT",
+            "SPRINT",
+            "GENERAL"
+          ]
+        },
+        {
+          "name": "headline",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "round_number",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "track_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "driver_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "driver_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "team_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "team_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "position",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "severity",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["DESTAQUE", "NORMAL", "NOTA"]
+        },
+        {
+          "name": "source_key",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "payload",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "published_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_paddock_news_source ON paddock_news (career_id, source_key)",
+        "CREATE INDEX idx_paddock_news_feed ON paddock_news (career_id, published_at DESC)",
+        "CREATE INDEX idx_paddock_news_season ON paddock_news (career_id, season_year, category)"
       ]
     }
   ]

@@ -32,6 +32,7 @@ export default {
       },
       colors: {
         border: 'hsl(var(--border))',
+        'border-strong': 'hsl(var(--border-strong))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
         background: 'hsl(var(--background))',
@@ -48,6 +49,7 @@ export default {
           DEFAULT: 'hsl(var(--destructive))',
           foreground: 'hsl(var(--destructive-foreground))',
         },
+        'danger-text': 'hsl(var(--danger-text))',
         muted: {
           DEFAULT: 'hsl(var(--muted))',
           foreground: 'hsl(var(--muted-foreground))',
@@ -64,6 +66,15 @@ export default {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',
         },
+        // DS — superfícies e semântica (Leva 0, prancha APEX_17 / 17.16).
+        // Cada chave corresponde a uma variável do :root em src/main.css.
+        panel: 'hsl(var(--panel))',
+        row: 'hsl(var(--row))',
+        dim: 'hsl(var(--dim))',
+        gold: 'hsl(var(--gold))',
+        success: 'hsl(var(--success))',
+        info: 'hsl(var(--info))',
+        special: 'hsl(var(--special))',
         sidebar: {
           DEFAULT: 'hsl(var(--sidebar-background))',
           foreground: 'hsl(var(--sidebar-foreground))',
