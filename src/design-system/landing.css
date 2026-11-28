@@ -6,7 +6,7 @@
    o JSX foi reescrito na R01 e o CSS ficou na versão anterior; daí os estilos
    "crus", o hero sem dividir e os cards sem grade). Escopado sob .landing-page
    para não tocar nas ~1.200 linhas legadas de main.css. Cores/tipografia via
-   tokens --ds-* (src/design-system/tokens.css, carregado no FIM do main.css).
+   tokens --ds-* (src/design-system/tokens.css, importado por src/main.tsx).
    Sem cores hex novas (APEX-ASSET-CANON-01 / pranchas = só referência).
    ========================================================================== */
 
@@ -210,7 +210,9 @@
   min-width: 165px;
 }
 
-/* Indicador de circuitos em AMARELO (--ds-accent), formato de prancha */
+/* Indicador de circuitos em AMARELO (--ds-accent), formato de prancha.
+   R03: variante única (inline, ao lado dos CTAs) — a versão overlay sobre a
+   imagem foi removida do JSX por duplicar o mesmo dado duas vezes na dobra. */
 .landing-page .lnd-hero-stat {
   display: flex;
   align-items: center;
@@ -250,15 +252,6 @@
   height: auto;
   object-fit: cover;
   aspect-ratio: 1672 / 941;
-}
-
-.landing-page .lnd-hero-media .lnd-hero-stat {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  background: hsl(var(--ds-bg) / 0.82);
-  backdrop-filter: blur(8px);
-  padding-right: 18px;
 }
 
 /* --------------------------------------------------------------- SEÇÕES */

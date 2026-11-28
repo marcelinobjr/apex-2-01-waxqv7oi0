@@ -70,8 +70,8 @@ export default function Index() {
   return (
     <div className="landing-page">
       {/* Cabeçalho próprio da landing (prancha 01.01): preto, logo à esquerda,
-          navegação âncora + ENTRAR (borda) e CRIAR CONTA (vermelho) à direita.
-          A navbar global fica oculta nesta página via landing.css (:has). */}
+        navegação âncora + ENTRAR (borda) e CRIAR CONTA (vermelho) à direita.
+        A navbar global fica oculta nesta página via gate !isLanding no Layout.tsx. */}
       <header className="lnd-header">
         <Link to="/" className="lnd-header-brand" aria-label="APEX GP Manager 2.0 — início">
           <img
@@ -124,7 +124,7 @@ export default function Index() {
                 Entrar
               </Link>
             </div>
-            <p className="lnd-hero-stat lnd-hero-stat-inline">
+            <p className="lnd-hero-stat">
               <strong>{circuits.length}</strong>
               <span>
                 pistas ao redor
@@ -141,10 +141,6 @@ export default function Index() {
             width={1672}
             height={941}
           />
-          <p className="lnd-hero-stat lnd-hero-stat-stacked">
-            <strong>{circuits.length}</strong>
-            <span>pistas ao redor do mundo</span>
-          </p>
         </div>
       </section>
 

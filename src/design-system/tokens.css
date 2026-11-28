@@ -99,7 +99,7 @@
   --ds-error-border: 351 100% 55% / 0.4;
 
   /* success — fundo de confirmação */
-  --ds-success-bg: 161 74% 48% / 0.12 browsers;
+  --ds-success-bg: 161 74% 48% / 0.12;
   --ds-success-border: 161 74% 48% / 0.4;
 
   /* info / special — fundos de apoio */

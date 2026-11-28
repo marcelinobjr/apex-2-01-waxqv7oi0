@@ -1695,11 +1695,9 @@ html {
   border-top: 1px solid hsl(var(--border));
 }
 
-/* APEX-REDESIGN-00B (Etapa B) — Design System. Import no FIM por design:
- * nenhum seletor acima é reescrito e o :root legado continua valendo. Os
- * tokens --ds-* espelham a paleta do Grupo 17 e ainda NÃO são consumidos por
- * páginas (adoção progressiva a partir da Etapa D). .ds-num é opt-in. */
-@import './design-system/tokens.css';
-/* APEX-REDESIGN-01.01 — estilos exclusivos da Landing Page (prancha 01.01),
- * escopados sob .landing-page; não afeta nenhuma outra página. */
-@import './design-system/landing.css';
+/* APEX-REDESIGN-00B (Etapa B) / 01.01-R03 — Design System. Os @import ficavam
+ * aqui no FIM e eram DESCARTADOS pelo pipeline CSS do Vite/PostCSS (@import
+ * deve preceder todas as demais instruções; build saía 0 sem embutir nada) —
+ * tokens --ds-* e landing.css nunca chegaram ao bundle. Movidos para
+ * src/main.tsx (imports ESM, mesma ordem de cascata: main.css → tokens →
+ * landing). Nenhum seletor legado acima é reescrito; adoção progressiva. */

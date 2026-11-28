@@ -2,6 +2,13 @@
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './main.css'
+/* APEX-REDESIGN-01.01-R03 — imports via JS (não via @import no fim do
+ * main.css): o pipeline CSS do Vite/PostCSS descarta @import que não precede
+ * todas as demais instruções, e o build sai 0 sem embutir nada — daí a Landing
+ * (e os tokens --ds-*) nunca terem chegado ao bundle na v0.0.19/20. A ordem
+ * main.css → tokens.css → landing.css é garantida pela ordem de imports ESM. */
+import './design-system/tokens.css'
+import './design-system/landing.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador
