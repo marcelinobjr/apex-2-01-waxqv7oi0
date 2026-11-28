@@ -169,7 +169,7 @@ export default function Layout() {
                   <span
                     aria-label={`${unreadNews} notícia(s) nova(s)`}
                     title={`${unreadNews} notícia(s) nova(s)`}
-                    className="ml-1.5 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-[10px] font-bold text-white leading-none align-middle"
+                    className="ml-1.5 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-destructive text-[10px] font-bold text-destructive-foreground leading-none align-middle"
                   >
                     {unreadNews > 99 ? '99+' : unreadNews}
                   </span>
@@ -291,7 +291,7 @@ export default function Layout() {
                   if (isInstallable) promptInstall()
                   else if (isIOS) setIosModalOpen(true)
                 }}
-                className="mt-4 flex items-center gap-2 px-4 py-2.5 rounded-lg border border-emerald-500/40 bg-emerald-950/40 text-emerald-400 font-bold uppercase text-sm tracking-wider text-left"
+                className="mt-4 flex items-center gap-2 px-4 py-2.5 rounded-lg border border-success/40 bg-success/15 text-success font-bold uppercase text-sm tracking-wider text-left"
               >
                 <Download className="w-4 h-4 shrink-0" />
                 Instalar App no Celular

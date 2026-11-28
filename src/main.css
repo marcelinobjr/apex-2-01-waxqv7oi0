@@ -1617,3 +1617,79 @@ html {
     display: none;
   }
 }
+
+/* ==========================================================================
+   LEVA 1 — CAMADA RESPONSIVA (pranchas 01 mobile e 12 desktop, MESMA ROTA)
+   --------------------------------------------------------------------------
+   Não existe (nem deve existir) segunda tela: a mesma página responde em
+   390 / 768 / 1024 / 1440. Estas classes são o piso comum das telas de
+   entrada e de planos; nenhuma delas muda regra de negócio.
+   ========================================================================== */
+.apx-page {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: 1rem;
+  padding-bottom: 4rem;
+}
+@media (min-width: 768px) {
+  .apx-page {
+    padding-inline: 1.5rem;
+  }
+}
+@media (min-width: 1024px) {
+  .apx-page {
+    max-width: 64rem;
+  }
+}
+@media (min-width: 1440px) {
+  .apx-page {
+    max-width: 72rem;
+  }
+}
+
+/* Alvo de toque: no celular todo controle de decisão tem 44px de altura.
+   A partir de 768px o tamanho natural do botão volta a valer. */
+@media (max-width: 767px) {
+  .apx-touch button,
+  .apx-touch a[role='button'],
+  .apx-touch .btn-touch {
+    min-height: 44px;
+  }
+}
+
+/* Empilhamento de cartões: 1 coluna até 767, 2 a partir de 768. */
+.apx-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+@media (min-width: 768px) {
+  .apx-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2rem;
+  }
+}
+
+/* Tabela larga (comparativo de planos) nunca empurra a página: ela rola. */
+.apx-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.apx-table-scroll table {
+  min-width: 34rem;
+}
+
+/* Rodapé fixo de ação (wizard e criação de carreira) respeita a área segura
+   do iPhone, que antes cortava o botão "Próximo". */
+.apx-action-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  background: hsl(var(--panel));
+  border-top: 1px solid hsl(var(--border));
+}

@@ -598,7 +598,7 @@ export function CareersPage() {
                       variant="outline"
                       size="sm"
                       onClick={() => handleConsultLocalCopy(career.id)}
-                      className="border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10 hover:text-emerald-300 font-mono text-xs"
+                      className="border-success/40 text-success hover:bg-success/10 hover:text-success font-mono text-xs"
                       title="Consulta a cópia local desta carreira sem internet (somente leitura)"
                     >
                       <Eye className="w-3.5 h-3.5 mr-1" />
@@ -745,7 +745,7 @@ export function CareersPage() {
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Status do pacote no dispositivo:</span>
                 {appPackageStatus?.isPrepared ? (
-                  <Badge className="bg-emerald-600/20 text-emerald-400 border-emerald-500/30 text-[10px]">
+                  <Badge className="bg-success/20 text-success border-success/40 text-[10px]">
                     ARQUIVOS ARMAZENADOS
                   </Badge>
                 ) : (
@@ -849,7 +849,7 @@ export function CareersPage() {
             <Button
               onClick={handleStartPreparePackage}
               disabled={isPreparingPackage}
-              className="font-bold bg-indigo-600 hover:bg-indigo-500 text-white"
+              className="font-bold bg-special hover:bg-indigo-500 text-white"
             >
               {isPreparingPackage ? (
                 <>
@@ -872,7 +872,7 @@ export function CareersPage() {
       <Dialog open={deleteModalOpen} onOpenChange={setDeleteModalOpen}>
         <DialogContent className="max-w-md bg-card border-border/70 text-card-foreground">
           <DialogHeader>
-            <div className="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-500 mb-2">
+            <div className="w-12 h-12 rounded-full bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-danger-text mb-2">
               <AlertTriangle className="w-6 h-6" />
             </div>
             <DialogTitle className="text-xl font-extrabold text-foreground">
@@ -937,7 +937,7 @@ export function CareersPage() {
                   careerToDelete.career.name.trim().toLowerCase() &&
                   confirmationInput.trim().toUpperCase() !== 'CONFIRMAR')
               }
-              className="font-bold bg-rose-600 hover:bg-rose-700"
+              className="font-bold bg-rose-600 hover:bg-destructive/90"
             >
               {isDeleting ? (
                 <>

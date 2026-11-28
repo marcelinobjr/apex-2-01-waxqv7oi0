@@ -822,7 +822,7 @@ export default function CreateCareerWizard() {
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-200">
+            <div className="p-4 rounded-xl bg-success/10 border border-success/30 text-xs text-success">
               Pronto para iniciar! Ao clicar em "Criar Carreira", o estado canônico será registrado
               no PocketBase e você poderá assumir as decisões esportivas e técnicas da sua equipe.
             </div>
@@ -854,7 +854,7 @@ export default function CreateCareerWizard() {
               type="button"
               disabled={isSubmitting}
               onClick={handleCreateCareer}
-              className="flex items-center gap-2 font-black px-8 bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-900/30"
+              className="flex items-center gap-2 font-black px-8 bg-success hover:bg-success/90 text-primary-foreground shadow-lg shadow-success/20"
             >
               {isSubmitting ? (
                 <>

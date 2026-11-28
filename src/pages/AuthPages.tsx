@@ -84,7 +84,7 @@ export function AuthPage({ mode }: Props) {
       <div
         className="auth-visual"
         style={{
-          backgroundImage: `linear-gradient(180deg,rgba(5,7,10,.3),rgba(5,7,10,.88)),url(${assets.branding.cover})`,
+          backgroundImage: `linear-gradient(180deg,hsl(var(--background) / .35),hsl(var(--background) / .9)),url(${assets.branding.cover})`,
         }}
       >
         <Link to="/">

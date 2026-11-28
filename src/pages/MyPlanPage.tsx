@@ -137,7 +137,7 @@ export function MyPlanPage() {
   ]
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-8 animate-in fade-in">
+    <div className="apx-page apx-touch max-w-6xl mx-auto px-4 py-8 space-y-8 animate-in fade-in">
       {/* 1. CABEÇALHO */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-border/40">
         <div>
@@ -149,7 +149,7 @@ export function MyPlanPage() {
               APEX GP MANAGER 2.0
             </Badge>
           </div>
-          <h1 className="text-3xl font-black text-white flex items-center gap-2.5">
+          <h1 className="text-2xl md:text-3xl font-display font-black text-foreground flex items-center gap-2.5">
             Meu Plano & Acesso
           </h1>
           <p className="text-xs text-muted-foreground font-mono">
@@ -181,14 +181,11 @@ export function MyPlanPage() {
                 Plano Vigente Efetivo
               </span>
               {isPremium ? (
-                <Badge className="bg-rose-500/20 text-rose-400 border border-rose-500/40 font-mono text-xs flex items-center gap-1">
+                <Badge variant="brand" className="font-mono text-xs flex items-center gap-1">
                   <Sparkles className="w-3.5 h-3.5" /> PREMIUM ATIVO
                 </Badge>
               ) : (
-                <Badge
-                  variant="outline"
-                  className="border-zinc-700 text-zinc-300 font-mono text-xs"
-                >
+                <Badge variant="outline" className="font-mono text-xs">
                   FREE ATIVO
                 </Badge>
               )}
@@ -204,7 +201,7 @@ export function MyPlanPage() {
                 : 'APEX Free'}
             </CardTitle>
 
-            <CardDescription className="text-xs font-mono text-zinc-300 pt-1">
+            <CardDescription className="text-xs font-mono text-muted-foreground pt-1">
               {benefit?.playerNotice}
             </CardDescription>
           </CardHeader>
@@ -212,16 +209,16 @@ export function MyPlanPage() {
           <CardContent className="space-y-4 pt-2">
             {/* Bloco de Mensagem de Cortesia se aplicável */}
             {courtesy && (
-              <div className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs font-mono space-y-1">
-                <div className="flex items-center gap-2 text-amber-300 font-bold">
-                  <Award className="w-4 h-4 text-amber-400" />
+              <div className="p-3.5 rounded-xl border border-gold/40 bg-gold/10 text-xs font-mono space-y-1">
+                <div className="flex items-center gap-2 text-gold font-bold">
+                  <Award className="w-4 h-4 text-gold" />
                   {isBetaTester
                     ? 'Acesso de Testes Homologado'
                     : isFounder
                       ? 'Reconhecimento Especial Fundador'
                       : 'Benefício Concedido Gratuitamente'}
                 </div>
-                <p className="text-[11px] text-zinc-300">
+                <p className="text-[11px] text-muted-foreground">
                   {courtesy.hasNoExpiration
                     ? 'Acesso Premium ativo por concessão administrativa sem data de vencimento.'
                     : `Você possui acesso completo até ${formatShortDate(courtesy.expiresAt)}. Ao término, suas carreiras criadas serão 100% preservadas e seu acesso retornará ao modo Free.`}
@@ -233,7 +230,7 @@ export function MyPlanPage() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs font-mono border-t border-border/40">
               <div>
                 <span className="text-[10px] text-muted-foreground uppercase block">Situação</span>
-                <span className="text-emerald-400 font-bold flex items-center gap-1">
+                <span className="text-success font-bold flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" /> Ativo
                 </span>
               </div>
@@ -279,7 +276,7 @@ export function MyPlanPage() {
           </CardHeader>
 
           <CardContent className="space-y-4 text-xs font-mono">
-            <div className="p-4 rounded-xl bg-black/40 border border-border/40 text-center space-y-1">
+            <div className="p-4 rounded-xl bg-row border border-border/60 text-center space-y-1">
               <span className="text-4xl font-black text-white font-mono">
                 {careersCount}{' '}
                 <span className="text-xl text-muted-foreground font-normal">
@@ -290,11 +287,11 @@ export function MyPlanPage() {
             </div>
 
             <div className="space-y-1.5 text-[11px] text-muted-foreground">
-              <p className="flex items-center gap-1 text-zinc-300">
+              <p className="flex items-center gap-1 text-muted-foreground">
                 <ShieldCheck className="w-3.5 h-3.5 text-primary" />
                 Carreiras legadas são mantidas mesmo após expiração
               </p>
-              <p className="flex items-center gap-1 text-zinc-300">
+              <p className="flex items-center gap-1 text-muted-foreground">
                 <ShieldCheck className="w-3.5 h-3.5 text-primary" />
                 O motor esportivo é exatamente idêntico nos dois planos
               </p>
@@ -320,32 +317,28 @@ export function MyPlanPage() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-border/60 bg-card/60 backdrop-blur overflow-hidden shadow-xl">
-          <div className="overflow-x-auto">
+        <div className="rounded-xl border border-border bg-card backdrop-blur overflow-hidden shadow-xl">
+          <div className="apx-table-scroll">
             <table className="w-full text-left text-xs font-mono">
-              <thead className="bg-black/60 border-b border-border/50 text-[11px] uppercase tracking-wider text-muted-foreground">
+              <thead className="bg-panel border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground">
                 <tr>
                   <th className="py-3 px-4">Recurso / Funcionalidade</th>
                   <th className="py-3 px-4 text-center">APEX Free (R$ 0)</th>
-                  <th className="py-3 px-4 text-center text-rose-400">APEX Premium</th>
+                  <th className="py-3 px-4 text-center text-primary">APEX Premium</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/30">
                 {comparisonFeatures.map((item, idx) => (
                   <tr
                     key={idx}
-                    className={`hover:bg-white/[0.02] transition-colors ${
-                      item.highlight ? 'bg-primary/[0.02]' : ''
-                    }`}
+                    className={`hover:bg-row transition-colors ${item.highlight ? 'bg-primary/5' : ''}`}
                   >
                     <td className="py-3 px-4 text-white font-medium flex items-center gap-2">
                       {item.highlight && <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />}
                       {item.feature}
                     </td>
-                    <td className="py-3 px-4 text-center text-zinc-300">{item.free}</td>
-                    <td className="py-3 px-4 text-center font-bold text-rose-400">
-                      {item.premium}
-                    </td>
+                    <td className="py-3 px-4 text-center text-muted-foreground">{item.free}</td>
+                    <td className="py-3 px-4 text-center font-bold text-primary">{item.premium}</td>
                   </tr>
                 ))}
               </tbody>
@@ -356,12 +349,12 @@ export function MyPlanPage() {
 
       {/* 5. AVISO COMERCIAL DE CONTRATAÇÃO (INTEGRAÇÃO FINANCEIRA FUTURA) */}
       {!isPremium && (
-        <div className="p-6 rounded-2xl border border-primary/30 bg-gradient-to-r from-primary/10 via-black/40 to-background flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="p-5 md:p-6 rounded-2xl border border-primary/40 bg-gradient-to-r from-primary/10 via-background to-background flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="space-y-1">
             <h3 className="text-base font-bold text-white flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-primary" /> Deseja assinar o APEX Premium?
             </h3>
-            <p className="text-xs font-mono text-zinc-300 max-w-2xl">
+            <p className="text-xs font-mono text-muted-foreground max-w-2xl">
               A contratação online via cartão ou Pix com checkout automatizado está em fase final de
               homologação técnica. Em breve você poderá assinar por R$ 12,90/mês ou R$ 99,90/ano.
             </p>

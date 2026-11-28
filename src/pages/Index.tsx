@@ -52,7 +52,7 @@ export default function Index() {
       <section
         className="hero"
         style={{
-          backgroundImage: `linear-gradient(90deg,rgba(4,6,9,.9),rgba(4,6,9,.42),rgba(4,6,9,.78)),url(${assets.branding.cover})`,
+          backgroundImage: `linear-gradient(90deg,hsl(var(--background) / .92),hsl(var(--background) / .45),hsl(var(--background) / .8)),url(${assets.branding.cover})`,
         }}
       >
         <div className="speed-lines" />
