@@ -1,240 +1,174 @@
-/* APEX-REDESIGN-00 — Etapa E: fixtures 100% fictícias da galeria /qa/design-system.
+/**
+ * APEX-REDESIGN-00 — Fixtures da página demonstrativa do Design System.
  *
- * REGRA: nenhum dado real de carreira, nenhuma conexão operacional, nenhuma
- * escrita no PocketBase. Ferrari é a equipe de demonstração (pranchas do
- * Grupo 17) — dados inventados para homologação visual. Sem imports de
- * serviços, motor ou regras de negócio.
+ * Dados 100% FICTÍCIOS e estáticos, criados APENAS para a página /qa/design-system.
+ * NÃO conecta a nenhuma carreira real, serviço, PocketBase ou motor esportivo.
+ *
+ * APEX-ASSET-CANON-01: todas as imagens são resolvidas pelos resolvedores
+ * canônicos do projeto (src/services/assetsResolver.ts / src/data/driverResolver.ts),
+ * que apontam para o repositório oficial marcelinobjr/apex-gp-manager-2-0-skuogw348.
+ * Nada é inventado, nada vem de IA ou PPT.
  */
-export type GalleryDriverRow = {
-  id: string
+import { getDriverPortrait } from '@/data/driverResolver'
+import { resolveTeamCar, resolveTeamEmblem } from '@/services/assetsResolver'
+import { BRAND_ASSETS } from '@/data/brandAssets'
+
+// Equipe demonstrativa: Ferrari canônica do catálogo (team_0003 -> emblema_0011 / equipe_0011)
+export const FERRARI = {
+  id: 'team_0003',
+  name: 'Scuderia Ferrari',
+  emblemUrl: resolveTeamEmblem('team_0003'),
+  carUrl: resolveTeamCar('team_0003'),
+  // Cores apenas de referência visual do painel; nenhuma lógica é religada aqui.
+  primaryHex: '#e10600',
+  secondaryHex: '#fff200',
+} as const
+
+export const APEX_LOGO_URL = BRAND_ASSETS['marca-logo']
+
+// Dupla de pilotos demonstrativa — IDs canônicos do catálogo driversData.
+export const DEMO_DRIVERS = [
+  {
+    id: 'pil_0048',
+    name: 'Charles Leclerc',
+    short: 'LEC',
+    number: 16,
+    portraitUrl: getDriverPortrait('pil_0048'),
+  },
+  {
+    id: 'pil_0035',
+    name: 'Lewis Hamilton',
+    short: 'HAM',
+    number: 44,
+    portraitUrl: getDriverPortrait('pil_0035'),
+  },
+] as const
+
+export type DemoStandingRow = {
   pos: number
-  driver: string
+  teamId: string
   team: string
-  code: string
   points: number
   wins: number
   podiums: number
-  gap: string
+  status: 'lider' | 'na-zona' | 'fora'
 }
 
-export type GalleryConstructorRow = {
-  id: string
-  pos: number
-  team: string
-  points: number
-  wins: number
-  doubles: number
-}
-
-export type GalleryFinanceRow = {
-  id: string
-  item: string
-  category: string
-  amount: string
-  status: 'Confirmado' | 'Pendente' | 'Estornado'
-  date: string
-}
-
-export type GalleryAdminRow = {
-  id: string
-  user: string
-  role: string
-  lastAccess: string
-  status: 'Ativo' | 'Suspenso' | 'Convite pendente'
-}
-
-export const driverStandings: GalleryDriverRow[] = [
+// Classificação de construtores fictícia (não é a do jogo, é fixture de layout).
+export const DEMO_CONSTRUCTOR_STANDINGS: DemoStandingRow[] = [
   {
-    id: 'd1',
     pos: 1,
-    driver: 'A. Ferrante',
+    teamId: 'team_0003',
     team: 'Scuderia Ferrari',
-    code: 'FER',
-    points: 268,
+    points: 412,
     wins: 7,
-    podiums: 11,
-    gap: '—',
+    podiums: 14,
+    status: 'lider',
   },
   {
-    id: 'd2',
     pos: 2,
-    driver: 'L. Marchetti',
-    team: 'Scuderia Ferrari',
-    code: 'MAR',
-    points: 251,
+    teamId: 'team_0001',
+    team: 'Mercedes',
+    points: 388,
     wins: 5,
     podiums: 12,
-    gap: '-17',
+    status: 'na-zona',
   },
   {
-    id: 'd3',
     pos: 3,
-    driver: 'J. Konnors',
-    team: 'Apex Racing',
-    code: 'KON',
-    points: 219,
+    teamId: 'team_0004',
+    team: 'Red Bull',
+    points: 355,
     wins: 4,
-    podiums: 9,
-    gap: '-49',
+    podiums: 11,
+    status: 'na-zona',
   },
   {
-    id: 'd4',
     pos: 4,
-    driver: 'T. Van der Berg',
-    team: 'Sprint Works',
-    code: 'VDB',
-    points: 186,
+    teamId: 'team_0002',
+    team: 'McLaren',
+    points: 301,
     wins: 2,
     podiums: 8,
-    gap: '-82',
+    status: 'na-zona',
   },
   {
-    id: 'd5',
     pos: 5,
-    driver: 'R. Okonkwo',
-    team: 'Sprint Works',
-    code: 'OKO',
-    points: 164,
-    wins: 1,
-    podiums: 6,
-    gap: '-104',
-  },
-  {
-    id: 'd6',
-    pos: 6,
-    driver: 'M. Sasaki',
-    team: 'Apex Racing',
-    code: 'SAS',
-    points: 142,
+    teamId: 'team_0005',
+    team: 'Aston Martin',
+    points: 246,
     wins: 1,
     podiums: 5,
-    gap: '-126',
+    status: 'fora',
   },
   {
-    id: 'd7',
-    pos: 7,
-    driver: 'P. Duval',
-    team: 'Nordic Motors',
-    code: 'DUV',
-    points: 118,
-    wins: 0,
-    podiums: 3,
-    gap: '-150',
-  },
-  {
-    id: 'd8',
-    pos: 8,
-    driver: 'C. Ibarra',
-    team: 'Nordic Motors',
-    code: 'IBA',
-    points: 97,
+    pos: 6,
+    teamId: 'team_0007',
+    team: 'Williams',
+    points: 168,
     wins: 0,
     podiums: 2,
-    gap: '-171',
+    status: 'fora',
   },
 ]
 
-export const constructorStandings: GalleryConstructorRow[] = [
-  { id: 'c1', pos: 1, team: 'Scuderia Ferrari', points: 519, wins: 12, doubles: 6 },
-  { id: 'c2', pos: 2, team: 'Apex Racing', points: 361, wins: 5, doubles: 2 },
-  { id: 'c3', pos: 3, team: 'Sprint Works', points: 350, wins: 3, doubles: 2 },
-  { id: 'c4', pos: 4, team: 'Nordic Motors', points: 215, wins: 0, doubles: 0 },
-]
-
-export const financeRows: GalleryFinanceRow[] = [
-  {
-    id: 'f1',
-    item: 'Prêmio de posição — GP Ímola',
-    category: 'Receita',
-    amount: '+ R$ 4.200.000',
-    status: 'Confirmado',
-    date: '12/09/2026',
-  },
-  {
-    id: 'f2',
-    item: 'Cota de patrocínio — AeroLift',
-    category: 'Receita',
-    amount: '+ R$ 1.850.000',
-    status: 'Pendente',
-    date: '14/09/2026',
-  },
-  {
-    id: 'f3',
-    item: 'Desenvolvimento de assoalho C2',
-    category: 'P&D',
-    amount: '- R$ 980.000',
-    status: 'Confirmado',
-    date: '09/09/2026',
-  },
-  {
-    id: 'f4',
-    item: 'Salários de pilotos — quinzena',
-    category: 'Folha',
-    amount: '- R$ 640.000',
-    status: 'Confirmado',
-    date: '10/09/2026',
-  },
-  {
-    id: 'f5',
-    item: 'Bônus de vitória — contrato #FE-7',
-    category: 'Folha',
-    amount: '- R$ 210.000',
-    status: 'Estornado',
-    date: '11/09/2026',
-  },
-]
-
-export const adminRows: GalleryAdminRow[] = [
-  {
-    id: 'a1',
-    user: 'comissario.vettore',
-    role: 'Comissário',
-    lastAccess: 'hoje, 09:42',
-    status: 'Ativo',
-  },
-  {
-    id: 'a2',
-    user: 'admin.marques',
-    role: 'Administrador',
-    lastAccess: 'ontem, 18:10',
-    status: 'Ativo',
-  },
-  {
-    id: 'a3',
-    user: 'qa.observador',
-    role: 'Observador',
-    lastAccess: '12/09/2026',
-    status: 'Suspenso',
-  },
-  {
-    id: 'a4',
-    user: 'beta.nogueira',
-    role: 'Beta tester',
-    lastAccess: '—',
-    status: 'Convite pendente',
-  },
-]
-
-export const driverAttributes = [
-  { label: 'Ritmo de volta', value: 92, tone: 'brand' as const },
-  { label: 'Consistência', value: 88, tone: 'positive' as const },
-  { label: 'Ultrapassagem', value: 74, tone: 'info' as const },
-  { label: 'Defesa', value: 81, tone: 'special' as const },
-  { label: 'Chuva', value: 67, tone: 'warning' as const },
-]
-
-export const carIntegrity = [
-  { label: 'Motor (PU)', value: 78, tone: 'positive' as const },
-  { label: 'Aerodinâmica', value: 61, tone: 'warning' as const },
-  { label: 'Câmbio', value: 90, tone: 'positive' as const },
-  { label: 'Freios', value: 42, tone: 'negative' as const },
-]
-
-/** Mensagens de demonstração para DsToast — disparadas por botão na galeria. */
-export const demoToastMessages = {
-  info: ['Calendário atualizado', '3 eventos confirmados na próxima janela'],
-  success: ['Estratégia salva', 'Plano B aplicado ao stint 3'],
-  warning: ['Pneus críticos', 'Degradação projetada acima do limite no stint 2'],
-  danger: ['Falha na transmissão', 'Telemetria do carro #16 não recebida'],
-  special: ['Acesso beta liberado', 'Recurso de telemetria avançada habilitado'],
+export type DemoIndicador = {
+  label: string
+  value: string
+  subValue: string
+  delta: {
+    value: string
+    direction: 'up' | 'down' | 'flat'
+    tone: 'positive' | 'negative' | 'neutral'
+  }
+  valueTone: 'default' | 'positive' | 'negative' | 'warning' | 'info' | 'special'
 }
+
+export const DEMO_INDICADORES: DemoIndicador[] = [
+  {
+    label: 'Orçamento restante',
+    value: 'R$ 84,2M',
+    subValue: 'meta: R$ 90M',
+    delta: { value: '+6,4%', direction: 'up', tone: 'positive' },
+    valueTone: 'positive',
+  },
+  {
+    label: 'Pontuação no campeonato',
+    value: '412',
+    subValue: 'líder por 24 pts',
+    delta: { value: '+18', direction: 'up', tone: 'positive' },
+    valueTone: 'info',
+  },
+  {
+    label: 'Desgaste médio do motor',
+    value: '32%',
+    subValue: 'limite: 60%',
+    delta: { value: '+3 pts', direction: 'down', tone: 'negative' },
+    valueTone: 'warning',
+  },
+  {
+    label: 'Moral da equipe',
+    value: '87',
+    subValue: 'média da grade: 74',
+    delta: { value: 'estável', direction: 'flat', tone: 'neutral' },
+    valueTone: 'special',
+  },
+]
+
+// Barras de atributo (0–100) de desenvolvimento do carro — valores fictícios.
+export const DEMO_CAR_ATTRIBUTES = [
+  { label: 'Aerodinâmica', value: 88, tone: 'brand' as const },
+  { label: 'Potência', value: 92, tone: 'positive' as const },
+  { label: 'Confiabilidade', value: 74, tone: 'warning' as const },
+  { label: 'Chassi', value: 81, tone: 'info' as const },
+  { label: 'Pit stop', value: 68, tone: 'negative' as const },
+]
+
+// Itens de integridade da equipe (painel fictício).
+export const DEMO_INTEGRIDADE = [
+  { label: 'Chassi #1', value: 96, tone: 'positive' as const },
+  { label: 'Chassi #2', value: 88, tone: 'positive' as const },
+  { label: 'Unidade de potência A', value: 74, tone: 'warning' as const },
+  { label: 'Unidade de potência B', value: 61, tone: 'negative' as const },
+  { label: 'Caixa de câmbio', value: 83, tone: 'info' as const },
+]
