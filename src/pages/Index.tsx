@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, ChevronDown } from 'lucide-react'
 import { assets } from '@/lib/assets'
+import { buildAssetUrl } from '@/services/assetsResolver'
 import { spriteStyle } from '@/data/brandAssets'
 import { circuits, drivers, engines, structures, teams } from '@/data/game'
 import { useAuth } from '@/contexts/AuthContext'
@@ -50,11 +51,12 @@ const modules = [
     title: 'Motores',
     value: engines.length,
     subtitle: 'Fornecedores de PU',
-    // APEX-REDESIGN-01.01-R05 (Ajuste 01): foto oficial de unidade de potência
-    // (motores/motor_008.jpg do repositório canônico) no lugar do emblema
-    // Ferrari (motor_002.jpg, que era apenas o logo da marca). A contagem de
+    // APEX-REDESIGN-01.01-R06 (Ajuste Motores): render fotográfico oficial de
+    // unidade de potência — estruturas/Motor.jpg do repositório canônico,
+    // servido pelo resolvedor padrão da pasta estruturas/ (buildAssetUrl),
+    // o mesmo mecanismo das demais fotos de estruturas. A contagem de
     // fornecedores segue do catálogo real (engines.length).
-    image: engines[7].imagem,
+    image: buildAssetUrl('estruturas/Motor.jpg'),
     href: '/motores',
     media: 'cover' as const,
   },
