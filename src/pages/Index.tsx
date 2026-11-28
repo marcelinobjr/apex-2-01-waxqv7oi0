@@ -50,9 +50,13 @@ const modules = [
     title: 'Motores',
     value: engines.length,
     subtitle: 'Fornecedores de PU',
-    image: engines[1].imagem,
+    // APEX-REDESIGN-01.01-R05 (Ajuste 01): foto oficial de unidade de potência
+    // (motores/motor_008.jpg do repositório canônico) no lugar do emblema
+    // Ferrari (motor_002.jpg, que era apenas o logo da marca). A contagem de
+    // fornecedores segue do catálogo real (engines.length).
+    image: engines[7].imagem,
     href: '/motores',
-    media: 'contain' as const,
+    media: 'cover' as const,
   },
   {
     title: 'Estruturas',
@@ -211,23 +215,45 @@ export default function Index() {
         </div>
       </section>
 
-      {/* Faixa compacta de emblemas (sprite oficial, sem marquee grande) */}
+      {/* Faixa deslizante de emblemas (APEX-REDESIGN-01.01-R05, Ajuste 03):
+          TODAS as equipes do catálogo oficial, obtidas dinamicamente (sem slice
+          nem lista fixa). O loop contínuo duplica a sequência VISUALMENTE via
+          CSS (aria-hidden na cópia) — nunca duplica registros do catálogo nem
+          expõe duplicatas a leitores de tela. Pausa no hover e deslocamento
+          manual por touch; sem animação automática em prefers-reduced-motion. */}
       <section className="lnd-crests" aria-label="Equipes do grid APEX">
         <p className="lnd-crests-title">EQUIPES LENDÁRIAS · NOVOS DESAFIANTES</p>
-        <div className="lnd-crests-row">
-          {teams.slice(0, 20).map((team, index) => {
-            const n = parseInt(String(team.id).replace(/\D/g, ''), 10) || index + 1
-            const i = Math.min(Math.max(1, n), 33) - 1
-            return (
-              <span
-                key={team.id}
-                role="img"
-                aria-label={team.nome}
-                className="lnd-crest"
-                style={spriteStyle('emblemas', i + 1, 48)}
-              />
-            )
-          })}
+        <div className="lnd-crests-track">
+          {/* Cópia visual (loop): aria-hidden, fora da árvore de acessibilidade */}
+          <div className="lnd-crests-row" aria-hidden="true">
+            {teams.map((team, index) => {
+              const n = parseInt(String(team.id).replace(/\D/g, ''), 10) || index + 1
+              const i = Math.min(Math.max(1, n), 33) - 1
+              return (
+                <span
+                  key={team.id}
+                  className="lnd-crest"
+                  style={spriteStyle('emblemas', i + 1, 48)}
+                />
+              )
+            })}
+          </div>
+          {/* Sequência real, exposta a leitores de tela (role="img" + nome) */}
+          <div className="lnd-crests-row">
+            {teams.map((team, index) => {
+              const n = parseInt(String(team.id).replace(/\D/g, ''), 10) || index + 1
+              const i = Math.min(Math.max(1, n), 33) - 1
+              return (
+                <span
+                  key={team.id}
+                  role="img"
+                  aria-label={team.nome}
+                  className="lnd-crest"
+                  style={spriteStyle('emblemas', i + 1, 48)}
+                />
+              )
+            })}
+          </div>
         </div>
       </section>
 
@@ -252,13 +278,6 @@ export default function Index() {
             <Link to="/login">Entrar</Link>
             <Link to="/signup">Criar conta</Link>
           </nav>
-          {/* Rótulo de prancha: variante desktop/mobile alternada por CSS */}
-          <span className="lnd-footer-tag lnd-footer-tag-desktop">
-            01.01 / DESKTOP / ESTUDO VISUAL
-          </span>
-          <span className="lnd-footer-tag lnd-footer-tag-mobile">
-            01.01 / MOBILE / ESTUDO VISUAL
-          </span>
         </div>
         <small translate="no">
           APEX GP Manager 2.0 {APP_VERSION} · Simulador de gestão de Fórmula 1 · Uso não comercial

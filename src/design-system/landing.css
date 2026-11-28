@@ -322,8 +322,10 @@
 }
 
 /* --------------------------------------------------------------- SEÇÕES */
+/* APEX-REDESIGN-01.01-R05 (Ajuste 02): espaçamentos verticais das seções
+   INFERIORES reduzidos em ~20% (96px → 76px). O hero NÃO é tocado. */
 .landing-page .lnd-section {
-  padding: 96px max(6vw, calc((100vw - 1280px) / 2));
+  padding: 76px max(6vw, calc((100vw - 1280px) / 2));
 }
 
 /* Compensa o cabeçalho sticky (a âncora #mundo-apex e o indicador .lnd-explore
@@ -339,7 +341,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 40px;
+  margin-bottom: 32px; /* R05 Ajuste 02: 40px → 32px (~-20%) */
 }
 
 .landing-page .lnd-heading h2 {
@@ -496,8 +498,15 @@
 }
 
 /* ------------------------------------------------------------- EMBLEMAS */
+/* APEX-REDESIGN-01.01-R05 (Ajuste 03) — faixa deslizante contínua com TODAS
+   as equipes do catálogo. Técnica: dois blocos idênticos lado a lado (o
+   primeiro aria-hidden, cópia apenas visual) e translação de -50% sobre o
+   trilho, criando um loop sem saltos. A pausa no hover usa
+   animation-play-state; o deslocamento manual no mobile funciona porque a
+   faixa nunca cria overflow horizontal da PÁGINA (o clip fica em .lnd-crests,
+   e os pais até .landing-page já têm overflow-x controlado). */
 .landing-page .lnd-crests {
-  padding: 48px max(6vw, calc((100vw - 1280px) / 2));
+  padding: 38px max(6vw, calc((100vw - 1280px) / 2));
   border-top: 1px solid hsl(var(--ds-border));
   border-bottom: 1px solid hsl(var(--ds-border));
   background: hsl(var(--ds-surface));
@@ -511,24 +520,37 @@
   text-transform: uppercase;
   color: hsl(var(--ds-accent));
   text-align: center;
-  margin: 0 0 26px;
+  margin: 0 0 20px;
 }
 
-/* Linha única SEM transbordo: rola dentro dela mesma quando faltar espaço
-   (fonte alternativa do overflow horizontal). */
+/* Trilho: largura do conteúdo (o flex não deixa os dois blocos caberem,
+   então eles se empilham lado a lado numa linha só) e animação de loop. */
+.landing-page .lnd-crests-track {
+  display: flex;
+  width: max-content;
+  max-width: none;
+  animation: lnd-crests-scroll 60s linear infinite;
+}
+
+.landing-page .lnd-crests-track:hover {
+  animation-play-state: paused;
+}
+
+@keyframes lnd-crests-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Cada metade da sequência (a cópia aria-hidden vem primeiro no DOM). */
 .landing-page .lnd-crests-row {
   display: flex;
   flex-wrap: nowrap;
-  justify-content: center;
   gap: 22px;
-  width: 100%;
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.landing-page .lnd-crests-row::-webkit-scrollbar {
-  display: none;
+  padding-right: 22px; /* fecha o ciclo: espaçamento idêntico entre blocos */
 }
 
 .landing-page .lnd-crest {
@@ -544,7 +566,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 32px;
-  padding: 84px max(6vw, calc((100vw - 1280px) / 2));
+  padding: 67px max(6vw, calc((100vw - 1280px) / 2)); /* R05 Ajuste 02: 84px → 67px */
   background: linear-gradient(90deg, hsl(var(--ds-bg)), hsl(var(--ds-surface)));
   border-top: 2px solid hsl(var(--ds-danger));
 }
@@ -574,7 +596,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 34px max(6vw, calc((100vw - 1280px) / 2)) 40px;
+  padding: 27px max(6vw, calc((100vw - 1280px) / 2)) 32px; /* R05 Ajuste 02: 34/40 → 27/32 */
   border-top: 1px solid hsl(var(--ds-border));
   background: hsl(var(--ds-surface));
 }
@@ -647,7 +669,8 @@
   .landing-page .lnd-lights i,
   .landing-page .lnd-module-card,
   .landing-page .lnd-module-media img,
-  .landing-page .lnd-explore-arrows svg {
+  .landing-page .lnd-explore-arrows svg,
+  .landing-page .lnd-crests-track {
     animation: none;
     transition: none;
   }
@@ -739,7 +762,7 @@
     margin-left: -7px;
   }
   .landing-page .lnd-section {
-    padding: 64px 20px;
+    padding: 51px 20px; /* R05 Ajuste 02: 64px → 51px (~-20%) */
   }
   .landing-page .lnd-heading {
     display: block;
@@ -753,33 +776,46 @@
     height: 200px;
   }
   .landing-page .lnd-crests {
-    padding: 36px 20px;
+    padding: 29px 20px; /* R05 Ajuste 02: 36px → 29px (~-20%) */
   }
   .landing-page .lnd-crests-row {
     justify-content: flex-start;
     gap: 16px;
   }
+  /* Mobile: mesma faixa deslizante, trilho um pouco mais lento. Os emblemas
+     permanecem 48px: o recorte do sprite é feito em pixels fixos por
+     spriteStyle (background-position/size), então mudar o tamanho exibido
+     desalinha a célula. O deslocamento manual por touch fica disponível: a
+     própria faixa rola horizontalmente (overflow interno, sem estourar a
+     página), e o toque pausa a animação enquanto dura o gesto. */
+  .landing-page .lnd-crests {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .landing-page .lnd-crests::-webkit-scrollbar {
+    display: none;
+  }
+  .landing-page .lnd-crests-track {
+    animation-duration: 48s;
+  }
+  .landing-page .lnd-crests-track:active {
+    animation-play-state: paused;
+  }
   .landing-page .lnd-final {
     flex-direction: column;
     align-items: stretch;
-    padding: 56px 20px;
+    padding: 42px 20px;
   }
   .landing-page .lnd-final a {
     width: 100%; /* CTA final de largura integral */
     min-height: 48px;
   }
   .landing-page .lnd-footer {
-    padding: 28px 20px 32px;
+    padding: 22px 20px 26px;
   }
   .landing-page .lnd-footer-nav {
     margin-left: 0;
     width: 100%;
-  }
-  .landing-page .lnd-footer-tag-desktop {
-    display: none;
-  }
-  .landing-page .lnd-footer-tag-mobile {
-    display: inline;
   }
 }
 
