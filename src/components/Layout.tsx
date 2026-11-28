@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { ChevronDown, Download, Menu, UserRound, X, Sparkles, Layers } from 'lucide-react'
+import { ChevronDown, Download, Menu, X, Sparkles, Layers } from 'lucide-react'
 import { assets } from '@/lib/assets'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -72,6 +72,17 @@ export default function Layout() {
   const [scrolled, setScrolled] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [newEmail, setNewEmail] = useState('')
+  // APEX-REDESIGN-01.07-R02 (Ajuste 02): em janelas de desktop estreitas a
+  // navbar extrapolava e escondia itens (inclusive o menu do usuário). Os
+  // itens que não cabem passam a ser agrupados no menu complementar "Mais" —
+  // rotas, permissões, selo de notícias e item ativo preservados.
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [fitCount, setFitCount] = useState<number | null>(null)
+  const desktopNavRef = useRef<HTMLElement | null>(null)
+  // Largura unitária já medida por item (cache) — evita re-medir a cada mudança
+  // de fitCount (senão o menu entra em loop: some item → muda largura → mede de novo).
+  const itemWidthsRef = useRef<Map<string, number>>(new Map())
+  const RESERVA_MAIS_PX = 148 // gatilho "Mais" + separador, com folga
   // NEWS-AUTO-01: bolinha vermelha = notícia publicada depois do último "vi".
   const [unreadNews, setUnreadNews] = useState(0)
   const isLanding = location.pathname === '/'
@@ -83,6 +94,56 @@ export default function Layout() {
   const { isAdmin, isSuperAdmin } = useAuth()
   const adminLabel = isSuperAdmin ? 'Administração (Super)' : 'Administração'
   const navItems = isAdmin ? [...baseNavItems, ['/admin', adminLabel]] : baseNavItems
+
+  // Mede o espaço real do menu horizontal e calcula quantos itens cabem.
+  // A largura unitária de cada item é medida no DOM com TODOS os itens
+  // renderizados (fase "medida"), com o selo de notícias incluído; o gatilho
+  // "Mais" é reservado por estimativa fixa, com folga. fitCount null = ainda
+  // não medido (renderiza tudo, como antes da primeira medição).
+  useEffect(() => {
+    const nav = desktopNavRef.current
+    if (!nav) return
+    const GAP_PX = 18 // gap vigente do menu horizontal (main.css)
+
+    const calcular = () => {
+      const itens = Array.from(nav.querySelectorAll<HTMLAnchorElement>('.desktop-nav-item'))
+      const cache = itemWidthsRef.current
+      // Fase de medida: menu inteiro visível, nenhum item cortado.
+      itens.forEach((item, i) => {
+        if (i < navItems.length) cache.set(navItems[i][0], item.offsetWidth)
+      })
+
+      const disponivel = nav.clientWidth
+      let acumulado = 0
+      let cabem = 0
+      for (const [to] of navItems) {
+        const largura = cache.get(to) ?? 0
+        if (largura <= 0) break // largura ainda desconhecida: não chuta
+        if (acumulado + largura + GAP_PX > disponivel - RESERVA_MAIS_PX) break
+        acumulado += largura + GAP_PX
+        cabem += 1
+      }
+      // Sempre cabe pelo menos 1 item; o resto vai para "Mais".
+      const proximo = Math.max(1, Math.min(cabem, navItems.length))
+      setFitCount((atual) => (atual === proximo ? atual : proximo))
+    }
+
+    calcular()
+    const observer = new ResizeObserver(calcular)
+    observer.observe(nav)
+    window.addEventListener('resize', calcular)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', calcular)
+    }
+  }, [navItems, user])
+
+  // Enquanto não medido, mostra tudo (comportamento anterior); depois de
+  // medir, os excedentes migram para o menu "Mais".
+  const medido = fitCount !== null
+  const desktopItems = medido ? navItems.slice(0, fitCount) : navItems
+  const overflowItems = medido ? navItems.slice(fitCount) : []
+  const maisAtivo = overflowItems.some(([to]) => location.pathname.startsWith(to))
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24)
@@ -165,9 +226,13 @@ export default function Layout() {
         <header className="navbar navbar-solid">
           <div className="nav-inner">
             <Brand />
-            <nav className="desktop-nav" aria-label="Navegação principal">
-              {navItems.map(([to, label]) => (
-                <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'active' : '')}>
+            <nav className="desktop-nav" aria-label="Navegação principal" ref={desktopNavRef}>
+              {desktopItems.map(([to, label]) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  className={({ isActive }) => 'desktop-nav-item' + (isActive ? ' active' : '')}
+                >
                   {label}
                   {to === '/noticias' && unreadNews > 0 && (
                     <span
@@ -180,6 +245,51 @@ export default function Layout() {
                   )}
                 </NavLink>
               ))}
+              {overflowItems.length > 0 && (
+                <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      className={
+                        'desktop-nav-more' + (maisAtivo ? ' desktop-nav-more--active' : '')
+                      }
+                      aria-expanded={moreOpen}
+                      aria-haspopup="menu"
+                    >
+                      Mais
+                      <ChevronDown
+                        size={14}
+                        aria-hidden="true"
+                        className={
+                          moreOpen ? 'rotate-180 transition-transform' : 'transition-transform'
+                        }
+                      />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="dark-menu nav-more-menu">
+                    {overflowItems.map(([to, label]) => (
+                      <DropdownMenuItem key={to} asChild onSelect={() => setMoreOpen(false)}>
+                        <NavLink
+                          to={to}
+                          className={({ isActive }) =>
+                            'nav-more-item' + (isActive ? ' active' : '')
+                          }
+                        >
+                          {label}
+                          {to === '/noticias' && unreadNews > 0 && (
+                            <span
+                              aria-label={`${unreadNews} notícia(s) nova(s)`}
+                              className="ml-2 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-destructive text-[10px] font-bold text-destructive-foreground leading-none align-middle"
+                            >
+                              {unreadNews > 99 ? '99+' : unreadNews}
+                            </span>
+                          )}
+                        </NavLink>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </nav>
             <div className="nav-actions">
               {user ? (

@@ -244,10 +244,59 @@
   height: 100%;
   object-fit: contain;
 }
+/* APEX-REDESIGN-01.07-R02 (Ajuste 02): menu horizontal compacto — em janelas
+   estreitas os excedentes migram para o gatilho "Mais" (Layout.tsx), sem
+   rolagem horizontal e sem reduzir fontes. Sem overflow oculto: o indicador
+   de página ativa (sublinhado) era cortado pela borda do menu. */
 .desktop-nav {
   display: flex;
-  gap: 28px;
+  gap: 18px;
   margin-left: auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.desktop-nav-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: hsl(var(--muted-foreground));
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+  font-size: 14px;
+  transition: 0.18s;
+  white-space: nowrap;
+}
+.desktop-nav-more:hover,
+.desktop-nav-more--active {
+  color: hsl(var(--foreground));
+}
+.desktop-nav-more--active {
+  position: relative;
+}
+.desktop-nav-more--active:after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -27px;
+  height: 2px;
+  background: hsl(var(--primary));
+}
+.nav-more-menu .nav-more-item {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+  font-size: 13px;
+  color: hsl(var(--muted-foreground));
+}
+.nav-more-menu .nav-more-item.active,
+.nav-more-menu .nav-more-item:hover {
+  color: hsl(var(--foreground));
 }
 .desktop-nav a {
   color: hsl(var(--muted-foreground));
