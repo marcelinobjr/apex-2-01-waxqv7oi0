@@ -370,8 +370,17 @@ export default function App() {
                 (suíte RRG2B-01..07 em memória + provas contra o hook real; sem auth). */}
             <Route path="/qa/roster-4b" element={<QaRoster4bPage />} />
             {/* APEX-REDESIGN-00 — Galeria demonstrativa do Design System (painel
-                Ferrari, dados 100% fictícios; sem auth, como as demais rotas QA). */}
-            <Route path="/qa/design-system" element={<DsGalleryPage />} />
+                Ferrari, dados 100% fictícios). Guard administrativo: mesmo
+                mecanismo de /admin/* (ProtectedRoute requireAdmin); as demais
+                rotas QA (/qa/teste-a, /qa/roster-4b) permanecem sem alteração. */}
+            <Route
+              path="/qa/design-system"
+              element={
+                <ProtectedRoute requireAdmin>
+                  <DsGalleryPage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/inicio" element={<Navigate to="/" replace />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
