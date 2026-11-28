@@ -1,0 +1,13 @@
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Briefcase, ChevronRight, Layers, Map as MapIcon, Plane, RefreshCw } from 'lucide-react'
+import { useAuth } from '@/contexts/AuthContext'
+import { careerService } from '@/services/career'
+import { circuits, teams, drivers, engines } from '@/data/game'
+import { getAssetUrl } from '@/lib/assets'
+import { resolveEffectiveBenefit } from '@/services/commercialPlanService'
+import { isSuperAdmin } from '@/services/authorizationService'
+import { translateAuthMessage } from '@/lib/authMessages'
+import '@/design-system/dashboard.css'
+
+const PLAN_FALLBACK_LABEL = 'PLANO'
