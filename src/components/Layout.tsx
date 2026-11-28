@@ -158,105 +158,110 @@ export default function Layout() {
           }}
         />
       )}
-      <header className={`navbar ${scrolled || !isLanding ? 'navbar-solid' : ''}`}>
-        <div className="nav-inner">
-          <Brand />
-          <nav className="desktop-nav" aria-label="Navegação principal">
-            {navItems.map(([to, label]) => (
-              <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'active' : '')}>
-                {label}
-                {to === '/noticias' && unreadNews > 0 && (
-                  <span
-                    aria-label={`${unreadNews} notícia(s) nova(s)`}
-                    title={`${unreadNews} notícia(s) nova(s)`}
-                    className="ml-1.5 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-destructive text-[10px] font-bold text-destructive-foreground leading-none align-middle"
-                  >
-                    {unreadNews > 99 ? '99+' : unreadNews}
-                  </span>
-                )}
-              </NavLink>
-            ))}
-          </nav>
-          <div className="nav-actions">
-            {user ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button className="user-button">
-                    <Avatar>
-                      <AvatarImage src={avatarUrl} />
-                      <AvatarFallback>{user.name.slice(0, 2).toUpperCase()}</AvatarFallback>
-                    </Avatar>
-                    <span>{user.name}</span>
-                    <ChevronDown size={15} />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="dark-menu">
-                  {isAdmin && (
-                    <DropdownMenuItem onSelect={() => navigate('/admin')}>
-                      <Sparkles size={16} className="text-rose-400" />
-                      {isSuperAdmin ? 'Painel Superadmin' : 'Painel de Administração'}
-                    </DropdownMenuItem>
+      {/* APEX-REDESIGN-01.01-R02: a landing ("/") tem cabeçalho público próprio
+          (lnd-header em Index.tsx) — a navbar do jogo fica oculta lá para não
+          duplicar cabeçalho/logotipo. O footer/background já eram ocultos. */}
+      {!isLanding && (
+        <header className="navbar navbar-solid">
+          <div className="nav-inner">
+            <Brand />
+            <nav className="desktop-nav" aria-label="Navegação principal">
+              {navItems.map(([to, label]) => (
+                <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'active' : '')}>
+                  {label}
+                  {to === '/noticias' && unreadNews > 0 && (
+                    <span
+                      aria-label={`${unreadNews} notícia(s) nova(s)`}
+                      title={`${unreadNews} notícia(s) nova(s)`}
+                      className="ml-1.5 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-destructive text-[10px] font-bold text-destructive-foreground leading-none align-middle"
+                    >
+                      {unreadNews > 99 ? '99+' : unreadNews}
+                    </span>
                   )}
-                  <DropdownMenuItem onSelect={() => navigate('/minha-conta/plano')}>
-                    <Sparkles size={16} className="text-amber-400" />
-                    Meu Plano & Acesso
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => navigate('/carreiras')}>
-                    <ChevronDown size={16} className="-rotate-90" />
-                    Gerenciar Carreiras
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => navigate('/planos')}>
-                    <Layers size={16} />
-                    Planos Comerciais
-                  </DropdownMenuItem>
-                  <Dialog>
-                    <DialogTrigger asChild>
-                      <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
-                        Alterar e-mail
+                </NavLink>
+              ))}
+            </nav>
+            <div className="nav-actions">
+              {user ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button className="user-button">
+                      <Avatar>
+                        <AvatarImage src={avatarUrl} />
+                        <AvatarFallback>{user.name.slice(0, 2).toUpperCase()}</AvatarFallback>
+                      </Avatar>
+                      <span>{user.name}</span>
+                      <ChevronDown size={15} />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="dark-menu">
+                    {isAdmin && (
+                      <DropdownMenuItem onSelect={() => navigate('/admin')}>
+                        <Sparkles size={16} className="text-rose-400" />
+                        {isSuperAdmin ? 'Painel Superadmin' : 'Painel de Administração'}
                       </DropdownMenuItem>
-                    </DialogTrigger>
-                    <DialogContent className="technical-panel">
-                      <DialogHeader>
-                        <DialogTitle>Alterar e-mail</DialogTitle>
-                        <DialogDescription>
-                          Enviaremos uma confirmação para o novo endereço.
-                        </DialogDescription>
-                      </DialogHeader>
-                      <Label htmlFor="change-email">Novo e-mail</Label>
-                      <Input
-                        id="change-email"
-                        type="email"
-                        value={newEmail}
-                        onChange={(e) => setNewEmail(e.target.value)}
-                      />
-                      <Button onClick={requestEmailChange}>Enviar confirmação</Button>
-                    </DialogContent>
-                  </Dialog>
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      logout()
-                      navigate('/')
-                    }}
-                  >
-                    Sair
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <Button asChild size="sm">
-                <Link to="/login">Entrar</Link>
-              </Button>
-            )}
-            <button
-              className="mobile-menu-button"
-              onClick={() => setMenuOpen(true)}
-              aria-label="Abrir menu"
-            >
-              <Menu />
-            </button>
+                    )}
+                    <DropdownMenuItem onSelect={() => navigate('/minha-conta/plano')}>
+                      <Sparkles size={16} className="text-amber-400" />
+                      Meu Plano & Acesso
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => navigate('/carreiras')}>
+                      <ChevronDown size={16} className="-rotate-90" />
+                      Gerenciar Carreiras
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => navigate('/planos')}>
+                      <Layers size={16} />
+                      Planos Comerciais
+                    </DropdownMenuItem>
+                    <Dialog>
+                      <DialogTrigger asChild>
+                        <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                          Alterar e-mail
+                        </DropdownMenuItem>
+                      </DialogTrigger>
+                      <DialogContent className="technical-panel">
+                        <DialogHeader>
+                          <DialogTitle>Alterar e-mail</DialogTitle>
+                          <DialogDescription>
+                            Enviaremos uma confirmação para o novo endereço.
+                          </DialogDescription>
+                        </DialogHeader>
+                        <Label htmlFor="change-email">Novo e-mail</Label>
+                        <Input
+                          id="change-email"
+                          type="email"
+                          value={newEmail}
+                          onChange={(e) => setNewEmail(e.target.value)}
+                        />
+                        <Button onClick={requestEmailChange}>Enviar confirmação</Button>
+                      </DialogContent>
+                    </Dialog>
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        logout()
+                        navigate('/')
+                      }}
+                    >
+                      Sair
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <Button asChild size="sm">
+                  <Link to="/login">Entrar</Link>
+                </Button>
+              )}
+              <button
+                className="mobile-menu-button"
+                onClick={() => setMenuOpen(true)}
+                aria-label="Abrir menu"
+              >
+                <Menu />
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
       {menuOpen && (
         <div className="mobile-drawer">
           <button onClick={() => setMenuOpen(false)} aria-label="Fechar menu">

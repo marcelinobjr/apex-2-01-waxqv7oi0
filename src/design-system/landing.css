@@ -1,58 +1,147 @@
-/**
- * APEX-REDESIGN-01.01 — Landing Page (prancha 01.01, Grupo 01: Entrada e Carreiras).
- *
- * Estilos exclusivos da landing, escopados sob `.landing-page` para não tocar nas
- * ~1.200 linhas legadas de `main.css`. Cores/tipografia via tokens `--ds-*`
- * (src/design-system/tokens.css). Sem cores hex novas.
- */
+/* ==========================================================================
+   APEX-REDESIGN-01.01-R02 — Landing Page (prancha 01.01, desktop e mobile).
+   --------------------------------------------------------------------------
+   CORREÇÃO CRÍTICA: este arquivo foi reescrito para casar 1:1 com as classes
+   efetivamente renderizadas por src/pages/Index.tsx (a v0.0.19 saiu de sync —
+   o JSX foi reescrito na R01 e o CSS ficou na versão anterior; daí os estilos
+   "crus", o hero sem dividir e os cards sem grade). Escopado sob .landing-page
+   para não tocar nas ~1.200 linhas legadas de main.css. Cores/tipografia via
+   tokens --ds-* (src/design-system/tokens.css, carregado no FIM do main.css).
+   Sem cores hex novas (APEX-ASSET-CANON-01 / pranchas = só referência).
+   ========================================================================== */
 
 .landing-page {
   background: hsl(var(--ds-bg));
   color: hsl(var(--ds-text));
   font-family: Inter, sans-serif;
+  min-height: 100dvh;
   overflow-x: clip;
 }
 
-/* ------------------------------------------------------------------ HERO */
-.landing-page .lnd-hero {
-  position: relative;
+/* ------------------------------------------------------------- CABEÇALHO */
+/* Único cabeçalho da página pública: preto, logo à esquerda, ações à direita.
+   A navbar global do jogo fica oculta AQUI (gate !isLanding no Layout.tsx);
+   esta regra não precisa mais de :has nem z-index contra ela. */
+.landing-page .lnd-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
   display: flex;
   align-items: center;
-  min-height: min(100svh, 900px);
-  padding: 96px 0 96px max(6vw, calc((100vw - 1280px) / 2));
-  background-size: cover;
-  background-position: center 30%;
-  isolation: isolate;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px max(6vw, calc((100vw - 1280px) / 2));
+  background: hsl(var(--ds-bg) / 0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid hsl(var(--ds-border));
 }
 
-.landing-page .lnd-hero::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(
-    100deg,
-    hsl(var(--ds-bg) / 0.94) 0%,
-    hsl(var(--ds-bg) / 0.72) 42%,
-    hsl(var(--ds-bg) / 0.35) 70%,
-    hsl(var(--ds-bg) / 0.55) 100%
-  );
+.landing-page .lnd-header-brand img {
+  display: block;
+  width: 160px;
+  height: auto;
+  object-fit: contain;
 }
 
-.landing-page .lnd-hero::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0 0;
-  height: 140px;
-  z-index: 1;
-  background: linear-gradient(180deg, transparent, hsl(var(--ds-bg)));
-  pointer-events: none;
+.landing-page .lnd-header-nav {
+  display: flex;
+  gap: 26px;
+  margin-left: auto;
 }
 
-.landing-page .lnd-hero-inner {
-  position: relative;
-  z-index: 2;
-  width: min(720px, 88vw);
+.landing-page .lnd-header-nav a {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+
+.landing-page .lnd-header-nav a:hover {
+  color: hsl(var(--ds-text));
+}
+
+.landing-page .lnd-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* --------------------------------------------------------------- BOTÕES */
+.landing-page .lnd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 10px 26px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-family: Rajdhani, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    transform 150ms ease;
+}
+
+/* Primário: vermelho APEX, texto escuro (contraste 4,72:1 — regra do DS) */
+.landing-page .lnd-btn-primary {
+  background: hsl(var(--ds-danger));
+  border-color: hsl(var(--ds-danger));
+  color: hsl(var(--ds-on-danger));
+}
+
+.landing-page .lnd-btn-primary:hover {
+  background: hsl(var(--ds-danger-hover));
+  border-color: hsl(var(--ds-danger-hover));
+}
+
+.landing-page .lnd-btn-primary:active {
+  background: hsl(var(--ds-danger-active));
+  border-color: hsl(var(--ds-danger-active));
+}
+
+/* Ghost: escuro com borda (prancha: botão "Entrar") */
+.landing-page .lnd-btn-ghost {
+  background: hsl(var(--ds-surface-raised));
+  border-color: hsl(var(--ds-border-strong));
+  color: hsl(var(--ds-text));
+}
+
+.landing-page .lnd-btn-ghost:hover {
+  border-color: hsl(var(--ds-text-muted));
+  color: hsl(var(--ds-text));
+}
+
+.landing-page .lnd-btn:focus-visible {
+  outline: 2px solid hsl(var(--ds-focus-ring));
+  outline-offset: 3px;
+}
+
+/* ------------------------------------------------------------------ HERO */
+/* Dividido: texto à esquerda, imagem oficial à direita (desktop); empilha no
+   mobile. overflow-x protegido: imagens com min-width:0 dentro do flex. */
+.landing-page .lnd-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr);
+  align-items: center;
+  gap: clamp(24px, 4vw, 64px);
+  width: 100%;
+  min-height: min(86svh, 820px);
+  padding: 72px max(6vw, calc((100vw - 1280px) / 2)) 88px;
+}
+
+.landing-page .lnd-hero-copy {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -61,14 +150,14 @@
 .landing-page .lnd-lights {
   display: flex;
   gap: 8px;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .landing-page .lnd-lights i {
   width: 12px;
   height: 12px;
   border-radius: 9999px;
-  background: hsl(var(--ds-primary));
+  background: hsl(var(--ds-danger));
   animation: lnd-lights 1.4s both;
 }
 
@@ -81,16 +170,6 @@
   margin: 0;
 }
 
-.landing-page .lnd-logo {
-  width: clamp(240px, 30vw, 420px);
-  height: auto;
-  aspect-ratio: 2172 / 724;
-  object-fit: contain;
-  object-position: left center;
-  margin: 18px 0 6px;
-  filter: drop-shadow(0 6px 24px hsl(var(--ds-bg) / 0.6));
-}
-
 .landing-page .lnd-hero h1 {
   font-family: Rajdhani, sans-serif;
   font-size: clamp(44px, 5.2vw, 78px);
@@ -98,11 +177,12 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.02em;
-  margin: 0;
+  margin: 14px 0 0;
 }
 
+/* "Domine o grid." em vermelho APEX */
 .landing-page .lnd-hero h1 span {
-  color: hsl(var(--ds-primary));
+  color: hsl(var(--ds-danger));
 }
 
 .landing-page .lnd-tagline {
@@ -113,6 +193,13 @@
   margin: 22px 0 30px;
 }
 
+.landing-page .lnd-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 28px;
+}
+
 .landing-page .lnd-ctas {
   display: flex;
   flex-wrap: wrap;
@@ -121,29 +208,24 @@
 
 .landing-page .lnd-ctas a {
   min-width: 165px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-weight: 700;
 }
 
+/* Indicador de circuitos em AMARELO (--ds-accent), formato de prancha */
 .landing-page .lnd-hero-stat {
-  position: absolute;
-  z-index: 2;
-  right: 6vw;
-  bottom: 14%;
   display: flex;
   align-items: center;
-  gap: 14px;
-  border-left: 2px solid hsl(var(--ds-primary));
-  padding: 6px 0 6px 18px;
+  gap: 12px;
+  border-left: 2px solid hsl(var(--ds-accent));
+  padding: 6px 0 6px 16px;
+  margin: 0;
 }
 
 .landing-page .lnd-hero-stat strong {
   font-family: Rajdhani, sans-serif;
-  font-size: 52px;
+  font-size: 44px;
   font-weight: 700;
   line-height: 1;
-  color: hsl(var(--ds-text));
+  color: hsl(var(--ds-accent));
 }
 
 .landing-page .lnd-hero-stat span {
@@ -152,24 +234,36 @@
   color: hsl(var(--ds-text-muted));
 }
 
-.landing-page .lnd-scroll-hint {
+/* Imagem oficial à direita: nunca estoura a viewport (fonte do overflow) */
+.landing-page .lnd-hero-media {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid hsl(var(--ds-border));
+  border-radius: 4px;
+  background: hsl(var(--ds-surface));
+}
+
+.landing-page .lnd-hero-media img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+  aspect-ratio: 1672 / 941;
+}
+
+.landing-page .lnd-hero-media .lnd-hero-stat {
   position: absolute;
-  z-index: 2;
-  left: 50%;
-  bottom: 26px;
-  transform: translateX(-50%);
-  font-size: 10px;
-  letter-spacing: 0.24em;
-  color: hsl(var(--ds-text-muted));
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  right: 16px;
+  bottom: 16px;
+  background: hsl(var(--ds-bg) / 0.82);
+  backdrop-filter: blur(8px);
+  padding-right: 18px;
 }
 
 /* --------------------------------------------------------------- SEÇÕES */
 .landing-page .lnd-section {
-  padding: 104px max(6vw, calc((100vw - 1280px) / 2));
+  padding: 96px max(6vw, calc((100vw - 1280px) / 2));
 }
 
 .landing-page .lnd-heading {
@@ -177,7 +271,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 44px;
+  margin-bottom: 40px;
 }
 
 .landing-page .lnd-heading h2 {
@@ -197,11 +291,12 @@
   text-align: right;
 }
 
-/* Cartões de módulo — mesma navegação, novo visual */
+/* Cartões de módulo — CINCO EM LINHA ÚNICA no desktop de referência,
+   2 por linha no mobile com "Estruturas" (último) em largura integral. */
 .landing-page .lnd-module-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 18px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
 }
 
 .landing-page .lnd-module-card {
@@ -210,12 +305,13 @@
   flex-direction: column;
   align-items: stretch;
   text-align: left;
-  height: 260px;
+  height: 300px;
   padding: 0;
   border: 1px solid hsl(var(--ds-border));
   border-radius: 4px;
   overflow: hidden;
   background: hsl(var(--ds-surface-raised));
+  color: inherit;
   cursor: pointer;
   transition:
     transform 200ms ease,
@@ -224,87 +320,29 @@
 
 .landing-page .lnd-module-card:hover {
   transform: translateY(-4px);
-  border-color: hsl(var(--ds-primary));
+  border-color: hsl(var(--ds-danger));
 }
 
 .landing-page .lnd-module-card:focus-visible {
-  outline: 2px solid hsl(var(--ds-primary));
+  outline: 2px solid hsl(var(--ds-danger));
   outline-offset: 2px;
 }
 
-.landing-page .lnd-module-card img {
+.landing-page .lnd-module-media {
   position: absolute;
   inset: 0;
+  display: block;
+}
+
+.landing-page .lnd-module-media img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   transition: transform 300ms ease;
 }
 
-.landing-page .lnd-module-card:hover img {
-  transform: scale(1.04);
-}
-
-.landing-page .lnd-module-overlay {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, hsl(var(--ds-bg) / 0.1) 0%, hsl(var(--ds-bg) / 0.85) 100%);
-}
-
-.landing-page .lnd-module-icon {
-  position: absolute;
-  top: 16px;
-  left: 16px;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 4px;
-  color: hsl(var(--ds-primary));
-  background: hsl(var(--ds-bg) / 0.75);
-  border: 1px solid hsl(var(--ds-border));
-}
-
-.landing-page .lnd-module-info {
-  position: relative;
-  z-index: 1;
-  margin-top: auto;
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.landing-page .lnd-module-info .lnd-eyebrow {
-  font-size: 10px;
-  color: hsl(var(--ds-accent));
-}
-
-.landing-page .lnd-module-info h3 {
-  font-family: Rajdhani, sans-serif;
-  font-size: 24px;
-  font-weight: 700;
-  text-transform: uppercase;
-  margin: 0;
-}
-
-.landing-page .lnd-module-info p {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-muted));
-  margin: 0;
-}
-
-/* Cartão de circuito: o SVG do traçado é invertido (traços claros) e exibido
- * "contain" numa faixa clara no topo do cartão, como no catálogo legado. */
-.landing-page .lnd-circuit-media {
-  position: absolute;
-  inset: 0;
+/* Traçado de circuito: fundo claro e SVG "contain" (convenção do catálogo) */
+.landing-page .lnd-module-media--circuit {
   background: hsl(var(--ds-text));
   padding: 18px;
   display: flex;
@@ -312,65 +350,134 @@
   justify-content: center;
 }
 
-.landing-page .lnd-circuit-media img {
-  width: 100%;
-  height: 100%;
+.landing-page .lnd-module-media--circuit img {
   object-fit: contain;
 }
 
-/* Faixa de emblemas */
-.landing-page .lnd-crest-strip {
-  padding: 44px 0;
-  overflow-x: hidden;
-  max-width: 100%;
+.landing-page .lnd-module-card:hover .lnd-module-media img {
+  transform: scale(1.04);
+}
+
+.landing-page .lnd-module-media::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, hsl(var(--ds-bg) / 0.05) 0%, hsl(var(--ds-bg) / 0.88) 100%);
+}
+
+.landing-page .lnd-module-media--circuit::after {
+  background: linear-gradient(180deg, hsl(var(--ds-bg) / 0.55) 0%, hsl(var(--ds-bg) / 0.9) 100%);
+}
+
+.landing-page .lnd-module-body {
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.landing-page .lnd-module-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.landing-page .lnd-module-title {
+  font-family: Rajdhani, sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.landing-page .lnd-module-count {
+  font-family: Rajdhani, sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: hsl(var(--ds-accent));
+  font-variant-numeric: tabular-nums;
+}
+
+.landing-page .lnd-module-sub {
+  font-size: 12px;
+  color: hsl(var(--ds-text-muted));
+}
+
+.landing-page .lnd-module-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-danger-text));
+}
+
+/* ------------------------------------------------------------- EMBLEMAS */
+.landing-page .lnd-crests {
+  padding: 48px max(6vw, calc((100vw - 1280px) / 2));
   border-top: 1px solid hsl(var(--ds-border));
   border-bottom: 1px solid hsl(var(--ds-border));
+  background: hsl(var(--ds-surface));
   overflow: hidden;
 }
 
-.landing-page .lnd-crest-strip .lnd-eyebrow {
+.landing-page .lnd-crests-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-accent));
   text-align: center;
-  display: block;
-  margin-bottom: 26px;
+  margin: 0 0 26px;
 }
 
-.landing-page .lnd-marquee {
+/* Linha única SEM transbordo: rola dentro dela mesma quando faltar espaço
+   (fonte alternativa do overflow horizontal). */
+.landing-page .lnd-crests-row {
   display: flex;
-  gap: 34px;
-  width: max-content;
-  animation: lnd-marquee 30s linear infinite;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 22px;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.landing-page .lnd-crests-row::-webkit-scrollbar {
+  display: none;
 }
 
 .landing-page .lnd-crest {
-  width: 64px;
-  height: 64px;
-  border-radius: 4px;
+  width: 48px;
+  height: 48px;
   flex: none;
   opacity: 0.9;
 }
 
-/* CTA final */
+/* ------------------------------------------------------------- CTA FINAL */
 .landing-page .lnd-final {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 32px;
   padding: 84px max(6vw, calc((100vw - 1280px) / 2));
-  background:
-    linear-gradient(90deg, hsl(var(--ds-bg)), hsl(var(--ds-surface))),
-    var(--lnd-final-img, none) center / cover no-repeat;
+  background: linear-gradient(90deg, hsl(var(--ds-bg)), hsl(var(--ds-surface)));
+  border-top: 2px solid hsl(var(--ds-danger));
 }
 
 .landing-page .lnd-final-copy {
   display: flex;
-  align-items: center;
-  gap: 22px;
-}
-
-.landing-page .lnd-final-copy img {
-  width: 88px;
-  height: auto;
-  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
 }
 
 .landing-page .lnd-final h2 {
@@ -378,38 +485,44 @@
   font-size: clamp(28px, 3vw, 42px);
   font-weight: 700;
   text-transform: uppercase;
-  margin: 4px 0 0;
+  margin: 0;
 }
 
 .landing-page .lnd-final a {
   min-width: 190px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-weight: 700;
   flex: none;
 }
 
-/* Rodapé */
+/* ---------------------------------------------------------------- RODAPÉ */
 .landing-page .lnd-footer {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 34px max(6vw, calc((100vw - 1280px) / 2));
+  flex-direction: column;
+  gap: 14px;
+  padding: 34px max(6vw, calc((100vw - 1280px) / 2)) 40px;
   border-top: 1px solid hsl(var(--ds-border));
   background: hsl(var(--ds-surface));
 }
 
-.landing-page .lnd-footer img {
-  width: 130px;
-  height: auto;
+.landing-page .lnd-footer-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.landing-page .lnd-footer-brand {
+  font-family: Rajdhani, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .landing-page .lnd-footer-nav {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 22px;
+  margin-left: auto;
 }
 
 .landing-page .lnd-footer-nav a {
@@ -423,11 +536,21 @@
 }
 
 .landing-page .lnd-footer-nav a:hover {
-  color: hsl(var(--ds-primary));
+  color: hsl(var(--ds-danger));
+}
+
+.landing-page .lnd-footer-tag {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-disabled));
+}
+
+.landing-page .lnd-footer-tag-mobile {
+  display: none;
 }
 
 .landing-page .lnd-footer small {
-  width: 100%;
   font-size: 11px;
   color: hsl(var(--ds-text-muted));
 }
@@ -444,46 +567,57 @@
   }
 }
 
-@keyframes lnd-marquee {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .landing-page .lnd-lights i,
-  .landing-page .lnd-marquee,
   .landing-page .lnd-module-card,
-  .landing-page .lnd-module-card img {
+  .landing-page .lnd-module-media img {
     animation: none;
     transition: none;
   }
 }
 
 /* --------------------------------------------------------- RESPONSIVO */
+/* Tablets: cards 2 por linha, o quinto (Estruturas) em largura integral. */
 @media (max-width: 1024px) {
   .landing-page .lnd-module-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .landing-page .lnd-module-card:last-child {
-    grid-column: span 2;
+    grid-column: 1 / -1;
+  }
+  .landing-page .lnd-module-card {
+    height: 240px;
+  }
+  .landing-page .lnd-hero {
+    grid-template-columns: 1fr;
+    padding-top: 56px;
+  }
+  .landing-page .lnd-hero-media {
+    order: -1;
   }
 }
 
+/* Mobile (prancha 01.01 mobile): hero empilhado, botões lado a lado quando
+   houver espaço, cards 2/linha com Estruturas inteira, CTA final integral. */
 @media (max-width: 767px) {
+  .landing-page .lnd-header {
+    padding: 12px 20px;
+  }
+  .landing-page .lnd-header-nav {
+    display: none; /* âncora secundária: no mobile a página é curta */
+  }
+  .landing-page .lnd-header-actions .lnd-btn {
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+  .landing-page .lnd-header-actions .lnd-btn-ghost {
+    display: none; /* já existe "Entrar" no hero e no rodapé */
+  }
   .landing-page .lnd-hero {
-    align-items: flex-end;
-    min-height: 86svh;
-    padding: 96px 20px 64px;
-  }
-  .landing-page .lnd-hero-inner {
-    width: 100%;
-  }
-  .landing-page .lnd-logo {
-    width: min(260px, 72vw);
+    min-height: 0;
+    padding: 48px 20px 56px;
+    gap: 32px;
   }
   .landing-page .lnd-hero h1 {
     font-size: clamp(34px, 10vw, 44px);
@@ -492,47 +626,42 @@
     font-size: 14px;
   }
   .landing-page .lnd-ctas {
-    width: 100%;
-    flex-direction: column;
+    display: flex;
+    flex-wrap: nowrap; /* lado a lado quando houver espaço (390px cabe) */
+    gap: 10px;
   }
   .landing-page .lnd-ctas a {
-    width: 100%;
-    min-height: 48px; /* área de toque */
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
   }
   .landing-page .lnd-hero-stat {
-    right: 20px;
-    bottom: auto;
-    top: 84px;
+    border-left: none;
+    padding-left: 0;
   }
   .landing-page .lnd-hero-stat strong {
-    font-size: 36px;
-  }
-  .landing-page .lnd-scroll-hint {
-    display: none;
+    font-size: 32px;
   }
   .landing-page .lnd-section {
-    padding: 72px 20px;
+    padding: 64px 20px;
   }
   .landing-page .lnd-heading {
     display: block;
-    margin-bottom: 28px;
+    margin-bottom: 24px;
   }
   .landing-page .lnd-heading > p {
     text-align: left;
     margin-top: 10px;
   }
-  .landing-page .lnd-module-grid {
-    grid-template-columns: 1fr;
-  }
-  .landing-page .lnd-module-card:last-child {
-    grid-column: auto;
-  }
   .landing-page .lnd-module-card {
-    height: 230px;
+    height: 200px;
   }
-  .landing-page .lnd-crest {
-    width: 52px;
-    height: 52px;
+  .landing-page .lnd-crests {
+    padding: 36px 20px;
+  }
+  .landing-page .lnd-crests-row {
+    justify-content: flex-start;
+    gap: 16px;
   }
   .landing-page .lnd-final {
     flex-direction: column;
@@ -540,13 +669,21 @@
     padding: 56px 20px;
   }
   .landing-page .lnd-final a {
-    width: 100%;
+    width: 100%; /* CTA final de largura integral */
     min-height: 48px;
   }
   .landing-page .lnd-footer {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 30px 20px;
+    padding: 28px 20px 32px;
+  }
+  .landing-page .lnd-footer-nav {
+    margin-left: 0;
+    width: 100%;
+  }
+  .landing-page .lnd-footer-tag-desktop {
+    display: none;
+  }
+  .landing-page .lnd-footer-tag-mobile {
+    display: inline;
   }
 }
 
@@ -555,6 +692,15 @@
     padding-inline: 16px;
   }
   .landing-page .lnd-section {
+    padding-inline: 16px;
+  }
+  .landing-page .lnd-crests {
+    padding-inline: 16px;
+  }
+  .landing-page .lnd-final {
+    padding-inline: 16px;
+  }
+  .landing-page .lnd-footer {
     padding-inline: 16px;
   }
   .landing-page .lnd-hero h1 {
