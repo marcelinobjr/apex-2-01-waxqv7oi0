@@ -1,5 +1,5 @@
-/* APEX-REDESIGN-00C (Etapa C) — barrel dos componentes básicos do DS.
- * Importar de '@/components/ds' mantém um único ponto de adoção por grupo.
+/* APEX-REDESIGN-00C (Etapa C) — barrel: acrescenta o bloco C3 (cards,
+ * indicadores, tabelas). Mantém um único ponto de import por grupo.
  */
 export { PageHeader, type PageHeaderProps } from './PageHeader'
 export { SectionHeader, type SectionHeaderProps } from './SectionHeader'
@@ -16,3 +16,22 @@ export { DsButton, DsIconButton, type DsButtonProps, type DsIconButtonProps } fr
 export { SearchInput, type SearchInputProps } from './SearchInput'
 export { FilterBar, type FilterBarProps, type FilterChip } from './FilterBar'
 export { DsFormField, type DsFormFieldProps } from './DsFormField'
+export {
+  DsCard,
+  DsCardHeader,
+  DsCardBody,
+  DsCardFooter,
+  type DsCardProps,
+  type DsCardHeaderProps,
+} from './DsCard'
+export { MetricCard, StatCard, type MetricCardProps, type StatCardProps } from './MetricCard'
+export {
+  DsProgressBar,
+  AttributeBar,
+  type DsProgressBarProps,
+  type AttributeBarProps,
+  type BarTone,
+} from './AttributeBar'
+export { StatusBadge, type StatusBadgeProps, type StatusBadgeStatus } from './StatusBadge'
+export { DsTooltip, DsTooltipProvider, DsTooltipTrigger, type DsTooltipProps } from './DsTooltip'
+export { DsDataTable, type DsDataColumn, type DsDataTableProps, type DsAlign } from './DsDataTable'
