@@ -26,6 +26,32 @@ import { APP_VERSION } from '@/config/version'
 
 const REMEMBER_KEY = 'apex:remembered-email'
 
+/**
+ * APEX-I18N-ERRORS — nenhuma mensagem crua (inglês) do PocketBase escapa ao
+ * usuário nesta tela: os textos conhecidos são traduzidos para pt-BR e tudo
+ * o que não for reconhecido cai num texto genérico em português. Escopo
+ * restrito ao fluxo de login do /login (AuthPages e demais páginas seguem
+ * intocados). Não expõe se a conta existe ou não: falha de credencial é
+ * sempre a mesma mensagem.
+ */
+function translateAuthMessage(message: string): string {
+  const raw = message.trim()
+  if (/failed to authenticate/i.test(raw)) return 'E-mail ou senha incorretos.'
+  if (/must be a valid email/i.test(raw)) return 'Informe um e-mail válido.'
+  const length = raw.match(/value must be between (\d+) and (\d+) characters/i)
+  if (length) return `A senha deve ter entre ${length[1]} e ${length[2]} caracteres.`
+  if (/(value is required|cannot be blank|cannot be empty|non-empty)/i.test(raw))
+    return 'Campo obrigatório.'
+  if (/(fetch failed|failed to fetch|networkerror|network error|load failed)/i.test(raw))
+    return 'Falha de conexão. Verifique sua internet e tente novamente.'
+  if (/something went wrong/i.test(raw))
+    return 'Erro interno do servidor. Tente novamente em instantes.'
+  if (/an unexpected error occurred/i.test(raw))
+    return 'Erro inesperado. Tente novamente em instantes.'
+  // Fallback: texto desconhecido (inglês ou não) NUNCA vai ao usuário cru.
+  return 'Não foi possível entrar. Verifique os dados informados e tente novamente.'
+}
+
 export default function LoginPage() {
   const { login } = useAuth()
   const navigate = useNavigate()
@@ -57,8 +83,13 @@ export default function LoginPage() {
     } catch (error) {
       const fieldErrors = extractFieldErrors(error)
       const message = getErrorMessage(error)
-      setErrors(Object.keys(fieldErrors).length ? fieldErrors : { form: message })
-      toast.error(message)
+      // APEX-I18N-ERRORS: tradução pt-BR antes de exibir (inline e toast).
+      const fieldMessages = Object.fromEntries(
+        Object.entries(fieldErrors).map(([field, msg]) => [field, translateAuthMessage(msg)]),
+      )
+      const userMessage = translateAuthMessage(message)
+      setErrors(Object.keys(fieldMessages).length ? fieldMessages : { form: userMessage })
+      toast.error(userMessage)
     } finally {
       setLoading(false)
     }

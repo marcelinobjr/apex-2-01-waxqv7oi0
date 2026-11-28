@@ -429,24 +429,37 @@
     flex-direction: column;
   }
 
+  /* APEX-REDESIGN-01.02-R01: painel institucional ~25% mais baixo no mobile
+     (logo, linha, indicadores e manifesto mais compactos) para o formulário
+     aparecer mais cedo. Restrito ao mobile ≤820px — desktop intocado. */
   .login-visual {
     width: 100%;
     border-left-width: 4px;
     border-left-color: hsl(var(--ds-danger));
-    padding: 40px 24px 0;
+    padding: 28px 24px 0;
   }
 
   .login-logo img {
-    width: 172px;
+    width: 140px;
   }
 
   .login-visual-body {
-    margin-top: 28px;
-    padding-bottom: 32px;
+    margin-top: 16px;
+    padding-bottom: 20px;
   }
 
   .login-manifesto {
-    font-size: clamp(34px, 9vw, 44px);
+    font-size: clamp(30px, 7.5vw, 38px);
+  }
+
+  .login-lights {
+    gap: 8px;
+    margin: 0 0 12px;
+  }
+
+  .login-lights i {
+    width: 10px;
+    height: 10px;
   }
 
   .login-divider {
