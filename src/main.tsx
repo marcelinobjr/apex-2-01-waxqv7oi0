@@ -9,6 +9,9 @@ import './main.css'
  * main.css → tokens.css → landing.css é garantida pela ordem de imports ESM. */
 import './design-system/tokens.css'
 import './design-system/landing.css'
+/* APEX-REDESIGN-01.02 — estilos da tela de Login (por último: sobrepõe a
+ * landing apenas dentro de .login-page, escopo exclusivo dessa página). */
+import './design-system/login.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador

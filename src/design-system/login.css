@@ -1,0 +1,516 @@
+/* ==========================================================================
+   APEX-REDESIGN-01.02 — Tela de Login (pranchas Desktop 1440×900 e Mobile
+   390×844 aprovadas pelo proprietário).
+   --------------------------------------------------------------------------
+   Escopo: APENAS /login. Estilos 100% escopados sob .login-page (nenhum
+   seletor global, nada fora desta página). Tokens do DS (--ds-*) sem
+   expandi-lo. Assets: apenas o logotipo oficial do repo canônico
+   (APEX-ASSET-CANON-01) — a prancha é referência de LAYOUT, nunca fonte de
+   imagem. Sem imagens decorativas nesta tela (prancha desktop: painel
+   institucional preto liso).
+
+   Lições da Landing (R02/R03) aplicadas:
+   - JSX e CSS 1:1 no mesmo commit (nada de JSX sem estilos);
+   - CSS separado, importado via ESM em main.tsx (ordem: main → tokens →
+     landing → login) porque o pipeline descarta @import tardio;
+   - sem overflow horizontal (min-width:0 nos flex itens; media mobile ≤820px);
+   - reduced-motion: sem animação (indicadores estáticos).
+
+   Divergências conscientes da prancha (registradas): "ACESSO BETA" do rodapé
+   mobile NÃO foi reproduzido — o produto não expõe estado beta nesta tela
+   (o gate beta real vive em ProtectedRoute/BetaAccessBlockScreen); exibir a
+   inscrição sem estado real seria inscrição fictícia.
+   ========================================================================== */
+
+.login-page {
+  display: flex;
+  min-height: 100dvh;
+  background: hsl(var(--ds-bg));
+  color: hsl(var(--ds-text));
+  font-family: var(--ds-font-sans);
+}
+
+/* ====================================================== PAINEL ESQUERDO */
+/* ~53% da largura, fundo preto, linha vertical vermelha na margem esquerda
+   (prancha desktop). Sem imagens: só logotipo, indicadores e texto. */
+.login-visual {
+  display: flex;
+  flex-direction: column;
+  width: 53%;
+  min-width: 0;
+  background: #000;
+  border-left: 4px solid hsl(var(--ds-danger));
+  padding: 56px 64px 40px;
+}
+
+.login-logo {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+}
+
+.login-logo img {
+  width: 196px;
+  height: auto;
+}
+
+/* Bloco institucional empurrado para o terço inferior (prancha) */
+.login-visual-body {
+  margin-top: auto;
+  padding-bottom: 8dvh;
+}
+
+.login-lights {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 18px;
+}
+
+.login-lights i {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: hsl(var(--ds-danger));
+}
+
+.login-eyebrow {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.login-manifesto {
+  margin: 18px 0 0;
+  font-family: var(--ds-font-display);
+  font-size: clamp(40px, 4.2vw, 62px);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: 0.01em;
+  color: hsl(var(--ds-text));
+}
+
+.login-manifesto span {
+  color: hsl(var(--ds-danger));
+}
+
+.login-divider {
+  width: min(620px, 100%);
+  height: 1px;
+  border: 0;
+  margin: 40px 0 24px;
+  background: hsl(var(--ds-border));
+}
+
+.login-visual small {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+/* ======================================================== PAINEL DIREITO */
+/* ~47%, fundo escuro do DS, link "Voltar ao início" no topo, card central */
+.login-form-panel {
+  display: flex;
+  flex-direction: column;
+  width: 47%;
+  min-width: 0;
+  background: hsl(var(--ds-bg));
+}
+
+.login-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  margin: 40px 0 0 56px;
+  font-size: 15px;
+  font-weight: 600;
+  color: hsl(var(--ds-text-muted));
+  text-decoration: none;
+  transition: color var(--ds-duration-fast) var(--ds-ease);
+}
+
+.login-back:hover {
+  color: hsl(var(--ds-text));
+}
+
+.login-back:focus-visible {
+  outline: 2px solid hsl(var(--ds-focus-ring));
+  outline-offset: 3px;
+}
+
+.login-card-wrap {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 56px 56px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 512px;
+  border: 1px solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius-lg);
+  background: hsl(var(--ds-surface-raised) / 0.5);
+  padding: 40px 48px 32px;
+}
+
+.login-eyebrow-card {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: var(--ds-tracking-eyebrow);
+  text-transform: uppercase;
+  color: hsl(var(--ds-accent));
+}
+
+.login-title {
+  margin: 12px 0 6px;
+  font-family: var(--ds-font-display);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: hsl(var(--ds-text));
+}
+
+.login-subtitle {
+  margin: 0;
+  font-size: 15px;
+  color: hsl(var(--ds-text-muted));
+}
+
+.login-error {
+  margin: 20px 0 0;
+  padding: 10px 14px;
+  border: 1px solid hsl(var(--ds-error-border));
+  border-radius: var(--ds-radius);
+  background: hsl(var(--ds-error-bg));
+  color: hsl(var(--ds-error-text));
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------- CAMPOS */
+.login-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.login-field label {
+  font-family: var(--ds-font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: hsl(var(--ds-text));
+}
+
+.login-field input[type='email'],
+.login-field input[type='password'],
+.login-field input[type='text'] {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius);
+  background: hsl(var(--ds-bg));
+  color: hsl(var(--ds-text));
+  font-family: var(--ds-font-sans);
+  font-size: 16px;
+  transition: border-color var(--ds-duration-fast) var(--ds-ease);
+}
+
+.login-field input::placeholder {
+  color: hsl(var(--ds-text-disabled));
+}
+
+.login-field input:hover {
+  border-color: hsl(var(--ds-border-strong));
+}
+
+.login-field input:focus-visible {
+  outline: 2px solid hsl(var(--ds-focus-ring));
+  outline-offset: 1px;
+}
+
+.login-field input[aria-invalid='true'] {
+  border-color: hsl(var(--ds-error));
+}
+
+.login-field small {
+  color: hsl(var(--ds-error-text));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* mostrar/ocultar senha — botão type="button" (nunca submete o form) */
+.login-password {
+  position: relative;
+  display: flex;
+}
+
+.login-password input {
+  padding-right: 46px;
+}
+
+.login-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border: 0;
+  background: transparent;
+  color: hsl(var(--ds-text-muted));
+  cursor: pointer;
+  transition: color var(--ds-duration-fast) var(--ds-ease);
+}
+
+.login-toggle:hover {
+  color: hsl(var(--ds-text));
+}
+
+.login-toggle:focus-visible {
+  outline: 2px solid hsl(var(--ds-focus-ring));
+  outline-offset: -4px;
+}
+
+/* linha Lembrar de mim / Esqueci minha senha */
+.login-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.login-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: hsl(var(--ds-text-muted));
+  cursor: pointer;
+}
+
+.login-remember input {
+  width: 16px;
+  height: 16px;
+  accent-color: hsl(var(--ds-danger));
+  cursor: pointer;
+}
+
+.login-forgot {
+  font-size: 14px;
+  font-weight: 600;
+  color: hsl(var(--ds-text));
+  text-decoration: none;
+  transition: color var(--ds-duration-fast) var(--ds-ease);
+}
+
+.login-forgot:hover {
+  color: hsl(var(--ds-danger-text));
+}
+
+.login-forgot:focus-visible {
+  outline: 2px solid hsl(var(--ds-focus-ring));
+  outline-offset: 3px;
+}
+
+/* ------------------------------------------------------------- BOTÕES */
+.login-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 50px;
+  margin-top: 24px;
+  border: 0;
+  border-radius: var(--ds-radius);
+  background: hsl(var(--ds-danger));
+  color: #fff;
+  font-family: var(--ds-font-display);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background var(--ds-duration-fast) var(--ds-ease);
+}
+
+.login-submit:hover:not(:disabled) {
+  background: hsl(var(--ds-danger-hover));
+}
+
+.login-submit:active:not(:disabled) {
+  background: hsl(var(--ds-danger-active));
+}
+
+.login-submit:focus-visible {
+  outline: 2px solid hsl(var(--ds-focus-ring));
+  outline-offset: 3px;
+}
+
+.login-submit:disabled {
+  opacity: var(--ds-disabled-opacity);
+  cursor: var(--ds-disabled-cursor);
+}
+
+.login-sep {
+  height: 1px;
+  border: 0;
+  margin: 26px 0 18px;
+  background: hsl(var(--ds-border));
+}
+
+.login-switch {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  color: hsl(var(--ds-text-muted));
+}
+
+.login-switch a {
+  margin-left: 6px;
+  font-weight: 700;
+  color: hsl(var(--ds-danger-text));
+  text-decoration: none;
+}
+
+.login-switch a:hover {
+  text-decoration: underline;
+}
+
+.login-switch a:focus-visible {
+  outline: 2px solid hsl(var(--ds-focus-ring));
+  outline-offset: 3px;
+}
+
+/* ------------------------------------------------------------ RODAPÉ */
+.login-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 56px 28px;
+  border-top: 1px solid hsl(var(--ds-border));
+}
+
+.login-footer-brand {
+  font-family: var(--ds-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.login-footer small {
+  font-size: 11px;
+  color: hsl(var(--ds-text-disabled));
+}
+
+/* ============================================================== MOBILE */
+/* Composição independente (prancha mobile 390×844): NÃO reduzir o desktop —
+   reorganiza: institucional no topo (logo, linha, indicadores, título),
+   depois o card, rodapé institucional. Botões de largura integral. */
+@media (max-width: 820px) {
+  .login-page {
+    flex-direction: column;
+  }
+
+  .login-visual {
+    width: 100%;
+    border-left-width: 4px;
+    border-left-color: hsl(var(--ds-danger));
+    padding: 40px 24px 0;
+  }
+
+  .login-logo img {
+    width: 172px;
+  }
+
+  .login-visual-body {
+    margin-top: 28px;
+    padding-bottom: 32px;
+  }
+
+  .login-manifesto {
+    font-size: clamp(34px, 9vw, 44px);
+  }
+
+  .login-divider {
+    display: none;
+  }
+
+  .login-visual small {
+    display: none;
+  }
+
+  .login-form-panel {
+    width: 100%;
+  }
+
+  .login-back {
+    margin: 24px 24px 0;
+  }
+
+  .login-card-wrap {
+    padding: 24px 16px 40px;
+  }
+
+  .login-card {
+    max-width: none;
+    padding: 28px 20px 24px;
+  }
+
+  .login-title {
+    font-size: 40px;
+  }
+
+  .login-row {
+    flex-wrap: wrap;
+  }
+
+  .login-submit,
+  .login-secondary {
+    height: 54px;
+  }
+
+  .login-sep {
+    display: none;
+  }
+
+  .login-switch {
+    margin-top: 14px;
+  }
+
+  .login-footer {
+    justify-content: center;
+    padding: 18px 24px 26px;
+  }
+
+  .login-footer small {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-back,
+  .login-toggle,
+  .login-forgot,
+  .login-submit,
+  .login-field input {
+    transition: none;
+  }
+}

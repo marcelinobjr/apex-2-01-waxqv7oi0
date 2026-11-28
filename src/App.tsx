@@ -11,6 +11,7 @@ import { AdminPage } from '@/pages/AdminPage'
 import { MyPlanPage } from '@/pages/MyPlanPage'
 import { PublicCommercialPage } from '@/pages/PublicCommercialPage'
 import { AuthPage, TokenPage } from '@/pages/AuthPages'
+import LoginPage from '@/pages/LoginPage'
 import {
   CircuitsPage,
   Dashboard,
@@ -66,7 +67,9 @@ export default function App() {
           <Routes>
             <Route element={<Layout />}>
               <Route path="/" element={<Index />} />
-              <Route path="/login" element={<AuthPage mode="login" />} />
+              {/* APEX-REDESIGN-01.02: /login usa o novo visual aprovado;
+                  demais modos de auth (signup/forgot/reset) permanecem no legado. */}
+              <Route path="/login" element={<LoginPage />} />
               <Route path="/signup" element={<AuthPage mode="signup" />} />
               <Route path="/verify-email" element={<TokenPage type="verify" />} />
               <Route path="/forgot-password" element={<AuthPage mode="forgot" />} />
