@@ -1694,3 +1694,9 @@ html {
   background: hsl(var(--panel));
   border-top: 1px solid hsl(var(--border));
 }
+
+/* APEX-REDESIGN-00B (Etapa B) — Design System. Import no FIM por design:
+ * nenhum seletor acima é reescrito e o :root legado continua valendo. Os
+ * tokens --ds-* espelham a paleta do Grupo 17 e ainda NÃO são consumidos por
+ * páginas (adoção progressiva a partir da Etapa D). .ds-num é opt-in. */
+@import './design-system/tokens.css';

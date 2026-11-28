@@ -98,6 +98,16 @@ export default {
           4: 'hsl(var(--chart-4))',
           5: 'hsl(var(--chart-5))',
         },
+        // APEX-REDESIGN-00B (Etapa B) — aliases do Design System (Grupo 17),
+        // APENADOS: resolvem exatamente como os tokens legados equivalentes
+        // (mesmas custom properties do :root em src/main.css) — zero mudança
+        // visual. Vocabulário canônico para a adoção progressiva C–F.
+        surface: 'hsl(var(--panel))',
+        'surface-raised': 'hsl(var(--card))',
+        'text-body': 'hsl(var(--foreground))',
+        'text-secondary': 'hsl(var(--muted-foreground))',
+        brand: 'hsl(var(--primary))',
+        warning: 'hsl(var(--gold))',
       },
       borderRadius: {
         lg: 'var(--radius)',

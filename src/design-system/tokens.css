@@ -1,0 +1,202 @@
+/* ==========================================================================
+   APEX GP Manager 2.0 — Design System :: TOKENS CENTRAIS
+   ==========================================================================
+   APEX-REDESIGN-00B — Etapa B (tokens visuais).
+
+   Fonte central dos tokens do DS sob o namespace --ds-*. Espelha a paleta
+   oficial aprovada (Grupo 17 / prancha APEX_17, seção 17.16) e as diretrizes
+   da Etapa A (docs/redesign/etapa-a-auditoria.md, PARTE 5).
+
+   REGRAS DESTA CAMADA:
+   1. ADITIVA. Nenhum token legado do :root em src/main.css é redefinido ou
+      reescrito aqui. A adoção é progressiva, grupo a grupo (Etapas C/D);
+      enquanto um componente não migra, ele continua nos tokens legados.
+   2. Formato dos valores de COR: triplicates HSL "H S% L%" (convenção já
+      vigente no projeto), consumidos como hsl(var(--ds-<token>)). O hex
+      oficial aprovado está no comentário de cada token e registrado na
+      fonte tipada src/design-system/tokens.ts (fonte única; verificação de
+      divergência por script na homologação da Etapa F).
+   3. Cores ESPORTIVAS (equipes, pneus, bandeiras de corrida, setores e
+      estados do radar) NÃO pertencem a esta paleta: vivem em
+      src/design-system/sportColors.ts, com valores idênticos aos atuais.
+   4. Este arquivo só declara custom properties — nenhuma regra, nenhum
+      seletor além de :root. Nada aqui muda o visual das páginas existentes.
+
+   Tema: o APEX é dark-only; os tokens valem no :root (não há bloco .dark).
+   ========================================================================== */
+
+:root {
+  /* ------------------------------------------------------------------------
+     1. SUPERFÍCIES (ordem de elevação: bg < surface < row < surface-raised)
+     ------------------------------------------------------------------------ */
+  --ds-bg: 204 35% 8%; /* #0E171D  fundo da aplicação (Background) */
+  --ds-surface: 205 43% 11%; /* #101E28  navbar, menu, popover (Surface) */
+  --ds-row: 204 38% 13%; /* #15242E  linha de tabela, hover — entre surface e raised (legado --row) */
+  --ds-surface-raised: 200 44% 15%; /* #152B36  cartões, superfície elevada */
+
+  /* ------------------------------------------------------------------------
+     2. LINHAS
+     ------------------------------------------------------------------------ */
+  --ds-border: 201 39% 29%; /* #2D5367  linha normal, inputs (Border) */
+  --ds-border-strong: 201 39% 42%; /* #417895  linha forte (3,04:1 sobre card) — derivação já vigente no legado */
+
+  /* ------------------------------------------------------------------------
+     3. TEXTO
+     ------------------------------------------------------------------------ */
+  --ds-text: 207 33% 95%; /* #EDF2F6  texto primário (Text primary) */
+  --ds-text-muted: 201 23% 70%; /* #A0B7C3  texto secundário (Text secondary) */
+  --ds-text-disabled: 200 17% 48%; /* #66818F  texto desabilitado/rótulo (legado --dim) */
+
+  /* ------------------------------------------------------------------------
+     4. MARCA E SEMÂNTICA (paleta aprovada do Grupo 17)
+     ------------------------------------------------------------------------ */
+  --ds-primary: 186 100% 47%; /* #00D9F0  ciano — marca (Primary) */
+  --ds-accent: 46 100% 50%; /* #FFC400  ouro — destaque (Accent) */
+  --ds-success: 161 74% 48%; /* #20D69B  sucesso (Success) */
+  --ds-danger: 351 100% 55%; /* #FF183B  perigo — fundo/borda (Danger/Brand) */
+  --ds-danger-text: 351 100% 67%; /* #FF5770  perigo como TEXTO pequeno (4,73:1 no card) — regra já vigente no legado */
+  --ds-info: 209 88% 74%; /* #81BDF7  informação (Info) */
+  --ds-special: 265 100% 79%; /* #BF92FF  especial/raro (Special) */
+
+  /* Pares de primeiro plano — SEMPRE escuro sobre ciano/vermelho/ouro:
+     branco sobre ciano dá 1,74:1 e sobre vermelho 3,84:1 (reprovam AA).
+     Regra herdada do legado (--primary-foreground / --destructive-foreground). */
+  --ds-on-primary: 204 35% 8%; /* #0E171D sobre ciano — 10,42:1 */
+  --ds-on-accent: 204 35% 8%; /* #0E171D sobre ouro */
+  --ds-on-success: 204 35% 8%; /* #0E171D sobre verde — 8,9:1 */
+  --ds-on-danger: 204 35% 8%; /* #0E171D sobre perigo — 4,72:1 */
+  --ds-on-info: 204 35% 8%; /* #0E171D sobre info */
+  --ds-on-special: 204 35% 8%; /* #0E171D sobre especial */
+
+  /* ------------------------------------------------------------------------
+     5. ESTADOS SEMÂNTICOS (variações por token — diretriz PARTE 5.3 da Etapa A)
+     ------------------------------------------------------------------------ */
+  /* hover — clarear ~10% */
+  --ds-primary-hover: 186 89% 58%; /* ≈ #33E1F3 */
+  --ds-accent-hover: 44 100% 64%; /* ≈ #FFD04A */
+  --ds-success-hover: 160 70% 59%; /* ≈ #4DE0B0 */
+  --ds-danger-hover: 350 100% 70%; /* ≈ #FF4A67 */
+  --ds-info-hover: 210 91% 77%; /* ≈ #8EC4FA */
+  --ds-special-hover: 263 100% 84%; /* ≈ #CCADFF */
+
+  /* active — escurecer ~10% */
+  --ds-primary-active: 186 100% 40%; /* ≈ #00B7CC */
+  --ds-accent-active: 46 100% 40%; /* ≈ #CC9D00 */
+  --ds-success-active: 161 75% 38%; /* ≈ #19AB7C */
+  --ds-danger-active: 351 73% 49%; /* ≈ #CC1330 */
+  --ds-info-active: 209 62% 66%; /* ≈ #74AADE */
+  --ds-special-active: 265 46% 63%; /* ≈ #9975CC */
+
+  /* warning — papel do OURO (a paleta não traz laranja separado) */
+  --ds-warning: 46 100% 50%; /* #FFC400 */
+  --ds-warning-bg: 46 100% 50% / 0.12; /* ouro a 12% sobre a superfície */
+  --ds-warning-border: 46 100% 50% / 0.4;
+
+  /* error — perigo como fundo/borda + texto pequeno na derivação clara */
+  --ds-error: 351 100% 55%; /* #FF183B */
+  --ds-error-text: 351 100% 67%; /* #FF5770 (espelha --ds-danger-text) */
+  --ds-error-bg: 351 100% 55% / 0.12;
+  --ds-error-border: 351 100% 55% / 0.4;
+
+  /* success — fundo de confirmação */
+  --ds-success-bg: 161 74% 48% / 0.12 browsers;
+  --ds-success-border: 161 74% 48% / 0.4;
+
+  /* info / special — fundos de apoio */
+  --ds-info-bg: 209 88% 74% / 0.12;
+  --ds-info-border: 209 88% 74% / 0.4;
+  --ds-special-bg: 265 100% 79% / 0.12;
+  --ds-special-border: 265 100% 79% / 0.4;
+
+  /* focus — anel do token primário; NUNCA remover o outline */
+  --ds-focus-ring: 186 100% 47%; /* #00D9F0 */
+  --ds-focus-ring-width: 2px;
+  --ds-focus-ring-offset: 3px;
+
+  /* selected — superfície elevada + indicador do token (não inundar de cor) */
+  --ds-selected-bg: 200 44% 15%; /* espelha --ds-surface-raised */
+  --ds-selected-border: 186 100% 47%; /* espelha --ds-primary */
+  --ds-selected-text: 207 33% 95%; /* espelha --ds-text */
+
+  /* disabled — opacidade + texto cinza-azulado, sem alterar o fundo base */
+  --ds-disabled-opacity: 0.45;
+  --ds-disabled-cursor: not-allowed;
+
+  /* loading — spinner na cor do token, sem pulsar conteúdo (reduced-motion) */
+  --ds-loading: 186 100% 47%; /* #00D9F0 */
+  --ds-loading-overlay: 204 35% 8% / 0.72;
+
+  /* ------------------------------------------------------------------------
+     6. ESPAÇAMENTO (base 4px; 20/32px são os gaps vigentes de .apx-cards)
+     ------------------------------------------------------------------------ */
+  --ds-space-1: 0.25rem; /* 4px */
+  --ds-space-2: 0.5rem; /* 8px */
+  --ds-space-3: 0.75rem; /* 12px */
+  --ds-space-4: 1rem; /* 16px */
+  --ds-space-5: 1.25rem; /* 20px — gap de cartões mobile */
+  --ds-space-6: 1.5rem; /* 24px */
+  --ds-space-8: 2rem; /* 32px — gap de cartões desktop */
+  --ds-space-10: 2.5rem; /* 40px */
+  --ds-space-12: 3rem; /* 48px */
+
+  /* ------------------------------------------------------------------------
+     7. CONTROLES, ALTURAS E ALVO DE TOQUE
+     ------------------------------------------------------------------------ */
+  --ds-control-height-sm: 32px;
+  --ds-control-height: 40px;
+  --ds-control-height-lg: 48px;
+  --ds-touch-target: 44px; /* alvo mínimo no mobile (contrato .apx-touch) */
+  --ds-navbar-height: 76px; /* altura vigente da navbar (.navbar) */
+
+  /* ------------------------------------------------------------------------
+     8. BORDAS E RAIOS DE ARREDONDAMENTO
+     ------------------------------------------------------------------------ */
+  --ds-border-width: 1px;
+  --ds-border-width-strong: 2px;
+  --ds-radius-sm: 0.25rem;
+  --ds-radius: 0.375rem; /* espelha o --radius legado (decisão do MBJ) */
+  --ds-radius-lg: 0.5rem;
+  --ds-radius-full: 9999px;
+
+  /* ------------------------------------------------------------------------
+     9. TIPOGRAFIA — Inter (corpo) e Rajdhani (títulos/números), TIPOGRAFIA-01
+     ------------------------------------------------------------------------ */
+  --ds-font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ds-font-display: 'Rajdhani', 'Inter', system-ui, sans-serif;
+  --ds-font-numeric: 'Rajdhani', 'Inter', system-ui, sans-serif;
+
+  --ds-text-eyebrow: 10px; /* rótulos uppercase (9–11px nas pranchas) */
+  --ds-tracking-eyebrow: 0.11em; /* letter-spacing de eyebrow (0.10–0.12em) */
+  --ds-text-xs: 12px;
+  --ds-text-sm: 13px;
+  --ds-text-base: 14px;
+  --ds-text-md: 16px;
+  --ds-text-lg: 18px;
+  --ds-text-xl: 20px;
+  --ds-text-2xl: 22px; /* título de cartão */
+  --ds-text-3xl: 24px; /* seção */
+  --ds-text-4xl: 32px; /* seção de página */
+  --ds-text-h1: 48px; /* h1 de página desktop (34px mobile abaixo) */
+  --ds-text-h1-mobile: 34px;
+  --ds-leading-tight: 1.15;
+  --ds-leading-snug: 1.25;
+  --ds-leading-normal: 1.5;
+
+  /* Números tabulares — OBRIGATÓRIOS em classificação, tempos de volta,
+     diferenças, pontuações e valores financeiros. Nos componentes, usar a
+     utilidade Tailwind `tabular-nums` (já existe no kit) com a família
+     `font-numeric` (Rajdhani); este token documenta a regra e serve para
+     CSS avulso: font-variant-numeric: var(--ds-numeric-variant). */
+  --ds-numeric-variant: tabular-nums;
+
+  /* ------------------------------------------------------------------------
+     10. SOMBRAS, MOVIMENTO
+     ------------------------------------------------------------------------ */
+  --ds-shadow-subtle: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+  --ds-shadow-elevation: 0 4px 20px rgba(0, 0, 0, 0.05);
+  --ds-ease: cubic-bezier(0.42, 0, 0.58, 1); /* espelha o easing 'apple' legado */
+  --ds-duration-fast: 120ms;
+  --ds-duration: 180ms; /* duração vigente nas transições do shell */
+  --ds-duration-slow: 240ms;
+  /* Toda animação nova respeita prefers-reduced-motion (motion-safe:/motion-reduce:). */
+}
