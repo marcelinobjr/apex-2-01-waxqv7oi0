@@ -128,10 +128,17 @@
     font-weight: 700;
     letter-spacing: 0.04em;
   }
+  /* TIPOGRAFIA-01 (27/11/2026) — decisão do MBJ: Inter no corpo, Rajdhani em
+     títulos e números. `Inter var` não existe no projeto; o Tailwind aponta
+     agora para as duas famílias que o @import acima carrega de verdade. */
   button:focus-visible,
   a:focus-visible,
-  input:focus-visible {
-    outline: 2px solid #ffb800 !important;
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    /* era #ffb800 fixo (ouro antigo, fora do sistema) — agora o token de foco */
+    outline: 2px solid hsl(var(--ring)) !important;
     outline-offset: 3px;
   }
   section[aria-label='Notifications alt+T'] {

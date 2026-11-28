@@ -26,9 +26,15 @@ export default {
       },
     },
     extend: {
+      // TIPOGRAFIA — decisão do MBJ (27/11/2026): Inter no corpo, Rajdhani nos
+      // títulos e números. `Inter var` não existe no projeto (sem @font-face,
+      // sem arquivo de fonte): as telas que pediam `sans` caíam em fonte do
+      // sistema. As duas famílias reais já são carregadas pelo @import do
+      // src/main.css (Inter 400/500/600, Rajdhani 500/600/700).
       fontFamily: {
-        sans: ['Inter var', 'SF Pro Display', 'system-ui', 'sans-serif'],
-        display: ['SF Pro Display', 'Inter var', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        display: ['Rajdhani', 'Inter', 'system-ui', 'sans-serif'],
+        numeric: ['Rajdhani', 'Inter', 'system-ui', 'sans-serif'],
       },
       colors: {
         border: 'hsl(var(--border))',
