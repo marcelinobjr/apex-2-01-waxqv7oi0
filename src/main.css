@@ -1700,3 +1700,6 @@ html {
  * tokens --ds-* espelham a paleta do Grupo 17 e ainda NÃO são consumidos por
  * páginas (adoção progressiva a partir da Etapa D). .ds-num é opt-in. */
 @import './design-system/tokens.css';
+/* APEX-REDESIGN-01.01 — estilos exclusivos da Landing Page (prancha 01.01),
+ * escopados sob .landing-page; não afeta nenhuma outra página. */
+@import './design-system/landing.css';

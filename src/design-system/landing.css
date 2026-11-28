@@ -1,0 +1,563 @@
+/**
+ * APEX-REDESIGN-01.01 — Landing Page (prancha 01.01, Grupo 01: Entrada e Carreiras).
+ *
+ * Estilos exclusivos da landing, escopados sob `.landing-page` para não tocar nas
+ * ~1.200 linhas legadas de `main.css`. Cores/tipografia via tokens `--ds-*`
+ * (src/design-system/tokens.css). Sem cores hex novas.
+ */
+
+.landing-page {
+  background: hsl(var(--ds-bg));
+  color: hsl(var(--ds-text));
+  font-family: Inter, sans-serif;
+  overflow-x: clip;
+}
+
+/* ------------------------------------------------------------------ HERO */
+.landing-page .lnd-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: min(100svh, 900px);
+  padding: 96px 0 96px max(6vw, calc((100vw - 1280px) / 2));
+  background-size: cover;
+  background-position: center 30%;
+  isolation: isolate;
+}
+
+.landing-page .lnd-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    100deg,
+    hsl(var(--ds-bg) / 0.94) 0%,
+    hsl(var(--ds-bg) / 0.72) 42%,
+    hsl(var(--ds-bg) / 0.35) 70%,
+    hsl(var(--ds-bg) / 0.55) 100%
+  );
+}
+
+.landing-page .lnd-hero::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 140px;
+  z-index: 1;
+  background: linear-gradient(180deg, transparent, hsl(var(--ds-bg)));
+  pointer-events: none;
+}
+
+.landing-page .lnd-hero-inner {
+  position: relative;
+  z-index: 2;
+  width: min(720px, 88vw);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.landing-page .lnd-lights {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.landing-page .lnd-lights i {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: hsl(var(--ds-primary));
+  animation: lnd-lights 1.4s both;
+}
+
+.landing-page .lnd-eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-accent));
+  margin: 0;
+}
+
+.landing-page .lnd-logo {
+  width: clamp(240px, 30vw, 420px);
+  height: auto;
+  aspect-ratio: 2172 / 724;
+  object-fit: contain;
+  object-position: left center;
+  margin: 18px 0 6px;
+  filter: drop-shadow(0 6px 24px hsl(var(--ds-bg) / 0.6));
+}
+
+.landing-page .lnd-hero h1 {
+  font-family: Rajdhani, sans-serif;
+  font-size: clamp(44px, 5.2vw, 78px);
+  line-height: 0.92;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  margin: 0;
+}
+
+.landing-page .lnd-hero h1 span {
+  color: hsl(var(--ds-primary));
+}
+
+.landing-page .lnd-tagline {
+  font-size: clamp(15px, 1.3vw, 17px);
+  line-height: 1.6;
+  color: hsl(var(--ds-text-muted));
+  max-width: 560px;
+  margin: 22px 0 30px;
+}
+
+.landing-page .lnd-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.landing-page .lnd-ctas a {
+  min-width: 165px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+
+.landing-page .lnd-hero-stat {
+  position: absolute;
+  z-index: 2;
+  right: 6vw;
+  bottom: 14%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-left: 2px solid hsl(var(--ds-primary));
+  padding: 6px 0 6px 18px;
+}
+
+.landing-page .lnd-hero-stat strong {
+  font-family: Rajdhani, sans-serif;
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 1;
+  color: hsl(var(--ds-text));
+}
+
+.landing-page .lnd-hero-stat span {
+  font-size: 12px;
+  line-height: 1.45;
+  color: hsl(var(--ds-text-muted));
+}
+
+.landing-page .lnd-scroll-hint {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  color: hsl(var(--ds-text-muted));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+/* --------------------------------------------------------------- SEÇÕES */
+.landing-page .lnd-section {
+  padding: 104px max(6vw, calc((100vw - 1280px) / 2));
+}
+
+.landing-page .lnd-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 44px;
+}
+
+.landing-page .lnd-heading h2 {
+  font-family: Rajdhani, sans-serif;
+  font-size: clamp(30px, 3vw, 44px);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  margin: 6px 0 0;
+}
+
+.landing-page .lnd-heading > p {
+  font-size: 14px;
+  color: hsl(var(--ds-text-muted));
+  max-width: 380px;
+  margin: 0;
+  text-align: right;
+}
+
+/* Cartões de módulo — mesma navegação, novo visual */
+.landing-page .lnd-module-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.landing-page .lnd-module-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  height: 260px;
+  padding: 0;
+  border: 1px solid hsl(var(--ds-border));
+  border-radius: 4px;
+  overflow: hidden;
+  background: hsl(var(--ds-surface-raised));
+  cursor: pointer;
+  transition:
+    transform 200ms ease,
+    border-color 200ms ease;
+}
+
+.landing-page .lnd-module-card:hover {
+  transform: translateY(-4px);
+  border-color: hsl(var(--ds-primary));
+}
+
+.landing-page .lnd-module-card:focus-visible {
+  outline: 2px solid hsl(var(--ds-primary));
+  outline-offset: 2px;
+}
+
+.landing-page .lnd-module-card img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 300ms ease;
+}
+
+.landing-page .lnd-module-card:hover img {
+  transform: scale(1.04);
+}
+
+.landing-page .lnd-module-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, hsl(var(--ds-bg) / 0.1) 0%, hsl(var(--ds-bg) / 0.85) 100%);
+}
+
+.landing-page .lnd-module-icon {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  color: hsl(var(--ds-primary));
+  background: hsl(var(--ds-bg) / 0.75);
+  border: 1px solid hsl(var(--ds-border));
+}
+
+.landing-page .lnd-module-info {
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.landing-page .lnd-module-info .lnd-eyebrow {
+  font-size: 10px;
+  color: hsl(var(--ds-accent));
+}
+
+.landing-page .lnd-module-info h3 {
+  font-family: Rajdhani, sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.landing-page .lnd-module-info p {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+  margin: 0;
+}
+
+/* Cartão de circuito: o SVG do traçado é invertido (traços claros) e exibido
+ * "contain" numa faixa clara no topo do cartão, como no catálogo legado. */
+.landing-page .lnd-circuit-media {
+  position: absolute;
+  inset: 0;
+  background: hsl(var(--ds-text));
+  padding: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.landing-page .lnd-circuit-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Faixa de emblemas */
+.landing-page .lnd-crest-strip {
+  padding: 44px 0;
+  overflow-x: hidden;
+  max-width: 100%;
+  border-top: 1px solid hsl(var(--ds-border));
+  border-bottom: 1px solid hsl(var(--ds-border));
+  overflow: hidden;
+}
+
+.landing-page .lnd-crest-strip .lnd-eyebrow {
+  text-align: center;
+  display: block;
+  margin-bottom: 26px;
+}
+
+.landing-page .lnd-marquee {
+  display: flex;
+  gap: 34px;
+  width: max-content;
+  animation: lnd-marquee 30s linear infinite;
+}
+
+.landing-page .lnd-crest {
+  width: 64px;
+  height: 64px;
+  border-radius: 4px;
+  flex: none;
+  opacity: 0.9;
+}
+
+/* CTA final */
+.landing-page .lnd-final {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 84px max(6vw, calc((100vw - 1280px) / 2));
+  background:
+    linear-gradient(90deg, hsl(var(--ds-bg)), hsl(var(--ds-surface))),
+    var(--lnd-final-img, none) center / cover no-repeat;
+}
+
+.landing-page .lnd-final-copy {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.landing-page .lnd-final-copy img {
+  width: 88px;
+  height: auto;
+  flex: none;
+}
+
+.landing-page .lnd-final h2 {
+  font-family: Rajdhani, sans-serif;
+  font-size: clamp(28px, 3vw, 42px);
+  font-weight: 700;
+  text-transform: uppercase;
+  margin: 4px 0 0;
+}
+
+.landing-page .lnd-final a {
+  min-width: 190px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  flex: none;
+}
+
+/* Rodapé */
+.landing-page .lnd-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 34px max(6vw, calc((100vw - 1280px) / 2));
+  border-top: 1px solid hsl(var(--ds-border));
+  background: hsl(var(--ds-surface));
+}
+
+.landing-page .lnd-footer img {
+  width: 130px;
+  height: auto;
+}
+
+.landing-page .lnd-footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+
+.landing-page .lnd-footer-nav a {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+
+.landing-page .lnd-footer-nav a:hover {
+  color: hsl(var(--ds-primary));
+}
+
+.landing-page .lnd-footer small {
+  width: 100%;
+  font-size: 11px;
+  color: hsl(var(--ds-text-muted));
+}
+
+/* ------------------------------------------------------------- ANIMAÇÕES */
+@keyframes lnd-lights {
+  from {
+    opacity: 0.15;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes lnd-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-page .lnd-lights i,
+  .landing-page .lnd-marquee,
+  .landing-page .lnd-module-card,
+  .landing-page .lnd-module-card img {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* --------------------------------------------------------- RESPONSIVO */
+@media (max-width: 1024px) {
+  .landing-page .lnd-module-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .landing-page .lnd-module-card:last-child {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 767px) {
+  .landing-page .lnd-hero {
+    align-items: flex-end;
+    min-height: 86svh;
+    padding: 96px 20px 64px;
+  }
+  .landing-page .lnd-hero-inner {
+    width: 100%;
+  }
+  .landing-page .lnd-logo {
+    width: min(260px, 72vw);
+  }
+  .landing-page .lnd-hero h1 {
+    font-size: clamp(34px, 10vw, 44px);
+  }
+  .landing-page .lnd-tagline {
+    font-size: 14px;
+  }
+  .landing-page .lnd-ctas {
+    width: 100%;
+    flex-direction: column;
+  }
+  .landing-page .lnd-ctas a {
+    width: 100%;
+    min-height: 48px; /* área de toque */
+  }
+  .landing-page .lnd-hero-stat {
+    right: 20px;
+    bottom: auto;
+    top: 84px;
+  }
+  .landing-page .lnd-hero-stat strong {
+    font-size: 36px;
+  }
+  .landing-page .lnd-scroll-hint {
+    display: none;
+  }
+  .landing-page .lnd-section {
+    padding: 72px 20px;
+  }
+  .landing-page .lnd-heading {
+    display: block;
+    margin-bottom: 28px;
+  }
+  .landing-page .lnd-heading > p {
+    text-align: left;
+    margin-top: 10px;
+  }
+  .landing-page .lnd-module-grid {
+    grid-template-columns: 1fr;
+  }
+  .landing-page .lnd-module-card:last-child {
+    grid-column: auto;
+  }
+  .landing-page .lnd-module-card {
+    height: 230px;
+  }
+  .landing-page .lnd-crest {
+    width: 52px;
+    height: 52px;
+  }
+  .landing-page .lnd-final {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 56px 20px;
+  }
+  .landing-page .lnd-final a {
+    width: 100%;
+    min-height: 48px;
+  }
+  .landing-page .lnd-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 30px 20px;
+  }
+}
+
+@media (max-width: 374px) {
+  .landing-page .lnd-hero {
+    padding-inline: 16px;
+  }
+  .landing-page .lnd-section {
+    padding-inline: 16px;
+  }
+  .landing-page .lnd-hero h1 {
+    font-size: 30px;
+  }
+}
