@@ -58,7 +58,12 @@ const modules = [
     // fornecedores segue do catálogo real (engines.length).
     image: buildAssetUrl('estruturas/Motor.jpg'),
     href: '/motores',
-    media: 'cover' as const,
+    // R07 (Ajuste Motores — pedido do proprietário): a foto aparece INTEIRA
+    // (object-fit: contain, centralizada), sem recorte; o restante do box usa
+    // o MESMO fundo da página (--ds-bg). APEX-PORTRAIT-01 não se aplica (não
+    // é retrato de piloto). Variante própria ("engine") para NÃO tocar no card
+    // Estruturas, que hoje também usa o valor "contain" sem classe dedicada.
+    media: 'engine' as const,
   },
   {
     title: 'Estruturas',
@@ -191,7 +196,7 @@ export default function Index() {
               aria-label={`${item.title} — explorar módulo`}
             >
               <span
-                className={`lnd-module-media${item.media === 'circuit' ? ' lnd-module-media--circuit' : ''}${item.media === 'portrait' ? ' lnd-module-media--portrait' : ''}`}
+                className={`lnd-module-media${item.media === 'circuit' ? ' lnd-module-media--circuit' : ''}${item.media === 'portrait' ? ' lnd-module-media--portrait' : ''}${item.media === 'engine' ? ' lnd-module-media--engine' : ''}`}
               >
                 <img
                   src={item.image}

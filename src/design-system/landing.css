@@ -432,6 +432,26 @@
   object-position: center top;
 }
 
+/* APEX-REDESIGN-01.01-R07 — Card Motores (pedido do proprietário): a foto
+   (estruturas/Motor.jpg) aparece INTEIRA dentro do box — object-fit: contain,
+   centralizada (não é retrato de piloto, APEX-PORTRAIT-01 center top não se
+   aplica). O espaço do box não ocupado pela imagem fica com o MESMO fundo da
+   página (--ds-bg), sem faixa de cor diferente. Gradiente de legibilidade do
+   ::after suavizado perto da base apenas: mais fino, para não lavar a imagem
+   contida sobre a área do texto. */
+.landing-page .lnd-module-media--engine {
+  background: hsl(var(--ds-bg));
+}
+
+.landing-page .lnd-module-media--engine img {
+  object-fit: contain;
+  object-position: center;
+}
+
+.landing-page .lnd-module-media--engine::after {
+  background: linear-gradient(180deg, hsl(var(--ds-bg) / 0) 55%, hsl(var(--ds-bg) / 0.85) 100%);
+}
+
 .landing-page .lnd-module-card:hover .lnd-module-media img {
   transform: scale(1.04);
 }
