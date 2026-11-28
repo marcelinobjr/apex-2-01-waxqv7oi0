@@ -21,11 +21,20 @@ import { APP_VERSION } from '@/config/version'
  * "painel_apex_gp_manager_2.0.png" — referência de LAYOUT apenas: números e
  * imagens vêm dos catálogos oficiais e dos serviços reais, nunca da prancha.
  *
- * Divergências registradas (não há rotas/indicadores para isso hoje):
- * - Atalhos "Estatísticas", "Enciclopédia" e "Atualizações" NÃO existem —
- *   apenas "Minhas carreiras" (destino real) é renderizado.
- * - "Modo viagem" e "Sincronização local" não possuem fonte de dados real —
- *   ficam em estado neutro ("—"), sem simular sucesso.
+ * R02 — refinamento visual (Ajustes 01 e 04 a 08):
+ * - Ajuste 01: fundo escuro uniforme do DS (#0E171D) apenas nesta página —
+ *   a fotografia global (.app-background, Layout) é recolorida via CSS :has()
+ *   no ancestral comum; nenhuma outra página é afetada.
+ * - Ajuste 04: seção ATALHOS removida (o botão "Minhas carreiras" já existe
+ *   nas ações de boas-vindas); nenhuma rota foi excluída.
+ * - Ajuste 06: traçados de circuito em branco via filter CSS no <img>
+ *   (brightness(0) invert(1)), recoloração SÓ na camada de apresentação —
+ *   os SVGs canônicos e os usados na corrida ao vivo não são alterados.
+ * - Ajuste 07: rodapé único — o rodapé global fica oculto nesta página
+ *   (via CSS :has()); o rodapé local carrega marca, versão, ano e aviso.
+ * - Ajuste 08: "Modo viagem" e "Sincronização local" não possuem fonte de
+ *   dados real — exibem "Status indisponível" em tipografia neutra, sem
+ *   simular sucesso.
  * - O catálogo de circuitos não possui contagem de "curvas" — os cards de
  *   destaque exibem extensão e número de voltas do catálogo oficial.
  */
@@ -40,7 +49,7 @@ function bandeiraIso(codigo: string | undefined): string {
 
 const UNLIMITED_SLOTS = 999999
 
-type ModuloMedia = 'circuit' | 'cover' | 'portrait' | 'engine' | 'contain'
+type ModuloMedia = 'circuit' | 'cover' | 'portrait' | 'engine'
 
 interface ModuloCard {
   titulo: string
@@ -101,7 +110,7 @@ const MODULOS: ModuloCard[] = [
     contagem: structures.length,
     descricao: 'Instalações e QG',
     href: '/estruturas',
-    media: 'contain',
+    media: 'cover',
     imagem: structures[0].imagem,
     alt: 'Foto oficial de estrutura (instalação da equipe)',
   },
@@ -284,7 +293,7 @@ export default function DashboardPage() {
                   className="dash-account-value dash-account-value--neutral"
                   title="Indicador sem fonte de dados nesta versão"
                 >
-                  —
+                  Status indisponível
                 </span>
               </li>
               <li className="dash-account-row">
@@ -296,31 +305,17 @@ export default function DashboardPage() {
                   className="dash-account-value dash-account-value--neutral"
                   title="Indicador sem fonte de dados nesta versão"
                 >
-                  —
+                  Status indisponível
                 </span>
               </li>
             </ul>
           </aside>
         </div>
 
-        {/* ================= ATALHOS (somente destinos reais) ================= */}
-        <section className="dash-section" aria-labelledby="dash-atalhos-titulo">
-          <div className="dash-section-head">
-            <div>
-              <h2 id="dash-atalhos-titulo" className="dash-eyebrow" translate="no">
-                ATALHOS
-              </h2>
-              <p className="dash-section-title">Acesso rápido às principais áreas do APEX.</p>
-            </div>
-          </div>
-          <div className="dash-shortcuts">
-            <Link to="/carreiras" className="dash-shortcut">
-              <Briefcase size={18} aria-hidden="true" /> Minhas carreiras
-            </Link>
-            {/* Divergência registrada: "Estatísticas", "Enciclopédia" e
-                "Atualizações" não possuem rotas — não são renderizados. */}
-          </div>
-        </section>
+        {/* Ajuste 04 (R02): seção ATALHOS removida — o único atalho real
+             ("Minhas carreiras") já existe nas ações de boas-vindas acima;
+             nenhuma rota foi excluída. "O Mundo APEX" vem imediatamente após
+             os painéis de boas-vindas e Sua Conta APEX. */}
 
         {/* ================= O MUNDO APEX ================= */}
         <section className="dash-section" aria-labelledby="dash-mundo-titulo">
@@ -409,7 +404,8 @@ export default function DashboardPage() {
             APEX GP MANAGER 2.0
           </span>
           <small translate="no">
-            v{APP_VERSION} · Simulador de gestão de Fórmula 1 · Uso não comercial
+            © {new Date().getFullYear()} · v{APP_VERSION} · Simulador de gestão de Fórmula 1 · Uso
+            não comercial
           </small>
         </footer>
       </div>
