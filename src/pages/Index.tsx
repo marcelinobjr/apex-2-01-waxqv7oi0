@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, ChevronDown } from 'lucide-react'
 import { assets } from '@/lib/assets'
 import { spriteStyle } from '@/data/brandAssets'
 import { circuits, drivers, engines, structures, teams } from '@/data/game'
@@ -74,7 +74,13 @@ export default function Index() {
         navegação âncora + ENTRAR (borda) e CRIAR CONTA (vermelho) à direita.
         A navbar global fica oculta nesta página via gate !isLanding no Layout.tsx. */}
       <header className="lnd-header">
-        <Link to="/" className="lnd-header-brand" aria-label="APEX GP Manager 2.0 — início">
+        {/* translate="no": protege a marca "APEX" do tradutor automático do navegador */}
+        <Link
+          to="/"
+          className="lnd-header-brand"
+          aria-label="APEX GP Manager 2.0 — início"
+          translate="no"
+        >
           <img
             src={assets.branding.logo}
             onError={(e) => {
@@ -86,7 +92,10 @@ export default function Index() {
           />
         </Link>
         <nav className="lnd-header-nav" aria-label="Navegação da página">
-          <a href="#mundo-apex">O Mundo APEX</a>
+          {/* translate="no": protege o termo técnico "O Mundo APEX" */}
+          <a href="#mundo-apex" translate="no">
+            O Mundo APEX
+          </a>
         </nav>
         <div className="lnd-header-actions">
           <Link className="lnd-btn lnd-btn-ghost" to="/login">
@@ -107,7 +116,8 @@ export default function Index() {
             ))}
           </div>
           <p className="lnd-eyebrow">SIMULADOR DE GESTÃO / APEX 2.0</p>
-          <h1>
+          {/* translate="no": o Chrome traduzia "Domine o grid." para "Domine a grade" */}
+          <h1 translate="no">
             Construa uma equipe.
             <br />
             <span>Domine o grid.</span>
@@ -125,7 +135,8 @@ export default function Index() {
                 Entrar
               </Link>
             </div>
-            <p className="lnd-hero-stat">
+            {/* translate="no": o Chrome traduzia "pistas" para "meninas" */}
+            <p className="lnd-hero-stat" translate="no">
               <strong>{circuits.length}</strong>
               <span>
                 pistas ao redor
@@ -143,10 +154,21 @@ export default function Index() {
             height={941}
           />
         </div>
+        {/* Indicador de continuidade (na base do hero, primeira dobra): clicável,
+            rola até "O Mundo APEX" — o offset do cabeçalho fixo é aplicado via
+            scroll-margin-top na seção destino. */}
+        <a href="#mundo-apex" className="lnd-explore">
+          <span className="lnd-explore-label">EXPLORE O MUNDO APEX</span>
+          <span className="lnd-explore-arrows" aria-hidden="true">
+            <ChevronDown size={18} strokeWidth={3} />
+            <ChevronDown size={18} strokeWidth={3} />
+          </span>
+        </a>
       </section>
 
       <section className="lnd-section lnd-section-mundo" id="mundo-apex">
-        <div className="lnd-heading">
+        {/* translate="no": protege o título da seção da tradução automática */}
+        <div className="lnd-heading" translate="no">
           <div>
             <p className="lnd-eyebrow">BASE DE DADOS OFICIAL</p>
             <h2>O MUNDO APEX</h2>
@@ -210,7 +232,8 @@ export default function Index() {
       </section>
 
       <section className="lnd-final">
-        <div className="lnd-final-copy">
+        {/* translate="no": protege o termo técnico "grid" */}
+        <div className="lnd-final-copy" translate="no">
           <p className="lnd-eyebrow">O GRID ESTÁ ESPERANDO</p>
           <h2>Pronto para assumir a equipe?</h2>
         </div>
@@ -221,7 +244,9 @@ export default function Index() {
 
       <footer className="lnd-footer">
         <div className="lnd-footer-top">
-          <span className="lnd-footer-brand">APEX GP MANAGER 2.0</span>
+          <span className="lnd-footer-brand" translate="no">
+            APEX GP MANAGER 2.0
+          </span>
           <nav className="lnd-footer-nav" aria-label="Links do rodapé">
             <Link to="/planos">Planos comerciais</Link>
             <Link to="/login">Entrar</Link>
@@ -235,7 +260,7 @@ export default function Index() {
             01.01 / MOBILE / ESTUDO VISUAL
           </span>
         </div>
-        <small>
+        <small translate="no">
           APEX GP Manager 2.0 {APP_VERSION} · Simulador de gestão de Fórmula 1 · Uso não comercial
         </small>
       </footer>

@@ -254,9 +254,84 @@
   aspect-ratio: 1672 / 941;
 }
 
+/* ------------------------------------------- INDICADOR DE CONTINUIDADE */
+/* APEX-REDESIGN-01.01-R04 — "EXPLORE O MUNDO APEX" na base do hero.
+   Posicionado em absoluto para não alterar a composição aprovada do grid
+   do hero (altura dos blocos intocada). Texto cinza claro (muted), duas
+   chevrons vermelhas animadas, elemento inteiro clicável (#mundo-apex). */
+.landing-page .lnd-hero {
+  position: relative;
+}
+
+.landing-page .lnd-explore {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  text-decoration: none;
+  text-align: center;
+}
+
+.landing-page .lnd-explore:focus-visible {
+  outline: 2px solid hsl(var(--ds-focus-ring));
+  outline-offset: 3px;
+}
+
+.landing-page .lnd-explore-label {
+  font-family: Rajdhani, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+  transition: color 150ms ease;
+}
+
+.landing-page .lnd-explore:hover .lnd-explore-label {
+  color: hsl(var(--ds-text));
+}
+
+.landing-page .lnd-explore-arrows {
+  display: flex;
+  align-items: center;
+  color: hsl(var(--ds-danger));
+}
+
+.landing-page .lnd-explore-arrows svg:first-child {
+  animation: lnd-explore-bounce 2.2s ease-in-out infinite;
+}
+
+.landing-page .lnd-explore-arrows svg:last-child {
+  margin-left: -10px;
+  animation: lnd-explore-bounce 2.2s ease-in-out 150ms infinite;
+}
+
+@keyframes lnd-explore-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(5px);
+  }
+}
+
 /* --------------------------------------------------------------- SEÇÕES */
 .landing-page .lnd-section {
   padding: 96px max(6vw, calc((100vw - 1280px) / 2));
+}
+
+/* Compensa o cabeçalho sticky (a âncora #mundo-apex e o indicador .lnd-explore
+   caem atrás dele sem este offset). Somado à altura real do header (14+14 de
+   padding + logo 53px de altura ≈ 81-83px): 96px cobre o pior caso, e o
+   backdrop-filter/blur do header cobre a diferença sem "vazar" conteúdo. */
+.landing-page #mundo-apex {
+  scroll-margin-top: 96px;
 }
 
 .landing-page .lnd-heading {
@@ -571,7 +646,8 @@
 @media (prefers-reduced-motion: reduce) {
   .landing-page .lnd-lights i,
   .landing-page .lnd-module-card,
-  .landing-page .lnd-module-media img {
+  .landing-page .lnd-module-media img,
+  .landing-page .lnd-explore-arrows svg {
     animation: none;
     transition: none;
   }
@@ -642,6 +718,25 @@
   }
   .landing-page .lnd-hero-stat strong {
     font-size: 32px;
+  }
+  /* Indicador de continuidade no mobile: dentro da primeira dobra, sem
+     competir com o hero-stat (margem extra via bottom, sem overflow-x). */
+  .landing-page .lnd-hero {
+    padding-bottom: 72px;
+  }
+  .landing-page .lnd-explore {
+    bottom: 14px;
+  }
+  .landing-page .lnd-explore-label {
+    font-size: 10px;
+    letter-spacing: 0.2em;
+  }
+  .landing-page .lnd-explore-arrows svg {
+    width: 15px;
+    height: 15px;
+  }
+  .landing-page .lnd-explore-arrows svg:last-child {
+    margin-left: -7px;
   }
   .landing-page .lnd-section {
     padding: 64px 20px;
