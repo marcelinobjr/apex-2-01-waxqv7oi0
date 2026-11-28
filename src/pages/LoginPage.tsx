@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
-import pb from '@/lib/pocketbase/client'
 import { extractFieldErrors, getErrorMessage } from '@/lib/pocketbase/errors'
+import { translateAuthMessage } from '@/lib/authMessages'
 import { assets } from '@/lib/assets'
 import { useAuth } from '@/contexts/AuthContext'
 import { APP_VERSION } from '@/config/version'
@@ -22,35 +22,12 @@ import { APP_VERSION } from '@/config/version'
  *
  * Assets: apenas o logotipo oficial do repo canônico (APEX-ASSET-CANON-01).
  * As pranchas anexadas são referência de LAYOUT, nunca fonte de imagens.
+ *
+ * APEX-REDESIGN-01.03: translateAuthMessage foi movido para
+ * src/lib/authMessages.ts (compartilhado com /signup) — nenhum texto mudou.
  */
 
 const REMEMBER_KEY = 'apex:remembered-email'
-
-/**
- * APEX-I18N-ERRORS — nenhuma mensagem crua (inglês) do PocketBase escapa ao
- * usuário nesta tela: os textos conhecidos são traduzidos para pt-BR e tudo
- * o que não for reconhecido cai num texto genérico em português. Escopo
- * restrito ao fluxo de login do /login (AuthPages e demais páginas seguem
- * intocados). Não expõe se a conta existe ou não: falha de credencial é
- * sempre a mesma mensagem.
- */
-function translateAuthMessage(message: string): string {
-  const raw = message.trim()
-  if (/failed to authenticate/i.test(raw)) return 'E-mail ou senha incorretos.'
-  if (/must be a valid email/i.test(raw)) return 'Informe um e-mail válido.'
-  const length = raw.match(/value must be between (\d+) and (\d+) characters/i)
-  if (length) return `A senha deve ter entre ${length[1]} e ${length[2]} caracteres.`
-  if (/(value is required|cannot be blank|cannot be empty|non-empty)/i.test(raw))
-    return 'Campo obrigatório.'
-  if (/(fetch failed|failed to fetch|networkerror|network error|load failed)/i.test(raw))
-    return 'Falha de conexão. Verifique sua internet e tente novamente.'
-  if (/something went wrong/i.test(raw))
-    return 'Erro interno do servidor. Tente novamente em instantes.'
-  if (/an unexpected error occurred/i.test(raw))
-    return 'Erro inesperado. Tente novamente em instantes.'
-  // Fallback: texto desconhecido (inglês ou não) NUNCA vai ao usuário cru.
-  return 'Não foi possível entrar. Verifique os dados informados e tente novamente.'
-}
 
 export default function LoginPage() {
   const { login } = useAuth()

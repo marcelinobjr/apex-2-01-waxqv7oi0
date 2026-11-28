@@ -12,6 +12,7 @@ import { MyPlanPage } from '@/pages/MyPlanPage'
 import { PublicCommercialPage } from '@/pages/PublicCommercialPage'
 import { AuthPage, TokenPage } from '@/pages/AuthPages'
 import LoginPage from '@/pages/LoginPage'
+import SignupPage from '@/pages/SignupPage'
 import {
   CircuitsPage,
   Dashboard,
@@ -68,9 +69,10 @@ export default function App() {
             <Route element={<Layout />}>
               <Route path="/" element={<Index />} />
               {/* APEX-REDESIGN-01.02: /login usa o novo visual aprovado;
-                  demais modos de auth (signup/forgot/reset) permanecem no legado. */}
+                  APEX-REDESIGN-01.03: /signup usa o novo visual aprovado;
+                  demais modos de auth (forgot/reset) permanecem no legado. */}
               <Route path="/login" element={<LoginPage />} />
-              <Route path="/signup" element={<AuthPage mode="signup" />} />
+              <Route path="/signup" element={<SignupPage />} />
               <Route path="/verify-email" element={<TokenPage type="verify" />} />
               <Route path="/forgot-password" element={<AuthPage mode="forgot" />} />
               <Route path="/reset-password" element={<AuthPage mode="reset" />} />
