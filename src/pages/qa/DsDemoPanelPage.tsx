@@ -85,19 +85,7 @@ export default function DsGalleryPage() {
     {
       key: 'team',
       header: 'Equipe',
-      render: (row) => (
-        <span className="flex items-center gap-2">
-          <img
-            src={FERRARI.emblemUrl === row.teamId ? FERRARI.emblemUrl : undefined}
-            alt=""
-            width={20}
-            height={20}
-            className="hidden"
-            aria-hidden="true"
-          />
-          <span className="truncate">{row.team}</span>
-        </span>
-      ),
+      render: (row) => <span className="truncate">{row.team}</span>,
     },
     { key: 'points', header: 'Pontos', align: 'right' },
     { key: 'wins', header: 'Vitórias', align: 'right' },

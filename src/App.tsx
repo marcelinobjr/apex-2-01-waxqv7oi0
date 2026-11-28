@@ -42,6 +42,7 @@ import FeederOverviewPage from '@/pages/FeederOverviewPage'
 import FeederCategoryPage from '@/pages/FeederCategoryPage'
 import { QaTesteAPage } from '@/pages/QaTesteAPage'
 import { QaRoster4bPage } from '@/pages/QaRoster4bPage'
+import DsGalleryPage from '@/pages/qa/DsDemoPanelPage'
 import { Roster2028PreviewPage } from '@/pages/Roster2028PreviewPage'
 import { SeasonRadarPage } from '@/pages/SeasonRadarPage'
 
@@ -368,6 +369,9 @@ export default function App() {
             {/* APEX-ROSTER-2028-01 — ETAPA 4B: QA da regularização contratual 2028
                 (suíte RRG2B-01..07 em memória + provas contra o hook real; sem auth). */}
             <Route path="/qa/roster-4b" element={<QaRoster4bPage />} />
+            {/* APEX-REDESIGN-00 — Galeria demonstrativa do Design System (painel
+                Ferrari, dados 100% fictícios; sem auth, como as demais rotas QA). */}
+            <Route path="/qa/design-system" element={<DsGalleryPage />} />
             <Route path="/inicio" element={<Navigate to="/" replace />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
