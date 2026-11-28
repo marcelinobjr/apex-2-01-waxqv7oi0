@@ -43,7 +43,8 @@ const modules = [
     subtitle: 'Perfis e atributos',
     image: drivers[0].imagem,
     href: '/pilotos',
-    media: 'cover' as const,
+    // APEX-PORTRAIT-01: recorte proporcional ancorado no topo (cover/center top)
+    media: 'portrait' as const,
   },
   {
     title: 'Motores',
@@ -162,7 +163,7 @@ export default function Index() {
               aria-label={`${item.title} — explorar módulo`}
             >
               <span
-                className={`lnd-module-media${item.media === 'circuit' ? ' lnd-module-media--circuit' : ''}`}
+                className={`lnd-module-media${item.media === 'circuit' ? ' lnd-module-media--circuit' : ''}${item.media === 'portrait' ? ' lnd-module-media--portrait' : ''}`}
               >
                 <img
                   src={item.image}

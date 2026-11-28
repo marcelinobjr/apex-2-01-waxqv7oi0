@@ -347,6 +347,14 @@
   object-fit: contain;
 }
 
+/* APEX-PORTRAIT-01 — enquadramento de retratos (card Pilotos): alinhamento
+   vertical superior e centralização horizontal na âncora do recorte, para
+   preservar cabeça e rosto; cover mantém as proporções (sem distorção). */
+.landing-page .lnd-module-media--portrait img {
+  object-fit: cover;
+  object-position: center top;
+}
+
 .landing-page .lnd-module-card:hover .lnd-module-media img {
   transform: scale(1.04);
 }
