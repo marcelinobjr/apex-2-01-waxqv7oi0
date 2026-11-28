@@ -15,12 +15,14 @@ import LoginPage from '@/pages/LoginPage'
 import SignupPage from '@/pages/SignupPage'
 import {
   CircuitsPage,
-  Dashboard,
   DriversPage,
   EnginesPage,
   StructuresPage,
   TeamsPage,
 } from '@/pages/GamePages'
+/* APEX-REDESIGN-01.07: /painel usa o novo Dashboard do Usuário (o Dashboard
+ * genérico de GamePages permanece exportado e intacto). */
+import DashboardPage from '@/pages/DashboardPage'
 import { DriverAcademyPage } from '@/pages/DriverAcademyPage'
 import CreateCareerWizard from '@/pages/CreateCareerPage'
 import { CareersPage } from '@/pages/CareersPage'
@@ -82,7 +84,7 @@ export default function App() {
                 path="/painel"
                 element={
                   <Protected>
-                    <Dashboard />
+                    <DashboardPage />
                   </Protected>
                 }
               />

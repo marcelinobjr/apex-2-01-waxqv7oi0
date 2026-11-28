@@ -15,6 +15,9 @@ import './design-system/login.css'
 /* APEX-REDESIGN-01.03 — estilos da tela de Cadastro (por último: sobrepõe a
  * landing/login apenas dentro de .signup-page, escopo exclusivo dessa página). */
 import './design-system/signup.css'
+/* APEX-REDESIGN-01.07 — estilos do Dashboard do Usuário (/painel), escopados
+ * em .dashboard-page (não afeta Landing, Login, Cadastro nem o app legado). */
+import './design-system/dashboard.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador
