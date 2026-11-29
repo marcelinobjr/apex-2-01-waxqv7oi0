@@ -10,35 +10,22 @@ import type { OfflineCareerStatus } from '@/services/offlineCareerService'
 import type { LocalAppPackageStatus } from '@/services/appPackageService'
 import { assetsResolver } from '@/services/assetsResolver'
 import { assets } from '@/lib/assets'
-import { sportColors } from '@/design-system/sportColors'
+import { APEX_RED } from '@/design-system/sportColors'
 
-/** Cor oficial da equipe VIGENTE NA CARREIRA (teams_config_frozen → catálogo), nunca do grid-base. */
-function resolveTeamColor(career: CareerSummary['career']): string {
-  const frozen = career.teams_config_frozen?.find((tc) => tc.teamId === career.managed_team_id)
-  const catalogTeam = frozen ? undefined : undefined
-  void catalogTeam
-  const liveTeam = sportColors.TEAM_COLOR_FALLBACK_HEX
-  void liveTeam
-  return (frozen as unknown as { primaryHex?: string } | undefined)?.primaryHex || '#FF183B'
-}
+/**
+ * Mapa id de equipe → cor primária, construído pela página a partir do
+ * catálogo oficial de equipes (src/data/game.ts). A cor da linha vertical é a
+ * cor da equipe VIGENTE na carreira — nunca um valor fixo.
+ */
+export type TeamsColorCatalog = Record<string, { corPrimaria?: string }>
 
-type TeamMeta = Record<string, { primaryHex?: string; cor?: string; color?: string }>
+const APEX_RED_FALLBACK = APEX_RED ?? '#FF183B'
 
-function resolveTeamColorFromCatalog(
-  career: CareerSummary['career'],
-  teamsCatalog: TeamMeta,
-): string {
-  const frozen = career.teams_config_frozen?.find((tc) => tc.teamId === career.managed_team_id)
-  const cat = teamsCatalog[career.managed_team_id]
-  const raw =
-    (frozen as unknown as { primaryHex?: string } | undefined)?.primaryHex ||
-    cat?.primaryHex ||
-    cat?.cor ||
-    cat?.color
+function resolveTeamColor(career: CareerSummary['career'], catalog: TeamsColorCatalog): string {
+  const raw = catalog[career.managed_team_id]?.corPrimaria
   if (raw && typeof raw === 'string' && raw.trim()) return raw
-  return '#FF183B'
+  return APEX_RED_FALLBACK
 }
-void resolveTeamColor
 
 type OfflineMeta = NonNullable<OfflineCareerStatus['metadata']>
 
@@ -49,7 +36,7 @@ export interface CareerCardProps {
   isSaving: boolean
   isSavingLocal: boolean
   isPreparingPackage: boolean
-  teamsCatalog: TeamMeta
+  teamsCatalog: TeamsColorCatalog
   onLoad: (careerId: string) => void
   onSave: (careerId: string, careerName: string) => void
   onSaveLocalCopy: (careerId: string) => void
@@ -89,47 +76,47 @@ export function CareerCard(props: CareerCardProps) {
     onDelete,
   } = props
 
-  const { career, state, isActive, teamName, engineName, seasonYear, currentRound, totalRounds } =
-    item
-  const teamColor = resolveTeamColorFromCatalog(career, teamsCatalog)
+  const { career, state, isActive, teamName, teamCode, engineName, seasonYear, currentRound, totalRounds } = item
+  const teamColor = resolveTeamColor(career, teamsCatalog)
   const hasLocalCopy = Boolean(offlineStatus?.metadata)
 
   // ===== Painel CÓPIA LOCAL / MODO VIAGEM — estado real do mecanismo =====
   let copyBadgeClass = 'crs-badge--neutral'
   let copyBadgeText = 'Status indisponível'
-  let copyLines: Array<{ label: string; value: string }> = [
-    { label: 'Nenhuma cópia local persistida', value: 'Revisão: —' },
-  ]
-  let packageText = 'Pacote do aplicativo: não preparado'
+  const copyLines: Array<{ label: string; value: string }> = []
 
   const meta = offlineStatus?.metadata as OfflineMeta | undefined
   if (meta) {
     copyBadgeClass = 'crs-badge--success'
     copyBadgeText = `GRAVADA · REV #${meta.localRevision}`
-    copyLines = [
-      {
-        label: `Captura: ${formatCaptureDate(meta.capturedAt)}`,
-        value: `${meta.seasonYear} · ${meta.recordCounts?.seasons ?? 0} temp · ${
-          meta.recordCounts?.season_events ?? 0
-        } ev`,
-      },
-      {
-        label: `Peças e novatos incluídos (${
-          (meta.recordCounts?.car_components ?? 0) + (meta.recordCounts?.proceduralDrivers ?? 0)
-        } registros)`,
-        value: meta.isComplete ? 'Completa' : 'Incompleta',
-      },
-    ]
-    if (!meta.isComplete && meta.incompletionReasons?.length) {
-      copyLines.push({ label: `Incompleta: ${meta.incompletionReasons.join('; ')}`, value: '' })
-    }
+    copyLines.push({
+      label: 'Última captura local',
+      value: formatCaptureDate(meta.capturedAt),
+    })
+    copyLines.push({
+      label: 'Revisão',
+      value: `#${meta.localRevision} · Temporada ${meta.seasonYear} · Etapa ${meta.currentRound}/${meta.totalRounds}`,
+    })
+    copyLines.push({
+      label: 'Armazenado',
+      value: `${meta.recordCounts?.seasons ?? 0} temporadas · ${meta.recordCounts?.season_events ?? 0} eventos · ${meta.recordCounts?.car_components ?? 0} peças · ${meta.recordCounts?.proceduralDrivers ?? 0} novatos`,
+    })
+    copyLines.push({
+      label: 'Integridade',
+      value: meta.isComplete ? 'Cópia completa' : 'Cópia incompleta',
+    })
+riod}
   }
   if (isSavingLocal) {
     copyBadgeClass = 'crs-badge--info'
     copyBadgeText = 'EM PREPARAÇÃO'
   }
+
+  let packageText = 'Pacote do aplicativo: status indisponível'
   if (appPackageStatus?.isPrepared) {
-    packageText = `Pacote do app: armazenado (${appPackageStatus.cachedFilesCount} arquivos)`
+    packageText = `Pacote do aplicativo: armazenado (${appPackageStatus.cachedFilesCount ?? 0} arquivos)`
+  } else if (appPackageStatus) {
+    packageText = 'Pacote do aplicativo: não preparado neste dispositivo'
   }
 
   return (
@@ -137,13 +124,9 @@ export function CareerCard(props: CareerCardProps) {
       className={`crs-card ${isActive ? 'crs-card--active' : ''}`}
       aria-label={`Carreira ${career.name}`}
     >
-      {/* 7.1 Identificação */}
+      {/* Identificação */}
       <header className="crs-card__ident">
-        <span
-          className="crs-card__stripe"
-          style={{ backgroundColor: teamColor }}
-          aria-hidden="true"
-        />
+        <span className="crs-card__stripe" style={{ backgroundColor: teamColor }} aria-hidden="true" />
         <img
           src={assetsResolver.teamEmblem(career.managed_team_id)}
           alt={`Emblema da equipe ${teamName}`}
@@ -156,16 +139,18 @@ export function CareerCard(props: CareerCardProps) {
         />
         <div className="crs-card__ident-main">
           <div className="crs-card__ident-top">
-            <span className="crs-card__code">
-              {item.teamCode} · CAREER-{career.id.slice(0, 6).toUpperCase()}
+            <span className="crs-card__code" translate="no">
+              {teamCode}
             </span>
             <span className="crs-chip">
               {career.universe_type === 'classic' ? 'GRID CLÁSSICO' : 'GRID EXPANDIDO'}
-              {career.teams_config_frozen?.length ? ` / ${career.teams_config_frozen.length}` : ''}
+              {career.teams_config_frozen?.length
+                ? ` · ${career.teams_config_frozen.length} equipes`
+                : ''}
             </span>
             {isActive && (
               <span className="crs-badge crs-badge--success crs-card__active-badge">
-                <CheckCircle2 className="w-3 h-3" /> CARREIRA ATIVA
+                <CheckCircle2 className="w-3 h-3" aria-hidden="true" /> CARREIRA ATIVA
               </span>
             )}
           </div>
@@ -176,25 +161,25 @@ export function CareerCard(props: CareerCardProps) {
         </div>
       </header>
 
-      {/* 7.2/7.3/7.4 Temporada · Pilotos · Finanças */}
+      {/* Temporada · Pilotos · Finanças */}
       <div className="crs-card__metrics">
         <div className="crs-metric">
           <span className="crs-metric__label">
-            <Calendar className="w-3 h-3" aria-hidden="true" /> TEMPORADA
+            <Calendar className="w-3 h-3" aria-hidden="true" /> Temporada
           </span>
-          <strong className="crs-metric__value">{seasonYear}</strong>
-          <span className="crs-metric__hint">
+          <strong className="crs-metric__value crs-num">{seasonYear}</strong>
+          <span className="crs-metric__hint crs-num">
             Etapa {currentRound} de {totalRounds}
           </span>
         </div>
         <div className="crs-metric">
-          <span className="crs-metric__label">PILOTOS TITULARES</span>
+          <span className="crs-metric__label">Pilotos titulares</span>
           <strong className="crs-metric__driver">{item.driver1Name}</strong>
           <strong className="crs-metric__driver">{item.driver2Name}</strong>
         </div>
         <div className="crs-metric">
-          <span className="crs-metric__label">FINANÇAS &amp; CAIXA</span>
-          <strong className="crs-metric__value crs-metric__value--money">
+          <span className="crs-metric__label">Finanças &amp; caixa</span>
+          <strong className="crs-metric__value crs-metric__value--money crs-num">
             {state
               ? `$${(state.cash_balance / 1_000_000).toLocaleString('pt-BR', {
                   minimumFractionDigits: 1,
@@ -202,8 +187,9 @@ export function CareerCard(props: CareerCardProps) {
                 })}M`
               : '—'}
           </strong>
-          <span className="crs-metric__hint">
-            Moral: {typeof state?.team_morale === 'number' ? `${state.team_morale}%` : '—'}
+          <span className="crs-metric__hint crs-num">
+            Moral da equipe:{' '}
+            {typeof state?.team_morale === 'number' ? `${state.team_morale}%` : '—'}
           </span>
         </div>
       </div>
@@ -214,25 +200,29 @@ export function CareerCard(props: CareerCardProps) {
           <span className="crs-copy__label">CÓPIA LOCAL / MODO VIAGEM</span>
           <span className={`crs-badge ${copyBadgeClass}`}>{copyBadgeText}</span>
         </div>
-        {copyLines.map((line, idx) => (
-          <p key={idx} className="crs-copy__line">
-            {line.label}
-            {line.value ? <span className="crs-copy__sep"> • {line.value}</span> : null}
+        {copyLines.length > 0 ? (
+          copyLines.map((line, idx) => (
+            <p key={idx} className="crs-copy__line">
+              <span className="crs-copy__key">{line.label}</span>
+              <span className="crs-copy__val">{line.value}</span>
+            </p>
+          ))
+        ) : (
+          <p className="crs-copy__line">
+            <span className="crs-copy__key">Nenhuma cópia local persistida neste dispositivo</span>
+            <span className="crs-copy__val">Revisão: —</span>
           </p>
-        ))}
-        <p className="crs-copy__line crs-copy__line--pkg">{packageText}</p>
-        {hasLocalCopy && (
-          <button
-            type="button"
-            className="crs-copy__consult"
-            onClick={() => onConsultLocalCopy(career.id)}
-          >
-            Consultar cópia local
-          </button>
         )}
+        {meta && !meta.isComplete && meta.incompletionReasons?.length ? (
+          <p className="crs-copy__warning">
+            <Info className="w-3 h-3" aria-hidden="true" />
+            Dados incompletos: {meta.incompletionReasons.join('; ')}
+          </p>
+        ) : null}
+        <p className="crs-copy__line crs-copy__line--pkg">{packageText}</p>
       </section>
 
-      {/* Ações da cópia local */}
+      {/* Ações da cópia local — só handlers existentes */}
       <div className="crs-card__copy-actions">
         <button
           type="button"
@@ -259,7 +249,7 @@ export function CareerCard(props: CareerCardProps) {
           disabled={isPreparingPackage}
         >
           <Package className="w-4 h-4" aria-hidden="true" />
-          Preparar arquivos do aplicativo
+          {isPreparingPackage ? 'Preparando arquivos…' : 'Preparar arquivos do aplicativo'}
         </button>
       </div>
 
@@ -284,14 +274,6 @@ export function CareerCard(props: CareerCardProps) {
           DELETAR
         </button>
       </footer>
-
-      {/* Aviso de dados incompletos da cópia local (renderização fora do fluxo acima) */}
-      {meta && !meta.isComplete && meta.incompletionReasons?.length ? (
-        <p className="crs-copy__warning">
-          <Info className="w-3 h-3" aria-hidden="true" />
-          Dados incompletos: {meta.incompletionReasons.join('; ')}
-        </p>
-      ) : null}
     </article>
   )
 }
