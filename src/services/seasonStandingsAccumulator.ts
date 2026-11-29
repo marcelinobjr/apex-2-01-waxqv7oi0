@@ -7,7 +7,11 @@
 // resultado oficial daquela rodada (nunca a equipe atual do piloto).
 // Identidade canônica de nomes/códigos via canonicalNameResolver (nunca pil_*/team_*).
 
-import pb from '@/lib/pocketbase/client'
+import pbImport from '@/lib/pocketbase/client'
+const pb = pbImport
+async function importPb(): Promise<{ default: typeof pbImport }> {
+  return { default: pbImport }
+}
 import type {
   SeasonRecord,
   SeasonEventRecord,
@@ -39,6 +43,25 @@ export interface StandingsAccumUnresolved {
   round: number
 }
 
+// CAREER-02 §3.2 (29/11/2026) — IDENTIDADE LÓGICA DA SESSÃO OFICIAL
+// A chave NÃO é o número da rodada: uma mesma rodada pode conter GP e Sprint, e
+// ambos precisam pontuar (são contribuições independentes).
+// A chave NÃO inclui a revisão: revisões sucessivas do MESMO resultado são a
+// mesma sessão oficial (a vigente substitui a anterior). Se a revisão entrasse na
+// chave, v1 e v2 pontuariam as duas e os pontos seriam SOMADOS — que é justamente
+// o defeito que AUT-10 mede.
+function chaveSessaoOficial(
+  careerId: string | undefined,
+  seasonId: string,
+  championshipId: string | undefined,
+  round: number,
+  session: 'RACE' | 'SPRINT',
+): string {
+  // CAREER-02 §2.3: carreira + temporada + CAMPEONATO + rodada + sessão.
+  // A revisão NÃO entra: revisão nova substitui, não soma.
+  return [careerId || '', seasonId, championshipId || 'F1', String(round), session].join('|')
+}
+
 export interface StandingsAccumResult {
   seasonId: string
   driversStandings: DriverStanding[]
@@ -46,7 +69,60 @@ export interface StandingsAccumResult {
   eventsConsidered: StandingsAccumEventRef[]
   unresolvedIdentities: StandingsAccumUnresolved[]
   totals: { drivers: number; constructors: number; roundsScored: number }
+  /**
+   * STANDINGS-ACCUM-COVERAGE-01 (28/11/2026): cobertura da reconstrução.
+   * `complete = false` significa que rodadas com artefato oficial homologado (ou
+   * explicitamente confiáveis/trusted) NÃO foram representadas — a reconstrução
+   * NÃO pode ser persistida.
+   */
+  coverage: StandingsAccumCoverage
+  /** CAREER-02 §2.1: resultados com inconsistência estrutural — sinalizados, não descartados. */
+  flaggedResults: Array<{
+    eventId: string
+    round: number
+    session: 'RACE' | 'SPRINT'
+    reasons: string[]
+  }>
+  /** CAREER-02 §2.4: conflitos entre resultados oficiais da MESMA revisão. */
+  conflicts: Array<{ round: number; session: 'RACE' | 'SPRINT'; detail: string }>
 }
+
+export interface StandingsAccumCoverage {
+  complete: boolean
+  expectedRounds: number[]
+  scoredRounds: number[]
+  missingRounds: number[]
+  /**
+   * CAREER-02 §2.1 (29/11/2026) — COBERTURA POR SESSÃO.
+   * A expectativa NÃO deriva da presença de resultado: deriva do CALENDÁRIO
+   * congelado e do ESTADO OFICIAL da sessão. Uma sessão CONCLUÍDA cujo resultado
+   * está ausente gera cobertura INCOMPLETA — antes ela simplesmente não era
+   * esperada, e o GP mascarava a falta da Sprint.
+   */
+  expectedSessions: Array<{
+    round: number
+    session: 'RACE' | 'SPRINT'
+    state: SessionExpectationState
+  }>
+  missingSessions: Array<{ round: number; session: 'RACE' | 'SPRINT'; reason: string }>
+}
+
+/**
+ * Estado de expectativa de uma sessão do calendário.
+ *  - COMPLETED          : encerrada e homologada, com resultado íntegro  → pontuou
+ *  - COMPLETED_NO_RESULT: encerrada sem resultado                 → FALTANTE
+ *  - AWAITING_HOMOLOG   : encerrada, resultado ainda não homologado → FALTANTE (pendência)
+ *  - SCHEDULED          : futura, ainda não disputada              → não faltante
+ *  - CANCELLED          : cancelada oficialmente                   → não faltante
+ *  - INVALID            : resultado presente porém inconsistente   → FALTANTE
+ */
+export type SessionExpectationState =
+  | 'COMPLETED'
+  | 'COMPLETED_NO_RESULT'
+  | 'AWAITING_HOMOLOG'
+  | 'SCHEDULED'
+  | 'CANCELLED'
+  | 'INVALID'
 
 /** Artefato mínimo de evento necessário para a agregação (testável sem banco). */
 export interface OfficialSeasonEventArtifact {
@@ -63,10 +139,6 @@ export interface OfficialSeasonEventArtifact {
      * não têm `homologatedResult` — só `raceResults` + `pointsDistributed`. Sem esses campos
      * aqui, o agregador descartava a rodada inteira e o Mundial caía no modo incremental
      * (o mecanismo que congela a classificação).
-     *
-     * Medido na carreira "Minha Era na Fórmula" (3d5g9h2esk65u3r): R1, R2 e R3 estão
-     * `COMPLETED` com `raceResults` completos e ZERO `homologatedResult`. Numa carreira nova
-     * criada hoje o mesmo acontece, porque o fechamento legado não gravava o artefato.
      */
     raceResults?: LegacyRaceResultEntry[] | null
     pointsDistributed?: Record<string, number> | null
@@ -121,19 +193,8 @@ interface AccumConstructorLine extends ConstructorStanding {}
  * LEGACY-RESULT-FALLBACK-01 — sintetiza um artefato "homologado" a partir do que um
  * fechamento antigo gravou (`raceResults` + `pointsDistributed`).
  *
- * POR QUE ISSO É NECESSÁRIO
- * -------------------------
- * O agregador canônico só pontua `homologatedResult`. Carreiras abertas por versões
- * anteriores gravaram a corrida em `raceResults`, mas não o artefato. Sem esta ponte, toda
- * rodada dessas carreiras é descartada e o Mundial passa a depender do modo incremental —
- * que congela.
- *
- * O QUE GARANTE QUE NÃO É CHUTE
- * -----------------------------
  * Nada é calculado aqui: posição, pontos, equipe, vencedor, pódio e volta rápida são
  * COPIADOS do evento. A função só reorganiza o mesmo dado no formato que o agregador lê.
- * Se o evento não tiver `raceResults` utilizável, devolve `null` e a rodada segue ignorada
- * (comportamento antigo, sem inventar nada).
  */
 function synthesizeLegacyHomologatedResult(
   results: NonNullable<OfficialSeasonEventArtifact['results']>,
@@ -146,9 +207,6 @@ function synthesizeLegacyHomologatedResult(
   const classification = rows
     .filter((r) => r && r.driverId)
     .map((r) => {
-      // O ponto da volta rápida às vezes foi somado em `pointsDistributed` e não na linha
-      // de `raceResults`. Quando os dois existem e divergem, vale o `pointsDistributed`,
-      // que é o valor efetivamente creditado no fechamento.
       const doMapa = pointsMap[r.driverId]
       const pts = doMapa !== undefined && doMapa !== null ? Number(doMapa) : Number(r.points || 0)
       return {
@@ -187,11 +245,107 @@ function synthesizeLegacyHomologatedResult(
   } as unknown as OfficialHomologatedResult
 }
 
+// =============================================================================
+// CAREER-02 §2.1 (29/11/2026) — INTEGRIDADE DO RESULTADO OFICIAL
+// =============================================================================
+// Um resultado oficialmente homologado, ÍNTEGRO e VALIDADO pontua mesmo sem o
+// recibo RACE_OFFICIAL. "status HOMOLOGATED && classification.length > 0" NÃO é
+// prova suficiente: uma classificação de um único piloto também satisfaz.
+//
+// Critérios (derivados dos dados REAIS do APEX, não arbitrários):
+//   1. status === 'HOMOLOGATED'
+//   2. conteúdo esportivo presente (classificação OU pointsDistributed)
+//   3. existe classificado oficial (nem tudo VOIDED/EXCLUDED/DISQUALIFIED)
+//   4. nenhuma linha com posição inválida (<= 0)
+//   5. soma de pontos finita e >= 0
+//   6. CLASSIFICAÇÃO NÃO TRUNCADA vs. PARTICIPANTES ESPERADOS (grid congelado)
+//      — não é número mínimo arbitrário: é o grid real daquela rodada.
+//      DNF/DNS/DSQ são linhas legítimas e contam como presentes.
+//
+// Resultado inconsistente é SINALIZADO em `flaggedResults` para reconciliação,
+// nunca descartado em silêncio.
+export const MIN_CLASSIFICATION_ENTRIES = 1
+
+export interface OfficialResultIntegrity {
+  ok: boolean
+  reasons: string[]
+}
+
+export function assessOfficialResultIntegrity(
+  result:
+    | { status?: string; classification?: unknown[]; pointsDistributed?: Record<string, number> }
+    | null
+    | undefined,
+  opts?: {
+    /** CAREER-02 §2.2: pilotos efetivamente esperados NAQUELA sessão (grid congelado). */
+    expectedParticipants?: string[]
+    /** Fração mínima de participantes presentes para aceitar a classificação. */
+    minCoverageRatio?: number
+  },
+): OfficialResultIntegrity {
+  const reasons: string[] = []
+  if (!result) return { ok: false, reasons: ['AUSENTE'] }
+  if (result.status !== 'HOMOLOGATED') reasons.push(`STATUS_${String(result.status || 'VAZIO')}`)
+
+  const cls = Array.isArray(result.classification) ? result.classification : []
+  // Conteúdo esportivo pode vir por `classification` OU por `pointsDistributed`
+  // (o próprio acumulador lê pointsDistributed para a Sprint). Exigir sempre
+  // classificação recusaria artefatos legítimos de Sprint.
+  const pd = (result as { pointsDistributed?: Record<string, number> }).pointsDistributed || {}
+  const temPontosDistribuidos = Object.values(pd).some((v) => Number(v) > 0)
+  if (cls.length < MIN_CLASSIFICATION_ENTRIES && !temPontosDistribuidos) {
+    reasons.push('SEM_CONTEUDO_ESPORTIVO')
+  }
+
+  let classificados = 0
+  let pontuaveisInvalidos = 0
+  let somaPontos = 0
+  for (const raw of cls) {
+    const e = raw as {
+      position?: number
+      points?: number
+      classificationStatus?: string
+      classified?: boolean
+    }
+    const st = String(e?.classificationStatus || '').toUpperCase()
+    const anulado = st === 'VOIDED' || st === 'EXCLUDED' || st === 'DISQUALIFIED'
+    if (!anulado) classificados += 1
+    const pos = Number(e?.position)
+    if (!Number.isFinite(pos) || pos <= 0) pontuaveisInvalidos += 1
+    somaPontos += Number(e?.points) || 0
+  }
+  // Só se aplica quando HÁ classificação: se o conteúdo veio por pointsDistributed
+  // (caso legítimo da Sprint), não há linha a classificar.
+  if (cls.length > 0 && classificados === 0) reasons.push('SEM_CLASSIFICADO_OFICIAL')
+  if (pontuaveisInvalidos > 0) reasons.push(`POSICAO_INVALIDA_${pontuaveisInvalidos}`)
+  if (!Number.isFinite(somaPontos) || somaPontos < 0) reasons.push('PONTOS_INCONSISTENTES')
+
+  // ------------------------------------------------------------------
+  // CAREER-02 §2.2 — CLASSIFICAÇÃO TRUNCADA (29/11/2026)
+  // ------------------------------------------------------------------
+  const esperados = opts?.expectedParticipants
+  if (Array.isArray(esperados) && esperados.length > 1) {
+    const presentes = new Set(
+      cls.map((raw) => String((raw as { driverId?: string }).driverId || '')).filter(Boolean),
+    )
+    const faltando = esperados.filter((id) => !presentes.has(String(id)))
+    const ratio = presentes.size / esperados.length
+    const minimo = opts?.minCoverageRatio ?? 0.5
+    if (ratio < minimo) {
+      reasons.push(
+        `CLASSIFICACAO_TRUNCADA_${presentes.size}_DE_${esperados.length}` +
+          (faltando.length ? `_AUSENTES:${faltando.slice(0, 6).join(',')}` : ''),
+      )
+    }
+  }
+
+  return { ok: reasons.length === 0, reasons }
+}
+
 /**
  * NÚCLEO PURO da agregação canônica. Reconstrói o Mundial do zero a partir dos
  * artefatos oficiais homologados das rodadas com recibo oficial EXECUTADO
- * (officialRounds) ou explicitamente confiáveis (trustedEventIds — ex.: o evento
- * sendo homologado neste instante, cujo recibo ainda não foi gravado).
+ * (officialRounds) ou explicitamente confiáveis (trustedEventIds).
  */
 export function aggregateSeasonStandingsFromOfficialArtifacts(
   events: OfficialSeasonEventArtifact[],
@@ -200,6 +354,32 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
     officialRounds: Set<number>
     trustedEventIds?: string[]
     resolvers?: AggregationResolvers
+    /** CAREER-02 §3.2: identidade da carreira no isolamento por sessão. */
+    careerId?: string
+    /**
+     * CAREER-02 §2.3: identidade do CAMPEONATO. Sem isso, dois campeonatos na
+     * mesma temporada (F1 e Challenger) compartilhariam a mesma chave de sessão.
+     * Compatível com a expansão futura: o campo já existe, com default 'F1'.
+     */
+    championshipId?: string
+    /**
+     * CAREER-02 §2.1: calendário da temporada para derivar as sessões ESPERADAS.
+     * Quando ausente, a expectativa cai no modo derivado dos eventos (compatibilidade).
+     */
+    calendar?: {
+      rounds: Array<{
+        round: number
+        hasSprint?: boolean
+        status?: string // 'CANCELLED' | 'ABANDONED' | qualquer outro = prevista
+      }>
+    } | null
+    /** Marco de reconstrução: só sessões até esta rodada são exigidas. Default = todas. */
+    upToRound?: number
+    /**
+     * CAREER-02 §2.2: participantes ESPERADOS por rodada (grid congelado), para
+     * detectar classificação truncada. Ex.: { 2: ['pil_0001', ...] }.
+     */
+    expectedParticipantsByRound?: Record<number, string[]>
   },
 ): StandingsAccumResult {
   const resolvers = opts.resolvers || defaultResolvers
@@ -209,8 +389,66 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
   const unresolvedIdentities: StandingsAccumUnresolved[] = []
   let roundsScored = 0
 
-  const sorted = [...events].sort((a, b) => a.round - b.round)
+  // ---------------------------------------------------------------------
+  // CAREER-02 §3.2 — REVISÃO VIGENTE (pré-seleção)
+  // Se a fonte entregar mais de uma revisão do mesmo evento, apenas a de MAIOR
+  // `sourceRevision` é considerada — a anterior não pontua nem é subtraída.
+  // ---------------------------------------------------------------------
+  const revisaoDe = (r: unknown) =>
+    Number((r as { sourceRevision?: number } | null)?.sourceRevision ?? 1)
+  const vigentePorEvento = new Map<string, OfficialSeasonEventArtifact>()
+  const conflitosPorSessao = new Map<string, Set<number>>()
+  // Assinatura da revisao vigente por (rodada|sessao) — para achar conflito entre
+  // EVENTOS DIFERENTES que representam a MESMA sessão oficial na MESMA revisão.
+  const assinaturaPorSessao = new Map<string, string>()
+  for (const ev of events) {
+    const chave = ev.eventId || `${ev.round}`
+    const atual = vigentePorEvento.get(chave)
+    if (!atual) {
+      vigentePorEvento.set(chave, ev)
+      continue
+    }
+    const revNovo = Math.max(
+      revisaoDe(ev.results?.homologatedResult),
+      revisaoDe(ev.results?.homologatedSprintResult),
+    )
+    const revAtual = Math.max(
+      revisaoDe(atual.results?.homologatedResult),
+      revisaoDe(atual.results?.homologatedSprintResult),
+    )
+    if (revNovo > revAtual) vigentePorEvento.set(chave, ev)
+  }
 
+  const eventsVigentes = [...vigentePorEvento.values()]
+  const sorted = [...eventsVigentes].sort((a, b) => a.round - b.round)
+
+  // Conflito entre eventos distintos da mesma rodada+sessão na mesma revisão.
+  for (const ev of eventsVigentes) {
+    const rRev = revisaoDe(ev.results?.homologatedResult)
+    const sRev = revisaoDe(ev.results?.homologatedSprintResult)
+    const pares: Array<['RACE' | 'SPRINT', number, unknown]> = [
+      ['RACE', rRev, ev.results?.homologatedResult ?? null],
+      ['SPRINT', sRev, ev.results?.homologatedSprintResult ?? null],
+    ]
+    for (const [sess, rev, conteudo] of pares) {
+      if (conteudo === null) continue
+      const k = `${ev.round}|${sess}`
+      const assin = `${rev}::${JSON.stringify(conteudo)}`
+      const anterior = assinaturaPorSessao.get(k)
+      if (anterior === undefined) {
+        assinaturaPorSessao.set(k, assin)
+      } else if (anterior !== assin) {
+        const set = conflitosPorSessao.get(k) || new Set<number>()
+        set.add(rev)
+        conflitosPorSessao.set(k, set)
+      }
+    }
+  }
+
+  const officialRoundsScoredSet = new Set<number>()
+  // CAREER-02 §3.2: contribuição já aplicada por chave de sessão oficial.
+  const sessoesAplicadas = new Map<string, number>()
+  const flaggedResults: StandingsAccumResult['flaggedResults'] = []
   for (const ev of sorted) {
     const results = ev.results || null
     let race = results?.homologatedResult || null
@@ -218,28 +456,45 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
     const hasOfficialReceipt = opts.officialRounds.has(ev.round)
 
     // LEGACY-RESULT-FALLBACK-01 (13/11/2026)
-    // -------------------------------------
     // Eventos encerrados por versões anteriores do jogo têm `raceResults` +
-    // `pointsDistributed` mas NENHUM `homologatedResult`. Antes, a linha abaixo
-    // descartava a rodada, o agregador somava zero e o fechamento caía no modo
-    // incremental — o mesmo mecanismo que congelou o Mundial de 2027.
-    //
-    // Medido na carreira 3d5g9h2esk65u3r: R1, R2 e R3 completas, com classificação de
-    // 22 pilotos em `raceResults`, e `homologatedResult` ausente nas três.
-    //
-    // Correção: quando o recibo oficial existe (a corrida FOI homologada e fechada) mas
-    // o artefato não foi gravado por ser de versão antiga, sintetizamos um artefato
-    // equivalente a partir de `raceResults` + `pointsDistributed`. Nada é inventado:
-    // posição, pontos, equipe e vencedor vêm do próprio evento.
+    // `pointsDistributed` mas NENHUM `homologatedResult`. Quando o recibo oficial
+    // existe, sintetizamos um artefato equivalente. Nada é inventado.
     if (!race && results && hasOfficialReceipt) {
       race = synthesizeLegacyHomologatedResult(results)
     }
 
-    // RESULT-AUTHORITY: só pontua resultado HOMOLOGADO com recibo oficial
-    // correspondente (ou o evento sendo homologado neste fluxo).
-    if (!race || race.status !== 'HOMOLOGATED' || (!hasOfficialReceipt && !isTrusted)) continue
-    // _RERUN oficial substitui o antigo: o evento carrega apenas o artefato vigente.
-    // VOIDED não pontua. Provisório/preview/checkpoint nunca chega aqui.
+    // RESULT-AUTHORITY + STANDINGS-RECEIPT-GAP-01 (28/11/2026)
+    // A AUTORIDADE do resultado é o ARTEFATO (`homologatedResult`), imutável e
+    // verificável. O recibo é marcador de idempotência do PROCESSO. Um artefato
+    // HOMOLOGATED com classificação é resultado fechado — pontua mesmo sem recibo.
+    // Por que NÃO duplica: existe UM artefato por evento (re-homologação substitui).
+    //
+    // CAREER-02 §2.1: status + classificação não bastam. A integridade é avaliada
+    // por assessOfficialResultIntegrity; inconsistência é SINALIZADA e não pontua.
+    const integridadeRace = assessOfficialResultIntegrity(race, {
+      expectedParticipants: opts.expectedParticipantsByRound?.[ev.round],
+    })
+    let raceValido = integridadeRace.ok
+    if (race && !integridadeRace.ok) {
+      flaggedResults.push({
+        eventId: ev.eventId,
+        round: ev.round,
+        session: 'RACE',
+        reasons: integridadeRace.reasons,
+      })
+      raceValido = false
+    }
+    if (!raceValido) {
+      // Sem GP íntegro a rodada não pontua o GP; a Sprint ainda pode pontuar.
+      // Artefato vazio (nunca `null`) para o laço não quebrar nas leituras.
+      race = {
+        status: 'VOIDED',
+        classification: [],
+        winnerDriverId: '',
+        podiumDriverIds: [],
+        pointsDistributed: {},
+      } as unknown as typeof race
+    }
 
     const classification = race.classification || []
     const driverTeamByRound = new Map<
@@ -254,9 +509,22 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
       })
     }
 
-    // ---- Pontos do GP (uma única vez por rodada) ----
+    // ---- Pontos do GP (uma única vez por rodada E por sessão oficial) ----
+    const chaveRace = chaveSessaoOficial(
+      opts.careerId,
+      opts.seasonId,
+      opts.championshipId,
+      ev.round,
+      'RACE',
+    )
+    const revisaoAtual = Number((race as { sourceRevision?: number }).sourceRevision ?? 1)
+    const revisaoAplicada = sessoesAplicadas.get(chaveRace)
+    // CAREER-02 §3.2: uma sessão pontua UMA vez. A versão vigente já foi escolhida
+    // na pré-seleção por revisão (acima); aqui só se impede reaplicação.
+    const aplicarRace = revisaoAplicada === undefined
     let raceScored = false
     for (const entry of classification) {
+      if (!aplicarRace) break
       const pts = Number(entry.points) || 0
       if (pts > 0) raceScored = true
       const teamRef = driverTeamByRound.get(entry.driverId)
@@ -273,18 +541,16 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
         pts,
         entry.driverId === race.winnerDriverId ? 1 : 0,
         (race.podiumDriverIds || []).includes(entry.driverId) ? 1 : 0,
-        // DEAD-HEAT-02: posição de chegada do piloto nesta corrida.
         Number(entry.position) || 0,
       )
     }
     // Construtores: soma por equipe REGISTRADA NO RESULTADO OFICIAL desta rodada
-    for (const [driverId, teamRef] of driverTeamByRound.entries()) {
+    for (const [driverId, teamRef] of aplicarRace ? driverTeamByRound.entries() : []) {
       const entry = classification.find((c) => c.driverId === driverId)
       const pts = Number(entry?.points) || 0
       const isWinner = race.winnerDriverId === driverId
       const isPodium = (race.podiumDriverIds || []).includes(driverId)
       if (pts > 0 || isWinner || isPodium) {
-        // Validação de elegibilidade para a temporada (rejeita construtores fora do grid sem justificativa)
         if (
           resolvers.isTeamEligibleForSeason &&
           !resolvers.isTeamEligibleForSeason(teamRef.teamId)
@@ -308,26 +574,41 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
           pts,
           isWinner ? 1 : 0,
           isPodium ? 1 : 0,
-          // DEAD-HEAT-02: para construtores, a "posição" é a do melhor carro da
-          // equipe naquela corrida. Como este laço é POR PILOTO, o acumulador de
-          // equipe soma as duas posições — então usamos a mesma contagem de pilotos
-          // para efeito de desempate, que é o que a regra compara.
           Number(entry?.position) || 0,
         )
       }
     }
 
-    // ---- Pontos da Sprint (uma única vez por rodada, sem sobrescrever o GP) ----
+    // ---- Pontos da Sprint (contribuição independente do GP) ----
     const sprint = results?.homologatedSprintResult || null
-    const sprintScored = Boolean(sprint && sprint.status === 'HOMOLOGATED')
+    const integridadeSprint = assessOfficialResultIntegrity(sprint, {
+      expectedParticipants: opts.expectedParticipantsByRound?.[ev.round],
+    })
+    if (sprint && !integridadeSprint.ok) {
+      flaggedResults.push({
+        eventId: ev.eventId,
+        round: ev.round,
+        session: 'SPRINT',
+        reasons: integridadeSprint.reasons,
+      })
+    }
+    const chaveSprint = chaveSessaoOficial(
+      opts.careerId,
+      opts.seasonId,
+      opts.championshipId,
+      ev.round,
+      'SPRINT',
+    )
+    const revSprintAtual = Number(
+      (sprint as { sourceRevision?: number } | null)?.sourceRevision ?? 1,
+    )
+    const revSprintAplicada = sessoesAplicadas.get(chaveSprint)
+    const aplicarSprint = integridadeSprint.ok && revSprintAplicada === undefined
+    const sprintScored = Boolean(sprint && aplicarSprint)
     if (sprintScored) {
+      sessoesAplicadas.set(chaveSprint, revSprintAtual)
       const sprintPoints = sprint.pointsDistributed || {}
       // DEAD-HEAT-02 — SPRINT TAMBÉM CONTA NO DESEMPATE.
-      //
-      // O Art. 7.2 fala em "greatest number of first places in a race". A sprint é
-      // corrida no regulamento e o app já a pontua. Antes, a chamada da sprint
-      // passava `0, 0` e omitia a posição — quem vencia sprints não levava vantagem
-      // nenhuma no desempate.
       const sprintClassification = (sprint?.classification || []) as Array<{
         driverId?: string
         position?: number
@@ -357,7 +638,6 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
           earned,
           posicaoSprint(driverId) === 1 ? 1 : 0,
           posicaoSprint(driverId) >= 1 && posicaoSprint(driverId) <= 3 ? 1 : 0,
-          // DEAD-HEAT-02: posição na sprint conta para o desempate.
           posicaoSprint(driverId),
         )
         if (
@@ -388,7 +668,11 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
       }
     }
 
-    if (raceScored || sprintScored) roundsScored += 1
+    if (aplicarRace && raceScored) sessoesAplicadas.set(chaveRace, revisaoAtual)
+    if (raceScored || sprintScored) {
+      roundsScored += 1
+      officialRoundsScoredSet.add(ev.round)
+    }
     eventsConsidered.push({
       eventId: ev.eventId,
       round: ev.round,
@@ -401,26 +685,9 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
 
   // ---------------------------------------------------------------------
   // DEAD-HEAT-02 (20/11/2026) — DESEMPATE DE CAMPEONATO (Art. 7.2 da FIA).
-  //
-  // REGRA (FIA 2025 Sporting Regulations, Art. 7.2):
-  //   "If two or more constructors or drivers finish the Championship with the same
-  //    number of points, the higher place shall be awarded to:
-  //     a) the holder of the greatest number of FIRST places in a race,
-  //     b) if the same, the greatest number of SECOND places,
-  //     c) if the same, the greatest number of THIRD places and so on until a
-  //        winner emerges,
-  //     d) if that fails, the FIA nominates."
-  //
-  // COMO ESTAVA: comparava `points` e depois só `wins`. Entre dois pilotos com os
-  // mesmos pontos e as mesmas vitórias, a ordem era a de inserção no Map — que é a
-  // ordem dos eventos. Isso não é desempate: é acaso. Faltavam os segundos
-  // lugares, os terceiros, e assim por diante.
-  //
-  // COMO FICA: cada sujeito carrega `finishCounts` — quantas vezes terminou em 1º,
-  // 2º, 3º... (até a 20ª, que cobre qualquer grid com folga). A comparação percorre
-  // essas posições em ordem: mais 1ºs, depois mais 2ºs, depois mais 3ºs. Se tudo
-  // empatar, o critério final é o id (determinístico e estável — reproduz o item d
-  // da regra, que deixa a decisão a critério do organizador, de forma auditável).
+  // Cada sujeito carrega `finishCounts` — quantas vezes terminou em 1º, 2º, 3º...
+  // A comparação percorre essas posições em ordem. Se tudo empatar, o critério
+  // final é o id (determinístico e estável).
   // ---------------------------------------------------------------------
   const compararPorContagem = (
     a: { finishCounts?: number[]; points: number; id: string },
@@ -435,7 +702,6 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
       const vb = cb[pos] || 0
       if (va !== vb) return vb - va
     }
-    // Último recurso determinístico (item d): ordem estável por id.
     return String(a.id).localeCompare(String(b.id))
   }
 
@@ -449,6 +715,152 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
     .sort(compararPorContagem)
     .map(({ id: _id, ...resto }) => resto)
 
+  // =====================================================================
+  // CAREER-02 §2.1 / §4 (29/11/2026) — COBERTURA DERIVADA DO CALENDÁRIO
+  // =====================================================================
+  // A expectativa deriva do CALENDÁRIO + ESTADO OFICIAL da sessão, nunca da
+  // presença do resultado. Sessão CONCLUÍDA sem resultado => cobertura INCOMPLETA.
+  //
+  //   COMPLETED           encerrada e homologada, resultado íntegro  -> pontuou
+  //   COMPLETED_NO_RESULT encerrada, sem resultado                   -> FALTANTE
+  //   AWAITING_HOMOLOG    encerrada, resultado não homologado        -> FALTANTE
+  //   INVALID             resultado presente mas inconsistente       -> FALTANTE
+  //   SCHEDULED           futura, não disputada                      -> NÃO faltante
+  //   CANCELLED           cancelada oficialmente                     -> NÃO faltante
+  //
+  // Sem calendário, cai no modo derivado dos eventos (compatibilidade).
+  // =====================================================================
+  const temCalendario = Array.isArray(opts.calendar?.rounds) && opts.calendar!.rounds.length > 0
+  const marco = typeof opts.upToRound === 'number' ? opts.upToRound : Number.MAX_SAFE_INTEGER
+
+  const eventoPorRodada = new Map<number, OfficialSeasonEventArtifact>()
+  for (const ev of sorted) {
+    if (!eventoPorRodada.has(ev.round)) eventoPorRodada.set(ev.round, ev)
+  }
+
+  const expectedSessions: StandingsAccumCoverage['expectedSessions'] = []
+  const missingSessions: StandingsAccumCoverage['missingSessions'] = []
+
+  const avaliarSessao = (
+    round: number,
+    session: 'RACE' | 'SPRINT',
+    doCalendario: boolean,
+  ): SessionExpectationState => {
+    const ev = eventoPorRodada.get(round)
+    const results = ev?.results || null
+    const artefato =
+      session === 'RACE'
+        ? results?.homologatedResult || null
+        : results?.homologatedSprintResult || null
+    const statusEvento = String(ev?.status || '').toUpperCase()
+
+    // Cancelada oficialmente: não é exigida.
+    if (statusEvento === 'CANCELLED' || statusEvento === 'ABANDONED') return 'CANCELLED'
+
+    // Se HÁ artefato, avalia o artefato — nunca trata como "não disputada".
+    if (!artefato) {
+      const naoDisputada =
+        !ev || statusEvento === 'SCHEDULED' || statusEvento === 'PENDING' || statusEvento === ''
+      if (naoDisputada) {
+        // Sem calendário não há como saber se deveria ter acontecido.
+        if (!doCalendario) return 'SCHEDULED'
+        // Com calendário: rodada além do marco não é exigida.
+        if (round > marco) return 'SCHEDULED'
+        return 'COMPLETED_NO_RESULT'
+      }
+      return 'COMPLETED_NO_RESULT'
+    }
+    if (String(artefato.status).toUpperCase() !== 'HOMOLOGATED') return 'AWAITING_HOMOLOG'
+
+    const integ = assessOfficialResultIntegrity(artefato, {
+      expectedParticipants: opts.expectedParticipantsByRound?.[round],
+    })
+    if (!integ.ok) return 'INVALID'
+    return 'COMPLETED'
+  }
+
+  if (temCalendario) {
+    for (const r of opts.calendar!.rounds) {
+      if (r.round > marco) continue
+      const cancelada = String(r.status || '').toUpperCase() === 'CANCELLED'
+      if (cancelada) {
+        expectedSessions.push({ round: r.round, session: 'RACE', state: 'CANCELLED' })
+        continue
+      }
+      const stRace = avaliarSessao(r.round, 'RACE', true)
+      expectedSessions.push({ round: r.round, session: 'RACE', state: stRace })
+      if (stRace === 'COMPLETED_NO_RESULT') {
+        missingSessions.push({ round: r.round, session: 'RACE', reason: 'SEM_RESULTADO' })
+      } else if (stRace === 'AWAITING_HOMOLOG') {
+        missingSessions.push({ round: r.round, session: 'RACE', reason: 'AGUARDANDO_HOMOLOGACAO' })
+      } else if (stRace === 'INVALID') {
+        missingSessions.push({ round: r.round, session: 'RACE', reason: 'RESULTADO_INVALIDO' })
+      }
+      if (r.hasSprint) {
+        const stSp = avaliarSessao(r.round, 'SPRINT', true)
+        expectedSessions.push({ round: r.round, session: 'SPRINT', state: stSp })
+        if (stSp === 'COMPLETED_NO_RESULT') {
+          missingSessions.push({ round: r.round, session: 'SPRINT', reason: 'SEM_RESULTADO' })
+        } else if (stSp === 'AWAITING_HOMOLOG') {
+          missingSessions.push({
+            round: r.round,
+            session: 'SPRINT',
+            reason: 'AGUARDANDO_HOMOLOGACAO',
+          })
+        } else if (stSp === 'INVALID') {
+          missingSessions.push({ round: r.round, session: 'SPRINT', reason: 'RESULTADO_INVALIDO' })
+        }
+      }
+    }
+  } else {
+    // Modo derivado dos eventos (compatibilidade com chamadas sem calendário).
+    for (const ev of sorted) {
+      if (ev.round > marco) continue
+      const results = ev.results || null
+      const temSp = Boolean(results?.homologatedSprintResult)
+      const stRace = avaliarSessao(ev.round, 'RACE', false)
+      expectedSessions.push({ round: ev.round, session: 'RACE', state: stRace })
+      if (stRace === 'AWAITING_HOMOLOG')
+        missingSessions.push({ round: ev.round, session: 'RACE', reason: 'AGUARDANDO_HOMOLOGACAO' })
+      if (stRace === 'INVALID')
+        missingSessions.push({ round: ev.round, session: 'RACE', reason: 'RESULTADO_INVALIDO' })
+      if (temSp) {
+        const stSp = avaliarSessao(ev.round, 'SPRINT', false)
+        expectedSessions.push({ round: ev.round, session: 'SPRINT', state: stSp })
+        if (stSp === 'AWAITING_HOMOLOG')
+          missingSessions.push({
+            round: ev.round,
+            session: 'SPRINT',
+            reason: 'AGUARDANDO_HOMOLOGACAO',
+          })
+        if (stSp === 'INVALID')
+          missingSessions.push({ round: ev.round, session: 'SPRINT', reason: 'RESULTADO_INVALIDO' })
+      }
+    }
+  }
+
+  const missingRounds: number[] = [...new Set(missingSessions.map((m) => m.round))].sort(
+    (a, b) => a - b,
+  )
+
+  const roundsComArtefatoOficial = new Set<number>(expectedSessions.map((x) => x.round))
+  const scoredRoundList = [...officialRoundsScoredSet].sort((a, b) => a - b)
+  const expectedRounds = [...roundsComArtefatoOficial].sort((a, b) => a - b)
+
+  // CAREER-02 §2.4: conflito entre resultados da MESMA revisão impede cobertura íntegra.
+  const conflicts: StandingsAccumResult['conflicts'] = []
+  for (const [chave, revs] of conflitosPorSessao.entries()) {
+    const [r, sess] = chave.split('|')
+    conflicts.push({
+      round: Number(r),
+      session: sess as 'RACE' | 'SPRINT',
+      detail: `resultados conflitantes na mesma revisão: ${[...revs].join(',')}`,
+    })
+  }
+
+  const conflitosResolvidos = conflicts.length === 0
+  const sessoesFaltantes = missingSessions.length
+
   return {
     seasonId: opts.seasonId,
     driversStandings,
@@ -460,6 +872,16 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
       constructors: constructorsStandings.reduce((acc, c) => acc + c.points, 0),
       roundsScored,
     },
+    coverage: {
+      complete: sessoesFaltantes === 0 && conflitosResolvidos && flaggedResults.length === 0,
+      expectedRounds,
+      scoredRounds: scoredRoundList,
+      missingRounds,
+      expectedSessions,
+      missingSessions,
+    },
+    flaggedResults,
+    conflicts,
   }
 }
 
@@ -502,9 +924,7 @@ function accumulateDriver(
   if (teamId && resolvers.isIdLikeOrEmpty(resolvedTeamName)) {
     unresolved.push({ kind: 'TEAM', id: teamId, round })
   }
-  // DEAD-HEAT-02: a contagem por posição é o que sustenta o Art. 7.2.
-  // Tamanho 20 cobre qualquer grid (o máximo do jogo é 26 carros; posições acima
-  // de 20 são irrelevantes para desempate, porque ninguém desempata por 21º).
+  // DEAD-HEAT-02: contagem por posição, tamanho 20 cobre qualquer grid do jogo.
   const TAMANHO_CONTAGEM = 20
   const somarPosicao = (contagem: number[] | undefined): number[] => {
     const arr =
@@ -592,10 +1012,103 @@ function accumulateConstructor(
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const RETRYABLE_HTTP_STATUS = new Set([408, 425, 429, 500, 502, 503, 504])
+const STANDINGS_ACCUM_MAX_ATTEMPTS = 3
+
 /**
- * Carrega eventos + recibos oficiais da temporada e reconstrói o Mundial
- * canonicamente (poucas chamadas: 1x eventos, 1x recibos; agregação em memória).
+ * Exportado para a suíte: injeta espera zero nos testes.
  */
+export let setStandingsAccumRetryWaitForTests: (fn: (ms: number) => Promise<void>) => void
+setStandingsAccumRetryWaitForTests = (fn) => {
+  retryWaitOverride = fn
+}
+let retryWaitOverride: ((ms: number) => Promise<void>) | null = null
+
+function extractHttpStatus(err: unknown): number | null {
+  const e = err as any
+  const raw = e?.status ?? e?.response?.status ?? e?.code
+  const n = Number(raw)
+  return Number.isFinite(n) && n >= 400 ? n : null
+}
+
+function extractRetryAfterMs(err: unknown): number | null {
+  const e = err as any
+  const raw =
+    e?.response?.headers?.get?.('retry-after') ??
+    e?.headers?.get?.('retry-after') ??
+    e?.response?.headers?.['retry-after'] ??
+    e?.headers?.['retry-after']
+  const n = Number(raw)
+  return Number.isFinite(n) && n > 0 ? Math.min(n * 1000, 10000) : null
+}
+
+/**
+ * STANDINGS-ACCUM-COVERAGE-01 (28/11/2026): consulta de recibos oficiais com
+ * retentativa limitada. Erros transitórios (429/5xx) são retentados até 3x.
+ * A falha definitiva é PROPAGADA — nunca é convertida em lista vazia.
+ *
+ * POR QUÊ: `.catch(() => [])` convertia um 429 em "nenhum recibo", o agregador
+ * descartava TODAS as rodadas anteriores e o fechamento sobrescrevia o Mundial
+ * com apenas a rodada corrente.
+ */
+/**
+ * SOMENTE PARA A SUÍTE: permite injetar um cliente falso e exercitar o caminho
+ * de retry 429 sem rede.
+ */
+export function __testInjectPbForRetrySuite(fake: unknown): void {
+  pbOverride = fake as typeof pb | null
+}
+let pbOverride: typeof pb | null = null
+
+async function queryOfficialReceiptsWithRetry(careerId: string): Promise<CareerReceiptRecord[]> {
+  const client = (pbOverride ?? pb) as typeof pbImport
+  let lastErr: unknown
+  for (let attempt = 1; attempt <= STANDINGS_ACCUM_MAX_ATTEMPTS; attempt++) {
+    try {
+      return await client.collection('career_receipts').getFullList<CareerReceiptRecord>({
+        filter: `career_id = "${careerId}" && idempotency_key ~ "RACE_OFFICIAL"`,
+        sort: '-created',
+      })
+    } catch (err) {
+      lastErr = err
+      const status = extractHttpStatus(err)
+      const isLastAttempt = attempt === STANDINGS_ACCUM_MAX_ATTEMPTS
+      if (isLastAttempt || status === null || !RETRYABLE_HTTP_STATUS.has(status)) {
+        throw err
+      }
+      const waitMs = extractRetryAfterMs(err) ?? Math.min(500 * attempt * attempt, 4000)
+      console.warn(
+        `[STANDINGS-ACCUM] Consulta de recibos falhou (status ${status}). Tentativa ${attempt}/${STANDINGS_ACCUM_MAX_ATTEMPTS} — aguardando ${waitMs}ms antes de retentar.`,
+      )
+      if (retryWaitOverride) await retryWaitOverride(waitMs)
+      else await new Promise((resolve) => setTimeout(resolve, waitMs))
+    }
+  }
+  throw lastErr
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+/**
+ * CAREER-02 §2.4 (29/11/2026) — A RECONSTRUÇÃO PODE SER PERSISTIDA?
+ *
+ * Verdadeiro apenas quando TODAS as condições valem:
+ *   1. Nenhuma sessão esperada está faltante (calendário × estado × marco);
+ *   2. Nenhum resultado está sinalizado como inconsistente (flaggedResults);
+ *   3. Nenhum conflito entre resultados da mesma revisão (conflicts).
+ *
+ * Uma reconstrução incompleta NUNCA substitui a classificação válida vigente.
+ */
+export function isStandingsRebuildCoverageComplete(rebuilt: StandingsAccumResult): boolean {
+  if (!rebuilt || !rebuilt.coverage) return false
+  const c = rebuilt.coverage
+  if (!c.complete) return false
+  if ((c.missingSessions || []).length > 0) return false
+  if ((rebuilt.flaggedResults || []).length > 0) return false
+  if ((rebuilt.conflicts || []).length > 0) return false
+  return true
+}
+
 export async function rebuildSeasonStandingsFromOfficialResults(
   careerId: string,
   season: Pick<SeasonRecord, 'id' | 'year' | 'drivers_standings' | 'constructors_standings'>,
@@ -603,16 +1116,10 @@ export async function rebuildSeasonStandingsFromOfficialResults(
     trustedEventIds?: string[]
     /**
      * STANDINGS-ORDER-FIX-01 (13/11/2026): artefato do evento que está sendo fechado
-     * NESTE instante.
-     *
-     * O fechamento da rodada calculava o Mundial ANTES de gravar o `homologatedResult`
-     * no evento. O agregador relê os eventos do banco, não encontrava a corrida
-     * corrente e a ignorava — em TODAS as rodadas. Resultado medido: o Mundial congelou
-     * e a R9 (Russell vencedor) não entrou, 852 pts quando o correto era 954.
-     *
-     * `trustedEventIds` sozinho não resolvia: ele dispensa o RECIBO, mas o agregador
-     * continuava sem o ARTEFATO. Este campo entrega o resultado em memória para a
-     * rodada corrente, então o cálculo já enxerga a corrida que está sendo fechada.
+     * NESTE instante. O fechamento calculava o Mundial ANTES de gravar o
+     * `homologatedResult`; o agregador relê os eventos do banco, não encontrava a
+     * corrida corrente e a ignorava em TODAS as rodadas. Este campo entrega o
+     * resultado em memória para a rodada corrente.
      */
     eventOverride?: {
       eventId: string
@@ -621,6 +1128,14 @@ export async function rebuildSeasonStandingsFromOfficialResults(
       status?: string
       results: OfficialSeasonEventArtifact['results']
     }
+    /** CAREER-02 §2.3: campeonato (default 'F1'). */
+    championshipId?: string
+    /** CAREER-02 §2.1: calendário da temporada para derivar cobertura. */
+    calendar?: { rounds: Array<{ round: number; hasSprint?: boolean; status?: string }> } | null
+    /** Marco de reconstrução (rodada limite). */
+    upToRound?: number
+    /** CAREER-02 §2.2: participantes esperados por rodada. */
+    expectedParticipantsByRound?: Record<number, string[]>
   },
 ): Promise<StandingsAccumResult> {
   const events = await pb
@@ -628,25 +1143,14 @@ export async function rebuildSeasonStandingsFromOfficialResults(
     .getFullList<SeasonEventRecord>({ filter: `season_id = "${season.id}"`, sort: 'round' })
 
   // STANDINGS-RECEIPT-FILTER-01 (13/11/2026): o filtro procurava o trecho
-  // `RACE_OFFICIAL_<seasonId>_R` com `~` (LIKE '%...%'), mas a chave REAL gravada é
-  // `RACE_OFFICIAL_<careerId>_<seasonId>_R<n>` — o careerId fica no MEIO, então o trecho
-  // procurado nunca aparece contíguo e o filtro devolvia **0 recibos** de 32 existentes.
-  //
-  // Consequência medida: `officialRounds` saía vazio, a agregação descartava TODAS as
-  // rodadas, `rebuilt.driversStandings` voltava vazio, e o fechamento da rodada caía no
-  // fallback incremental — que soma a partir de `season.drivers_standings` vindo da tela.
-  // Como a tela não andava, o Mundial CONGELOU na R6: 12 de 22 pilotos com pontuação
-  // errada (Albon P2 no Mônaco com 18 pts, registrado com 4).
-  //
-  // Correção: buscar só pelo marcador estável `RACE_OFFICIAL` e casar o prefixo completo
-  // em JS — que é exatamente o que o laço abaixo já fazia (`key.startsWith(marker)`).
-  const receipts = await pb
-    .collection('career_receipts')
-    .getFullList<CareerReceiptRecord>({
-      filter: `career_id = "${careerId}" && idempotency_key ~ "RACE_OFFICIAL"`,
-      sort: '-created',
-    })
-    .catch(() => [] as CareerReceiptRecord[])
+  // `RACE_OFFICIAL_<seasonId>_R` com `~` (LIKE), mas a chave REAL gravada é
+  // `RACE_OFFICIAL_<careerId>_<seasonId>_R<n>` — o careerId fica no MEIO, então o
+  // trecho nunca aparece contíguo e o filtro devolvia 0 recibos.
+  // Correção: buscar só pelo marcador estável `RACE_OFFICIAL` e casar o prefixo
+  // completo em JS.
+  // STANDINGS-ACCUM-RETRY-01 (28/11/2026): a falha da consulta PROPAGA — um 429
+  // não pode virar "nenhum recibo".
+  const receipts = await queryOfficialReceiptsWithRetry(careerId)
 
   const officialRounds = new Set<number>()
   for (const r of receipts) {
@@ -672,9 +1176,7 @@ export async function rebuildSeasonStandingsFromOfficialResults(
   }
   await preloadCanonicalNames({ driverIds, teamIds }).catch(() => undefined)
 
-  // STANDINGS-ORDER-FIX-01: monta a lista de artefatos e SUBSTITUI a rodada corrente
-  // pelo artefato em memória, quando fornecido. Sem isso o cálculo roda com o evento
-  // ainda sem `homologatedResult` e a corrida sendo fechada nunca pontua.
+  // STANDINGS-ORDER-FIX-01: substitui a rodada corrente pelo artefato em memória.
   const artifacts: OfficialSeasonEventArtifact[] = events.map((ev) => ({
     eventId: ev.id,
     round: ev.round,
@@ -710,6 +1212,11 @@ export async function rebuildSeasonStandingsFromOfficialResults(
     seasonId: season.id,
     officialRounds: roundsParaPontuar,
     trustedEventIds: opts?.trustedEventIds,
+    careerId,
+    championshipId: opts?.championshipId,
+    calendar: opts?.calendar,
+    upToRound: opts?.upToRound,
+    expectedParticipantsByRound: opts?.expectedParticipantsByRound,
   })
 }
 
@@ -727,6 +1234,13 @@ export async function applyRebuiltSeasonStandings(
   if (rebuilt.unresolvedIdentities.length > 0) {
     throw new Error(
       `UNRESOLVED_IDENTITY: ${JSON.stringify(rebuilt.unresolvedIdentities.slice(0, 10))}`,
+    )
+  }
+  if (!isStandingsRebuildCoverageComplete(rebuilt)) {
+    // STANDINGS-ACCUM-COVERAGE-01/§2.4: NUNCA persistir reconstrução incompleta.
+    throw new Error(
+      `STANDINGS_COVERAGE_INCOMPLETE: sessões ausentes: ${rebuilt.coverage.missingRounds.join(', ')}; ` +
+        `sinalizadas: ${rebuilt.flaggedResults.length}; conflitos: ${rebuilt.conflicts.length}`,
     )
   }
 
