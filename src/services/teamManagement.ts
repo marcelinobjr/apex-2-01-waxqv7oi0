@@ -24,6 +24,7 @@ import {
 } from './career'
 export type { CareerReceiptRecord } from './career'
 import { authorizeFinancialExpense } from './financialSpendingService'
+import { buildClosingContext, decidirFechamento } from './closingContext'
 // P0-IDEMPOTENCIA-RECEIPTS-02: criação de recibos com resolução de conflito de
 // chave única (re-simulação de rodada já fechada não pode virar tempestade de 400)
 import {
@@ -2990,9 +2991,31 @@ export const teamManagementService = {
     const podiumDriverIds = [...homologatedResult.podiumDriverIds]
 
     // STANDINGS-ACCUM-01: Reconstruir standings canonicamente a partir de todos os resultados oficiais
-    // com fallback seguro para acumulação incremental se a reconstrução não for possível.
+    // CAREER-02 §4/§5 (B2): contexto do fechamento e decisão resultante.
     let updatedDrivers = season.drivers_standings
     let updatedConstructors = season.constructors_standings
+    const ctxFechamento = buildClosingContext({
+      career,
+      season,
+      currentEvent,
+      championshipId: 'F1',
+    })
+    let decisaoFechamento:
+      | { tipo: 'SUBSTITUIR'; motivo: string }
+      | { tipo: 'RECONCILIAR'; motivo: string; pendencias: string[] }
+      | { tipo: 'RECUSAR'; motivo: string } = {
+      tipo: 'RECONCILIAR',
+      motivo: 'fechamento não executou a reconstrução',
+      pendencias: [],
+    }
+    // §5: a pendência precisa sobreviver ao fechamento para tratamento posterior.
+    // Vai dentro de `results` (campo JSON já existente) — sem migração.
+    let standingsReconcilePending: {
+      decision: string
+      reason: string
+      pending: string[]
+      at: string
+    } | null = null
 
     try {
       const { rebuildSeasonStandingsFromOfficialResults } =
@@ -3018,47 +3041,66 @@ export const teamManagementService = {
             fastestLapDriverId,
           } as never,
         },
+        // CAREER-02 §4 / B2: contexto efetivo de fechamento. `careerId` NAO e opcao
+        // deste acumulador (ele ja recebe a carreira no 1o argumento).
+        // `expectedParticipantsByRound` fica de fora DE PROPOSITO: o grid da
+        // temporada nao prova quem correu em cada sessao e converteria substituicao
+        // legitima em INESPERADO_SEM_REGISTRO (a rodada nao pontuaria).
+        championshipId: ctxFechamento.championshipId,
+        calendar: ctxFechamento.calendar,
+        upToRound: ctxFechamento.upToRound,
       })
       if (rebuilt.unresolvedIdentities.length > 0) {
         console.warn(
-          '[STANDINGS-ACCUM-01] UNRESOLVED_IDENTITY detectada na suspensão:',
+          '[STANDINGS-ACCUM-01] UNRESOLVED_IDENTITY detectada no fechamento:',
           rebuilt.unresolvedIdentities,
         )
-      } else if (rebuilt.driversStandings.length > 0) {
+      }
+      // CAREER-02 §5: a decisao do acumulador manda na persistencia.
+      //   SUBSTITUIR  -> usa a reconstrucao (pontos contados uma unica vez)
+      //   RECONCILIAR -> PRESERVA a classificacao vigente e registra pendencia
+      //   RECUSAR     -> PRESERVA e registra inconsistencia
+      // Em nenhum caso ha fallback incremental (que somaria pontos por cima).
+      decisaoFechamento = decidirFechamento({ rebuilt })
+      if (decisaoFechamento.tipo !== 'SUBSTITUIR') {
+        standingsReconcilePending = {
+          decision: decisaoFechamento.tipo,
+          reason: decisaoFechamento.motivo,
+          pending: decisaoFechamento.tipo === 'RECONCILIAR' ? decisaoFechamento.pendencias : [],
+          at: new Date().toISOString(),
+        }
+      }
+      if (decisaoFechamento.tipo === 'SUBSTITUIR') {
         updatedDrivers = rebuilt.driversStandings
         updatedConstructors = rebuilt.constructorsStandings
+      } else {
+        // Preserva o que esta gravado. Nao apaga pontos historicos.
+        console.warn(
+          `[STANDINGS-ACCUM-01] Fechamento ${decisaoFechamento.tipo}: ${decisaoFechamento.motivo}`,
+        )
+        updatedDrivers = season.drivers_standings
+        updatedConstructors = season.constructors_standings
       }
     } catch (accumErr) {
       console.warn(
-        '[STANDINGS-ACCUM-01] Falha ao recalcular standings via agregador canônico (suspensão):',
+        '[STANDINGS-ACCUM-01] Falha na reconstrucao do Mundial no fechamento - classificacao vigente preservada:',
         accumErr,
       )
-      // Fallback regulamentar proporcional
-      updatedDrivers = season.drivers_standings.map((ds) => {
-        const earned = pointsDistributed[ds.driverId] || 0
-        const isWin = winnerItem ? winnerItem.driverId === ds.driverId : false
-        const isPodium = podiumDriverIds.includes(ds.driverId)
-        return {
-          ...ds,
-          points: ds.points + earned,
-          wins: ds.wins + (isWin ? 1 : 0),
-          podiums: ds.podiums + (isPodium ? 1 : 0),
-        }
-      })
-      updatedConstructors = season.constructors_standings.map((cs) => {
-        const teamDrivers = updatedDrivers.filter((d) => d.teamId === cs.teamId)
-        const totalPts = teamDrivers.reduce((acc, d) => acc + d.points, 0)
-        const totalWins = teamDrivers.reduce((acc, d) => acc + d.wins, 0)
-        const totalPods = teamDrivers.reduce((acc, d) => acc + d.podiums, 0)
-        return {
-          ...cs,
-          points: totalPts,
-          wins: totalWins,
-          podiums: totalPods,
-        }
-      })
-      updatedDrivers.sort((a, b) => b.points - a.points || b.wins - a.wins)
-      updatedConstructors.sort((a, b) => b.points - a.points || b.wins - a.wins)
+      // Sem fallback incremental: preserva o acumulado. O fechamento da rodada
+      // continua (a carreira nao trava); a pendencia fica registrada.
+      decisaoFechamento = {
+        tipo: 'RECONCILIAR',
+        motivo: 'falha na reconstrução',
+        pendencias: [String((accumErr as Error)?.message || accumErr)],
+      }
+      standingsReconcilePending = {
+        decision: 'RECONCILIAR',
+        reason: 'falha na reconstrução',
+        pending: [String((accumErr as Error)?.message || accumErr)],
+        at: new Date().toISOString(),
+      }
+      updatedDrivers = season.drivers_standings
+      updatedConstructors = season.constructors_standings
     }
 
     // Desgaste proporcional: nenhum componente sofre desgaste durante a suspensão
@@ -3156,6 +3198,8 @@ export const teamManagementService = {
         status: 'COMPLETED',
         results: {
           ...currentResults,
+          // §5: pendencia de reconciliacao (null quando substituiu).
+          standingsReconcilePending,
           raceWinnerDriverId: winnerItem?.driverId || '',
           fastestLapDriverId: fastestLapDriverId || '',
           podiumDriverIds,
@@ -3399,8 +3443,31 @@ export const teamManagementService = {
     // STANDINGS-ACCUM-01: Reconstruir standings canonicamente a partir de TODOS os resultados oficiais
     // da temporada (incluindo o evento atual via trustedEventIds).
     // Evita perda de pontuação de rodadas anteriores e garante consistência histórica.
+    // CAREER-02 §4/§5 (B2): contexto do fechamento e decisão resultante.
     let updatedDrivers = season.drivers_standings
     let updatedConstructors = season.constructors_standings
+    const ctxFechamento = buildClosingContext({
+      career,
+      season,
+      currentEvent,
+      championshipId: 'F1',
+    })
+    let decisaoFechamento:
+      | { tipo: 'SUBSTITUIR'; motivo: string }
+      | { tipo: 'RECONCILIAR'; motivo: string; pendencias: string[] }
+      | { tipo: 'RECUSAR'; motivo: string } = {
+      tipo: 'RECONCILIAR',
+      motivo: 'fechamento não executou a reconstrução',
+      pendencias: [],
+    }
+    // §5: a pendência precisa sobreviver ao fechamento para tratamento posterior.
+    // Vai dentro de `results` (campo JSON já existente) — sem migração.
+    let standingsReconcilePending: {
+      decision: string
+      reason: string
+      pending: string[]
+      at: string
+    } | null = null
 
     try {
       const { rebuildSeasonStandingsFromOfficialResults } =
@@ -3423,47 +3490,59 @@ export const teamManagementService = {
             fastestLapDriverId,
           } as never,
         },
+        // CAREER-02 §4 / B2: contexto efetivo de fechamento. `careerId` NAO e opcao
+        // deste acumulador (ele ja recebe a carreira no 1o argumento).
+        // `expectedParticipantsByRound` fica de fora DE PROPOSITO: o grid da
+        // temporada nao prova quem correu em cada sessao e converteria substituicao
+        // legitima em INESPERADO_SEM_REGISTRO (a rodada nao pontuaria).
+        championshipId: ctxFechamento.championshipId,
+        calendar: ctxFechamento.calendar,
+        upToRound: ctxFechamento.upToRound,
       })
       if (rebuilt.unresolvedIdentities.length > 0) {
         console.warn(
-          '[STANDINGS-ACCUM-01] UNRESOLVED_IDENTITY detectada na suspensão:',
+          '[STANDINGS-ACCUM-01] UNRESOLVED_IDENTITY detectada no fechamento:',
           rebuilt.unresolvedIdentities,
         )
-      } else if (rebuilt.driversStandings.length > 0) {
+      }
+      // CAREER-02 §5: a decisao do acumulador manda na persistencia.
+      decisaoFechamento = decidirFechamento({ rebuilt })
+      if (decisaoFechamento.tipo !== 'SUBSTITUIR') {
+        standingsReconcilePending = {
+          decision: decisaoFechamento.tipo,
+          reason: decisaoFechamento.motivo,
+          pending: decisaoFechamento.tipo === 'RECONCILIAR' ? decisaoFechamento.pendencias : [],
+          at: new Date().toISOString(),
+        }
+      }
+      if (decisaoFechamento.tipo === 'SUBSTITUIR') {
         updatedDrivers = rebuilt.driversStandings
         updatedConstructors = rebuilt.constructorsStandings
+      } else {
+        console.warn(
+          `[STANDINGS-ACCUM-01] Fechamento ${decisaoFechamento.tipo}: ${decisaoFechamento.motivo}`,
+        )
+        updatedDrivers = season.drivers_standings
+        updatedConstructors = season.constructors_standings
       }
     } catch (accumErr) {
       console.warn(
-        '[STANDINGS-ACCUM-01] Falha ao recalcular standings via agregador canônico:',
+        '[STANDINGS-ACCUM-01] Falha na reconstrucao do Mundial no fechamento - classificacao vigente preservada:',
         accumErr,
       )
-      // Fallback estrito: soma incremental preservando dados se o agregador falhar
-      updatedDrivers = season.drivers_standings.map((ds) => {
-        const earned = pointsDistributed[ds.driverId] || 0
-        const isWin = winnerItem ? winnerItem.driverId === ds.driverId : false
-        const isPodium = podiumDriverIds.includes(ds.driverId)
-        return {
-          ...ds,
-          points: ds.points + earned,
-          wins: ds.wins + (isWin ? 1 : 0),
-          podiums: ds.podiums + (isPodium ? 1 : 0),
-        }
-      })
-      updatedConstructors = season.constructors_standings.map((cs) => {
-        const teamDrivers = updatedDrivers.filter((d) => d.teamId === cs.teamId)
-        const totalPts = teamDrivers.reduce((acc, d) => acc + d.points, 0)
-        const totalWins = teamDrivers.reduce((acc, d) => acc + d.wins, 0)
-        const totalPods = teamDrivers.reduce((acc, d) => acc + d.podiums, 0)
-        return {
-          ...cs,
-          points: totalPts,
-          wins: totalWins,
-          podiums: totalPods,
-        }
-      })
-      updatedDrivers.sort((a, b) => b.points - a.points || b.wins - a.wins)
-      updatedConstructors.sort((a, b) => b.points - a.points || b.wins - a.wins)
+      decisaoFechamento = {
+        tipo: 'RECONCILIAR',
+        motivo: 'falha na reconstrução',
+        pendencias: [String((accumErr as Error)?.message || accumErr)],
+      }
+      standingsReconcilePending = {
+        decision: 'RECONCILIAR',
+        reason: 'falha na reconstrução',
+        pending: [String((accumErr as Error)?.message || accumErr)],
+        at: new Date().toISOString(),
+      }
+      updatedDrivers = season.drivers_standings
+      updatedConstructors = season.constructors_standings
     }
 
     // 4. Desgaste de peças mecânicas (INV-03, ENGINE-WEAR-01A e PU-INTEGRITY-C1)
@@ -3639,6 +3718,8 @@ export const teamManagementService = {
         status: 'COMPLETED',
         results: {
           ...persistedResults,
+          // §5: pendencia de reconciliacao (null quando substituiu).
+          standingsReconcilePending,
           raceWinnerDriverId: winnerItem?.driverId || '',
           fastestLapDriverId: fastestLapDriverId || '',
           podiumDriverIds,

@@ -3,25 +3,15 @@
 // =============================================================================
 // Ponte entre o fechamento real da corrida (teamManagement) e o acumulador.
 //
-// O QUE ESTE MÓDULO RESOLVE (ressalvas §3 da OS da B2):
+//  §3.1 PARTICIPANTES POR SESSÃO — GP e Sprint são sessões diferentes. O grid da
+//       TEMPORADA, porém, não prova quem correu em cada sessão. Ver a decisão em
+//       buildClosingContext.
 //
-//  §3.1 PARTICIPANTES POR SESSÃO — GP e Sprint são sessões diferentes e podem ter
-//       participantes diferentes. O contexto é montado POR SESSÃO. A escalação é
-//       lida do SNAPSHOT DA TEMPORADA (teams_config_frozen), nunca da escalação
-//       atual da equipe — validar o passado com o time de hoje é o erro que esta
-//       OS proíbe.
-//
-//  §3.3 ESTADO DAS SESSÕES — o estado do EVENTO não é o estado das SESSÕES. Um
-//       evento pode estar SCHEDULED com a Sprint já concluída. Por isso o estado
-//       é derivado da EVIDÊNCIA (existe artefato homologado daquela sessão?) e não
-//       do rótulo do evento.
+//  §3.3 ESTADO DAS SESSÕES — o estado do EVENTO não é o estado das SESSÕES.
 //
 //  §3.4 IDENTIDADE — ids estáveis, com compatibilidade legada.
 //
-// REGRA DE OURO: este módulo NÃO inventa dado histórico. Se o snapshot da
-// temporada não permite provar a escalação de uma sessão, devolve `null` para
-// aquele grid — e o acumulador tratará como RECONCILIAÇÃO em vez de recusar ou
-// aceitar às cegas.
+// REGRA DE OURO: este módulo NÃO inventa dado histórico.
 
 import type { CareerRecord } from './career'
 import type { SeasonRecord, SeasonEventRecord } from './teamManagement'
@@ -39,10 +29,16 @@ export interface ContextoDeFechamento {
   calendar: { rounds: Array<{ round: number; hasSprint?: boolean; status?: string }> } | null
   /** Marco de reconstrução = última rodada fechada. */
   upToRound: number
-  /** Participantes esperados por rodada (grid do snapshot da temporada). */
+  /**
+   * Participantes esperados POR SESSÃO. Vazio por decisão de B2: o grid da
+   * temporada não prova quem correu em cada sessão. Só deve ser preenchido por
+   * quem tiver registro histórico de escalação por rodada.
+   */
   expectedParticipantsByRound: Record<number, string[]>
-  /** Rodadas cujo grid NÃO pôde ser provado — vão para reconciliação. */
+  /** Rodadas sem registro de escalação comprovado (aviso, não bloqueio). */
   gridsNaoComprovados: number[]
+  /** Grid congelado da temporada — diagnóstico, NÃO expectativa por sessão. */
+  gridDaTemporada: string[]
 }
 
 /**
@@ -74,11 +70,10 @@ export function buildCalendarFromCareer(
 }
 
 /**
- * Participantes esperados na TEMPORADA a partir do snapshot congelado.
+ * Grid congelado da temporada a partir do snapshot.
  *
- * Por que o snapshot e não `driver_contracts`: a OS §3.1 proíbe validar uma sessão
- * antiga com a escalação atual. O snapshot é o retrato do grid na fundação da
- * temporada — é o dado histórico que existe hoje no projeto.
+ * Serve de DIAGNÓSTICO e de base para quem tiver registro de escalação por rodada.
+ * NÃO é prova de participação por sessão — ver buildClosingContext.
  */
 export function buildSeasonGridFromSnapshot(career: Pick<CareerRecord, 'teams_config_frozen'>): {
   grid: string[]
@@ -89,9 +84,8 @@ export function buildSeasonGridFromSnapshot(career: Pick<CareerRecord, 'teams_co
   const grid: string[] = []
   for (const raw of configs) {
     const c = raw as { driver1Id?: string; driver2Id?: string; reserveDriverId?: string }
-    // Titulares entram no grid. Reserva NÃO entra: o reserva só participa quando há
-    // substituição comprovada — e essa prova não existe hoje. Inventá-la seria
-    // criar registro histórico fictício (§3.1).
+    // Titulares entram no grid. Reserva NÃO entra: só participa quando há
+    // substituição comprovada, e inventá-la seria registro histórico fictício.
     if (c.driver1Id) grid.push(String(c.driver1Id))
     if (c.driver2Id) grid.push(String(c.driver2Id))
   }
@@ -117,19 +111,24 @@ export function buildClosingContext(params: {
   const roundAtual = Number(params.currentEvent?.round) || 0
   const totalCalendario = calendar ? calendar.rounds.length : roundAtual
   // Marco: a rodada que está sendo fechada manda. Sem ela, o calendário inteiro.
-  const upToRound = roundAtual > 0 ? roundAtual : totalCalendario
+  const upToRound = roundAtual > 0 ? Math.max(roundAtual, 0) : totalCalendario
 
+  // DECISÃO DE B2 (29/11/2026): o grid da temporada NÃO é prova de quem correu em
+  // cada sessão. Alimentar `expectedParticipantsByRound` com ele faria uma
+  // substituição legítima virar INESPERADO_SEM_REGISTRO => INVALIDO => a rodada
+  // deixaria de pontuar.
+  //
+  // Como não existe registro histórico de escalação por rodada, a expectativa NÃO
+  // é fornecida: o acumulador trata a sessão como RECONCILIACAO (integridade não
+  // demonstrável), PONTUA normalmente e sinaliza. Falta de prova não é erro.
   const expectedParticipantsByRound: Record<number, string[]> = {}
   const gridsNaoComprovados: number[] = []
-  if (comprovado && calendar) {
+  if (calendar) {
     for (const r of calendar.rounds) {
       if (r.round > upToRound) continue
       if (String(r.status || '').toUpperCase() === 'CANCELLED') continue
-      expectedParticipantsByRound[r.round] = grid
+      gridsNaoComprovados.push(r.round)
     }
-  } else {
-    // Sem prova: registra o marco como não comprovado (vai para reconciliação).
-    for (let r = 1; r <= upToRound; r++) gridsNaoComprovados.push(r)
   }
 
   return {
@@ -141,6 +140,7 @@ export function buildClosingContext(params: {
     upToRound,
     expectedParticipantsByRound,
     gridsNaoComprovados,
+    gridDaTemporada: comprovado ? grid : [],
   }
 }
 
@@ -164,6 +164,9 @@ export function decidirFechamento(params: {
   rebuilt: {
     coverage: {
       complete: boolean
+      state?: string
+      invalidSessions?: Array<{ round: number; session: string; reason: string }>
+      reconciledSessions?: Array<{ round: number; session: string; reason: string }>
       missingSessions: Array<{ round: number; session: string; reason: string }>
     }
     flaggedResults: Array<{ round: number; session: string; reasons: string[] }>
@@ -174,9 +177,23 @@ export function decidirFechamento(params: {
 }): DecisaoDeFechamento {
   const { rebuilt } = params
   const pendencias: string[] = []
+  // FASE 0.2-B1.1: o acumulador já classifica a reconstrução inteira em
+  // INTEGRO / RECONCILIACAO / INVALIDO. Essa é a autoridade — não a heurística
+  // daqui. Só a contradição PROVADA recusa; falta de prova reconcilia.
+  const estadoReconstrucao = (rebuilt.coverage as { state?: string }).state
+
+  // 0) O acumulador declarou a reconstrução INVALIDA — contradição provada.
+  if (estadoReconstrucao === 'INVALIDO') {
+    const invalidas = rebuilt.coverage.invalidSessions || rebuilt.coverage.missingSessions || []
+    return {
+      tipo: 'RECUSAR',
+      motivo: `reconstrução declarada INVALIDA pelo acumulador em ${
+        invalidas.map((x) => `R${x.round}/${x.session}`).join(', ') || 'sessão não especificada'
+      }`,
+    }
+  }
 
   // 1) Contradição PROVADA: conflito de revisão ou resultado estruturalmente inválido.
-  //    Isso RECUSA — não é falta de prova, é prova de inconsistência.
   if ((rebuilt.conflicts || []).length > 0) {
     return {
       tipo: 'RECUSAR',
@@ -219,6 +236,18 @@ export function decidirFechamento(params: {
           ? `${pendencias.length} pendência(s) impedem declarar a reconstrução íntegra`
           : 'cobertura incompleta',
       pendencias,
+    }
+  }
+
+  // FASE 0.2-B1.1: cobertura completa com integridade NÃO demonstrável NÃO
+  // substitui classificação válida gravada (regra do próprio acumulador).
+  if (estadoReconstrucao && estadoReconstrucao !== 'INTEGRO') {
+    return {
+      tipo: 'RECONCILIAR',
+      motivo: `reconstrução em ${estadoReconstrucao} — integridade não demonstrada`,
+      pendencias: (rebuilt.coverage.reconciledSessions || []).map(
+        (x) => `R${x.round}/${x.session}: ${x.reason}`,
+      ),
     }
   }
 
