@@ -219,6 +219,12 @@
   color: hsl(var(--ds-text-muted));
 }
 
+/* Cota esgotada — aviso em destaque (sem bloquear carreiras existentes) */
+.crs-plan-cell__hint--warn {
+  color: hsl(var(--ds-accent));
+  font-weight: 600;
+}
+
 /* Indicador gráfico de ocupação dos slots */
 .crs-slots {
   display: flex;
@@ -448,6 +454,11 @@
   color: hsl(var(--ds-text-muted));
   background: hsl(var(--ds-surface-raised));
   border-color: hsl(var(--ds-border) / 0.7);
+}
+
+/* Badge CARREIRA ATIVA — destacado à direita do cabeçalho do card */
+.crs-card__active-badge {
+  margin-left: auto;
 }
 
 /* ---------- Métricas do card ---------- */

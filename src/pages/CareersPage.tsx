@@ -2,32 +2,20 @@ import { useEffect, useState, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Trophy,
-  Play,
-  Save,
-  Trash2,
   Plus,
   RefreshCw,
-  Clock,
-  CarFront,
-  Users,
-  Calendar,
+  Shield,
   AlertTriangle,
   CheckCircle2,
-  FolderOpen,
-  Sparkles,
-  HardDrive,
-  CheckCircle,
-  Database,
-  Info,
+  Package,
+  Download,
+  AlertCircle,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { careerService, type CareerSummary } from '@/services/career'
-import { assetsResolver } from '@/services/assetsResolver'
 import { isUserAdmin } from '@/services/authorizationService'
-import { assets } from '@/lib/assets'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Shield } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -51,8 +39,29 @@ import {
   type LocalAppPackageStatus,
   type AppPackagePrepareProgress,
 } from '@/services/appPackageService'
-import { Package, Download, AlertCircle, Eye } from 'lucide-react'
 import { offlineViewService } from '@/services/offlineViewService'
+import {
+  resolveUserEffectiveBenefit,
+  type CommercialPlanCode,
+} from '@/services/commercialPlanService'
+import { teams } from '@/data/game'
+import { CareerCard, type TeamsColorCatalog } from '@/components/careers/CareerCard'
+
+/**
+ * APEX-REDESIGN-01.08 — Minhas Carreiras (/carreiras).
+ *
+ * Camada de apresentação da tela "Gerenciador de savegames" sobre os
+ * mecanismos existentes (listagem, retomada, salvamento com recibos, cópia
+ * local OFFLINE-01A, consulta OFFLINE-02A, pacote de arquivos OFFLINE-01B-B1,
+ * exclusão com confirmação por digitação) — nenhum handler novo de negócio.
+ *
+ * A faixa de plano usa resolveUserEffectiveBenefit (mesmo padrão do
+ * DashboardPage) com fallback getMaxCareersAllowed — sem textos fixos
+ * FREE/PREMIUM. Card individual: src/components/careers/CareerCard.tsx.
+ */
+
+/** Valor sentinela para cota ilimitada (mesmo padrão do DashboardPage). */
+const UNLIMITED_SLOTS = 999999
 
 export function CareersPage() {
   const navigate = useNavigate()
@@ -60,6 +69,7 @@ export function CareersPage() {
   const isAdmin = isUserAdmin(user)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [loadError, setLoadError] = useState(false)
   const [summaries, setSummaries] = useState<CareerSummary[]>([])
   const [savingCareerId, setSavingCareerId] = useState<string | null>(null)
 
@@ -80,14 +90,29 @@ export function CareersPage() {
   const [confirmationInput, setConfirmationInput] = useState('')
   const [isDeleting, setIsDeleting] = useState(false)
 
-  // Limite configurado via careerLimits.ts (informativo / flexível para o futuro)
+  // Plano efetivo (resolveUserEffectiveBenefit — mesmo padrão do DashboardPage)
+  const [plan, setPlan] = useState<CommercialPlanCode | null>(null)
+  const [slots, setSlots] = useState<number | null>(null)
+  const [hasActiveCourtesy, setHasActiveCourtesy] = useState(false)
+
+  // Fallback imediato enquanto o benefício efetivo não chegou
   const maxCareersAllowed = useMemo(() => {
     return getMaxCareersAllowed(user?.role)
   }, [user?.role])
 
+  // Catálogo de cores das equipes vigentes (cor da linha vertical do card)
+  const teamsCatalog: TeamsColorCatalog = useMemo(() => {
+    const catalog: TeamsColorCatalog = {}
+    for (const t of teams) {
+      catalog[t.id] = { corPrimaria: t.corPrimaria }
+    }
+    return catalog
+  }, [])
+
   const loadCareers = async () => {
     try {
       setRefreshing(true)
+      setLoadError(false)
       const list = await careerService.listUserCareers()
       const loadedSummaries: CareerSummary[] = []
 
@@ -126,6 +151,7 @@ export function CareersPage() {
       }
     } catch (err) {
       console.error('Erro ao carregar carreiras:', err)
+      setLoadError(true)
       toast.error('Erro ao carregar a lista de carreiras.')
     } finally {
       setLoading(false)
@@ -136,6 +162,39 @@ export function CareersPage() {
   useEffect(() => {
     loadCareers()
   }, [])
+
+  // Benefício efetivo do usuário (administrative_grants / user_entitlements)
+  useEffect(() => {
+    const userId = user?.id
+    if (!userId) return
+    let ativo = true
+
+    const carregarPlano = async () => {
+      const fallback = getMaxCareersAllowed(user?.role)
+      try {
+        const benefit = await resolveUserEffectiveBenefit(userId)
+        if (!ativo) return
+        setPlan(benefit.effectivePlan)
+        setSlots(benefit.maxCareers)
+        setHasActiveCourtesy(benefit.hasActiveCourtesy)
+      } catch {
+        if (ativo) {
+          setPlan(null)
+          setSlots(fallback)
+          setHasActiveCourtesy(false)
+        }
+      }
+    }
+
+    carregarPlano()
+    return () => {
+      ativo = false
+    }
+  }, [user?.id, user?.role])
+
+  const limite = slots ?? maxCareersAllowed
+  const limiteIlimitado = limite >= UNLIMITED_SLOTS
+  const limiteAtingido = !limiteIlimitado && summaries.length >= limite
 
   // Carregar e ativar a carreira
   const handleLoadCareer = (careerId: string) => {
@@ -289,439 +348,224 @@ export function CareersPage() {
     }
   }
 
+  const slotsLabel = limiteIlimitado ? 'Ilimitado' : `${summaries.length} de ${limite}`
+  const planLabel = plan ? `PLANO ${plan}` : 'PLANO —'
+
+  // Indicador gráfico de ocupação (slots do plano + carreiras acima da cota)
+  const slotDots = limiteIlimitado
+    ? []
+    : Array.from({ length: Math.min(Math.max(limite, summaries.length), 20) })
+
   return (
-    <div className="space-y-8 animate-in fade-in duration-300 pb-16 max-w-7xl mx-auto px-4 md:px-6">
-      {/* Banner Superior */}
-      <div className="relative overflow-hidden rounded-2xl border border-border/40 bg-gradient-to-r from-card/90 via-card/50 to-background p-6 md:p-8 backdrop-blur shadow-2xl">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="text-xs uppercase font-mono tracking-widest text-primary font-semibold">
-                APEX GP MANAGER 2.0 · GERENCIADOR DE SAVEGAMES
-              </span>
-              <Badge
-                variant="outline"
-                className="text-[10px] font-mono border-primary/40 text-primary"
-              >
-                CAREERS-MGMT
-              </Badge>
-            </div>
+    <div className="careers-page">
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+        {/* ================= Cabeçalho — Gerenciador de Savegames ================= */}
+        <header className="crs-header">
+          <span className="crs-header__stripe" aria-hidden="true" />
+          <span className="crs-header__indicators" aria-hidden="true">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <i key={i} className="crs-header__dot" />
+            ))}
+          </span>
+
+          <div className="crs-header__main">
+            <p className="crs-header__eyebrow" translate="no">
+              GERENCIADOR DE SAVEGAMES
+            </p>
             {isAdmin && (
-              <div className="p-3 mb-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 flex items-center justify-between gap-3 text-xs font-mono">
-                <div className="flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-rose-400" />
-                  <span>Perfil Administrativo Ativo · Cota de Carreiras Ilimitada</span>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => navigate('/admin')}
-                  className="text-xs h-7 text-rose-300 hover:text-white"
-                >
-                  Painel Geral &rarr;
-                </Button>
-              </div>
+              <span className="crs-admin-note">
+                <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                Perfil administrativo ativo · cota de carreiras ilimitada ·{' '}
+                <Link to="/admin">Painel geral</Link>
+              </span>
             )}
-            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-foreground flex items-center gap-3">
-              Minhas Carreiras
-            </h1>
-            <p className="text-sm text-muted-foreground max-w-2xl">
-              Administre suas campanhas ativas. Carregue um savegame para continuar sua jornada,
-              force o salvamento de dados ou exclua carreiras que não deseja mais manter.
+            <h1 className="crs-header__title">Minhas carreiras</h1>
+            <p className="crs-header__subtitle">
+              Gerencie seus universos, continue sua jornada ou inicie um novo desafio.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              variant="outline"
-              size="sm"
+          <div className="crs-header__actions">
+            <button
+              type="button"
+              className="crs-btn crs-btn--ghost"
               onClick={loadCareers}
               disabled={refreshing}
-              className="border-border/60 hover:bg-card"
             >
-              <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
               Atualizar
-            </Button>
-            <Button
-              asChild
-              className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold shadow-lg shadow-primary/20"
-            >
-              <Link to="/carreira/nova">
-                <Plus className="w-4 h-4 mr-2" /> Nova Carreira
-              </Link>
-            </Button>
-          </div>
-        </div>
-
-        {summaries.length >= maxCareersAllowed && (
-          <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300 flex items-center justify-between gap-2">
-            <span>
-              <strong>Limite de Carreiras Atingido:</strong> Você possui {summaries.length}{' '}
-              carreira(s) ativa(s). O limite para criação no seu plano é de {maxCareersAllowed}{' '}
-              carreira(s). Todas as suas carreiras existentes continuam 100% disponíveis para jogar.
-            </span>
-          </div>
-        )}
-
-        {/* Resumo de capacidade / plano */}
-        <div className="mt-6 pt-4 border-t border-border/40 flex flex-wrap items-center justify-between gap-4 text-xs font-mono text-muted-foreground">
-          <div className="flex items-center gap-2">
-            <FolderOpen className="w-4 h-4 text-primary" />
-            <span>
-              Total de Carreiras Ativas:{' '}
-              <strong className="text-foreground">{summaries.length}</strong>
-              {' / '}
-              <strong className="text-foreground">{maxCareersAllowed}</strong>
-              {summaries.length > maxCareersAllowed && (
-                <span className="text-amber-400 ml-1.5 text-[11px]">
-                  (Carreiras existentes preservadas)
-                </span>
-              )}
-            </span>
-          </div>
-          <div className="flex items-center gap-3 text-muted-foreground">
-            <div className="flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-primary" />
-              <span>
-                Cota do Plano:{' '}
-                <strong className="text-foreground">
-                  {maxCareersAllowed > 1 ? 'PREMIUM (5 carreiras)' : 'FREE (1 carreira)'}
-                </strong>
-              </span>
-            </div>
+            </button>
             <Link
-              to="/minha-conta/plano"
-              className="text-xs text-primary hover:underline font-bold"
+              to="/carreira/nova"
+              className="crs-btn crs-btn--primary"
+              aria-disabled={limiteAtingido}
+              aria-describedby={limiteAtingido ? 'crs-limite-aviso' : undefined}
+              title={
+                limiteAtingido
+                  ? 'Todas as vagas do plano estão ocupadas — suas carreiras existentes continuam jogáveis'
+                  : undefined
+              }
+              onClick={(e) => {
+                if (limiteAtingido) {
+                  e.preventDefault()
+                  toast.error(
+                    `Todas as ${limite} vaga(s) do seu plano estão ocupadas. Exclua uma carreira ou consulte seu plano para ampliar a cota.`,
+                  )
+                }
+              }}
             >
-              Consultar Meu Plano &rarr;
+              <Plus className="h-4 w-4" aria-hidden="true" /> Nova carreira
+            </Link>
+          </div>
+        </header>
+
+        {/* ================= Faixa de utilização do plano ================= */}
+        <div className="crs-plan-band">
+          <div className="crs-plan-cell">
+            <span className="crs-plan-cell__label">Total de carreiras ativas</span>
+            <span className="crs-plan-cell__value crs-plan-cell__value--accent">
+              {loading ? '…' : slotsLabel}
+            </span>
+            {!limiteIlimitado && (
+              <span
+                className="crs-slots"
+                role="img"
+                aria-label={`Ocupação: ${summaries.length} de ${limite} vagas`}
+              >
+                {slotDots.map((_, i) => (
+                  <span
+                    key={i}
+                    className={`crs-slots__slot ${
+                      i < summaries.length
+                        ? i < limite
+                          ? 'crs-slots__slot--filled'
+                          : 'crs-slots__slot--overflow'
+                        : ''
+                    }`}
+                  />
+                ))}
+              </span>
+            )}
+            <span
+              id="crs-limite-aviso"
+              className={
+                limiteAtingido
+                  ? 'crs-plan-cell__hint crs-plan-cell__hint--warn'
+                  : 'crs-plan-cell__hint'
+              }
+            >
+              {limiteAtingido
+                ? 'Todas as vagas do plano estão ocupadas — suas carreiras existentes continuam 100% jogáveis.'
+                : limiteIlimitado
+                  ? 'Cota de carreiras ilimitada para o seu perfil.'
+                  : 'Vagas disponíveis para novas carreiras neste plano.'}
+            </span>
+          </div>
+
+          <div className="crs-plan-cell">
+            <span className="crs-plan-cell__label">Cota do plano</span>
+            <span className="crs-plan-cell__value">
+              {plan ? `${plan}` : <span title="Cota provisória até a consulta do plano">—</span>}
+            </span>
+            <span className="crs-plan-cell__hint">
+              {limiteIlimitado
+                ? 'Limite de carreiras: ilimitado.'
+                : `Limite de ${limite} carreira(s) simultânea(s).`}
+              {hasActiveCourtesy ? ' Benefício por cortesia ativo.' : ''}
+            </span>
+            <Link to="/minha-conta/plano" className="crs-link">
+              Consultar Meu Plano →
             </Link>
           </div>
         </div>
-      </div>
 
-      {/* Conteúdo Principal */}
-      {loading ? (
-        <div className="flex flex-col items-center justify-center min-h-[40vh] gap-3">
-          <RefreshCw className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-sm font-mono text-muted-foreground">
-            Carregando perfis e dados de telemetria das suas carreiras...
-          </p>
-        </div>
-      ) : summaries.length === 0 ? (
-        /* Estado Vazio Amigável */
-        <div className="rounded-2xl border border-dashed border-border/60 bg-card/30 p-12 text-center space-y-5">
-          <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto text-primary">
-            <Trophy className="w-8 h-8" />
+        {/* ================= Seção SEUS SAVEGAMES ================= */}
+        <div className="crs-section-head">
+          <div>
+            <p className="crs-section-label">Seus savegames</p>
+            <h2 className="crs-section-title">Escolha uma carreira para continuar</h2>
           </div>
-          <div className="space-y-1 max-w-md mx-auto">
-            <h3 className="text-xl font-bold text-foreground">Nenhuma carreira encontrada</h3>
-            <p className="text-sm text-muted-foreground">
+          <span className="crs-section-count">
+            {loading ? '…' : `${summaries.length} carreira(s)`}
+          </span>
+        </div>
+
+        {/* ================= Conteúdo principal ================= */}
+        {loading ? (
+          <div className="crs-grid" aria-busy="true">
+            <span className="sr-only" role="status">
+              Carregando suas carreiras…
+            </span>
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="crs-skeleton-card" aria-hidden="true" />
+            ))}
+          </div>
+        ) : loadError ? (
+          <div className="crs-error" role="alert">
+            <AlertTriangle className="h-8 w-8" aria-hidden="true" />
+            <h3 className="crs-error__title">Não foi possível carregar suas carreiras</h3>
+            <p className="crs-error__text">
+              Houve um problema de comunicação com o servidor ao buscar a lista de carreiras. Suas
+              carreiras e seus dados continuam salvos — tente novamente.
+            </p>
+            <button
+              type="button"
+              className="crs-btn crs-btn--primary"
+              onClick={loadCareers}
+              disabled={refreshing}
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              {refreshing ? 'Tentando…' : 'Tentar novamente'}
+            </button>
+          </div>
+        ) : summaries.length === 0 ? (
+          <div className="crs-empty">
+            <span className="crs-empty__icon">
+              <Trophy className="h-7 w-7" aria-hidden="true" />
+            </span>
+            <h3 className="crs-empty__title">Nenhuma carreira encontrada</h3>
+            <p className="crs-empty__text">
               Você ainda não possui nenhuma carreira criada no APEX GP Manager. Inicie sua jornada
               agora mesmo e assuma o comando de uma equipe oficial!
             </p>
-          </div>
-          <Button
-            asChild
-            size="lg"
-            className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold shadow-lg shadow-primary/20"
-          >
-            <Link to="/carreira/nova">
-              <Plus className="w-4 h-4 mr-2" /> Iniciar Primeira Carreira
+            <span className="crs-empty__hint">
+              {limiteIlimitado
+                ? 'Cota de carreiras ilimitada para o seu perfil.'
+                : `Seu plano permite ${limite} carreira(s) simultânea(s).`}
+            </span>
+            <Link to="/carreira/nova" className="crs-btn crs-btn--primary">
+              <Plus className="h-4 w-4" aria-hidden="true" /> Iniciar primeira carreira
             </Link>
-          </Button>
-        </div>
-      ) : (
-        /* Grid de Cards de Carreiras */
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 min-w-0">
-          {summaries.map((item) => {
-            const {
-              career,
-              state,
-              isActive,
-              teamName,
-              teamCode,
-              engineName,
-              driver1Name,
-              driver2Name,
-              seasonYear,
-              currentRound,
-              totalRounds,
-              timeAgoText,
-            } = item
-            const isSaving = savingCareerId === career.id
-
-            return (
-              <div
-                key={career.id}
-                className={`relative rounded-2xl border p-6 backdrop-blur transition-all flex flex-col justify-between space-y-6 ${
-                  isActive
-                    ? 'border-primary/80 bg-card/80 ring-2 ring-primary/30 shadow-xl shadow-primary/10'
-                    : 'border-border/50 bg-card/50 hover:border-border hover:bg-card/70'
-                }`}
-              >
-                <div className="space-y-5">
-                  {/* Cabeçalho do Card */}
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex items-center gap-4">
-                      <img
-                        src={assetsResolver.teamEmblem(career.managed_team_id)}
-                        alt=""
-                        className="w-14 h-14 rounded-xl border border-border/50 bg-black/40 p-1 object-cover"
-                        onError={(e) => {
-                          e.currentTarget.src = assets.branding.logo
-                        }}
-                      />
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-mono font-bold uppercase tracking-wider text-primary">
-                            {teamCode}
-                          </span>
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono bg-secondary text-secondary-foreground border border-border/40">
-                            {career.universe_type}
-                          </span>
-                          {isActive && (
-                            <Badge className="bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-[10px] px-2 py-0 gap-1 font-bold">
-                              <CheckCircle2 className="w-3 h-3" /> CARREIRA ATIVA
-                            </Badge>
-                          )}
-                        </div>
-                        <h2 className="text-xl font-extrabold text-foreground tracking-tight mt-0.5">
-                          {career.name}
-                        </h2>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          Equipe: <strong className="text-foreground">{teamName}</strong> · Motor:{' '}
-                          {engineName}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Informações Esportivas e de Progresso */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    <div className="p-3 rounded-xl bg-black/30 border border-border/40">
-                      <span className="text-[10px] font-mono uppercase text-muted-foreground block flex items-center gap-1">
-                        <Calendar className="w-3 h-3 text-primary" /> Temporada
-                      </span>
-                      <span className="text-base font-bold text-foreground">{seasonYear}</span>
-                      <span className="text-[10px] font-mono text-muted-foreground block">
-                        Etapa {currentRound} de {totalRounds}
-                      </span>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-black/30 border border-border/40">
-                      <span className="text-[10px] font-mono uppercase text-muted-foreground block flex items-center gap-1">
-                        <Users className="w-3 h-3 text-primary" /> Pilotos Titulares
-                      </span>
-                      <span
-                        className="text-xs font-bold text-foreground block truncate"
-                        title={driver1Name}
-                      >
-                        1. {driver1Name}
-                      </span>
-                      <span
-                        className="text-xs font-bold text-foreground block truncate"
-                        title={driver2Name}
-                      >
-                        2. {driver2Name}
-                      </span>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-black/30 border border-border/40 col-span-2 sm:col-span-1">
-                      <span className="text-[10px] font-mono uppercase text-muted-foreground block flex items-center gap-1">
-                        <CarFront className="w-3 h-3 text-primary" /> Finanças & Caixa
-                      </span>
-                      <span className="text-base font-bold text-emerald-400">
-                        ${state ? (state.cash_balance / 1_000_000).toFixed(1) : '35.0'}M
-                      </span>
-                      <span className="text-[10px] font-mono text-muted-foreground block">
-                        Moral: {state?.team_morale ?? 75}%
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Rodapé do Card com Ações */}
-                <div className="pt-4 border-t border-border/40 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-1.5 text-xs font-mono text-muted-foreground">
-                    <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                    <span>
-                      Salvo: <strong>{timeAgoText}</strong>
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {/* Botão Deletar */}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openDeleteModal(item)}
-                      className="border-rose-500/30 text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 font-mono text-xs"
-                      title="Excluir carreira permanentemente"
-                    >
-                      <Trash2 className="w-3.5 h-3.5 mr-1" /> Deletar
-                    </Button>
-
-                    {/* Botão Salvar (touchCareerSave) */}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleTouchSave(career.id, career.name)}
-                      disabled={isSaving}
-                      className="border-border/60 hover:bg-card font-mono text-xs"
-                      title="Forçar atualização do timestamp de salvamento"
-                    >
-                      <Save className={`w-3.5 h-3.5 mr-1 ${isSaving ? 'animate-spin' : ''}`} />
-                      {isSaving ? 'Salvando...' : 'Salvar'}
-                    </Button>
-
-                    {/* Botão Salvar cópia local para viagem (OFFLINE-01A) */}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleSaveLocalCopy(career.id, career.name)}
-                      disabled={savingLocalCareerId === career.id}
-                      className="border-cyan-500/40 text-cyan-400 hover:bg-cyan-500/10 hover:text-cyan-300 font-mono text-xs"
-                      title="Salva uma cópia dos dados desta carreira no IndexedDB deste navegador"
-                    >
-                      <HardDrive
-                        className={`w-3.5 h-3.5 mr-1 ${
-                          savingLocalCareerId === career.id ? 'animate-pulse text-cyan-300' : ''
-                        }`}
-                      />
-                      {savingLocalCareerId === career.id
-                        ? 'Gravando local...'
-                        : 'Salvar cópia local para viagem'}
-                    </Button>
-
-                    {/* Botão Consultar cópia local (OFFLINE-02A) */}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleConsultLocalCopy(career.id)}
-                      className="border-success/40 text-success hover:bg-success/10 hover:text-success font-mono text-xs"
-                      title="Consulta a cópia local desta carreira sem internet (somente leitura)"
-                    >
-                      <Eye className="w-3.5 h-3.5 mr-1" />
-                      Consultar cópia local
-                    </Button>
-
-                    {/* Botão Preparar arquivos do aplicativo (OFFLINE-01B-B1) */}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleOpenPreparePackageModal}
-                      disabled={isPreparingPackage}
-                      className="border-indigo-500/40 text-indigo-400 hover:bg-indigo-500/10 hover:text-indigo-300 font-mono text-xs"
-                      title="Baixa e armazena os arquivos do aplicativo no Cache Storage deste dispositivo"
-                    >
-                      <Package
-                        className={`w-3.5 h-3.5 mr-1 ${isPreparingPackage ? 'animate-pulse text-indigo-300' : ''}`}
-                      />
-                      {isPreparingPackage
-                        ? 'Preparando arquivos...'
-                        : 'Preparar arquivos do aplicativo'}
-                    </Button>
-
-                    {/* Botão Carregar */}
-                    <Button
-                      size="sm"
-                      onClick={() => handleLoadCareer(career.id)}
-                      className={`font-bold font-mono text-xs ${
-                        isActive
-                          ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                          : 'bg-primary hover:bg-primary/90 text-primary-foreground'
-                      }`}
-                    >
-                      <Play className="w-3.5 h-3.5 mr-1" />
-                      {isActive ? 'Continuar' : 'Carregar'}
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Painel Informativo da Cópia Local (OFFLINE-01A) */}
-                {(() => {
-                  const offStatus = offlineStatuses[career.id]
-                  const meta = offStatus?.metadata
-                  if (!meta) {
-                    return (
-                      <div className="pt-2 border-t border-border/20 flex items-center justify-between text-[11px] font-mono text-muted-foreground/70">
-                        <span className="flex items-center gap-1.5">
-                          <HardDrive className="w-3 h-3" />
-                          Nenhuma cópia local persistida neste dispositivo.
-                        </span>
-                        <span>Revisão: —</span>
-                      </div>
-                    )
-                  }
-
-                  const formattedDate = new Date(meta.capturedAt).toLocaleString('pt-BR', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })
-
-                  return (
-                    <div className="pt-2.5 border-t border-border/30 space-y-1.5 text-[11px] font-mono">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-cyan-400 font-medium">
-                          <CheckCircle className="w-3.5 h-3.5 text-cyan-400" />
-                          <span>Cópia local gravada (Rev #{meta.localRevision})</span>
-                        </div>
-                        <span className="text-muted-foreground">
-                          Capturado: <strong>{formattedDate}</strong>
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground text-[10px]">
-                        <span>
-                          Temporada {meta.seasonYear} · Etapa {meta.currentRound}/{meta.totalRounds}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Database className="w-3 h-3 text-muted-foreground" />
-                          Registros: {meta.recordCounts.seasons} temp,{' '}
-                          {meta.recordCounts.season_events} ev, {meta.recordCounts.car_components}{' '}
-                          peças, {meta.recordCounts.proceduralDrivers} novatos
-                        </span>
-                      </div>
-
-                      {!meta.isComplete && meta.incompletionReasons && (
-                        <div className="flex items-start gap-1.5 text-amber-400 text-[10px] bg-amber-500/10 p-1.5 rounded border border-amber-500/20">
-                          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                          <span>Dados incompletos: {meta.incompletionReasons.join('; ')}</span>
-                        </div>
-                      )}
-
-                      {/* Status dos Arquivos do App no Cache Storage (OFFLINE-01B-B1) */}
-                      <div className="pt-1 flex items-center justify-between text-[10px] border-t border-border/20 text-muted-foreground">
-                        <span className="flex items-center gap-1.5">
-                          <Package className="w-3 h-3 text-indigo-400" />
-                          <span>Pacote do app:</span>
-                          {appPackageStatus?.isPrepared ? (
-                            <strong className="text-emerald-400">
-                              Armazenado ({appPackageStatus.cachedFilesCount} arquivos)
-                            </strong>
-                          ) : (
-                            <span className="text-muted-foreground/70">
-                              Não preparado neste dispositivo
-                            </span>
-                          )}
-                        </span>
-                        {appPackageStatus?.buildId && (
-                          <span className="text-[9px] font-mono text-muted-foreground/60">
-                            Build: {appPackageStatus.buildId}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })()}
-              </div>
-            )
-          })}
-        </div>
-      )}
+          </div>
+        ) : (
+          <div className="crs-grid">
+            {summaries.map((item) => (
+              <CareerCard
+                key={item.career.id}
+                item={item}
+                offlineStatus={offlineStatuses[item.career.id]}
+                appPackageStatus={appPackageStatus}
+                isSaving={savingCareerId === item.career.id}
+                isSavingLocal={savingLocalCareerId === item.career.id}
+                isPreparingPackage={isPreparingPackage}
+                teamsCatalog={teamsCatalog}
+                onLoad={handleLoadCareer}
+                onSave={handleTouchSave}
+                onSaveLocalCopy={(careerId) => handleSaveLocalCopy(careerId, item.career.name)}
+                onConsultLocalCopy={handleConsultLocalCopy}
+                onPreparePackage={handleOpenPreparePackageModal}
+                onDelete={openDeleteModal}
+              />
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Modal de Preparação dos Arquivos do Aplicativo (OFFLINE-01B-B1) */}
       <Dialog open={prepareModalOpen} onOpenChange={setPrepareModalOpen}>
@@ -910,6 +754,7 @@ export function CareersPage() {
                   onChange={(e) => setConfirmationInput(e.target.value)}
                   placeholder={careerToDelete.career.name}
                   className="bg-black/40 border-border/60 font-mono text-sm"
+                  autoComplete="off"
                   autoFocus
                 />
               </div>
@@ -945,7 +790,7 @@ export function CareersPage() {
                 </>
               ) : (
                 <>
-                  <Trash2 className="w-4 h-4 mr-2" /> Confirmar Exclusão
+                  <CheckCircle2 className="w-4 h-4 mr-2" /> Confirmar Exclusão
                 </>
               )}
             </Button>
