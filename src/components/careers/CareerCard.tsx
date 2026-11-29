@@ -10,7 +10,6 @@ import type { OfflineCareerStatus } from '@/services/offlineCareerService'
 import type { LocalAppPackageStatus } from '@/services/appPackageService'
 import { assetsResolver } from '@/services/assetsResolver'
 import { assets } from '@/lib/assets'
-import { APEX_RED } from '@/design-system/sportColors'
 
 /**
  * Mapa id de equipe → cor primária, construído pela página a partir do
@@ -19,7 +18,8 @@ import { APEX_RED } from '@/design-system/sportColors'
  */
 export type TeamsColorCatalog = Record<string, { corPrimaria?: string }>
 
-const APEX_RED_FALLBACK = APEX_RED ?? '#FF183B'
+/** Vermelho APEX canônico (token --ds-danger em tokens.css) — fallback da linha. */
+const APEX_RED_FALLBACK = '#FF183B'
 
 function resolveTeamColor(career: CareerSummary['career'], catalog: TeamsColorCatalog): string {
   const raw = catalog[career.managed_team_id]?.corPrimaria
@@ -76,36 +76,56 @@ export function CareerCard(props: CareerCardProps) {
     onDelete,
   } = props
 
-  const { career, state, isActive, teamName, teamCode, engineName, seasonYear, currentRound, totalRounds } = item
+  const {
+    career,
+    state,
+    isActive,
+    teamName,
+    teamCode,
+    engineName,
+    seasonYear,
+    currentRound,
+    totalRounds,
+  } = item
   const teamColor = resolveTeamColor(career, teamsCatalog)
-  const hasLocalCopy = Boolean(offlineStatus?.metadata)
 
   // ===== Painel CÓPIA LOCAL / MODO VIAGEM — estado real do mecanismo =====
+  // Estados: GRAVADA (verde) · SEM CÓPIA (amarelo) · EM PREPARAÇÃO (ciano) ·
+  // ERRO (vermelho) · Status indisponível (neutro, consulta falhou).
   let copyBadgeClass = 'crs-badge--neutral'
   let copyBadgeText = 'Status indisponível'
   const copyLines: Array<{ label: string; value: string }> = []
 
   const meta = offlineStatus?.metadata as OfflineMeta | undefined
-  if (meta) {
-    copyBadgeClass = 'crs-badge--success'
-    copyBadgeText = `GRAVADA · REV #${meta.localRevision}`
-    copyLines.push({
-      label: 'Última captura local',
-      value: formatCaptureDate(meta.capturedAt),
-    })
-    copyLines.push({
-      label: 'Revisão',
-      value: `#${meta.localRevision} · Temporada ${meta.seasonYear} · Etapa ${meta.currentRound}/${meta.totalRounds}`,
-    })
-    copyLines.push({
-      label: 'Armazenado',
-      value: `${meta.recordCounts?.seasons ?? 0} temporadas · ${meta.recordCounts?.season_events ?? 0} eventos · ${meta.recordCounts?.car_components ?? 0} peças · ${meta.recordCounts?.proceduralDrivers ?? 0} novatos`,
-    })
-    copyLines.push({
-      label: 'Integridade',
-      value: meta.isComplete ? 'Cópia completa' : 'Cópia incompleta',
-    })
-riod}
+  if (offlineStatus) {
+    if (meta) {
+      if (meta.isComplete) {
+        copyBadgeClass = 'crs-badge--success'
+        copyBadgeText = `GRAVADA · REV #${meta.localRevision}`
+      } else {
+        copyBadgeClass = 'crs-badge--danger'
+        copyBadgeText = 'ERRO'
+      }
+      copyLines.push({
+        label: 'Última captura local',
+        value: formatCaptureDate(meta.capturedAt),
+      })
+      copyLines.push({
+        label: 'Revisão',
+        value: `#${meta.localRevision} · Temporada ${meta.seasonYear} · Etapa ${meta.currentRound}/${meta.totalRounds}`,
+      })
+      copyLines.push({
+        label: 'Armazenado',
+        value: `${meta.recordCounts?.seasons ?? 0} temporadas · ${meta.recordCounts?.season_events ?? 0} eventos · ${meta.recordCounts?.car_components ?? 0} peças · ${meta.recordCounts?.proceduralDrivers ?? 0} novatos`,
+      })
+      copyLines.push({
+        label: 'Integridade',
+        value: meta.isComplete ? 'Cópia completa' : 'Cópia incompleta',
+      })
+    } else {
+      copyBadgeClass = 'crs-badge--warning'
+      copyBadgeText = 'SEM CÓPIA'
+    }
   }
   if (isSavingLocal) {
     copyBadgeClass = 'crs-badge--info'
@@ -119,6 +139,8 @@ riod}
     packageText = 'Pacote do aplicativo: não preparado neste dispositivo'
   }
 
+  const hasLocalCopy = Boolean(meta)
+
   return (
     <article
       className={`crs-card ${isActive ? 'crs-card--active' : ''}`}
@@ -126,7 +148,11 @@ riod}
     >
       {/* Identificação */}
       <header className="crs-card__ident">
-        <span className="crs-card__stripe" style={{ backgroundColor: teamColor }} aria-hidden="true" />
+        <span
+          className="crs-card__stripe"
+          style={{ backgroundColor: teamColor }}
+          aria-hidden="true"
+        />
         <img
           src={assetsResolver.teamEmblem(career.managed_team_id)}
           alt={`Emblema da equipe ${teamName}`}
@@ -174,8 +200,8 @@ riod}
         </div>
         <div className="crs-metric">
           <span className="crs-metric__label">Pilotos titulares</span>
-          <strong className="crs-metric__driver">{item.driver1Name}</strong>
-          <strong className="crs-metric__driver">{item.driver2Name}</strong>
+          <strong className="crs-metric__driver">{item.driver1Name || '—'}</strong>
+          <strong className="crs-metric__driver">{item.driver2Name || '—'}</strong>
         </div>
         <div className="crs-metric">
           <span className="crs-metric__label">Finanças &amp; caixa</span>
