@@ -85,6 +85,18 @@ export interface StandingsAccumResult {
   }>
   /** CAREER-02 §2.4: conflitos entre resultados oficiais da MESMA revisão. */
   conflicts: Array<{ round: number; session: 'RACE' | 'SPRINT'; detail: string }>
+  /**
+   * FASE 0.2-B1.1: sessões que PONTUARAM com integridade não comprovável. Os
+   * pontos entram (não se apaga histórico), mas a sessão fica pendente de
+   * reconciliação e a reconstrução não substitui classificação válida gravada.
+   */
+  reconciledResults: Array<{
+    eventId: string
+    round: number
+    session: 'RACE' | 'SPRINT'
+    reasons: string[]
+    ausentes: string[]
+  }>
 }
 
 export interface StandingsAccumCoverage {
@@ -105,6 +117,21 @@ export interface StandingsAccumCoverage {
     state: SessionExpectationState
   }>
   missingSessions: Array<{ round: number; session: 'RACE' | 'SPRINT'; reason: string }>
+  /**
+   * FASE 0.2-B1.1 — ESTADO DA RECONSTRUÇÃO (não é o mesmo que `complete`):
+   *   INTEGRO       todas as sessões esperadas pontuaram com identidade provada;
+   *   INVALIDO      há contradição provada (sessão faltante, resultado sinalizado,
+   *                 conflito de revisão ou classificação truncada);
+   *   RECONCILIACAO a cobertura fecha, mas a integridade NÃO é demonstrável
+   *                 (sessão sem participantes esperados / sem classificação).
+   * Reconstrução em RECONCILIACAO preserva e pontua o que existe, mas NÃO
+   * substitui classificação válida gravada.
+   */
+  state: SessionIntegrityStatus
+  /** Sessões que pontuaram com integridade não comprovável (reconciliação pendente). */
+  reconciledSessions: Array<{ round: number; session: 'RACE' | 'SPRINT'; reason: string }>
+  /** Sessões com contradição provada. */
+  invalidSessions: Array<{ round: number; session: 'RACE' | 'SPRINT'; reason: string }>
 }
 
 /**
@@ -123,6 +150,8 @@ export type SessionExpectationState =
   | 'SCHEDULED'
   | 'CANCELLED'
   | 'INVALID'
+  /** FASE 0.2-B1.1: artefato existe, mas a identidade não é demonstrável. */
+  | 'NOT_PROVABLE'
 
 /** Artefato mínimo de evento necessário para a agregação (testável sem banco). */
 export interface OfficialSeasonEventArtifact {
@@ -266,9 +295,28 @@ function synthesizeLegacyHomologatedResult(
 // nunca descartado em silêncio.
 export const MIN_CLASSIFICATION_ENTRIES = 1
 
+/**
+ * FASE 0.2-B1.1 (29/11/2026) — TRÊS ESTADOS DE INTEGRIDADE.
+ * `ok` é true para INTEGRO e para RECONCILIACAO (o resultado pontua, mas a
+ * integridade não é comprovável e a sessão fica marcada para reconciliação).
+ * `ok` é false SÓ quando há contradição PROVADA (INVALIDO).
+ */
+export type SessionIntegrityStatus = 'INTEGRO' | 'INVALIDO' | 'RECONCILIACAO'
+
 export interface OfficialResultIntegrity {
   ok: boolean
   reasons: string[]
+  status: SessionIntegrityStatus
+  /** Esperados que não aparecem na classificação (sem registro que os justifique). */
+  ausentes: string[]
+  /** Classificados que não estavam entre os participantes esperados da sessão. */
+  inesperados: string[]
+  /** Pilotos com mais de uma linha na classificação. */
+  duplicados: string[]
+  /** Ausências que TÊM registro justificante (DNS/DSQ/retirada/lesão) — não são erro. */
+  ausenciasJustificadas: string[]
+  /** FASE 0.2-B1.1: o que falta para PROVAR a integridade (não é contradição). */
+  pendencias: string[]
 }
 
 export function assessOfficialResultIntegrity(
@@ -279,12 +327,33 @@ export function assessOfficialResultIntegrity(
   opts?: {
     /** CAREER-02 §2.2: pilotos efetivamente esperados NAQUELA sessão (grid congelado). */
     expectedParticipants?: string[]
-    /** Fração mínima de participantes presentes para aceitar a classificação. */
+    /** Vínculo piloto→equipe esperado, para provar elegibilidade (não só presença). */
+    expectedTeamByDriver?: Record<string, string>
+    /** Registro que justifica a ausência de um esperado (DNS, DSQ, retirada, lesão). */
+    absenceRecords?: Record<string, string>
+    /** Registro que justifica a presença de quem não estava no grid (substituto). */
+    substitutionRecords?: Record<string, string>
+    /**
+     * OBSOLETO desde a FASE 0.2-B1.1 — mantido só por compatibilidade de chamada.
+     * O critério de fração mínima foi REMOVIDO: a integridade é decidida por
+     * identidade (esperados × oficiais), não por percentual.
+     */
     minCoverageRatio?: number
   },
 ): OfficialResultIntegrity {
   const reasons: string[] = []
-  if (!result) return { ok: false, reasons: ['AUSENTE'] }
+  if (!result) {
+    return {
+      ok: false,
+      reasons: ['AUSENTE'],
+      status: 'INVALIDO',
+      ausentes: [],
+      inesperados: [],
+      duplicados: [],
+      ausenciasJustificadas: [],
+      pendencias: [],
+    }
+  }
   if (result.status !== 'HOMOLOGATED') reasons.push(`STATUS_${String(result.status || 'VAZIO')}`)
 
   const cls = Array.isArray(result.classification) ? result.classification : []
@@ -321,25 +390,191 @@ export function assessOfficialResultIntegrity(
   if (!Number.isFinite(somaPontos) || somaPontos < 0) reasons.push('PONTOS_INCONSISTENTES')
 
   // ------------------------------------------------------------------
-  // CAREER-02 §2.2 — CLASSIFICAÇÃO TRUNCADA (29/11/2026)
+  // CAREER-02 §2.2 / FASE 0.2-B1.1 (29/11/2026) — INTEGRIDADE POR IDENTIDADE
   // ------------------------------------------------------------------
-  const esperados = opts?.expectedParticipants
-  if (Array.isArray(esperados) && esperados.length > 1) {
-    const presentes = new Set(
-      cls.map((raw) => String((raw as { driverId?: string }).driverId || '')).filter(Boolean),
-    )
-    const faltando = esperados.filter((id) => !presentes.has(String(id)))
-    const ratio = presentes.size / esperados.length
-    const minimo = opts?.minCoverageRatio ?? 0.5
-    if (ratio < minimo) {
-      reasons.push(
-        `CLASSIFICACAO_TRUNCADA_${presentes.size}_DE_${esperados.length}` +
-          (faltando.length ? `_AUSENTES:${faltando.slice(0, 6).join(',')}` : ''),
-      )
+  // FIM DO CRITÉRIO DE 50%. Não existe mais "fração mínima de participantes":
+  // a classificação é confrontada por IDENTIDADE com os participantes ESPERADOS
+  // daquela sessão. Cada linha é oficial, duplicada, inesperada ou ausente, e cada
+  // ausência precisa de um registro que a justifique.
+  //
+  // Registrado != classificado != elegível. Estar no grid não classifica; estar
+  // classificado não prova elegibilidade; a prova é a lista de esperados DA SESSÃO.
+  //
+  // TRÊS ESTADOS, que não são a mesma coisa:
+  //   INTEGRO       identidade comprovada (esperados = oficiais, sem duplicata,
+  //                 sem inesperado sem registro, sem ausência sem registro);
+  //   INVALIDO      contradição PROVADA (duplicata, vínculo divergente, ausência
+  //                 em conflito com o registro, posição repetida, truncamento
+  //                 comprovado contra o grid congelado);
+  //   RECONCILIACAO integridade NÃO COMPROVÁVEL (não há esperados para a sessão,
+  //                 ou o artefato não traz classificação). Falta de prova NÃO se
+  //                 converte em erro: só a contradição é INVALIDO.
+  const ident = auditSessionIdentity(result, opts)
+  reasons.push(...ident.reasons)
+
+  const statusFinal: SessionIntegrityStatus =
+    reasons.length > 0 ? 'INVALIDO' : ident.pendencias.length > 0 ? 'RECONCILIACAO' : 'INTEGRO'
+  return {
+    ok: statusFinal !== 'INVALIDO',
+    reasons: [...reasons, ...ident.pendencias],
+    status: statusFinal,
+    ausentes: ident.ausentes,
+    inesperados: ident.inesperados,
+    duplicados: ident.duplicados,
+    ausenciasJustificadas: ident.ausenciasJustificadas,
+    pendencias: ident.pendencias,
+  }
+}
+
+/**
+ * FASE 0.2-B1.1 — AUDITORIA DE IDENTIDADE DE UMA SESSÃO.
+ * Puro: não consulta nada, não grava nada. Recebe o artefato e o que se esperava
+ * dele e devolve o estado + as listas de quem faltou, sobrou, repetiu ou entrou
+ * sem registro. Exportada para a suíte (INT-01..09) exercitar sem banco.
+ */
+export interface SessionIdentityAudit {
+  status: SessionIntegrityStatus
+  reasons: string[]
+  pendencias: string[]
+  ausentes: string[]
+  inesperados: string[]
+  duplicados: string[]
+  ausenciasJustificadas: string[]
+}
+
+export function auditSessionIdentity(
+  result:
+    | {
+        status?: string
+        classification?: unknown[]
+        pointsDistributed?: Record<string, number>
+      }
+    | null
+    | undefined,
+  opts?: {
+    expectedParticipants?: string[]
+    /** Vínculo piloto→equipe esperado (grid congelado). Divergência é contradição. */
+    expectedTeamByDriver?: Record<string, string>
+    /** Motivo registrado de ausência por piloto (DNS, DSQ, retirada, lesão...). */
+    absenceRecords?: Record<string, string>
+    /** Pilotos que entraram na sessão com registro (substituto convocado, etc.). */
+    substitutionRecords?: Record<string, string>
+  },
+): SessionIdentityAudit {
+  const out: SessionIdentityAudit = {
+    status: 'INTEGRO',
+    reasons: [],
+    pendencias: [],
+    ausentes: [],
+    inesperados: [],
+    duplicados: [],
+    ausenciasJustificadas: [],
+  }
+  if (!result) {
+    out.status = 'RECONCILIACAO'
+    out.pendencias.push('AUSENTE')
+    return out
+  }
+
+  const cls = Array.isArray(result.classification) ? result.classification : []
+
+  // Sem classificação não há identidade a conferir. Sprint legítima que só tem
+  // `pointsDistributed` PONTUA (preservado), mas sozinha não prova integridade:
+  // o estado é RECONCILIACAO, nunca INTEGRO por omissão.
+  if (cls.length === 0) {
+    out.status = 'RECONCILIACAO'
+    out.pendencias.push('SEM_CLASSIFICACAO_PARA_CONFERIR_IDENTIDADE')
+    return out
+  }
+
+  const vistos = new Map<string, number>()
+  const posicoes = new Map<number, string>()
+  for (const raw of cls) {
+    const e = raw as {
+      driverId?: string
+      position?: number
+      teamId?: string
+      classificationStatus?: string
+    }
+    const id = String(e?.driverId || '')
+    if (!id) continue
+    vistos.set(id, (vistos.get(id) || 0) + 1)
+    const st = String(e?.classificationStatus || '').toUpperCase()
+    if (st !== 'VOIDED' && st !== 'EXCLUDED' && st !== 'DISQUALIFIED') {
+      const pos = Number(e?.position)
+      if (Number.isFinite(pos) && pos > 0) {
+        const jaTem = posicoes.get(pos)
+        if (jaTem && jaTem !== id) {
+          out.reasons.push(`POSICAO_REPETIDA_${pos}:${jaTem},${id}`)
+        } else {
+          posicoes.set(pos, id)
+        }
+      }
+    }
+  }
+  for (const [id, n] of vistos.entries()) {
+    if (n > 1) out.duplicados.push(id)
+  }
+  if (out.duplicados.length > 0) {
+    out.reasons.push(`DUPLICATA_NA_CLASSIFICACAO:${out.duplicados.slice(0, 6).join(',')}`)
+  }
+
+  const esperados = Array.isArray(opts?.expectedParticipants)
+    ? opts!.expectedParticipants!.map((x) => String(x)).filter(Boolean)
+    : null
+
+  if (!esperados) {
+    // Falta de prova não é erro: pontua e fica pendente de reconciliação.
+    out.status = 'RECONCILIACAO'
+    out.pendencias.push('SEM_PARTICIPANTES_ESPERADOS_PARA_A_SESSAO')
+    return out
+  }
+
+  const ausencias = opts?.absenceRecords || {}
+  const substituicoes = opts?.substitutionRecords || {}
+  const vinculos = opts?.expectedTeamByDriver || {}
+
+  for (const esperado of esperados) {
+    if (vistos.has(esperado)) continue
+    const motivo = ausencias[esperado]
+    if (motivo && String(motivo).trim()) {
+      out.ausenciasJustificadas.push(esperado)
+    } else {
+      out.ausentes.push(esperado)
     }
   }
 
-  return { ok: reasons.length === 0, reasons }
+  const setEsperados = new Set(esperados)
+  for (const id of vistos.keys()) {
+    if (!setEsperados.has(id) && !substituicoes[id]) out.inesperados.push(id)
+  }
+
+  // Vínculo piloto-equipe: a equipe do resultado tem de ser a do grid congelado.
+  for (const raw of cls) {
+    const e = raw as { driverId?: string; teamId?: string }
+    const id = String(e?.driverId || '')
+    const esperada = vinculos[id]
+    if (!id || !esperada) continue
+    const registrada = String(e?.teamId || '')
+    if (registrada && registrada !== String(esperada)) {
+      out.reasons.push(`VINCULO_DIVERGENTE:${id}:${registrada}!=${esperada}`)
+    }
+  }
+
+  if (out.ausentes.length > 0) {
+    // Truncamento COMPROVADO: esperado existe, não está na classificação e não há
+    // registro que justifique a ausência.
+    out.reasons.push(
+      `CLASSIFICACAO_TRUNCADA_${esperados.length - out.ausentes.length}_DE_${esperados.length}` +
+        `_AUSENTES:${out.ausentes.slice(0, 6).join(',')}`,
+    )
+  }
+  if (out.inesperados.length > 0) {
+    out.reasons.push(`INESPERADO_SEM_REGISTRO:${out.inesperados.slice(0, 6).join(',')}`)
+  }
+
+  out.status = out.reasons.length > 0 ? 'INVALIDO' : 'INTEGRO'
+  return out
 }
 
 /**
@@ -380,6 +615,12 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
      * detectar classificação truncada. Ex.: { 2: ['pil_0001', ...] }.
      */
     expectedParticipantsByRound?: Record<number, string[]>
+    /** FASE 0.2-B1.1: vínculo piloto→equipe por rodada (grid congelado). */
+    expectedTeamByDriverByRound?: Record<number, Record<string, string>>
+    /** FASE 0.2-B1.1: registro de ausência justificada por rodada e piloto. */
+    absenceRecordsByRound?: Record<number, Record<string, string>>
+    /** FASE 0.2-B1.1: registro de substituto convocado por rodada e piloto. */
+    substitutionRecordsByRound?: Record<number, Record<string, string>>
   },
 ): StandingsAccumResult {
   const resolvers = opts.resolvers || defaultResolvers
@@ -396,30 +637,57 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
   // ---------------------------------------------------------------------
   const revisaoDe = (r: unknown) =>
     Number((r as { sourceRevision?: number } | null)?.sourceRevision ?? 1)
-  const vigentePorEvento = new Map<string, OfficialSeasonEventArtifact>()
+  // FASE 0.2-B1.1 (29/11/2026) — SELEÇÃO DA REVISÃO VIGENTE POR SESSÃO.
+  // Antes a escolha era POR EVENTO e usava Math.max(revisão do GP, revisão da
+  // Sprint): uma Sprint v2 fazia o evento inteiro vencer a comparação e o GP v1
+  // era descartado junto — o GP perdia pontos por causa da revisão da Sprint.
+  // Agora GP e Sprint são selecionados INDEPENDENTEMENTE, cada um pela sua maior
+  // `sourceRevision`, e o evento vigente é montado com as duas versões vigentes.
+  const vigentePorEvento = new Map<
+    string,
+    {
+      base: OfficialSeasonEventArtifact
+      race?: { art: OfficialHomologatedResult | null; rev: number }
+      sprint?: { art: OfficialHomologatedResult | null; rev: number }
+    }
+  >()
   const conflitosPorSessao = new Map<string, Set<number>>()
   // Assinatura da revisao vigente por (rodada|sessao) — para achar conflito entre
   // EVENTOS DIFERENTES que representam a MESMA sessão oficial na MESMA revisão.
   const assinaturaPorSessao = new Map<string, string>()
   for (const ev of events) {
     const chave = ev.eventId || `${ev.round}`
-    const atual = vigentePorEvento.get(chave)
-    if (!atual) {
-      vigentePorEvento.set(chave, ev)
-      continue
+    let slot = vigentePorEvento.get(chave)
+    if (!slot) {
+      slot = { base: ev }
+      vigentePorEvento.set(chave, slot)
     }
-    const revNovo = Math.max(
-      revisaoDe(ev.results?.homologatedResult),
-      revisaoDe(ev.results?.homologatedSprintResult),
-    )
-    const revAtual = Math.max(
-      revisaoDe(atual.results?.homologatedResult),
-      revisaoDe(atual.results?.homologatedSprintResult),
-    )
-    if (revNovo > revAtual) vigentePorEvento.set(chave, ev)
+    const raceArt = ev.results?.homologatedResult ?? null
+    const sprintArt = ev.results?.homologatedSprintResult ?? null
+    if (raceArt) {
+      const rev = revisaoDe(raceArt)
+      if (!slot.race || rev > slot.race.rev) slot.race = { art: raceArt, rev }
+    }
+    if (sprintArt) {
+      const rev = revisaoDe(sprintArt)
+      if (!slot.sprint || rev > slot.sprint.rev) slot.sprint = { art: sprintArt, rev }
+    }
   }
 
-  const eventsVigentes = [...vigentePorEvento.values()]
+  const eventsVigentes: OfficialSeasonEventArtifact[] = [...vigentePorEvento.values()].map(
+    (slot) => ({
+      ...slot.base,
+      results: {
+        ...((slot.base.results || {}) as NonNullable<OfficialSeasonEventArtifact['results']>),
+        homologatedResult: slot.race
+          ? slot.race.art
+          : (slot.base.results?.homologatedResult ?? null),
+        homologatedSprintResult: slot.sprint
+          ? slot.sprint.art
+          : (slot.base.results?.homologatedSprintResult ?? null),
+      },
+    }),
+  )
   const sorted = [...eventsVigentes].sort((a, b) => a.round - b.round)
 
   // Conflito entre eventos distintos da mesma rodada+sessão na mesma revisão.
@@ -449,6 +717,7 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
   // CAREER-02 §3.2: contribuição já aplicada por chave de sessão oficial.
   const sessoesAplicadas = new Map<string, number>()
   const flaggedResults: StandingsAccumResult['flaggedResults'] = []
+  const reconciledResults: StandingsAccumResult['reconciledResults'] = []
   for (const ev of sorted) {
     const results = ev.results || null
     let race = results?.homologatedResult || null
@@ -473,8 +742,20 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
     // por assessOfficialResultIntegrity; inconsistência é SINALIZADA e não pontua.
     const integridadeRace = assessOfficialResultIntegrity(race, {
       expectedParticipants: opts.expectedParticipantsByRound?.[ev.round],
+      expectedTeamByDriver: opts.expectedTeamByDriverByRound?.[ev.round],
+      absenceRecords: opts.absenceRecordsByRound?.[ev.round],
+      substitutionRecords: opts.substitutionRecordsByRound?.[ev.round],
     })
     let raceValido = integridadeRace.ok
+    if (race && integridadeRace.status === 'RECONCILIACAO') {
+      reconciledResults.push({
+        eventId: ev.eventId,
+        round: ev.round,
+        session: 'RACE',
+        reasons: integridadeRace.reasons,
+        ausentes: integridadeRace.ausentes,
+      })
+    }
     if (race && !integridadeRace.ok) {
       flaggedResults.push({
         eventId: ev.eventId,
@@ -583,7 +864,19 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
     const sprint = results?.homologatedSprintResult || null
     const integridadeSprint = assessOfficialResultIntegrity(sprint, {
       expectedParticipants: opts.expectedParticipantsByRound?.[ev.round],
+      expectedTeamByDriver: opts.expectedTeamByDriverByRound?.[ev.round],
+      absenceRecords: opts.absenceRecordsByRound?.[ev.round],
+      substitutionRecords: opts.substitutionRecordsByRound?.[ev.round],
     })
+    if (sprint && integridadeSprint.status === 'RECONCILIACAO') {
+      reconciledResults.push({
+        eventId: ev.eventId,
+        round: ev.round,
+        session: 'SPRINT',
+        reasons: integridadeSprint.reasons,
+        ausentes: integridadeSprint.ausentes,
+      })
+    }
     if (sprint && !integridadeSprint.ok) {
       flaggedResults.push({
         eventId: ev.eventId,
@@ -740,6 +1033,8 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
 
   const expectedSessions: StandingsAccumCoverage['expectedSessions'] = []
   const missingSessions: StandingsAccumCoverage['missingSessions'] = []
+  const reconciledSessions: StandingsAccumCoverage['reconciledSessions'] = []
+  const invalidSessions: StandingsAccumCoverage['invalidSessions'] = []
 
   const avaliarSessao = (
     round: number,
@@ -759,8 +1054,11 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
 
     // Se HÁ artefato, avalia o artefato — nunca trata como "não disputada".
     if (!artefato) {
-      const naoDisputada =
-        !ev || statusEvento === 'SCHEDULED' || statusEvento === 'PENDING' || statusEvento === ''
+      // FASE 0.2-B1.1: o STATUS do evento é evidência própria. Evento SCHEDULED/
+      // PENDING é futuro mesmo dentro do marco — antes o modo calendário o tratava
+      // como "concluída sem resultado" e inflava a lista de sessões faltantes.
+      if (statusEvento === 'SCHEDULED' || statusEvento === 'PENDING') return 'SCHEDULED'
+      const naoDisputada = !ev || statusEvento === ''
       if (naoDisputada) {
         // Sem calendário não há como saber se deveria ter acontecido.
         if (!doCalendario) return 'SCHEDULED'
@@ -774,8 +1072,13 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
 
     const integ = assessOfficialResultIntegrity(artefato, {
       expectedParticipants: opts.expectedParticipantsByRound?.[round],
+      expectedTeamByDriver: opts.expectedTeamByDriverByRound?.[round],
+      absenceRecords: opts.absenceRecordsByRound?.[round],
+      substitutionRecords: opts.substitutionRecordsByRound?.[round],
     })
     if (!integ.ok) return 'INVALID'
+    // FASE 0.2-B1.1: pontua, mas a identidade não é demonstrável.
+    if (integ.status === 'RECONCILIACAO') return 'NOT_PROVABLE'
     return 'COMPLETED'
   }
 
@@ -839,6 +1142,27 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
     }
   }
 
+  // FASE 0.2-B1.1 — distribui cada sessão esperada na lista que corresponde ao
+  // seu estado. `missingSessions` continua sendo o que IMPEDE a persistência;
+  // `reconciledSessions` pontua e fica pendente; `invalidSessions` é contradição.
+  for (const sess of expectedSessions) {
+    const chave = `${sess.round}|${sess.session}`
+    const jaFaltante = missingSessions.some((m) => `${m.round}|${m.session}` === chave)
+    if (sess.state === 'NOT_PROVABLE') {
+      reconciledSessions.push({
+        round: sess.round,
+        session: sess.session,
+        reason: 'INTEGRIDADE_NAO_COMPROVAVEL',
+      })
+    } else if (sess.state === 'INVALID' && !jaFaltante) {
+      invalidSessions.push({
+        round: sess.round,
+        session: sess.session,
+        reason: 'RESULTADO_INVALIDO',
+      })
+    }
+  }
+
   const missingRounds: number[] = [...new Set(missingSessions.map((m) => m.round))].sort(
     (a, b) => a - b,
   )
@@ -874,6 +1198,14 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
     },
     coverage: {
       complete: sessoesFaltantes === 0 && conflitosResolvidos && flaggedResults.length === 0,
+      state:
+        sessoesFaltantes === 0 && conflitosResolvidos && flaggedResults.length === 0
+          ? reconciledSessions.length > 0
+            ? 'RECONCILIACAO'
+            : 'INTEGRO'
+          : 'INVALIDO',
+      reconciledSessions,
+      invalidSessions,
       expectedRounds,
       scoredRounds: scoredRoundList,
       missingRounds,
@@ -882,6 +1214,7 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
     },
     flaggedResults,
     conflicts,
+    reconciledResults,
   }
 }
 
@@ -1106,7 +1439,38 @@ export function isStandingsRebuildCoverageComplete(rebuilt: StandingsAccumResult
   if ((c.missingSessions || []).length > 0) return false
   if ((rebuilt.flaggedResults || []).length > 0) return false
   if ((rebuilt.conflicts || []).length > 0) return false
+  // FASE 0.2-B1.1: cobertura fechada em RECONCILIACAO NÃO autoriza SUBSTITUIR a
+  // classificação gravada. `applyRebuiltSeasonStandings` usa esta função como
+  // trava; então reconciliação não passa por aqui.
+  if ((c.reconciledSessions || []).length > 0) return false
+  if (c.state && c.state !== 'INTEGRO') return false
   return true
+}
+
+/**
+ * FASE 0.2-B1.1 — A RECONSTRUÇÃO PODE SER GRAVADA?
+ *
+ * `isStandingsRebuildCoverageComplete` responde "posso SUBSTITUIR a classificação
+ * válida?". Esta responde a outra pergunta, independente: "existe algo que prova
+ * que esta reconstrução está ERRADA?".
+ *
+ *   'SUBSTITUIR'    integridade demonstrada — grava por cima.
+ *   'RECONCILIAR'   nada contradiz os pontos, mas falta prova de integridade:
+ *                   os pontos históricos são PRESERVADOS e registrados como
+ *                   pendência; a classificação válida gravada NÃO é substituída.
+ *   'RECUSAR'       contradição provada — não grava nada, não apaga nada.
+ */
+export function classifyRebuildDecision(
+  rebuilt: StandingsAccumResult,
+): 'SUBSTITUIR' | 'RECONCILIAR' | 'RECUSAR' {
+  if (!rebuilt || !rebuilt.coverage) return 'RECUSAR'
+  const c = rebuilt.coverage
+  const faltando = (c.missingSessions || []).length > 0
+  const sinalizado = (rebuilt.flaggedResults || []).length > 0
+  const conflito = (rebuilt.conflicts || []).length > 0
+  if (!c.complete || faltando || sinalizado || conflito) return 'RECUSAR'
+  const reconciliando = (c.reconciledSessions || []).length > 0 || c.state === 'RECONCILIACAO'
+  return reconciliando ? 'RECONCILIAR' : 'SUBSTITUIR'
 }
 
 export async function rebuildSeasonStandingsFromOfficialResults(
@@ -1136,6 +1500,12 @@ export async function rebuildSeasonStandingsFromOfficialResults(
     upToRound?: number
     /** CAREER-02 §2.2: participantes esperados por rodada. */
     expectedParticipantsByRound?: Record<number, string[]>
+    /** FASE 0.2-B1.1: vínculo piloto→equipe por rodada. */
+    expectedTeamByDriverByRound?: Record<number, Record<string, string>>
+    /** FASE 0.2-B1.1: ausências justificadas por rodada. */
+    absenceRecordsByRound?: Record<number, Record<string, string>>
+    /** FASE 0.2-B1.1: substitutos convocados por rodada. */
+    substitutionRecordsByRound?: Record<number, Record<string, string>>
   },
 ): Promise<StandingsAccumResult> {
   const events = await pb
@@ -1217,6 +1587,9 @@ export async function rebuildSeasonStandingsFromOfficialResults(
     calendar: opts?.calendar,
     upToRound: opts?.upToRound,
     expectedParticipantsByRound: opts?.expectedParticipantsByRound,
+    expectedTeamByDriverByRound: opts?.expectedTeamByDriverByRound,
+    absenceRecordsByRound: opts?.absenceRecordsByRound,
+    substitutionRecordsByRound: opts?.substitutionRecordsByRound,
   })
 }
 
@@ -1229,19 +1602,46 @@ export async function applyRebuiltSeasonStandings(
   careerId: string,
   season: SeasonRecord,
   opts?: { receiptKey?: string },
-): Promise<StandingsAccumResult & { receiptKey: string | null; persisted: boolean }> {
+): Promise<
+  StandingsAccumResult & {
+    receiptKey: string | null
+    persisted: boolean
+    decision?: 'SUBSTITUIR' | 'RECONCILIAR' | 'RECUSAR'
+  }
+> {
   const rebuilt = await rebuildSeasonStandingsFromOfficialResults(careerId, season)
   if (rebuilt.unresolvedIdentities.length > 0) {
     throw new Error(
       `UNRESOLVED_IDENTITY: ${JSON.stringify(rebuilt.unresolvedIdentities.slice(0, 10))}`,
     )
   }
-  if (!isStandingsRebuildCoverageComplete(rebuilt)) {
-    // STANDINGS-ACCUM-COVERAGE-01/§2.4: NUNCA persistir reconstrução incompleta.
+  // FASE 0.2-B1.1 — DECISÃO EM TRÊS ESTADOS, sem apagar histórico.
+  //
+  //  · SUBSTITUIR  integridade provada: grava por cima (comportamento original).
+  //  · RECONCILIAR nada contradiz os pontos, mas não há prova de identidade:
+  //                NÃO sobrescreve a classificação gravada (que é válida até prova
+  //                em contrário) e devolve a reconstrução marcada como pendente.
+  //                Nem os pontos do banco nem os reconstruídos se perdem: os do
+  //                banco seguem gravados, os reconstruídos vêm no retorno.
+  //  · RECUSAR     contradição provada: erro, nada é gravado nem apagado.
+  const decisao = classifyRebuildDecision(rebuilt)
+  if (decisao === 'RECUSAR') {
     throw new Error(
       `STANDINGS_COVERAGE_INCOMPLETE: sessões ausentes: ${rebuilt.coverage.missingRounds.join(', ')}; ` +
         `sinalizadas: ${rebuilt.flaggedResults.length}; conflitos: ${rebuilt.conflicts.length}`,
     )
+  }
+  if (decisao === 'RECONCILIAR') {
+    console.warn(
+      '[STANDINGS-ACCUM] Reconstrução em RECONCILIACAO: classificação gravada preservada, ' +
+        `pendências=${JSON.stringify(rebuilt.coverage.reconciledSessions)}`,
+    )
+    return {
+      ...rebuilt,
+      receiptKey: null,
+      persisted: false,
+      decision: decisao,
+    }
   }
 
   await pb.collection('seasons').update<SeasonRecord>(season.id, {
