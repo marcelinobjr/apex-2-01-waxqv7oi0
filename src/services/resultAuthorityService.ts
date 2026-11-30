@@ -14,6 +14,12 @@
  * de dados brutos ou do motor de corrida.
  */
 
+import {
+  computeDriverPoints,
+  FIA_2026_SCORING_POLICY,
+  type ScoringPolicy,
+} from './scoringPolicyService'
+
 export type OfficialHomologationStatus = 'PENDING' | 'OFFICIAL' | 'HOMOLOGATED' | 'VOIDED'
 
 export type OfficialSessionType = 'SPRINT' | 'QUALIFYING' | 'RACE'
@@ -128,6 +134,25 @@ export interface HomologationParams {
   idempotencyKeyOverride?: string
   isSuspendedTermination?: boolean
   overridePointsDistributed?: Record<string, number>
+  /**
+   * ENTREGA-01: política de pontuação da temporada.
+   *
+   * OPCIONAL por contrato, de propósito. Quem não passa nada continua recebendo
+   * exatamente a tabela FIA histórica — é assim que as carreiras existentes
+   * mantêm a pontuação intacta sem nenhuma migração.
+   */
+  scoringPolicy?: ScoringPolicy
+  /** ENTREGA-01: piloto que fez a pole (para o bônus de pole, quando habilitado). */
+  poleSitterDriverId?: string
+  /**
+   * ENTREGA-01: dados da prova interrompida sem retomada.
+   * Ausente = prova normal, tabela cheia.
+   */
+  suspendedRace?: {
+    completedLaps: number
+    scheduledLaps: number
+    greenLapsCompleted: number
+  }
 }
 
 /**
@@ -326,6 +351,10 @@ export function homologateOfficialResult(params: HomologationParams): {
   const isSprint = sessionType === 'SPRINT'
   const isRace = sessionType === 'RACE'
 
+  // ENTREGA-01: política efetiva desta apuração.
+  // Sem `scoringPolicy` explícita, vale a FIA 2026 — o comportamento histórico.
+  const effectivePolicy: ScoringPolicy = params.scoringPolicy || FIA_2026_SCORING_POLICY
+
   const classification: OfficialResultEntry[] = finalRanked.map((item, index) => {
     const position = index + 1
     const lapsCompleted =
@@ -346,21 +375,27 @@ export function homologateOfficialResult(params: HomologationParams): {
       // Piloto NC não recebe pontos de classificação mesmo se houver override de pontuação
       points = classified ? overridePointsDistributed[item.driverId] : 0
     } else if (classified && !isSuspendedTermination) {
-      if (isSprint) {
-        // Sprint: Top 8
-        if (position <= 8) {
-          points = FIA_SPRINT_POINTS[position - 1] || 0
-        }
-      } else if (isRace) {
-        // GP Principal: Top 10 + 1 ponto extra para melhor volta se no top 10
-        if (position <= 10) {
-          points = FIA_RACE_POINTS[position - 1] || 0
-          if (fastestLap && fastestLap.driverId === item.driverId) {
-            hasFastestBonus = true
-            points += 1
-          }
-        }
-      }
+      // ENTREGA-01 — APURAÇÃO POR POLÍTICA.
+      //
+      // Antes: dois blocos fixos com `FIA_SPRINT_POINTS` e `FIA_RACE_POINTS`.
+      // Agora: `computeDriverPoints` lê a política da temporada, que traz as
+      // tabelas de GP e Sprint, os bônus de pole e de volta rápida (0 = off) e
+      // as faixas de prova interrompida.
+      //
+      // Quando `scoringPolicy` não é passada, a política é a FIA 2026 — que é
+      // EXATAMENTE o que estes dois blocos faziam (GP 25..1, Sprint 8..1, +1 de
+      // volta rápida dentro do Top 10, sem bônus de pole). Nenhuma carreira
+      // existente muda de pontuação por causa desta troca.
+      const awarded = computeDriverPoints(effectivePolicy, {
+        sessionType: isSprint ? 'SPRINT' : 'RACE',
+        position,
+        classified,
+        isPoleSitter: params.poleSitterDriverId === item.driverId,
+        isFastestLap: Boolean(fastestLap && fastestLap.driverId === item.driverId),
+        suspended: params.suspendedRace,
+      })
+      points = awarded.points
+      hasFastestBonus = awarded.fastestLapBonus > 0
     }
 
     if (!overridePointsDistributed && points > 0) {

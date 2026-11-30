@@ -2950,7 +2950,23 @@ export const teamManagementService = {
     const { homologateOfficialResult } = await import('./resultAuthorityService')
     const existingHomologated = (currentEvent.results as any)?.homologatedResult || null
 
+    // ENTREGA-01: a pontuação desta apuração vem do regulamento CONGELADO da
+    // carreira, não de constante de código. `resolveScoringPolicy` devolve a
+    // FIA 2026 quando o snapshot não tem política — logo carreiras antigas
+    // continuam pontuando exatamente como antes.
+    const { resolveScoringPolicy } = await import('./scoringPolicyService')
+    const eventScoringPolicy = resolveScoringPolicy(
+      (career as unknown as { rules_frozen?: unknown }).rules_frozen,
+    )
+
     const { homologatedResult } = homologateOfficialResult({
+      scoringPolicy: eventScoringPolicy,
+      poleSitterDriverId: (() => {
+        const grid = (
+          simResult as unknown as { qualifying?: { startingGrid?: Array<{ driverId: string }> } }
+        )?.qualifying?.startingGrid
+        return grid && grid.length > 0 ? grid[0].driverId : undefined
+      })(),
       careerId: career.id,
       eventId: currentEvent.id,
       seasonId: season.id,
@@ -3402,7 +3418,17 @@ export const teamManagementService = {
     const activeExistingHomologated =
       existingHomologated && existingHomologated.status === 'VOIDED' ? null : existingHomologated
 
+    // ENTREGA-01: mesma política congelada da carreira, aplicada também neste
+    // caminho de fechamento. Sem isso, simulação automática e corrida interativa
+    // poderiam pontuar diferente — que é justamente o que a entrega precisa
+    // garantir que NÃO acontece.
+    const { resolveScoringPolicy } = await import('./scoringPolicyService')
+    const eventScoringPolicy = resolveScoringPolicy(
+      (career as unknown as { rules_frozen?: unknown }).rules_frozen,
+    )
+
     const { homologatedResult } = homologateOfficialResult({
+      scoringPolicy: eventScoringPolicy,
       careerId: career.id,
       eventId: currentEvent.id,
       seasonId: season.id,

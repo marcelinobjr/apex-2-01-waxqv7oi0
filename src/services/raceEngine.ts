@@ -20,6 +20,11 @@ import {
   type Driver,
 } from '@/data/game'
 import { canonicalDriversRawData } from '@/data/driversData'
+import {
+  computeDriverPoints,
+  FIA_2026_SCORING_POLICY,
+  type ScoringPolicy,
+} from '@/services/scoringPolicyService'
 import type { CareerRecord, CareerStateRecord, FrozenTeamConfig } from '@/services/career'
 import type { CarComponentRecord } from '@/services/teamManagement'
 import { getTeamCurrentCarBaseline } from '@/services/aiTeamAnnualDevService'
@@ -644,6 +649,11 @@ export function simulateRace(
     car1?: CarSetupConfig
     car2?: CarSetupConfig
   },
+  /**
+   * ENTREGA-01: política de pontuação da temporada.
+   * Opcional — sem ela vale a FIA 2026, que é o comportamento histórico.
+   */
+  policy?: ScoringPolicy,
 ): RaceSimulationResult['race'] {
   const rng = createRNG(`RACE_${seed}`)
   const totalLaps = circuit.voltas || 50
@@ -995,8 +1005,13 @@ export function simulateRace(
   const finalClassification = [...finishedList, ...dnfList]
   const winnerTime = finishedList[0]?.totalAccumulatedTimeS || 0
 
-  // Tabela FIA oficial de pontos (Posições 1 a 10)
-  const fiaPointsScale = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]
+  // ENTREGA-01 — TABELA DE PONTOS POR POLÍTICA.
+  //
+  // Antes: `const fiaPointsScale = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]`, fixa.
+  // Agora: vem da política da temporada. Sem política explícita, é a FIA 2026 —
+  // exatamente aquela lista. A ordem e o formato de `results` não mudam.
+  const scoringPolicy = policy || FIA_2026_SCORING_POLICY
+  const fiaPointsScale = scoringPolicy.gpPoints
 
   // DEAD-HEAT-01 (20/11/2026) — Art. 7.1 das Regras Desportivas da FIA:
   // "Prizes and points awarded for all the positions of Competitors who tie, will
@@ -1032,11 +1047,18 @@ export function simulateRace(
       pts = soma / grupo.length
     }
 
-    // Ponto extra pela volta mais rápida apenas se terminar no top 10
-    const hasFastestBonus = isTop10 && d.comp.driverId === raceFastestLap.driverId
-    if (hasFastestBonus) {
-      pts += 1
-    }
+    // ENTREGA-01: bônus de volta rápida por POLÍTICA (0 = desabilitado).
+    // O bloco de empate acima (DEAD-HEAT-01) continua dividindo a BASE entre os
+    // empatados; aqui somamos apenas o bônus do piloto que o conquistou.
+    // Comportamento histórico preservado: FIA concede 1 ponto, só dentro do Top 10.
+    const awarded = computeDriverPoints(scoringPolicy, {
+      sessionType: 'RACE',
+      position: pos,
+      classified: isTop10,
+      isFastestLap: d.comp.driverId === raceFastestLap.driverId,
+    })
+    const hasFastestBonus = awarded.fastestLapBonus > 0
+    pts += awarded.fastestLapBonus
 
     const gap =
       d.status === 'FINISHED' ? Math.round((d.totalAccumulatedTimeS - winnerTime) * 1000) / 1000 : 0
@@ -1088,6 +1110,8 @@ export function simulateFullGrandPrix(
     car2?: CarSetupConfig
   },
   customStartingGrid?: QualifyingDriverResult[],
+  /** ENTREGA-01: política de pontuação da temporada (opcional). */
+  scoringPolicy?: ScoringPolicy,
 ): RaceSimulationResult {
   const gpSeed = `${career.master_seed || 'APEX'}_Y${seasonYear}_R${round}`
   const competitors = buildCompetitorsList(career, managedComponents)
@@ -1106,7 +1130,14 @@ export function simulateFullGrandPrix(
   }
 
   // 2. Simular corrida
-  const race = simulateRace(competitors, qualifying.startingGrid, circuit, gpSeed, playerSetups)
+  const race = simulateRace(
+    competitors,
+    qualifying.startingGrid,
+    circuit,
+    gpSeed,
+    playerSetups,
+    scoringPolicy,
+  )
 
   return {
     circuit,

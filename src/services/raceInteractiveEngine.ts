@@ -9,6 +9,11 @@
  */
 
 import { createRNG } from './raceEngine'
+import {
+  computeDriverPoints,
+  FIA_2026_SCORING_POLICY,
+  type ScoringPolicy,
+} from './scoringPolicyService'
 // RACE-START-01 (fase 2 do APEX-RACE-03): modelo de largada extraído da relargada.
 import { simulateRaceStart } from './raceStartService'
 // RACE-OVERTAKE-01 (fase 3 do APEX-RACE-03): disputa de posição como evento.
@@ -4638,7 +4643,13 @@ export function buildSprintRaceResultData(
   state: InteractiveRaceSessionState,
   circuit: Circuit,
   round: number,
+  /**
+   * SPRINT-POLICY-01 (ENTREGA-01): política de pontuação da temporada.
+   * Opcional: sem ela vale a FIA 2026, que é o comportamento histórico.
+   */
+  scoringPolicy?: ScoringPolicy,
 ): import('@/services/weekendModel').SprintRaceResultData {
+  const sprintPolicy = scoringPolicy || FIA_2026_SCORING_POLICY
   const finishedList = state.drivers
     .filter((d) => d.status === 'FINISHED')
     .sort((a, b) => a.totalAccumulatedTimeS - b.totalAccumulatedTimeS)
@@ -4661,11 +4672,19 @@ export function buildSprintRaceResultData(
   const results: import('@/services/weekendModel').SprintDriverResult[] = finalClassification.map(
     (d, index) => {
       const pos = index + 1
-      const isTop8 = pos <= 8 && d.status === 'FINISHED'
-      const pts = isTop8 ? FIA_SPRINT_POINTS_SCALE[pos - 1] : 0
+      // SPRINT-POLICY-01 (ENTREGA-01): a tabela da Sprint passa a vir da política
+      // da temporada, não de uma constante. Sem política explícita a função usa
+      // a FIA 2026 — idêntica ao `FIA_SPRINT_POINTS_SCALE` que estava aqui.
+      const awarded = computeDriverPoints(sprintPolicy, {
+        sessionType: 'SPRINT',
+        position: pos,
+        classified: d.status === 'FINISHED',
+      })
+      const pts = awarded.points
       if (pts > 0) {
         pointsDistributed[d.driverId] = pts
       }
+      const isTop8 = pts > 0
       const gap =
         d.status === 'FINISHED'
           ? Math.round((d.totalAccumulatedTimeS - winnerTime) * 1000) / 1000
