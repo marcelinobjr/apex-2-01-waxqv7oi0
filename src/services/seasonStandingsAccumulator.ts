@@ -928,9 +928,31 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
         const linha = sprintClassification.find((c) => String(c.driverId) === driverId)
         return Number(linha?.position) || 0
       }
-      for (const [driverId, pts] of Object.entries(sprintPoints)) {
-        const earned = Number(pts) || 0
-        if (earned <= 0) continue
+      // SPRINT-CONSTRUCTORS-01 (30/11/2026) — MEDIDO na HOMOLOG-01 (Shanghai).
+      //
+      // Antes: o laço era `for (const [driverId, pts] of Object.entries(sprintPoints))`
+      // com `if (earned <= 0) continue`. Ou seja, só entrava quem PONTUOU na Sprint.
+      // Consequência medida: o Mundial de Pilotos somava 240 (GP1 102 + GP2 102 +
+      // Sprint 36) e o de Construtores somava 204 — faltavam exatamente os 36 da
+      // Sprint, porque duas equipes não pontuaram nela e outras pontuaram menos que
+      // o total.
+      //
+      // Correção: iterar pela CLASSIFICAÇÃO da Sprint (todo participante), não pelo
+      // mapa de pontos. Quem não pontuou entra com 0 e a equipe conta na tabela,
+      // igual à regra já aplicada ao GP (CONSTRUCTORS-ZERO-POINTS-01).
+      // A soma dos pontos não muda: quem tinha 0 continua somando 0.
+      const sprintRows = sprintClassification.length
+        ? sprintClassification.map((c) => ({
+            driverId: String(c.driverId || ''),
+            pts: Number(sprintPoints[String(c.driverId || '')]) || 0,
+          }))
+        : Object.entries(sprintPoints).map(([driverId, pts]) => ({
+            driverId,
+            pts: Number(pts) || 0,
+          }))
+      for (const { driverId, pts } of sprintRows) {
+        const earned = pts
+        if (!driverId) continue
         const teamRef = driverTeamByRound.get(driverId) || {
           teamId: '',
           teamName: '',
