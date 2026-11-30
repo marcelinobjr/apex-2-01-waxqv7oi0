@@ -831,7 +831,25 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
       const pts = Number(entry?.points) || 0
       const isWinner = race.winnerDriverId === driverId
       const isPodium = (race.podiumDriverIds || []).includes(driverId)
-      if (pts > 0 || isWinner || isPodium) {
+      // CONSTRUCTORS-ZERO-POINTS-01 (30/11/2026) — MEDIDO na HOMOLOG-01.
+      //
+      // Antes: `if (pts > 0 || isWinner || isPodium)`. Só entrava no mapa a equipe
+      // que PONTUAVA (ou vencia/subia ao pódio). Com um GP, isso deixava o Mundial
+      // de Construtores com 9 equipes em vez das 11 do grid: Audi e Cadillac, que
+      // zeraram na Austrália, desapareciam da tabela.
+      //
+      // A tabela de construtores deve listar TODAS as equipes participantes da
+      // temporada, inclusive com zero pontos — é assim no regulamento e é o que o
+      // dono espera ver. A equipe que correu está em `driverTeamByRound`, que já
+      // vem do resultado oficial da rodada; logo o laço já é a lista de quem
+      // participou.
+      //
+      // O que continua barrado: equipe EXTERNA ao campeonato — a checagem
+      // `isTeamEligibleForSeason` abaixo segue rejeitando e registrando. Não se
+      // inclui time de fora; inclui-se time de dentro que não pontuou.
+      void isWinner
+      void isPodium
+      {
         if (
           resolvers.isTeamEligibleForSeason &&
           !resolvers.isTeamEligibleForSeason(teamRef.teamId)
