@@ -69,6 +69,31 @@ export function reconcileOrphanDecisions(
   const pendingDecisions = state.pendingDecisions.map((pd) => {
     if (pd.resolved) return pd
     const driver = driverById.get(pd.driverId)
+    // INCIDENT-ALERT-LOCK-01 (30/11/2026): decisão sem NENHUMA opção acionável é
+    // puramente informativa (ex.: INCIDENT_ALERT "BYR rodou no Setor 2"). Ela não
+    // tem como ser resolvida pela interface, então ou bloqueia a prova para
+    // sempre ou se acumula uma por incidente. Aqui ela é ENCERRADA como
+    // informativa (o rádio já registra o incidente), sem ação operacional.
+    const semOpcaoAcionavel = (pd.options || []).length === 0
+    if (semOpcaoAcionavel && !pd.resolved) {
+      closedDecisionIds.push(pd.id)
+      radioMessages.push({
+        id: `rad_reconcile_info_${pd.id}`,
+        lap: state.currentSimulatedLap,
+        channel: driver?.carIndex === 2 ? 'driver2' : 'driver1',
+        driverId: pd.driverId,
+        speaker: 'SYSTEM',
+        text: `${pd.driverShort}: ${pd.title} — aviso registrado, sem ação necessária nos boxes.`,
+        severity: 'info',
+        timestamp: new Date().toISOString(),
+      })
+      return {
+        ...pd,
+        resolved: true,
+        resolvedAt: new Date().toISOString(),
+        chosenOptionId: 'AUTO_CLOSED_INFORMATIONAL',
+      }
+    }
     if (!isDriverInactive(driver)) return pd
     closedDecisionIds.push(pd.id)
     radioMessages.push({
@@ -200,6 +225,19 @@ export function getBlockingDecision(
     if (pd.resolved) continue
     const driver = driverById.get(pd.driverId)
     if (!driver || driver.status !== 'FINISHED') continue // órfã/DNF: nunca bloqueia
+    // INCIDENT-ALERT-LOCK-01 (30/11/2026) — MEDIDO na HOMOLOG-01, Suzuka, volta 6.
+    //
+    // DEFEITO: uma decisão INCIDENT_ALERT nasce do motor SEM `options` (é
+    // informativa: "BYR rodou no Setor 2 e retornou à pista"). Mesmo assim ela
+    // chegava aqui e era devolvida como bloqueante, porque o predicado só olhava
+    // `resolved` e o status do piloto. Resultado medido: Play/1x/2x/4x/FIM
+    // desabilitados na volta 6/53 e NENHUM painel abrindo — a tela ficava travada
+    // sem oferecer saída, exatamente o sintoma relatado pelo dono.
+    //
+    // REGRA: só bloqueia a decisão que o jogador PODE resolver. Sem opção
+    // acionável não há decisão a tomar — logo não há motivo para parar a prova.
+    const hasActionableOption = (pd.options || []).length > 0
+    if (!hasActionableOption) continue
     return pd
   }
   return null
