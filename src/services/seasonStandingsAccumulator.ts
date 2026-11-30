@@ -1508,9 +1508,52 @@ export async function rebuildSeasonStandingsFromOfficialResults(
     substitutionRecordsByRound?: Record<number, Record<string, string>>
   },
 ): Promise<StandingsAccumResult> {
-  const events = await pb
-    .collection('season_events')
-    .getFullList<SeasonEventRecord>({ filter: `season_id = "${season.id}"`, sort: 'round' })
+  // STANDINGS-RETRY-01 (30/11/2026) — MEDIDO NA HOMOLOG-01.
+  //
+  // No fechamento do GP da Austrália, a reconstrução do Mundial morreu com
+  // "Too Many Requests" e o fechamento caiu em RECONCILIAR, preservando a tabela
+  // anterior (zerada). A pendência foi gravada em `standingsReconcilePending`.
+  //
+  // CAUSA: esta leitura, a de `season_events`, era a ÚNICA do caminho de
+  // reconstrução sem proteção de nova tentativa. A consulta de recibos já tinha
+  // o seu laço (`queryOfficialReceiptsWithRetry`); esta não tinha nenhum. Um 429
+  // aqui derrubava a reconstrução inteira.
+  //
+  // A correção REUSA o mesmo mecanismo já existente no arquivo, sem criar outro:
+  // mesmos status repetíveis, mesmas tentativas e mesmo `extractRetryAfterMs`.
+  //
+  // A proteção NÃO relaxa integridade: se esgotar as tentativas, o erro sobe e o
+  // chamador continua aplicando a regra de preservar a classificação anterior e
+  // registrar a pendência. Nada é aprovado por falta de prova.
+  let events: SeasonEventRecord[]
+  {
+    let lastEventsErr: unknown
+    events = []
+    for (let attempt = 1; attempt <= STANDINGS_ACCUM_MAX_ATTEMPTS; attempt++) {
+      try {
+        events = await pb.collection('season_events').getFullList<SeasonEventRecord>({
+          filter: `season_id = "${season.id}"`,
+          sort: 'round',
+        })
+        lastEventsErr = null
+        break
+      } catch (err) {
+        lastEventsErr = err
+        const status = extractHttpStatus(err)
+        const isLastAttempt = attempt === STANDINGS_ACCUM_MAX_ATTEMPTS
+        if (isLastAttempt || status === null || !RETRYABLE_HTTP_STATUS.has(status)) {
+          throw err
+        }
+        const waitMs = extractRetryAfterMs(err) ?? Math.min(500 * attempt * attempt, 4000)
+        console.warn(
+          `[STANDINGS-ACCUM] Leitura de eventos falhou (status ${status}). Tentativa ${attempt}/${STANDINGS_ACCUM_MAX_ATTEMPTS} — aguardando ${waitMs}ms antes de retentar.`,
+        )
+        if (retryWaitOverride) await retryWaitOverride(waitMs)
+        else await new Promise((resolve) => setTimeout(resolve, waitMs))
+      }
+    }
+    if (lastEventsErr) throw lastEventsErr
+  }
 
   // STANDINGS-RECEIPT-FILTER-01 (13/11/2026): o filtro procurava o trecho
   // `RACE_OFFICIAL_<seasonId>_R` com `~` (LIKE), mas a chave REAL gravada é

@@ -126,9 +126,37 @@ export function SeasonPage() {
     }
   }
 
+  // STANDINGS-RECOVERY-01 (30/11/2026): ao abrir a temporada, se o fechamento
+  // anterior deixou uma pendência de classificação (falha transitória na
+  // reconstrução do Mundial), tenta reprocessar UMA vez. Não repete o fechamento
+  // da corrida: só reescreve as duas tabelas a partir dos artefatos homologados.
+  //
+  // Silencioso por desenho: se não houver pendência, não faz nada; se ainda
+  // falhar, mantém a pendência e a tela segue funcionando.
+  const [recuperouClassificacao, setRecuperouClassificacao] = useState(false)
   useEffect(() => {
     loadData()
   }, [])
+
+  useEffect(() => {
+    if (recuperouClassificacao || !career) return
+    setRecuperouClassificacao(true)
+    void (async () => {
+      try {
+        const { recuperarClassificacaoPendente } =
+          await import('@/services/standingsRecoveryService')
+        const r = await recuperarClassificacaoPendente(career.id)
+        if (r.tentou && r.limpouPendencia) {
+          toast.success(`Classificação recuperada: ${r.drivers} pilotos · ${r.totalPontos} pts`)
+          await loadData()
+        } else if (r.tentou) {
+          console.warn('[STANDINGS-RECOVERY-01] pendência mantida:', r.motivo)
+        }
+      } catch (err) {
+        console.warn('[STANDINGS-RECOVERY-01] recuperação não executada:', err)
+      }
+    })()
+  }, [career, recuperouClassificacao])
 
   if (loading || !career || !season) {
     return (
