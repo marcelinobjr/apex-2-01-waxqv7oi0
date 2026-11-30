@@ -40,6 +40,11 @@ import {
   NegotiationRoundHistory,
 } from '@/services/driverMarketService'
 import { drivers, teams, Driver, findCanonicalDriver } from '@/data/game'
+import {
+  resolveGeneratedDriver,
+  readGeneratedDriverCandidates,
+} from '@/services/generatedDriverView'
+import { neutralDriverAttributes } from '@/services/driverViewSafety'
 import { assets, getDriverPortrait, DRIVER_PORTRAIT_PLACEHOLDER } from '@/lib/assets'
 import { assetsResolver } from '@/services/assetsResolver'
 import { DriverProfileDialog } from '@/components/career/GridLineupControls'
@@ -547,7 +552,40 @@ export function TeamDriversPage() {
     : null
 
   const openNegotiationModal = (item: DriverMarketViewItem, slotOverride?: ContractRole) => {
-    setSelectedDriver(item)
+    // GEN-MARKET-01 (GRUPO A, 29/11/2026): pilotos gerados (gen_*) podem não ter
+    // ficha canônica (findCanonicalDriver → undefined). Nunca deixamos o `driver`
+    // ficar undefined: resolve uma ficha sintética a partir do registro em
+    // memória, do ledger da carreira ou do próprio contrato.
+    //
+    // Toda a resolução é TOLERANTE: se qualquer passo falhar, usa a ficha do item
+    // ou o fallback mínimo; o clique SEMPRE abre a negociação (nunca morre em
+    // silêncio antes do setState).
+    let fallbackCandidates: ReturnType<typeof readGeneratedDriverCandidates> = []
+    try {
+      fallbackCandidates = readGeneratedDriverCandidates(state?.contracts_ledger)
+    } catch (err) {
+      console.warn('[GEN-MARKET-01] ledger malformado ao abrir negociação:', err)
+      fallbackCandidates = []
+    }
+    let resolvedDriver: Driver
+    try {
+      resolvedDriver =
+        item.driver || resolveGeneratedDriver(item.driver?.id || '', fallbackCandidates)
+    } catch (err) {
+      console.warn('[GEN-MARKET-01] falha ao resolver ficha do piloto:', err)
+      resolvedDriver = item.driver as Driver
+    }
+    // MARKET-PROFILE-FIX-01: ficha sintética SEM atributos não pode entrar no
+    // NegotiationBox — o box lê atributos direto do driver e qualquer ausência
+    // derruba o render (tela preta). Injeta atributos neutros a partir do overall.
+    const snap = resolvedDriver as unknown as { atributos?: unknown; overall?: unknown }
+    if (resolvedDriver && !snap.atributos) {
+      resolvedDriver = {
+        ...resolvedDriver,
+        atributos: neutralDriverAttributes(Number(snap.overall) || 50),
+      }
+    }
+    setSelectedDriver({ ...item, driver: resolvedDriver })
     setTargetSlot(slotOverride || 'PRIMARY_1')
     setOfferedSalary(item.expectedSalary)
     setOfferedBonus(0)

@@ -38,6 +38,7 @@ import PaddockNewsPage from '@/pages/PaddockNewsPage'
 import { OfficialResultPage } from '@/pages/OfficialResultPage'
 import { StandaloneRaceLivePage } from '@/pages/RaceLivePage'
 import { RaceLiveErrorBoundary } from '@/components/race/RaceLiveErrorBoundary'
+import { PageErrorBoundary } from '@/components/PageErrorBoundary'
 import { WeekendHubPage } from '@/pages/WeekendHubPage'
 import { OfflineCareerPage } from '@/pages/OfflineCareerPage'
 import { TransfersPage } from '@/pages/TransfersPage'
@@ -112,11 +113,16 @@ export default function App() {
                   </Protected>
                 }
               />
+              {/* PAGES-ERR-BOUNDARY-01 (GRUPO A, 29/11/2026): boundary de render nas
+                  telas de pilotos — exceção (ex.: piloto gen_* sem ficha canônica)
+                  mostra mensagem com retry em vez de tela preta. */}
               <Route
                 path="/pilotos"
                 element={
                   <Protected>
-                    <DriversPage />
+                    <PageErrorBoundary label="Catálogo de Pilotos">
+                      <DriversPage />
+                    </PageErrorBoundary>
                   </Protected>
                 }
               />
@@ -168,7 +174,9 @@ export default function App() {
                 path="/equipe/pilotos"
                 element={
                   <Protected>
-                    <TeamDriversPage />
+                    <PageErrorBoundary label="Pilotos & Mercado de Transferências">
+                      <TeamDriversPage />
+                    </PageErrorBoundary>
                   </Protected>
                 }
               />
@@ -323,11 +331,15 @@ export default function App() {
                   </Protected>
                 }
               />
+              {/* PAGES-ERR-BOUNDARY-01: mesma proteção da rota /pilotos acima
+                  (esta é a segunda declaração, posterior na árvore). */}
               <Route
                 path="/pilotos"
                 element={
                   <Protected>
-                    <DriversPage />
+                    <PageErrorBoundary label="Catálogo de Pilotos">
+                      <DriversPage />
+                    </PageErrorBoundary>
                   </Protected>
                 }
               />

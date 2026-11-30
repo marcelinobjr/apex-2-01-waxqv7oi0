@@ -14,6 +14,10 @@ import { useAuth } from '@/contexts/AuthContext'
 import { assetsResolver } from '@/services/assetsResolver'
 import { careerService, CareerRecord, CareerStateRecord } from '@/services/career'
 import { driverMarketService, DriverContractRecord } from '@/services/driverMarketService'
+import {
+  buildGeneratedDriverCatalogEntries,
+  readGeneratedDriverCandidates,
+} from '@/services/generatedDriverView'
 import { resolveDriverTeamStatus, resolveTeamLineup } from '@/services/lineupResolver'
 import CatalogPage from '@/components/CatalogPage'
 import type { CatalogEntry } from '@/components/CatalogPage'
@@ -343,7 +347,7 @@ export const DriversPage = () => {
   }, [])
 
   const driverEntries: CatalogEntry[] = useMemo(() => {
-    return drivers
+    const baseEntries = drivers
       .map((d) => {
         const canonical = findCanonicalDriver(d.id) || d
         const status = resolveDriverTeamStatus(canonical.id, activeCareer, contracts, careerState)
@@ -367,6 +371,16 @@ export const DriversPage = () => {
         }
       })
       .sort((a, b) => Number(b.badge) - Number(a.badge))
+
+    // GEN-MARKET-02 (GRUPO A, 29/11/2026): pilotos gerados (gen_*) vivem apenas em
+    // driver_contracts / ledger da carreira — não estão no array estático `drivers`.
+    // Anexa uma entrada de catálogo para cada um, com nome identificável.
+    const genEntries = buildGeneratedDriverCatalogEntries(
+      contracts || [],
+      readGeneratedDriverCandidates(careerState?.contracts_ledger),
+      activeCareer?.current_year || 2026,
+    )
+    return [...genEntries, ...baseEntries]
   }, [activeCareer, contracts, careerState])
 
   const dynamicFilters = useMemo(() => {

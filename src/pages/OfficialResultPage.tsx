@@ -27,6 +27,7 @@ import {
   type RaceReplayData,
 } from '@/services/raceReplay'
 import type { SeasonEventRecord, SeasonRecord, EventResultPayload } from '@/services/teamManagement'
+import { computeOfficialStandingsUpToRound } from '@/services/officialStandingsHistory'
 import { weekendStateService } from '@/services/weekendStateService'
 import type { CareerRecord } from '@/services/career'
 import { raceCommandService } from '@/services/raceCommandService'
@@ -296,6 +297,15 @@ export function OfficialResultPage() {
   const sprintLaps = Math.max(5, Math.ceil((circuitObj.voltas || 50) * 0.3))
 
   // Próxima etapa do calendário
+  // OFFICIAL-RESULT-HISTORY-01 (GRUPO A, 29/11/2026): o quadro "Após Rodada N" é o
+  // Mundial COMO ESTAVA ao fim da rodada N — reconstruído do histórico homologado
+  // até ela, não os standings atuais da temporada (que representam a rodada mais
+  // recente). Somente leitura: nada é persistido aqui.
+  const standingsUpToRound = useMemo(() => {
+    if (!event) return null
+    return computeOfficialStandingsUpToRound(allEvents, event.season_id, event.round)
+  }, [event, allEvents])
+
   const nextEvent = allEvents.find((e) => e.round === event.round + 1)
   const isSeasonEnded = season.status === 'COMPLETED' || !nextEvent
 
@@ -876,7 +886,7 @@ export function OfficialResultPage() {
             </span>
           </div>
           <div className="space-y-1.5 max-h-[360px] overflow-y-auto pr-1">
-            {season.constructors_standings?.map((cs, idx) => {
+            {standingsUpToRound?.constructorsStandings?.map((cs, idx) => {
               const isManaged = cs.teamId === career.managed_team_id
               return (
                 <div
@@ -927,7 +937,7 @@ export function OfficialResultPage() {
             </span>
           </div>
           <div className="space-y-1.5 max-h-[360px] overflow-y-auto pr-1">
-            {season.drivers_standings?.map((ds, idx) => {
+            {standingsUpToRound?.driversStandings?.map((ds, idx) => {
               const isManagedDriver = career.teams_config_frozen?.some(
                 (tc) =>
                   tc.teamId === career.managed_team_id &&
