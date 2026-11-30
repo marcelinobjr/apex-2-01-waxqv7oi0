@@ -8,6 +8,16 @@ import { drivers, teams, Driver, findCanonicalDriver } from '@/data/game'
 import { careerService, CareerRecord, CareerStateRecord, CareerReceiptRecord } from './career'
 import { validateFinancialOperation, FinancialCheckResult } from '@/data/ruleset'
 import { authorizeFinancialExpense } from '@/services/financialSpendingService'
+// GRUPO D (30/11/2026) — IMPORT FALTANTE: o Grupo D passou a USAR estas três
+// funções (moral calculada no mercado, gen_* no mercado) mas não trouxe os
+// imports. O bundle compilava porque o Vite resolve o nome em runtime? Não:
+// quebrava em runtime com ReferenceError ao abrir o mercado de pilotos
+// ("Erro ao carregar dados do mercado de pilotos", Mercado 0). Defeito meu.
+import { computeDriverMorale } from '@/services/driverMoraleService'
+import {
+  enrichMarketViewWithGeneratedItems,
+  readGeneratedDriverCandidates,
+} from './generatedDriverView'
 import {
   evaluateNegotiationRound,
   NegotiationLifecycleStatus,
