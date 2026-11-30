@@ -156,7 +156,7 @@ export function buildClosingContext(params: {
  * e o que já está gravado não é apagado.
  */
 export type DecisaoDeFechamento =
-  | { tipo: 'SUBSTITUIR'; motivo: string }
+  | { tipo: 'SUBSTITUIR'; motivo: string; pendencias: string[] }
   | { tipo: 'RECONCILIAR'; motivo: string; pendencias: string[] }
   | { tipo: 'RECUSAR'; motivo: string }
 
@@ -239,17 +239,31 @@ export function decidirFechamento(params: {
     }
   }
 
-  // FASE 0.2-B1.1: cobertura completa com integridade NÃO demonstrável NÃO
-  // substitui classificação válida gravada (regra do próprio acumulador).
-  if (estadoReconstrucao && estadoReconstrucao !== 'INTEGRO') {
-    return {
-      tipo: 'RECONCILIAR',
-      motivo: `reconstrução em ${estadoReconstrucao} — integridade não demonstrada`,
-      pendencias: (rebuilt.coverage.reconciledSessions || []).map(
-        (x) => `R${x.round}/${x.session}: ${x.reason}`,
-      ),
-    }
-  }
+  // B2-FIX-01 (29/11/2026) — CORREÇÃO DE CONGELAMENTO DO MUNDIAL.
+  //
+  // ANTES: cobertura completa com state RECONCILIACAO devolvia RECONCILIAR, e o
+  // fechamento PRESERVAVA os standings gravados. Como não existe registro
+  // histórico de escalação por rodada, TODA sessão cai em RECONCILIACAO — logo o
+  // Mundial nunca era substituído e ficava congelado. Medido: o acumulador
+  // calculava 0 → 70 → 96 corretamente, mas nada era persistido.
+  //
+  // AGORA: SUBSTITUIR exige `coverage.complete` (nenhuma sessão faltante, nenhum
+  // conflito, nenhum resultado sinalizado, nenhum inválido). O `state` fica
+  // RECONCILIACAO apenas por falta de PROVA de identidade, não por contradição.
+  //
+  // Por que isto NÃO relaxa a integridade:
+  //   - falta de prova NÃO pontua errado: o rebuild deriva os pontos do artefato
+  //     oficial homologado, que é a autoridade (CAREER-02 §6);
+  //   - o rebuild parte do zero pelos artefatos, então substituir não duplica;
+  //   - contradição PROVADA (INVALIDO, conflito, truncamento) continua RECUSANDO;
+  //   - a sessão sem prova segue registrada em `reconciledSessions` e é
+  //     persistida como pendência em `standingsReconcilePending`.
+  //
+  // Ou seja: o que era "não substituo porque não consigo provar" vira
+  // "substituo e registro que não pude provar".
+  const pendenciasDeIntegridade = (rebuilt.coverage.reconciledSessions || []).map(
+    (x) => `R${x.round}/${x.session}: ${x.reason}`,
+  )
 
   if ((rebuilt.driversStandings || []).length === 0) {
     return {
@@ -259,7 +273,11 @@ export function decidirFechamento(params: {
     }
   }
 
-  return { tipo: 'SUBSTITUIR', motivo: 'reconstrução íntegra com cobertura completa' }
+  return {
+    tipo: 'SUBSTITUIR',
+    motivo: 'reconstrução íntegra com cobertura completa',
+    pendencias: pendenciasDeIntegridade,
+  }
 }
 
 /**
