@@ -3062,11 +3062,13 @@ export const teamManagementService = {
       //   RECUSAR     -> PRESERVA e registra inconsistencia
       // Em nenhum caso ha fallback incremental (que somaria pontos por cima).
       decisaoFechamento = decidirFechamento({ rebuilt })
-      if (decisaoFechamento.tipo !== 'SUBSTITUIR') {
+      // B2-FIX-01: a pendência é registrada SEMPRE que existir, inclusive quando a
+      // reconstrução substitui. Integridade não provada não impede substituir.
+      if (decisaoFechamento.tipo !== 'RECUSAR' && decisaoFechamento.pendencias.length > 0) {
         standingsReconcilePending = {
           decision: decisaoFechamento.tipo,
           reason: decisaoFechamento.motivo,
-          pending: decisaoFechamento.tipo === 'RECONCILIAR' ? decisaoFechamento.pendencias : [],
+          pending: decisaoFechamento.pendencias,
           at: new Date().toISOString(),
         }
       }
