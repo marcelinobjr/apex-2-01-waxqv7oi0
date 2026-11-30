@@ -40,10 +40,22 @@ export const WeekendStateRecoveryPanel: React.FC<WeekendStateRecoveryPanelProps>
           .collection('season_events')
           .getOne<SeasonEventRecord>('m0dcyurg1a2lua9')
       } catch {
-        // Fallback: busca eventos da carreira com interactiveSessionState
+        // RECOVERY-WRONG-EVENT-01 (30/11/2026) — MEDIDO na HOMOLOG-01, Bahrein.
+        //
+        // DEFEITO: o painel tentava o ID FIXO acima — que pertence a OUTRA
+        // carreira (Suzuka de um teste antigo) — e no fallback ordenava por
+        // '-created'. Numa temporada criada de uma vez, o evento mais recente é
+        // a ÚLTIMA ETAPA (R24, Yas Marina), não a etapa em disputa.
+        //
+        // Resultado medido: sessão do Bahrein salva na volta 14 e o painel
+        // reportava "Evento: ofbjh5o4pzynuhb (Yas Marina) · Recuperável:
+        // NENHUMA". Sem retomada possível, a corrida em andamento se perdia.
+        //
+        // Correção: o evento da ETAPA CORRENTE — menor `round` ainda não
+        // COMPLETED. É o único que pode ter checkpoint a recuperar.
         const list = await pb.collection('season_events').getList<SeasonEventRecord>(1, 1, {
           filter: `career_id='${career.id}' && status!='COMPLETED'`,
-          sort: '-created',
+          sort: 'round',
         })
         if (list.items.length > 0) targetEvent = list.items[0]
       }
