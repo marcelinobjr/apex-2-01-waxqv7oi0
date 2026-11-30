@@ -125,27 +125,37 @@ export function TeamHubPage() {
     (tc) => tc.teamId === career.managed_team_id,
   )
 
+  // LINEUP-SINGLE-SOURCE-01 (GRUPO C, 29/11/2026): a ORDEM importa.
+  // O contrato ACTIVE decide; o ledger é espelho derivado e só entra quando não
+  // há contrato algum para a equipe (save legado sem driver_contracts). A config
+  // congelada é o último recurso — é retrato da fundação, não da escalação atual.
+  // Antes, o ledger vinha PRIMEIRO: resíduo de contrato encerrado virava titular
+  // na tela e o cockpit vazio aparecia ocupado.
+  const temContratosDaEquipe = managedTeamContracts.length > 0
+
   const d1RawId =
-    state.contracts_ledger?.driver1?.driverId ||
     activeDriver1Contract?.driver_id ||
+    (temContratosDaEquipe ? undefined : state.contracts_ledger?.driver1?.driverId) ||
     managedTeamConfig?.driver1Id
 
   const d2RawId =
-    state.contracts_ledger?.driver2?.driverId ||
     activeDriver2Contract?.driver_id ||
+    (temContratosDaEquipe ? undefined : state.contracts_ledger?.driver2?.driverId) ||
     managedTeamConfig?.driver2Id
 
   const d1 = findCanonicalDriver(d1RawId)
   const d2 = findCanonicalDriver(d2RawId)
 
+  // Mesma regra para o salário exibido: o contrato ACTIVE é a verdade; o ledger
+  // é espelho e pode carregar o valor de um contrato já encerrado.
   const salaryD1 =
-    state.contracts_ledger?.driver1?.salaryAnnual ??
     activeDriver1Contract?.salary_annual ??
+    (temContratosDaEquipe ? undefined : state.contracts_ledger?.driver1?.salaryAnnual) ??
     (d1 ? Math.round(d1.overall * 160_000) : 12_000_000)
 
   const salaryD2 =
-    state.contracts_ledger?.driver2?.salaryAnnual ??
     activeDriver2Contract?.salary_annual ??
+    (temContratosDaEquipe ? undefined : state.contracts_ledger?.driver2?.salaryAnnual) ??
     (d2 ? Math.round(d2.overall * 140_000) : 8_000_000)
 
   const eng = engines.find((e) => e.id === state.contracts_ledger?.engineSupplier?.engineId)

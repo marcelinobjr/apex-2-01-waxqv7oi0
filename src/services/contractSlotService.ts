@@ -40,6 +40,33 @@ export interface ContratoDaVaga {
 
 const STATUS_VIVOS = new Set(['ACTIVE', 'FUTURE'])
 
+/**
+ * LINEUP-SINGLE-SOURCE-01 (GRUPO C, 29/11/2026): toda mutação de contrato deixa o
+ * espelho `career_state.contracts_ledger` sincronizado com `driver_contracts`.
+ *
+ * Por que aqui: `terminateContract`, `releaseReserveDriver` e a troca do comissário
+ * NÃO atualizavam o ledger, e ele acumulava resíduo — o piloto demitido continuava
+ * aparecendo como titular. Sincronizar no ponto da mutação fecha a origem.
+ *
+ * É best-effort: falhar na sincronização NUNCA desfaz a mutação de contrato (que é
+ * a fonte de verdade). Só registra o aviso.
+ */
+async function sincronizarLedger(params: {
+  careerId: string
+  teamId: string
+  seasonYear: number
+}): Promise<void> {
+  try {
+    const { syncLedgerFromContracts } = await import('@/services/teamLineupTruth')
+    await syncLedgerFromContracts(params)
+  } catch (err) {
+    console.warn(
+      '[LINEUP-SINGLE-SOURCE-01] falha ao sincronizar contracts_ledger (contrato é a fonte de verdade):',
+      err,
+    )
+  }
+}
+
 /** Um contrato vale nesta temporada? */
 export function contratoValeNaTemporada(
   c: { contract_status?: string; start_season?: number; end_season?: number },
@@ -110,6 +137,9 @@ export async function liberarVaga(params: {
     }
   }
 
+  // GRUPO C: o contrato já foi encerrado; o espelho precisa refletir isso.
+  await sincronizarLedger({ careerId, teamId, seasonYear })
+
   return { demitidos }
 }
 
@@ -159,6 +189,7 @@ export async function assinarParaVaga(params: {
     if (endSeason && Number(jaDono.end_season) !== endSeason) {
       await pb.collection('driver_contracts').update(jaDono.id, { end_season: endSeason })
     }
+    await sincronizarLedger({ careerId, teamId, seasonYear })
     return { contratoId: jaDono.id, demitidos: [], criado: false }
   }
 
@@ -187,6 +218,9 @@ export async function assinarParaVaga(params: {
     source: source || 'SIGNING',
     signed_at: new Date().toISOString(),
   })
+
+  // GRUPO C: contrato criado — o espelho passa a apontar para o titular novo.
+  await sincronizarLedger({ careerId, teamId, seasonYear })
 
   return { contratoId: novo.id, demitidos, criado: true }
 }

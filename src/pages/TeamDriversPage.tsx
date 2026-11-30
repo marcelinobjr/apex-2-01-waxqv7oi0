@@ -458,9 +458,13 @@ export function TeamDriversPage() {
   }
 
   // Resolução canônica dos dois pilotos titulares da equipe gerenciada
-  // 1. Prioriza contracts_ledger de career_state
-  // 2. Se ausente no ledger, busca em driver_contracts (contratos ativos da equipe)
-  // 3. Fallback para teams_config_frozen da carreira para a equipe gerenciada
+  //
+  // LINEUP-SINGLE-SOURCE-01 (GRUPO C, 29/11/2026): a ORDEM mudou.
+  // ANTES: 1. contracts_ledger (espelho) 2. driver_contracts 3. config congelada
+  //   -> um contrato TERMINATED que sobrava no ledger aparecia como titular e o
+  //      cockpit vazio continuava ocupado (o dono não conseguia contratar).
+  // AGORA: 1. driver_contracts ACTIVE (fonte única) 2. contracts_ledger apenas
+  //   quando a equipe não tem NENHUM contrato (save legado) 3. config congelada.
   const managedTeamConfig = career.teams_config_frozen?.find(
     (tc) => tc.teamId === career.managed_team_id,
   )
@@ -489,18 +493,21 @@ export function TeamDriversPage() {
       c.end_season >= (career.current_year || 2026),
   )
 
+  const temContratosDaEquipe = managedTeamContracts.length > 0
+
   const d1RawId =
-    state.contracts_ledger?.driver1?.driverId ||
     activeDriver1Contract?.driver_id ||
+    (temContratosDaEquipe ? undefined : state.contracts_ledger?.driver1?.driverId) ||
     managedTeamConfig?.driver1Id
 
   const d2RawId =
-    state.contracts_ledger?.driver2?.driverId ||
     activeDriver2Contract?.driver_id ||
+    (temContratosDaEquipe ? undefined : state.contracts_ledger?.driver2?.driverId) ||
     managedTeamConfig?.driver2Id
 
   const dResRawId =
-    state.contracts_ledger?.reserveDriver?.driverId || activeReserveDriverContract?.driver_id
+    activeReserveDriverContract?.driver_id ||
+    (temContratosDaEquipe ? undefined : state.contracts_ledger?.reserveDriver?.driverId)
 
   const d1 = findCanonicalDriver(d1RawId)
   const d2 = findCanonicalDriver(d2RawId)
