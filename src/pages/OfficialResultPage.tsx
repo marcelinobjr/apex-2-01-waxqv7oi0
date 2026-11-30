@@ -279,6 +279,16 @@ export function OfficialResultPage() {
 
   const hasReplay = !!replayData && replayData.frames.length > 0
 
+  // OFFICIAL-RESULT-HISTORY-01 (GRUPO A, 29/11/2026): o quadro "Após Rodada N" é o
+  // Mundial COMO ESTAVA ao fim da rodada N — reconstruído do histórico homologado
+  // até ela, não os standings atuais da temporada (que representam a rodada mais
+  // recente). Somente leitura: nada é persistido aqui.
+  // Declarado ANTES do early return abaixo: hook precisa ser incondicional.
+  const standingsUpToRound = useMemo(() => {
+    if (!event) return null
+    return computeOfficialStandingsUpToRound(allEvents, event.season_id, event.round)
+  }, [event, allEvents])
+
   if (loading || !event || !season || !career) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
@@ -297,15 +307,6 @@ export function OfficialResultPage() {
   const sprintLaps = Math.max(5, Math.ceil((circuitObj.voltas || 50) * 0.3))
 
   // Próxima etapa do calendário
-  // OFFICIAL-RESULT-HISTORY-01 (GRUPO A, 29/11/2026): o quadro "Após Rodada N" é o
-  // Mundial COMO ESTAVA ao fim da rodada N — reconstruído do histórico homologado
-  // até ela, não os standings atuais da temporada (que representam a rodada mais
-  // recente). Somente leitura: nada é persistido aqui.
-  const standingsUpToRound = useMemo(() => {
-    if (!event) return null
-    return computeOfficialStandingsUpToRound(allEvents, event.season_id, event.round)
-  }, [event, allEvents])
-
   const nextEvent = allEvents.find((e) => e.round === event.round + 1)
   const isSeasonEnded = season.status === 'COMPLETED' || !nextEvent
 
