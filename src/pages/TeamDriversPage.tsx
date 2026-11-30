@@ -48,6 +48,7 @@ import { neutralDriverAttributes } from '@/services/driverViewSafety'
 import { assets, getDriverPortrait, DRIVER_PORTRAIT_PLACEHOLDER } from '@/lib/assets'
 import { assetsResolver } from '@/services/assetsResolver'
 import { DriverProfileDialog } from '@/components/career/GridLineupControls'
+import { NegotiationBox } from '@/components/career/NegotiationBox'
 import { CommissionerSwapDialog } from '@/components/career/CommissionerSwapDialog'
 import { CommissionerSwapErrorBoundary } from '@/components/career/CommissionerSwapErrorBoundary'
 import {
@@ -1545,6 +1546,70 @@ export function TeamDriversPage() {
               navegacao: existiam na busca mas nao apareciam. Agora renderiza a
               lista inteira do filtro. A busca e local e o card e leve, entao nao
               ha custo de rede por item. */}
+          {/* NEGOCIACAO-INLINE-01 (GRUPO D): a negociacao vive AQUI — mesmo box,
+              acima da lista, sem modal e sem recarregar os dados. */}
+          {negotiationOpen &&
+            selectedDriver &&
+            (() => {
+              // Guarda defensiva: ficha vazia/sintetica nao pode derrubar o render.
+              const drv = selectedDriver.driver as unknown as {
+                id?: string
+                nome?: unknown
+                overall?: unknown
+              } | null
+              const fichaOk =
+                !!drv &&
+                typeof drv.nome === 'string' &&
+                drv.nome.trim().length > 0 &&
+                typeof drv.overall === 'number' &&
+                Number.isFinite(drv.overall)
+              if (!fichaOk) {
+                return (
+                  <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 space-y-2 mb-4">
+                    <p className="text-sm font-bold text-amber-300">
+                      Nao foi possivel abrir a negociacao deste piloto.
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      A ficha do piloto (id: {drv?.id || 'desconhecido'}) veio incompleta.
+                    </p>
+                    <Button size="sm" variant="outline" onClick={handleWithdrawNegotiation}>
+                      Fechar negociacao
+                    </Button>
+                  </div>
+                )
+              }
+              return (
+                <div className="mb-4">
+                  <NegotiationBox
+                    driverName={String(selectedDriver.driver.nome)}
+                    nationality={String(selectedDriver.driver.pais || '')}
+                    overall={Number(selectedDriver.driver.overall)}
+                    currentTeamName={selectedDriver.currentTeam?.name}
+                    expectedSalary={Number(selectedDriver.expectedSalary) || 0}
+                    careerCurrentYear={career.current_year || 2026}
+                    targetSlot={targetSlot}
+                    startSeason={startSeason}
+                    durationYears={durationYears}
+                    offeredSalary={offeredSalary}
+                    offeredBonus={offeredBonus}
+                    onTargetSlotChange={setTargetSlot}
+                    onStartSeasonChange={setStartSeason}
+                    onDurationYearsChange={setDurationYears}
+                    onOfferedSalaryChange={setOfferedSalary}
+                    onOfferedBonusChange={setOfferedBonus}
+                    round={negotiationRound}
+                    history={negotiationRoundsHistory as never}
+                    result={negotiationResult as never}
+                    busy={actionLoading}
+                    onSubmit={handleSubmitProposal}
+                    onAcceptCounter={handleAcceptCounterOffer}
+                    onSign={handleSignAcceptedContract}
+                    onClose={handleWithdrawNegotiation}
+                  />
+                </div>
+              )
+            })()}
+
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredMarket.map((item) => {
               const statusBadgeColor =
@@ -1958,8 +2023,12 @@ export function TeamDriversPage() {
         </TabsContent>
       </Tabs>
 
-      {/* MODAL DE NEGOCIAÇÃO DE CONTRATO */}
-      <Dialog open={negotiationOpen} onOpenChange={setNegotiationOpen}>
+      {/* NEGOCIACAO-INLINE-01 (GRUPO D, 29/11/2026): o Dialog abaixo ficou
+          desligado (open={false}). A negociacao virou BLOCO DE PAGINA logo abaixo
+          da lista — o modal crescia com a contraproposta, o topo saia do viewport
+          e o dono via so o overlay escuro ("ficou preta"). O markup do dialog e
+          mantido apenas para nao reescrever a pagina inteira; ele nao renderiza. */}
+      <Dialog open={false} onOpenChange={setNegotiationOpen}>
         <DialogContent className="max-w-xl technical-panel">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
