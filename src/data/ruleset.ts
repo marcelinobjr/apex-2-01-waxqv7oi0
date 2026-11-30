@@ -14,6 +14,11 @@
  * 5. Validação independente de Teto Regulamentar (INV-04) e Caixa Disponível (INV-05).
  */
 
+import {
+  FIA_2026_SCORING_POLICY,
+  RAPID_CAREER_2026_SCORING_POLICY,
+} from '@/services/scoringPolicyService'
+
 export interface VersionedRuleset {
   version: string
   codeName: string
@@ -134,6 +139,12 @@ export function getRulesetByVersion(version?: string): VersionedRuleset {
  */
 export interface FrozenRulesSnapshot {
   rulesetVersion: string
+  /**
+   * ENTREGA-01: política de pontuação congelada nesta temporada.
+   * Opcional — snapshots antigos não a têm e continuam válidos
+   * (`resolveScoringPolicy` deriva da notação histórica `scoringSystem`).
+   */
+  scoring_policy?: import('./scoringPolicyService').ScoringPolicy
   financialCapAmount: number
   financialCapStrict: boolean
   scoringSystem: string
@@ -169,9 +180,20 @@ export interface FrozenRulesSnapshot {
  */
 export function createFrozenRulesSnapshot(
   ruleset: VersionedRuleset = getDefaultRuleset(),
+  /**
+   * ENTREGA-01: política explícita a congelar. Quando omitida, é derivada do
+   * próprio ruleset — logo uma carreira nova nasce com a política gravada e
+   * imutável, e qualquer regra futura só vale para temporadas criadas depois.
+   */
+  scoringPolicy?: import('./scoringPolicyService').ScoringPolicy,
 ): FrozenRulesSnapshot {
   return {
     rulesetVersion: ruleset.version,
+    scoring_policy:
+      scoringPolicy ||
+      (ruleset.pointsForFastestLap === false
+        ? { ...RAPID_CAREER_2026_SCORING_POLICY }
+        : { ...FIA_2026_SCORING_POLICY }),
     financialCapAmount: ruleset.financialCapAmount,
     financialCapStrict: ruleset.financialCapStrict,
     scoringSystem: ruleset.scoringSystem,
