@@ -295,7 +295,7 @@ export const driverMarketService = {
     // Combina os 188 originais com os novatos persistidos da carreira ativa
     const fullDriverPool: Driver[] = [...drivers, ...careerRookies]
 
-    return fullDriverPool.map((drv) => {
+    const items = fullDriverPool.map((drv) => {
       const altDrvId = drv.id.startsWith('pil_')
         ? drv.id.replace('pil_', 'driver_')
         : drv.id.replace('driver_', 'pil_')
@@ -346,9 +346,35 @@ export const driverMarketService = {
         expectedSalary,
         buyoutClause: buyout,
         contractRemainingYears: remainingYears,
-        morale: 80,
+        // MORALE-HARDCODE-01 (GRUPO D): a moral era `80` FIXO aqui, enquanto a
+        // tela de pilotos já usava `computeDriverMorale`. O dono via dois números
+        // diferentes para o mesmo piloto. Agora o mercado usa o MESMO cálculo.
+        morale: computeDriverMorale({
+          driver: {
+            driverId: drv.id,
+            driverName: drv.nome,
+            teamId: active?.team_id || '',
+            role: active?.role || (future ? future.role : ''),
+            salaryAnnual: active ? Number(active.salary_annual) || 0 : 0,
+            endSeason: active ? Number(active.end_season) || 0 : 0,
+            startSeason: active ? Number(active.start_season) || 0 : 0,
+            carStrength: Number(drv.overall) || 75,
+          },
+          seasonYear: currentYear,
+          teamMorale: Number(careerState?.team_morale) || undefined,
+        }).morale,
       }
     })
+
+    // MARKET-NO-CAP-01 + GEN-MARKET-01 (GRUPO D): devolve o pool INTEIRO — o corte
+    // artificial era na renderização da tela (slice(0,36)), não aqui. E enriquece
+    // com os pilotos gerados (gen_*) que existem só em driver_contracts/ledger.
+    return enrichMarketViewWithGeneratedItems(
+      items,
+      contracts,
+      readGeneratedDriverCandidates(careerState?.contracts_ledger),
+      currentYear,
+    )
   },
 
   /**

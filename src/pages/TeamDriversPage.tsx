@@ -1537,9 +1537,16 @@ export function TeamDriversPage() {
             </div>
           </div>
 
-          {/* Grid de Pilotos */}
+          {/* Grid de Pilotos
+              MARKET-NO-CAP-01 (GRUPO D, 29/11/2026): o dono pediu "tenho que
+              conseguir contratar QUALQUER piloto livre do mercado". A lista
+              mostrava so `filteredMarket.slice(0, 36)` — com 220+ pilotos no pool
+              (188 do catálogo + novatos + gen_*), os demais eram INALCANCAVEIS por
+              navegacao: existiam na busca mas nao apareciam. Agora renderiza a
+              lista inteira do filtro. A busca e local e o card e leve, entao nao
+              ha custo de rede por item. */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredMarket.slice(0, 36).map((item) => {
+            {filteredMarket.map((item) => {
               const statusBadgeColor =
                 item.marketStatus === 'FREE_AGENT'
                   ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
