@@ -268,6 +268,13 @@ export interface CreateCareerInput {
    * titular automaticamente.
    */
   legendDriverIds?: string[]
+
+  /**
+   * ENTREGA-04: equipes que disputam a APEX Challenger nesta carreira.
+   * Na Carreira Rápida é ignorado (entra a escalação aprovada das 22).
+   * Na Personalizada, ausente/vazio = universo SEM Challenger.
+   */
+  challengerTeamIds?: string[]
 }
 
 /**
@@ -1003,6 +1010,49 @@ export const careerService = {
       ...contractsLedger,
       sponsorContracts: initialSponsors,
       otherRevenues: [],
+    }
+
+    // ENTREGA-04 — APEX CHALLENGER
+    // ---------------------------------
+    // Campeonato INDEPENDENTE no mesmo universo. O estado vai para
+    // `contracts_ledger.challengerState` (mesmo padrão de feederState e
+    // academyState) — campo novo e opcional, então nenhuma carreira existente
+    // é tocada: quem não tem o campo simplesmente não tem Challenger.
+    //
+    // `universeType === 'f1_oficial'` (Carreira Rápida) cria a Challenger
+    // sempre. Na Personalizada, `input.challengerTeamIds` decide: ausente/vazio
+    // NÃO cria, que é como se configura um universo sem Challenger.
+    try {
+      if (input.universeType === 'f1_oficial') {
+        const { buildInitialChallengerState } = await import('@/services/challengerService')
+        const totalF1Rounds = calendarFrozen?.rounds?.length || 24
+        contractsLedgerWithSponsors = {
+          ...contractsLedgerWithSponsors,
+          challengerState: buildInitialChallengerState({
+            seasonYear: input.initialYear,
+            totalF1Rounds,
+          }),
+        } as typeof contractsLedgerWithSponsors
+      } else if (Array.isArray(input.challengerTeamIds) && input.challengerTeamIds.length > 0) {
+        const { buildInitialChallengerState } = await import('@/services/challengerService')
+        const { CHALLENGER_2026_LINEUP } = await import('@/data/challengerPreset')
+        const escolhidas = CHALLENGER_2026_LINEUP.filter((l) =>
+          (input.challengerTeamIds as string[]).includes(l.teamId),
+        )
+        if (escolhidas.length > 0) {
+          const totalF1Rounds = calendarFrozen?.rounds?.length || 24
+          contractsLedgerWithSponsors = {
+            ...contractsLedgerWithSponsors,
+            challengerState: buildInitialChallengerState({
+              seasonYear: input.initialYear,
+              totalF1Rounds,
+              lineups: escolhidas as never,
+            }),
+          } as typeof contractsLedgerWithSponsors
+        }
+      }
+    } catch (chErr) {
+      console.warn('[CHALLENGER-INIT] não foi possível inicializar a Challenger:', chErr)
     }
 
     // FEEDER-INIT-01: Inicializar e persistir grids F3 e F2 com standings zerados desde a criação da carreira

@@ -244,6 +244,46 @@ export const driverMarketService = {
       }
     }
 
+    // ENTREGA-04 — CHALLENGER: as 22 equipes do campeonato paralelo também
+    // recebem contrato inicial. São 66 pilotos, e somados aos 33 da F1 fecham
+    // exatamente os 99 contratos aprovados.
+    //
+    // Lido do ESTADO, não do snapshot da carreira: a Challenger vive em
+    // `contracts_ledger.challengerState` (mesmo padrão de feederState).
+    // Carreira sem Challenger devolve null aqui e nada acontece.
+    try {
+      const st = await careerService.getCareerState(career.id)
+      const raw = (st?.contracts_ledger as unknown as { challengerState?: unknown })
+        ?.challengerState
+      let ch: {
+        teams?: Array<{
+          teamId: string
+          driver1Id: string
+          driver2Id: string
+          reserveDriverId?: string
+        }>
+      } | null = null
+      if (raw && typeof raw === 'object') ch = raw as typeof ch
+      else if (typeof raw === 'string') {
+        try {
+          ch = JSON.parse(raw)
+        } catch {
+          ch = null
+        }
+      }
+      for (const tc of ch?.teams || []) {
+        if (tc.driver1Id)
+          vagas.push({ teamId: tc.teamId, driverId: tc.driver1Id, role: 'PRIMARY_1' })
+        if (tc.driver2Id)
+          vagas.push({ teamId: tc.teamId, driverId: tc.driver2Id, role: 'PRIMARY_2' })
+        if (tc.reserveDriverId) {
+          vagas.push({ teamId: tc.teamId, driverId: tc.reserveDriverId, role: 'RESERVE' })
+        }
+      }
+    } catch (chErr) {
+      console.warn('[CHALLENGER-CONTRACTS] estado da Challenger indisponível:', chErr)
+    }
+
     for (const vaga of vagas) {
       const chave = chaveVaga(vaga.teamId, vaga.role)
       if (ocupadas.has(chave)) {

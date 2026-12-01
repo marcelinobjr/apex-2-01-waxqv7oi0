@@ -37,6 +37,7 @@ import {
   CALENDAR_2026_ROUNDS,
   type CalendarRoundConfig,
 } from '@/services/calendarService'
+import { CHALLENGER_2026_TEAM_IDS, CHALLENGER_2026_LINEUP } from '@/data/challengerPreset'
 import { FIA_2026_SCORING_POLICY, type ScoringPolicy } from '@/services/scoringPolicyService'
 
 const STEPS = [
@@ -125,6 +126,17 @@ export default function CustomCareerWizard() {
   // carreira; entram como pilotos livres disponíveis no mercado.
   const [legendsEnabled, setLegendsEnabled] = useState(false)
   const [selectedLegendIds, setSelectedLegendIds] = useState<string[]>([])
+
+  // ENTREGA-04 — APEX CHALLENGER na Carreira Personalizada.
+  //
+  // Aqui o jogador DISTRIBUI as equipes entre os campeonatos. Uma equipe está
+  // sempre num campeonato só: se entra na Challenger, sai da F1 (e vice-versa).
+  // Desligar a Challenger é uma configuração válida — é assim que se monta um
+  // universo sem Challenger, como o proprietário pediu.
+  const [challengerEnabled, setChallengerEnabled] = useState(true)
+  const [selectedChallengerTeamIds, setSelectedChallengerTeamIds] = useState<string[]>([
+    ...CHALLENGER_2026_TEAM_IDS,
+  ])
 
   // 6. Regulamento
   const [gpPointsText, setGpPointsText] = useState('25-18-15-12-10-8-6-4-2-1')
@@ -249,6 +261,9 @@ export default function CustomCareerWizard() {
       engineAllocationPerDriver: engineAllocation,
       // ENTREGA-03: pilotos lendários escolhidos entram como livres no mercado.
       legendDriverIds: legendsEnabled ? selectedLegendIds : [],
+      // ENTREGA-04: equipes que disputam a Challenger. Vazio = universo sem
+      // Challenger, que é uma configuração válida e explicitamente permitida.
+      challengerTeamIds: challengerEnabled ? selectedChallengerTeamIds : [],
     }
   }
 
@@ -588,6 +603,72 @@ export default function CustomCareerWizard() {
                 </ul>
               </div>
             )}
+
+            {/* ENTREGA-04 — DISTRIBUIÇÃO DE CAMPEONATOS.
+                Cada equipe pertence a UM campeonato. Desligar a Challenger é
+                permitido: é assim que se monta universo sem Challenger. */}
+            <div className="rounded-lg border border-border/40 p-3 space-y-3">
+              <label className="flex items-center gap-2 text-sm font-semibold">
+                <input
+                  type="checkbox"
+                  checked={challengerEnabled}
+                  onChange={(e) => {
+                    setChallengerEnabled(e.target.checked)
+                    if (!e.target.checked) setSelectedChallengerTeamIds([])
+                    else setSelectedChallengerTeamIds([...CHALLENGER_2026_TEAM_IDS])
+                  }}
+                />
+                Incluir a APEX Challenger nesta carreira
+              </label>
+
+              {challengerEnabled && (
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    A Challenger é um campeonato independente: grid próprio, calendário nas etapas
+                    pares da F1, pontuação 10-8-6-5-4-3-2-1 e dois mundiais próprios. Uma equipe
+                    fica em um campeonato só — ao entrar na Challenger, ela sai da F1.
+                  </p>
+                  <div className="flex items-center gap-2 text-xs">
+                    <Badge variant="outline" className="text-[10px]">
+                      F1: {selectedTeamIds.length} equipes
+                    </Badge>
+                    <Badge variant="outline" className="text-[10px]">
+                      Challenger: {selectedChallengerTeamIds.length} equipes
+                    </Badge>
+                    <span className="text-muted-foreground">
+                      {selectedChallengerTeamIds.length * 3} contratos na Challenger
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-[200px] overflow-y-auto">
+                    {CHALLENGER_2026_LINEUP.map((l) => {
+                      const on = selectedChallengerTeamIds.includes(l.teamId)
+                      return (
+                        <button
+                          key={l.teamId}
+                          type="button"
+                          onClick={() => {
+                            setSelectedChallengerTeamIds((prev) =>
+                              prev.includes(l.teamId)
+                                ? prev.filter((x) => x !== l.teamId)
+                                : [...prev, l.teamId],
+                            )
+                            // Mesma equipe não pode estar nos dois campeonatos.
+                            if (!on) {
+                              setSelectedTeamIds((prev) => prev.filter((x) => x !== l.teamId))
+                            }
+                          }}
+                          className={`rounded border p-2 text-[11px] text-left truncate ${
+                            on ? 'border-amber-500 bg-amber-500/10' : 'border-border/40'
+                          }`}
+                        >
+                          {l.teamName}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
 
             {/* ENTREGA-03: pilotos lendários (opcional). */}
             <div className="rounded-lg border border-border/40 p-3 space-y-2">

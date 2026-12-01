@@ -28,6 +28,7 @@ import CreateCareerWizard from '@/pages/CreateCareerPage'
 import RapidCareerWizard from '@/pages/RapidCareerWizard'
 import CustomCareerWizard from '@/pages/CustomCareerWizard'
 import CareerBriefingPage from '@/pages/CareerBriefingPage'
+import ChallengerPage from '@/pages/ChallengerPage'
 import { CareersPage } from '@/pages/CareersPage'
 import { TeamHubPage } from '@/pages/TeamHubPage'
 import { TeamDriversPage } from '@/pages/TeamDriversPage'
@@ -188,6 +189,15 @@ export default function App() {
                 element={
                   <Protected>
                     <CareerBriefingPage />
+                  </Protected>
+                }
+              />
+              {/* ENTREGA-04: área da APEX Challenger. */}
+              <Route
+                path="/carreira/:careerId/challenger"
+                element={
+                  <Protected>
+                    <ChallengerPage />
                   </Protected>
                 }
               />
