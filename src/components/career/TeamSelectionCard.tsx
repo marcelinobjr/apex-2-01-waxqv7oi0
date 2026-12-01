@@ -19,6 +19,7 @@
 import { ShieldCheck } from 'lucide-react'
 import type { Team } from '@/data/game'
 import { getDriverPortrait } from '@/data/driverResolver'
+import { getPortraitFocus, PORTRAIT_ZOOM } from '@/data/driverPortraitFocus'
 import { drivers, engines } from '@/data/game'
 import { TeamEmblemAvatar } from '@/components/career/GridLineupControls'
 import { AVATAR_NEUTRO } from './ArchetypeCard'
@@ -40,26 +41,57 @@ interface PilotoAvatarProps {
   size?: number
 }
 
-/** Foto circular do piloto, com avatar neutro de reserva. */
+/**
+ * Foto circular do piloto, com o ROSTO centralizado.
+ *
+ * O QUE MUDOU E POR QUÊ
+ * --------------------
+ * O retrato oficial é de CORPO INTEIRO. Com `object-fit: cover` e recorte
+ * central (o padrão), o círculo mostrava o TRONCO e cortava a cabeça. Agora o
+ * ponto do rosto de cada piloto (medido arquivo a arquivo em
+ * `data/driverPortraitFocus.ts`) é centralizado no círculo:
+ *
+ *   1. `object-position: x% y%` põe o rosto no centro do quadro visível;
+ *   2. `PORTRAIT_ZOOM` amplia para enquadrar cabeça e ombros, não o corpo todo.
+ *
+ * Vale para os 188 pilotos do catálogo. Piloto procedural (`gen_*`) e imagem
+ * que falha caem no padrão mediano e, em último caso, no avatar neutro — nunca
+ * num círculo vazio.
+ */
 export function PilotoAvatar({ driverId, size = 40 }: PilotoAvatarProps) {
   const src = driverId ? getDriverPortrait(driverId) : AVATAR_NEUTRO
+  const foco = getPortraitFocus(driverId)
   return (
-    <img
-      src={src || AVATAR_NEUTRO}
-      alt={nomePiloto(driverId)}
-      loading="lazy"
-      width={size}
-      height={size}
+    <span
+      className="rounded-full overflow-hidden shrink-0 bg-muted ring-1 ring-border/40 inline-block"
       style={{ width: size, height: size }}
-      className="rounded-full object-cover shrink-0 bg-muted ring-1 ring-border/40"
-      onError={(e) => {
-        const img = e.currentTarget
-        if (img.dataset.fallback !== '1') {
-          img.dataset.fallback = '1'
-          img.src = AVATAR_NEUTRO
-        }
-      }}
-    />
+    >
+      <img
+        src={src || AVATAR_NEUTRO}
+        alt={nomePiloto(driverId)}
+        loading="lazy"
+        width={size}
+        height={size}
+        style={{
+          width: size,
+          height: size,
+          objectFit: 'cover',
+          // O rosto medido vai para o centro; a ampliação corta o tronco.
+          objectPosition: `${foco.x * 100}% ${foco.y * 100}%`,
+          transform: `scale(${PORTRAIT_ZOOM})`,
+          transformOrigin: `${foco.x * 100}% ${foco.y * 100}%`,
+          display: 'block',
+        }}
+        onError={(e) => {
+          const img = e.currentTarget
+          if (img.dataset.fallback !== '1') {
+            img.dataset.fallback = '1'
+            img.src = AVATAR_NEUTRO
+            img.style.transform = 'none'
+          }
+        }}
+      />
+    </span>
   )
 }
 
