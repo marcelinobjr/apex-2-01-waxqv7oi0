@@ -10,14 +10,6 @@
  *   6. Regulamento (pontuação, bônus, teto, cota de PU)
  *   7. Arquétipo + Equipe gerenciada
  *   8. Revisão / Briefing  ->  cria e vai para a Central
- *
- * REAPROVEITA EXATAMENTE OS MESMOS SERVIÇOS DA CARREIRA RÁPIDA:
- *   `careerService.createCareer`, `buildCanonicalPresetRounds`,
- *   `validateCalendarConfiguration`, `ScoringPolicy`.
- * Não há motor paralelo, nem serviço duplicado.
- *
- * BRIEFING: esta entrega entrega o briefing FUNCIONAL (resumo verificável dos
- * dados que serão congelados). O aprofundamento visual/narrativo é da Entrega 3.
  */
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -47,70 +39,6 @@ import { TeamCard, forcaDaEquipe } from '@/components/career/TeamCard'
 import { EngineMarketPanel } from '@/components/career/EngineMarketPanel'
 import { FIA_2026_SCORING_POLICY, type ScoringPolicy } from '@/services/scoringPolicyService'
 
-/**
- * Barra curta de nota — usada em Motores.
- * Fica em módulo (não dentro do componente) para o seletor de motor do
- * TeamCard também poder usar uma barra igual, se precisar.
- */
-function MotorMiniBarra({ rotulo, valor }: { rotulo: string; valor: number }) {
-  const cor =
-    valor >= 88 ? '#22d3ee' : valor >= 78 ? '#7dd3fc' : valor >= 68 ? '#e2e8f0' : '#f59e0b'
-  return (
-    <div className="min-w-0">
-      <div className="flex items-baseline justify-between gap-1">
-        <span className="text-[8px] text-muted-foreground truncate">{rotulo}</span>
-        <span className="text-[8px] font-mono shrink-0" style={{ color: cor }}>
-          {valor}
-        </span>
-      </div>
-      <div className="h-[2px] rounded-full mt-0.5 overflow-hidden bg-white/[0.09]">
-        <div className="h-full rounded-full" style={{ width: `${valor}%`, background: cor }} />
-      </div>
-
-      {/*
-        REFINAMENTO-FINAL — confirmação de descarte no próprio wizard.
-        O painel de motores avisa quando há alteração pendente; aqui é o
-        último ponto antes de trocar de etapa. "Salvar combinação" fica no
-        painel, então a saída segura é cancelar e voltar para salvar.
-      */}
-      {motorPendente && (
-        <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4"
-          onClick={() => setMotorPendente(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-xl border border-white/12 bg-[#0b1220] p-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="text-sm font-semibold mb-1.5">Alteração de motor não salva</div>
-            <p className="text-[11px] leading-snug text-muted-foreground">
-              Você trocou o fornecedor de motor de uma equipe e ainda não salvou. Se{' '}
-              {motorPendente === 'avancar' ? 'avançar' : 'voltar'} agora, a alteração será
-              descartada.
-            </p>
-            <div className="mt-3 flex justify-end gap-2">
-              <Button size="sm" variant="outline" onClick={() => setMotorPendente(null)}>
-                Voltar e salvar
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  const acao = motorPendente
-                  setMotorDirty(false)
-                  setMotorPendente(null)
-                  setStep((s) => (acao === 'avancar' ? Math.min(8, s + 1) : Math.max(1, s - 1)))
-                }}
-              >
-                Descartar e continuar
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
 const STEPS = [
   { num: 1, label: 'Identidade' },
   { num: 2, label: 'Universo' },
@@ -124,14 +52,7 @@ const STEPS = [
 
 /**
  * ENTREGA-03 — PILOTOS LENDÁRIOS disponíveis para inclusão opcional.
- *
- * São IDs do catálogo do próprio jogo (188 pilotos), escolhidos por serem
- * campeões mundiais ou nomes históricos já presentes nele. NÃO invento piloto
- * nenhum: a lista é de IDs reais, e a tela confere com `drivers.find` — id que
- * não existir simplesmente não aparece.
- *
- * Entram como pilotos LIVRES no mercado da carreira. Não ocupam vaga de
- * titular automaticamente: quem escala é o jogador, como manda a regra.
+ * IDs reais do catálogo; id inexistente simplesmente não aparece.
  */
 const LEGEND_DRIVER_IDS: readonly string[] = [
   'pil_0035', // Lewis Hamilton
@@ -161,24 +82,11 @@ export default function CustomCareerWizard() {
   // 2. Universo — equipes participantes
   //
   // DEFAULT = a distribuição aprovada: 11 equipes na F1 e 22 na Challenger.
-  //
-  // Antes vinha com as 33 na F1, e as da Challenger apareciam marcadas como
-  // "F1" no card (cada equipe corre em UM campeonato só). Agora a F1 nasce com
-  // as 11 da tabela aprovada, e a Challenger com as 22 dela.
   const [selectedTeams, setSelectedTeams] = useState<string[]>(
     CHALLENGER_GRID_F1.map((l) => l.teamId),
   )
 
-  // 3/4. Escalações e motores
-  //
-  // PONTO DE PARTIDA = GRID 2026 APROVADO, não o catálogo em ordem.
-  //
-  // Antes o wizard pegava pilotos por índice de array (`drivers[i*3]`), o que
-  // dava escalações sem sentido. Agora o default é a escalação oficial de 2026:
-  // as 11 equipes da F1 (Carreira Rápida) e as 22 da Challenger, exatamente a
-  // tabela aprovada pelo proprietário — 33 equipes, 99 pilotos, 0 repetição.
-  //
-  // O jogador continua livre para trocar tudo; isto é só o ponto de partida.
+  // 3/4. Escalações e motores — PONTO DE PARTIDA = GRID 2026 APROVADO.
   const [lineups, setLineups] = useState<Record<string, Lineup>>(() => {
     const init: Record<string, Lineup> = {}
 
@@ -220,8 +128,6 @@ export default function CustomCareerWizard() {
   })
 
   // 5. Calendário — ENTREGA-03: seleção EXPLÍCITA, na ordem do jogador.
-  // Começa no calendário aprovado de 2026; ele pode remover, reordenar e
-  // acrescentar qualquer circuito ativo do catálogo.
   const [selectedCircuitIds, setSelectedCircuitIds] = useState<string[]>([...CALENDAR_2026_ROUNDS])
   const [sprintCircuitIds, setSprintCircuitIds] = useState<string[]>([
     'CIR-0002',
@@ -232,17 +138,11 @@ export default function CustomCareerWizard() {
     'CIR-0018',
   ])
 
-  // ENTREGA-03: pilotos lendários (opcional). Marcados como lendários nesta
-  // carreira; entram como pilotos livres disponíveis no mercado.
+  // ENTREGA-03: pilotos lendários (opcional).
   const [legendsEnabled, setLegendsEnabled] = useState(false)
   const [selectedLegendIds, setSelectedLegendIds] = useState<string[]>([])
 
   // ENTREGA-04 — APEX CHALLENGER na Carreira Personalizada.
-  //
-  // Aqui o jogador DISTRIBUI as equipes entre os campeonatos. Uma equipe está
-  // sempre num campeonato só: se entra na Challenger, sai da F1 (e vice-versa).
-  // Desligar a Challenger é uma configuração válida — é assim que se monta um
-  // universo sem Challenger, como o proprietário pediu.
   const [challengerEnabled, setChallengerEnabled] = useState(true)
   const [selectedChallengerTeamIds, setSelectedChallengerTeamIds] = useState<string[]>([
     ...CHALLENGER_2026_TEAM_IDS,
@@ -256,12 +156,10 @@ export default function CustomCareerWizard() {
   const [financialCap, setFinancialCap] = useState(135_000_000)
   const [engineAllocation, setEngineAllocation] = useState(4)
 
-  // REDESIGN-MOTORES: protege alteração de motor ainda não salva ao avançar.
+  // REFINAMENTO-FINAL: protege alteração de motor ainda não salva.
   const [motorDirty, setMotorDirty] = useState(false)
-  /** Confirmação antes de descartar combinação de motor não salva. */
   const [motorPendente, setMotorPendente] = useState<null | 'avancar' | 'voltar'>(null)
 
-  /** Pede confirmação; a ação só acontece no "Descartar e continuar". */
   const confirmarTroca = (acao: 'avancar' | 'voltar') => setMotorPendente(acao)
 
   // 7. Arquétipo + equipe
@@ -278,12 +176,6 @@ export default function CustomCareerWizard() {
   const gpPoints = useMemo(() => parsePoints(gpPointsText), [gpPointsText])
   const sprintPoints = useMemo(() => parsePoints(sprintPointsText), [sprintPointsText])
 
-  /**
-   * ENTREGA-03: o calendário vem da SELEÇÃO EXPLÍCITA do jogador
-   * (`selectedCircuitIds`), na ordem em que ele montou — não de um recorte do
-   * catálogo. `buildRoundsFromCircuitIds` descarta circuito inativo e renumera
-   * 1..N.
-   */
   const rounds: CalendarRoundConfig[] = useMemo(
     () => buildRoundsFromCircuitIds(selectedCircuitIds, sprintCircuitIds),
     [selectedCircuitIds, sprintCircuitIds],
@@ -319,13 +211,6 @@ export default function CustomCareerWizard() {
     return conflitos
   }, [selectedTeams, lineups])
 
-  /**
-   * Equipes do card editável, unindo F1 e Challenger.
-   *
-   * `selectedTeams` = equipes da F1; `selectedChallengerTeamIds` = equipes da
-   * Challenger. Uma equipe está em UM campeonato só, então a lista é a união
-   * das duas — e o rodapé do card diz em qual campeonato ela está.
-   */
   const equipesDoUniverso = useMemo(() => {
     const f1 = selectedTeams.map((id) => ({ teamId: id, nota: 'F1' }))
     const ch = selectedChallengerTeamIds
@@ -334,7 +219,7 @@ export default function CustomCareerWizard() {
     return [...f1, ...ch]
   }, [selectedTeams, selectedChallengerTeamIds])
 
-  /** Ranking de força + posição, com a escalação ATUAL (muda quando edita). */
+  /** Ranking de força + posição, com a escalação ATUAL. */
   const rankingEditavel = useMemo(() => {
     const comForca = equipesDoUniverso.map((e) => {
       const t = teams.find((x) => x.id === e.teamId)
@@ -351,13 +236,7 @@ export default function CustomCareerWizard() {
     return comForca.map((e, i) => ({ ...e, position: i + 1 }))
   }, [equipesDoUniverso, lineups])
 
-  /**
-   * Onde cada piloto está agora: `driverId -> "McLaren · CARRO 1"`.
-   *
-   * É o mapa que o seletor usa para oferecer a TROCA. Antes eu passava um Set
-   * de "bloqueados"; agora passo o paradeiro, porque escolher um piloto ocupado
-   * é uma operação válida (ele troca de lugar com quem está na vaga de destino).
-   */
+  /** Onde cada piloto está agora: `driverId -> "McLaren · CARRO 1"`. */
   const ondeEsta = useMemo(() => {
     const mapa: Record<string, string> = {}
     const rotulo: Record<'driver1Id' | 'driver2Id' | 'reserveDriverId', string> = {
@@ -378,19 +257,8 @@ export default function CustomCareerWizard() {
   }, [equipesDoUniverso, lineups])
 
   /**
-   * TROCA DIRETA entre vagas.
-   *
-   * Regra (decisão do proprietário): ao escolher um piloto que JÁ está em outra
-   * vaga, ele vem para a vaga de destino e o piloto que ocupava o destino vai
-   * para a vaga de origem. Uma troca, dois lugares afetados, nenhum piloto
-   * duplicado e nenhuma vaga vazia.
-   *
-   * Se o piloto escolhido estiver LIVRE, é uma simples substituição.
-   * Se a vaga de destino estiver vazia, não há com quem trocar: o escolhido
-   * apenas ocupa a vaga.
-   *
-   * A troca acontece no MESMO update de estado — nunca há um instante em que o
-   * piloto esteja em duas equipes.
+   * TROCA DIRETA entre vagas: o escolhido assume o destino e quem estava no
+   * destino vai para a origem. Nenhum piloto duplicado, nenhuma vaga vazia.
    */
   const trocarPiloto = (
     destinoTeamId: string,
@@ -401,7 +269,6 @@ export default function CustomCareerWizard() {
       const destinoAtual = prev[destinoTeamId]?.[destinoSlot] || ''
       if (destinoAtual === escolhidoId) return prev
 
-      // Onde o escolhido está hoje (se estiver ocupado).
       let origem: { teamId: string; slot: 'driver1Id' | 'driver2Id' | 'reserveDriverId' } | null =
         null
       for (const e of equipesDoUniverso) {
@@ -413,15 +280,11 @@ export default function CustomCareerWizard() {
       }
 
       const proximo: Record<string, Lineup> = { ...prev }
-
-      // 1. O escolhido assume o destino.
       proximo[destinoTeamId] = { ...proximo[destinoTeamId], [destinoSlot]: escolhidoId }
 
-      // 2. Quem estava no destino vai para a origem do escolhido — a troca.
       if (origem && destinoAtual) {
         proximo[origem.teamId] = { ...proximo[origem.teamId], [origem.slot]: destinoAtual }
       } else if (origem && !destinoAtual) {
-        // Destino vazio: não há troca, o escolhido simplesmente muda de lugar.
         proximo[origem.teamId] = { ...proximo[origem.teamId], [origem.slot]: '' }
       }
 
@@ -444,14 +307,7 @@ export default function CustomCareerWizard() {
     })
   }
 
-  /**
-   * PASSO 2 — incluir/excluir uma equipe do campeonato, olhando o catálogo todo.
-   *
-   * O passo mostra as 33 equipes, marcadas ou não. Clicar numa marcada a tira
-   * do campeonato (de onde ela estiver); clicar numa desmarcada a coloca na F1.
-   * A Challenger continua sendo configurada no passo 5, que tem a regra própria
-   * de "uma equipe em um campeonato só".
-   */
+  /** PASSO 2 — incluir/excluir uma equipe do campeonato, olhando o catálogo todo. */
   const alternarEquipeDoCatalogo = (id: string) => {
     if (selectedTeams.includes(id)) {
       toggleTeam(id)
@@ -464,7 +320,7 @@ export default function CustomCareerWizard() {
     setSelectedTeams((prev) => (prev.includes(id) ? prev : [...prev, id]))
   }
 
-  /** Equipes do catálogo que estão FORA do campeonato — separadas por campeonato. */
+  /** Equipes do catálogo que estão FORA do campeonato. */
   const excluidas = useMemo(() => {
     return teams
       .filter((t) => !selectedTeams.includes(t.id))
@@ -476,14 +332,7 @@ export default function CustomCareerWizard() {
     setSelectedTeams((prev) => (prev.includes(id) ? prev : [...prev, id]))
   }
 
-  /**
-   * Catálogo INTEIRO com força e posição — as 33 equipes, marcadas ou não.
-   *
-   * O passo 2 precisa mostrar o que está fora do campeonato também, senão não
-   * existe como incluir uma equipe que o jogador tirou. Usa o mesmo cálculo de
-   * força do ranking (`forcaDaEquipe`) para a posição ser coerente entre os
-   * dois passos.
-   */
+  /** Catálogo INTEIRO com força e posição — as 33 equipes, marcadas ou não. */
   const catalogoComForca = useMemo(() => {
     const comForca = teams.map((t) => {
       const l = lineups[t.id]
@@ -547,10 +396,7 @@ export default function CustomCareerWizard() {
       scoringPolicy: policy,
       financialCapAmount: financialCap,
       engineAllocationPerDriver: engineAllocation,
-      // ENTREGA-03: pilotos lendários escolhidos entram como livres no mercado.
       legendDriverIds: legendsEnabled ? selectedLegendIds : [],
-      // ENTREGA-04: equipes que disputam a Challenger. Vazio = universo sem
-      // Challenger, que é uma configuração válida e explicitamente permitida.
       challengerTeamIds: challengerEnabled ? selectedChallengerTeamIds : [],
     }
   }
@@ -662,14 +508,10 @@ export default function CustomCareerWizard() {
             {/*
               PASSO 2 — MONTAR O GRID, só isso.
 
-              Este passo renderizava os MESMOS cards editáveis do passo 3: mesma
-              lista, mesma grade, mesma edição de piloto. Quem avançava via a
-              tela repetida e editava a escalação sem perceber onde estava.
-
-              Agora o card aqui é somente leitura (`mode="view"`): mostra a
-              equipe, a força, a posição e quem está escalado. O clique serve
-              para INCLUIR ou EXCLUIR a equipe do campeonato. Editar piloto,
-              reserva e motor é no passo 3 — um lugar só para cada coisa.
+              O card aqui é somente leitura (`mode="view"`): mostra a equipe, a
+              força, a posição e quem está escalado. O clique serve para INCLUIR
+              ou EXCLUIR a equipe do campeonato. Editar piloto, reserva e motor é
+              no passo 3 — um lugar só para cada coisa.
             */}
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 max-h-[600px] overflow-y-auto pr-1">
               {catalogoComForca.map((tp) => {
@@ -723,27 +565,10 @@ export default function CustomCareerWizard() {
 
         {step === 3 && (
           /*
-            ESTE PASSO USA O MESMO CARD DO PASSO 2.
-
-            Antes era uma grade de <select> cru. Era lá que o mesmo piloto podia
-            ser escalado em duas equipes — o Alonso aparecia em McLaren e Aston
-            Martin — porque o <select> listava os 188 pilotos sem trava nenhuma.
-            O card bloqueia quem já está escalado, então a origem do conflito
-            deixou de existir. A edição continua possível aqui, como antes.
+            AQUI SÓ ENTRA QUEM FOI ESCOLHIDO NO PASSO 2: `rankingEditavel` deriva
+            de `equipesDoUniverso`, então uma equipe desmarcada não aparece.
           */
           <div className="space-y-3">
-            {/*
-              AQUI SÓ ENTRA QUEM FOI ESCOLHIDO NO PASSO 2.
-
-              Pedido do proprietário (01/12): as equipes que já foram definidas
-              em Universo não podem ser trocadas aqui. `rankingEditavel` já
-              deriva de `equipesDoUniverso` (F1 marcada + Challenger marcada),
-              então uma equipe desmarcada não aparece — e por consequência não
-              existe caminho para escalá-la sem voltar ao passo 2 e incluí-la.
-
-              O aviso abaixo deixa isso explícito em vez de o jogador descobrir
-              procurando uma equipe que não está na lista.
-            */}
             <div className="rounded-lg border border-border/40 p-2.5 text-[11px] text-muted-foreground flex items-center justify-between gap-2">
               <span>
                 {rankingEditavel.length} equipe{rankingEditavel.length === 1 ? '' : 's'} definida
@@ -785,12 +610,9 @@ export default function CustomCareerWizard() {
                   totalEquipes={rankingEditavel.length}
                   selected={selectedTeams.includes(tp.teamId)}
                   /*
-                    SEM `onSelect` AQUI, de propósito.
-                    Antes o card chamava `toggleTeam` também no passo 3: clicar
-                    em qualquer lugar da equipe a REMOVIA do campeonato. Agora
-                    que a lista é a definida em Universo, clique não pode
-                    desfazer a escolha — só o botão "Alterar equipes" volta ao
-                    passo 2. Os lápis continuam funcionando normalmente.
+                    SEM `onSelect` AQUI, de propósito: a lista é a definida em
+                    Universo, e clique não pode desfazer a escolha — só o botão
+                    "Alterar equipes" volta ao passo 2.
                   */
                   mode="edit"
                   onChangeDriver={(slot, id) => trocarPiloto(tp.teamId, slot, id)}
@@ -810,13 +632,12 @@ export default function CustomCareerWizard() {
 
         {step === 4 && (
           /*
-            REDESIGN-MOTORES (01/12/2026) — o painel inteiro vive em
+            REDESIGN-MOTORES + REFINAMENTO-FINAL — o painel inteiro vive em
             `EngineMarketPanel`: equipes à esquerda, decisão da combinação e
-            comparador A × B no centro, catálogo à direita.
+            comparador A × B no centro, catálogo à direita; no celular o mesmo
+            componente entrega o fluxo em blocos, com Salvar junto dos dados.
 
-            A lógica de associação continua a MESMA: `lineups[teamId].engineId`
-            no rascunho desta carreira. Nenhum serviço novo, nenhuma coleção
-            nova, nenhum contrato criado antecipadamente.
+            A lógica de associação continua a MESMA: `lineups[teamId].engineId`.
           */
           <div className="w-full min-w-0">
             <EngineMarketPanel
@@ -981,9 +802,7 @@ export default function CustomCareerWizard() {
               </div>
             )}
 
-            {/* ENTREGA-04 — DISTRIBUIÇÃO DE CAMPEONATOS.
-                Cada equipe pertence a UM campeonato. Desligar a Challenger é
-                permitido: é assim que se monta universo sem Challenger. */}
+            {/* ENTREGA-04 — DISTRIBUIÇÃO DE CAMPEONATOS. */}
             <div className="rounded-lg border border-border/40 p-3 space-y-3">
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input
@@ -1257,8 +1076,7 @@ export default function CustomCareerWizard() {
           variant="outline"
           disabled={isSubmitting}
           onClick={() => {
-            // No passo 1, "Voltar" retorna à seleção de modalidade — o jogador
-            // não fica preso no wizard.
+            // No passo 1, "Voltar" retorna à seleção de modalidade.
             if (step === 1) {
               navigate('/carreira/nova')
               return
@@ -1277,12 +1095,7 @@ export default function CustomCareerWizard() {
         {step < 8 ? (
           <Button
             onClick={() => {
-              /*
-                REFINAMENTO-FINAL: PERGUNTA antes de descartar.
-                Antes eu avançava e avisava depois por toast — o jogador
-                perdia a combinação e só então sabia. Agora abre confirmação
-                e ele decide: salvar voltando, ou descartar e seguir.
-              */
+              // REFINAMENTO-FINAL: PERGUNTA antes de descartar.
               if (step === 4 && motorDirty) {
                 confirmarTroca('avancar')
                 return
@@ -1308,6 +1121,46 @@ export default function CustomCareerWizard() {
           </Button>
         )}
       </div>
+
+      {/*
+        REFINAMENTO-FINAL — confirmação de descarte no próprio wizard.
+        "Salvar combinação" fica no painel, então a saída segura é cancelar e
+        voltar para salvar.
+      */}
+      {motorPendente && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setMotorPendente(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl border border-white/12 bg-[#0b1220] p-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-sm font-semibold mb-1.5">Alteração de motor não salva</div>
+            <p className="text-[11px] leading-snug text-muted-foreground">
+              Você trocou o fornecedor de motor de uma equipe e ainda não salvou. Se{' '}
+              {motorPendente === 'avancar' ? 'avançar' : 'voltar'} agora, a alteração será
+              descartada.
+            </p>
+            <div className="mt-3 flex justify-end gap-2">
+              <Button size="sm" variant="outline" onClick={() => setMotorPendente(null)}>
+                Voltar e salvar
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  const acao = motorPendente
+                  setMotorDirty(false)
+                  setMotorPendente(null)
+                  setStep((s) => (acao === 'avancar' ? Math.min(8, s + 1) : Math.max(1, s - 1)))
+                }}
+              >
+                Descartar e continuar
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
