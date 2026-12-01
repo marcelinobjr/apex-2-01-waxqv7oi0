@@ -24,6 +24,13 @@ import { careerService } from '@/services/career'
 import { getDefaultRuleset, formatCurrencyFull } from '@/data/ruleset'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { TeamEmblemAvatar } from '@/components/career/GridLineupControls'
+import { ArchetypeCard } from '@/components/career/ArchetypeCard'
+import {
+  TeamSelectionCard,
+  PilotoAvatar,
+  nomePiloto,
+  nomeMotor,
+} from '@/components/career/TeamSelectionCard'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -207,28 +214,15 @@ export default function RapidCareerWizard() {
 
         {/* PASSO 2 — ARQUÉTIPO */}
         {step === 2 && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {managers.map((m) => {
-              const isSelected = selectedManagerId === m.id
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setSelectedManagerId(m.id)}
-                  className={`text-left rounded-lg border p-4 transition-colors ${
-                    isSelected
-                      ? 'border-primary bg-primary/10'
-                      : 'border-border/40 hover:border-border'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 mb-2">
-                    <UserCheck className="w-4 h-4 text-primary" />
-                    <span className="font-semibold text-sm">{m.displayName}</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground line-clamp-3">{m.profileText}</p>
-                </button>
-              )
-            })}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {managers.map((m) => (
+              <ArchetypeCard
+                key={m.id}
+                manager={m}
+                selected={selectedManagerId === m.id}
+                onSelect={() => setSelectedManagerId(m.id)}
+              />
+            ))}
           </div>
         )}
 
@@ -236,31 +230,19 @@ export default function RapidCareerWizard() {
         {step === 3 && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {teamsParticipantes.map((tp) => {
-                const isSelected = managedTeamId === tp.teamId
-                return (
-                  <button
-                    key={tp.teamId}
-                    type="button"
-                    onClick={() => setManagedTeamId(tp.teamId)}
-                    className={`text-left rounded-lg border p-3 transition-colors ${
-                      isSelected
-                        ? 'border-primary bg-primary/10'
-                        : 'border-border/40 hover:border-border'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      {tp.team && <TeamEmblemAvatar team={tp.team} />}
-                      <div className="min-w-0">
-                        <div className="font-semibold text-sm truncate">{tp.teamName}</div>
-                        <div className="text-[10px] text-muted-foreground font-mono truncate">
-                          {tp.driver1Id} · {tp.driver2Id}
-                        </div>
-                      </div>
-                    </div>
-                  </button>
-                )
-              })}
+              {teamsParticipantes.map((tp) => (
+                <TeamSelectionCard
+                  key={tp.teamId}
+                  team={tp.team}
+                  teamName={tp.teamName}
+                  driver1Id={tp.driver1Id}
+                  driver2Id={tp.driver2Id}
+                  reserveDriverId={tp.reserveDriverId}
+                  engineId={tp.engineId}
+                  selected={managedTeamId === tp.teamId}
+                  onSelect={() => setManagedTeamId(tp.teamId)}
+                />
+              ))}
             </div>
 
             <div className="max-w-md space-y-2">
@@ -335,8 +317,24 @@ export default function RapidCareerWizard() {
                         </Badge>
                       )}
                     </div>
-                    <div className="font-mono text-muted-foreground shrink-0">
-                      {tp.driver1Id} · {tp.driver2Id} · R:{tp.reserveDriverId} · {tp.engineId}
+                    {/* AJUSTE 06: nomes e foto, nunca id técnico. */}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <PilotoAvatar driverId={tp.driver1Id} size={22} />
+                      <span className="text-muted-foreground truncate max-w-[110px]">
+                        {nomePiloto(tp.driver1Id)}
+                      </span>
+                      <span className="text-muted-foreground/40">·</span>
+                      <PilotoAvatar driverId={tp.driver2Id} size={22} />
+                      <span className="text-muted-foreground truncate max-w-[110px]">
+                        {nomePiloto(tp.driver2Id)}
+                      </span>
+                      <span className="hidden sm:inline text-muted-foreground/40">·</span>
+                      <span className="hidden sm:inline text-[10px] text-amber-400/80">
+                        R: {nomePiloto(tp.reserveDriverId)}
+                      </span>
+                      <span className="hidden md:inline text-muted-foreground/60">
+                        {nomeMotor(tp.engineId)}
+                      </span>
                     </div>
                   </div>
                 ))}

@@ -38,6 +38,8 @@ import {
   type CalendarRoundConfig,
 } from '@/services/calendarService'
 import { CHALLENGER_2026_TEAM_IDS, CHALLENGER_2026_LINEUP } from '@/data/challengerPreset'
+import { ArchetypeCard } from '@/components/career/ArchetypeCard'
+import { TeamSelectionCard } from '@/components/career/TeamSelectionCard'
 import { FIA_2026_SCORING_POLICY, type ScoringPolicy } from '@/services/scoringPolicyService'
 
 const STEPS = [
@@ -185,14 +187,17 @@ export default function CustomCareerWizard() {
         ['titular 2', l.driver2Id],
         ['reserva', l.reserveDriverId],
       ]
+      // AJUSTE 06 (regra global): o jogador lê NOMES, nunca ids técnicos.
+      const nomeEq = (id: string) => teams.find((x) => x.id === id)?.nome || 'equipe'
+      const nomeP = (id: string) => drivers.find((d) => d.id === id)?.nome || 'piloto'
       for (const [rot, dId] of vagas) {
         if (!dId) continue
         const ant = seen.get(dId)
-        if (ant) conflitos.push(`${dId} está em ${ant} e em ${tId} (${rot})`)
-        else seen.set(dId, `${tId} (${rot})`)
+        if (ant) conflitos.push(`${nomeP(dId)} está em ${ant} e em ${nomeEq(tId)} (${rot})`)
+        else seen.set(dId, `${nomeEq(tId)} (${rot})`)
       }
       if (l.driver1Id && l.driver1Id === l.driver2Id) {
-        conflitos.push(`${tId}: mesmo piloto nos dois carros`)
+        conflitos.push(`${nomeEq(tId)}: mesmo piloto nos dois carros`)
       }
     }
     return conflitos
@@ -362,20 +367,24 @@ export default function CustomCareerWizard() {
                 </Button>
               </div>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2 max-h-[420px] overflow-y-auto">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[480px] overflow-y-auto pr-1">
               {teams.map((t) => {
                 const on = selectedTeams.includes(t.id)
+                const l = lineups[t.id]
                 return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => toggleTeam(t.id)}
-                    className={`rounded-lg border p-2 text-xs truncate transition-colors ${
-                      on ? 'border-primary bg-primary/10' : 'border-border/40 text-muted-foreground'
-                    }`}
-                  >
-                    {t.nome}
-                  </button>
+                  <div key={t.id} className="relative">
+                    <TeamSelectionCard
+                      team={t}
+                      teamName={t.nome}
+                      driver1Id={l?.driver1Id || ''}
+                      driver2Id={l?.driver2Id || ''}
+                      reserveDriverId={l?.reserveDriverId}
+                      engineId={l?.engineId || t.engineId || ''}
+                      selected={on}
+                      onSelect={() => toggleTeam(t.id)}
+                      nota={on ? 'No campeonato' : 'Fora do campeonato'}
+                    />
+                  </div>
                 )
               })}
             </div>
@@ -403,7 +412,9 @@ export default function CustomCareerWizard() {
                   setLineups((prev) => ({ ...prev, [tId]: { ...prev[tId], [campo]: v } }))
                 return (
                   <div key={tId} className="p-3 grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-                    <div className="text-xs font-semibold truncate">{t?.nome || tId}</div>
+                    <div className="text-xs font-semibold truncate">
+                      {t?.nome || 'Equipe não identificada'}
+                    </div>
                     {(['driver1Id', 'driver2Id', 'reserveDriverId'] as const).map((campo) => (
                       <select
                         key={campo}
@@ -438,7 +449,9 @@ export default function CustomCareerWizard() {
                 const t = teams.find((x) => x.id === tId)
                 return (
                   <div key={tId} className="p-3 flex items-center justify-between gap-3">
-                    <span className="text-xs font-semibold truncate">{t?.nome || tId}</span>
+                    <span className="text-xs font-semibold truncate">
+                      {t?.nome || 'Equipe não identificada'}
+                    </span>
                     <select
                       value={lineups[tId]?.engineId || ''}
                       onChange={(e) =>
@@ -782,19 +795,14 @@ export default function CustomCareerWizard() {
 
         {step === 7 && (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
               {managers.map((m) => (
-                <button
+                <ArchetypeCard
                   key={m.id}
-                  type="button"
-                  onClick={() => setSelectedManagerId(m.id)}
-                  className={`text-left rounded-lg border p-3 text-xs ${
-                    selectedManagerId === m.id ? 'border-primary bg-primary/10' : 'border-border/40'
-                  }`}
-                >
-                  <div className="font-semibold mb-1">{m.displayName}</div>
-                  <div className="text-muted-foreground line-clamp-2">{m.profileText}</div>
-                </button>
+                  manager={m}
+                  selected={selectedManagerId === m.id}
+                  onSelect={() => setSelectedManagerId(m.id)}
+                />
               ))}
             </div>
             <div className="space-y-2 max-w-md">
