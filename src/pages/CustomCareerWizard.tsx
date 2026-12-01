@@ -44,7 +44,7 @@ import {
 } from '@/data/challengerPreset'
 import { ArchetypeCard } from '@/components/career/ArchetypeCard'
 import { TeamCard, forcaDaEquipe } from '@/components/career/TeamCard'
-import { TeamEmblemAvatar } from '@/components/career/GridLineupControls'
+import { EngineMarketPanel } from '@/components/career/EngineMarketPanel'
 import { FIA_2026_SCORING_POLICY, type ScoringPolicy } from '@/services/scoringPolicyService'
 
 /**
@@ -214,6 +214,9 @@ export default function CustomCareerWizard() {
   const [fastestLapBonus, setFastestLapBonus] = useState(0)
   const [financialCap, setFinancialCap] = useState(135_000_000)
   const [engineAllocation, setEngineAllocation] = useState(4)
+
+  // REDESIGN-MOTORES: protege alteração de motor ainda não salva ao avançar.
+  const [motorDirty, setMotorDirty] = useState(false)
 
   // 7. Arquétipo + equipe
   const [selectedManagerId, setSelectedManagerId] = useState<string>(managers[0].id)
@@ -536,7 +539,15 @@ export default function CustomCareerWizard() {
   }
 
   return (
-    <div className="career-wizard-container max-w-6xl mx-auto px-4 py-8 min-w-0">
+    /*
+      LARGURA ÚTIL: os três painéis do passo 4 precisam de espaço; as demais
+      etapas ficam no mesmo container de sempre — nada muda fora de Motores.
+    */
+    <div
+      className={`career-wizard-container mx-auto px-4 py-8 min-w-0 ${
+        step === 4 ? 'max-w-[1600px]' : 'max-w-6xl'
+      }`}
+    >
       <div className="wizard-header text-center mb-8">
         <h1 className="text-3xl font-heading font-bold tracking-tight">
           Carreira <span className="text-primary">Personalizada</span>
@@ -753,127 +764,32 @@ export default function CustomCareerWizard() {
 
         {step === 4 && (
           /*
-            MOTORES — emblema + características, não só um <select> de nome.
+            REDESIGN-MOTORES (01/12/2026) — o painel inteiro vive em
+            `EngineMarketPanel`: equipes à esquerda, decisão da combinação e
+            comparador A × B no centro, catálogo à direita.
 
-            A tabela do catálogo (`engines`) traz 4 notas por motor: potência,
-            confiabilidade, eficiência e potencial, mais a faixa de custo. Antes
-            a tela mostrava só o NOME num dropdown, e toda essa informação
-            ficava escondida — o jogador trocava de motor no escuro.
-
-            Aqui cada equipe do grid carrega a ficha completa do motor que usa e
-            pode trocar clicando no painel do fornecedor.
+            A lógica de associação continua a MESMA: `lineups[teamId].engineId`
+            no rascunho desta carreira. Nenhum serviço novo, nenhuma coleção
+            nova, nenhum contrato criado antecipadamente.
           */
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              {engines.length} unidades de potência no catálogo. Cada equipe mostra a ficha do motor
-              que está usando — clique para trocar.
-            </p>
-            <div className="max-h-[520px] overflow-y-auto space-y-2 pr-1">
-              {equipesDoUniverso.map((e) => {
-                const t = teams.find((x) => x.id === e.teamId)
-                const enId = lineups[e.teamId]?.engineId || t?.engineId || ''
-                const en = engines.find((x) => x.id === enId)
-                return (
-                  <div
-                    key={e.teamId}
-                    className="rounded-lg border border-border/40 p-3 flex items-center gap-3"
-                  >
-                    {/* Emblema da equipe, para saber de quem é o motor */}
-                    {t && <TeamEmblemAvatar team={t} />}
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold truncate">
-                        {t?.nome || 'Equipe não identificada'}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                        <span className="text-[9px] rounded px-1.5 py-0.5 bg-white/5 text-muted-foreground">
-                          {e.nota}
-                        </span>
-                        {en ? (
-                          <span className="text-[9px] text-muted-foreground">
-                            {en.nome} · {en.pais}
-                          </span>
-                        ) : (
-                          <span className="text-[9px] text-destructive">Motor não definido</span>
-                        )}
-                      </div>
-                    </div>
-
-                    {en && (
-                      <div className="hidden sm:grid grid-cols-2 gap-x-3 gap-y-1 shrink-0 w-[190px]">
-                        <MotorMiniBarra rotulo="Pot" valor={en.potencia} />
-                        <MotorMiniBarra rotulo="Conf" valor={en.confiabilidade} />
-                        <MotorMiniBarra rotulo="Efic" valor={en.eficiencia} />
-                        <MotorMiniBarra rotulo="Potl" valor={en.potencial} />
-                      </div>
-                    )}
-
-                    <select
-                      value={enId}
-                      onChange={(ev) =>
-                        setLineups((prev) => ({
-                          ...prev,
-                          [e.teamId]: { ...prev[e.teamId], engineId: ev.target.value },
-                        }))
-                      }
-                      className="bg-background border border-border/40 rounded px-2 py-1 text-xs shrink-0 max-w-[128px]"
-                      aria-label={`Motor de ${t?.nome || e.teamId}`}
-                    >
-                      {engines.map((op) => (
-                        <option key={op.id} value={op.id}>
-                          {op.nome}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )
-              })}
-            </div>
-
-            {/* FICHA COMPLETA do fornecedor — emblema grande e as 4 notas */}
-            <div className="rounded-lg border border-border/40 p-3">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">
-                Fornecedores do catálogo
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
-                {engines.map((en) => (
-                  <div key={en.id} className="rounded-lg border border-border/40 p-2.5">
-                    <div className="flex items-center gap-2.5">
-                      <span className="shrink-0 inline-flex items-center justify-center rounded-md bg-white px-2 py-1">
-                        <img
-                          src={en.imagem}
-                          alt={`Emblema ${en.nome}`}
-                          className="h-6 object-contain"
-                          loading="lazy"
-                          onError={(ev) => {
-                            ev.currentTarget.style.display = 'none'
-                          }}
-                        />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[11px] font-semibold truncate">{en.nome}</div>
-                        <div className="text-[9px] text-muted-foreground truncate">{en.pais}</div>
-                      </div>
-                      <span
-                        className="text-[8px] rounded px-1.5 py-0.5 shrink-0"
-                        style={{
-                          color: en.custo === 'Alto' ? '#e0b341' : '#22d3ee',
-                          background:
-                            en.custo === 'Alto' ? 'rgba(224,179,65,0.12)' : 'rgba(34,211,238,0.10)',
-                        }}
-                      >
-                        {en.custo}
-                      </span>
-                    </div>
-                    <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
-                      <MotorMiniBarra rotulo="Potência" valor={en.potencia} />
-                      <MotorMiniBarra rotulo="Confiabilidade" valor={en.confiabilidade} />
-                      <MotorMiniBarra rotulo="Eficiência" valor={en.eficiencia} />
-                      <MotorMiniBarra rotulo="Potencial" valor={en.potencial} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+          <div className="w-full min-w-0">
+            <EngineMarketPanel
+              equipes={equipesDoUniverso}
+              motoresPorEquipe={Object.fromEntries(
+                equipesDoUniverso.map((e) => [
+                  e.teamId,
+                  lineups[e.teamId]?.engineId || teams.find((t) => t.id === e.teamId)?.engineId,
+                ]),
+              )}
+              onSalvarCombinacao={(teamId, engineId) => {
+                setLineups((prev) => ({
+                  ...prev,
+                  [teamId]: { ...prev[teamId], engineId },
+                }))
+                toast.success('Combinação salva no rascunho da carreira.')
+              }}
+              onUnsavedChange={setMotorDirty}
+            />
           </div>
         )}
 
@@ -1305,7 +1221,20 @@ export default function CustomCareerWizard() {
         </Button>
         {step < 8 ? (
           <Button
-            onClick={() => setStep((s) => Math.min(8, s + 1))}
+            onClick={() => {
+              /*
+                REDESIGN-MOTORES: avança sem perder combinação não salva em
+                silêncio. Não bloqueia o jogador — ele pediu para seguir — mas
+                avisa que a alteração pendente foi descartada.
+              */
+              if (step === 4 && motorDirty) {
+                toast.warning(
+                  'A troca de motor não salva foi descartada. Use "Salvar combinação" para mantê-la.',
+                )
+                setMotorDirty(false)
+              }
+              setStep((s) => Math.min(8, s + 1))
+            }}
             className="gap-1 font-semibold"
             style={{ background: 'linear-gradient(90deg,#0891b2,#22d3ee)', color: '#04141c' }}
           >
