@@ -358,8 +358,13 @@ export default function RapidCareerWizard() {
       <div className="flex items-center justify-between mt-8">
         <Button
           variant="outline"
-          disabled={step === 1 || isSubmitting}
-          onClick={() => setStep((s) => Math.max(1, s - 1))}
+          disabled={isSubmitting}
+          onClick={() => {
+            // No primeiro passo, "Voltar" sai do wizard e retorna à seleção de
+            // modalidade. Antes ficava desabilitado e o jogador ficava preso.
+            if (step === 1) navigate('/carreira/nova')
+            else setStep((s) => Math.max(1, s - 1))
+          }}
         >
           <ArrowLeft className="w-4 h-4 mr-1" /> Voltar
         </Button>

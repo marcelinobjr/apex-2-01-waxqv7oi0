@@ -891,8 +891,13 @@ export default function CustomCareerWizard() {
       <div className="flex items-center justify-between mt-8">
         <Button
           variant="outline"
-          disabled={step === 1 || isSubmitting}
-          onClick={() => setStep((s) => Math.max(1, s - 1))}
+          disabled={isSubmitting}
+          onClick={() => {
+            // No passo 1, "Voltar" retorna à seleção de modalidade — o jogador
+            // não fica preso no wizard.
+            if (step === 1) navigate('/carreira/nova')
+            else setStep((s) => Math.max(1, s - 1))
+          }}
         >
           <ArrowLeft className="w-4 h-4 mr-1" /> Voltar
         </Button>
