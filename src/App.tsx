@@ -25,6 +25,8 @@ import {
 import DashboardPage from '@/pages/DashboardPage'
 import { DriverAcademyPage } from '@/pages/DriverAcademyPage'
 import CreateCareerWizard from '@/pages/CreateCareerPage'
+import RapidCareerWizard from '@/pages/RapidCareerWizard'
+import CustomCareerWizard from '@/pages/CustomCareerWizard'
 import { CareersPage } from '@/pages/CareersPage'
 import { TeamHubPage } from '@/pages/TeamHubPage'
 import { TeamDriversPage } from '@/pages/TeamDriversPage'
@@ -159,6 +161,23 @@ export default function App() {
                 element={
                   <Protected>
                     <CreateCareerWizard />
+                  </Protected>
+                }
+              />
+              {/* ENTREGA-02: as duas modalidades aprovadas. */}
+              <Route
+                path="/carreira/rapida"
+                element={
+                  <Protected>
+                    <RapidCareerWizard />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/carreira/personalizada"
+                element={
+                  <Protected>
+                    <CustomCareerWizard />
                   </Protected>
                 }
               />
