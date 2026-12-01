@@ -110,11 +110,39 @@ export default function ChallengerPage() {
     void carregar()
   }, [carregar])
 
-  /** Etapa mais avançada concluída na F1 — a Challenger nunca corre antes dela. */
-  const f1RoundFinished = useMemo(() => {
-    const ev = (state as unknown as { current_round?: number })?.current_round
-    return Math.max(0, Number(ev) || 0)
-  }, [state])
+  /**
+   * Etapa mais avançada concluída na F1 — a Challenger nunca corre antes dela.
+   *
+   * MEDIDO (01/12): `current_round` NÃO existe em `career_state`. Ele mora em
+   * `seasons.current_round` (a HOMOLOG-01 estava em 4). Ler do lugar errado
+   * devolvia 0 sempre, e a Challenger nunca simularia nada — falha silenciosa
+   * que só aparece quando o jogador clica e não acontece nada.
+   */
+  const [f1RoundFinished, setF1RoundFinished] = useState(0)
+  useEffect(() => {
+    let vivo = true
+    ;(async () => {
+      const id = careerId || careerIdResolvido
+      if (!id) return
+      try {
+        const { default: pb } = await import('@/lib/pocketbase/client')
+        const temporada = await pb
+          .collection('seasons')
+          .getFirstListItem(`career_id = "${id}" && status = "IN_PROGRESS"`)
+          .catch(() => null)
+        if (!vivo) return
+        const atual = Number((temporada as { current_round?: number } | null)?.current_round) || 0
+        // A etapa em disputa ainda não tem resultado: a última CONCLUÍDA é a
+        // anterior. Se a temporada está na etapa 4, a F1 concluiu 3.
+        setF1RoundFinished(Math.max(0, atual - 1))
+      } catch {
+        if (vivo) setF1RoundFinished(0)
+      }
+    })()
+    return () => {
+      vivo = false
+    }
+  }, [careerId, careerIdResolvido])
 
   const handleSimular = async () => {
     if (!career || !challenger || !idEfetivo) return
