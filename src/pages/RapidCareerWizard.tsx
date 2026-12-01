@@ -25,12 +25,8 @@ import { getDefaultRuleset, formatCurrencyFull } from '@/data/ruleset'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { TeamEmblemAvatar } from '@/components/career/GridLineupControls'
 import { ArchetypeCard } from '@/components/career/ArchetypeCard'
-import {
-  TeamSelectionCard,
-  PilotoAvatar,
-  nomePiloto,
-  nomeMotor,
-} from '@/components/career/TeamSelectionCard'
+import { TeamCard, forcaDaEquipe } from '@/components/career/TeamCard'
+import { PilotoAvatar, nomePiloto, nomeMotor } from '@/components/career/TeamSelectionCard'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -74,6 +70,20 @@ export default function RapidCareerWizard() {
       })),
     [],
   )
+
+  /**
+   * Ranking de força das 11 equipes. A posição mostrada no card ("1ª força")
+   * é a posição nesta lista — calculada com a mesma composição que o motor de
+   * corrida usa (baseline do carro + média dos titulares).
+   */
+  const ranking = useMemo(() => {
+    const comForca = teamsParticipantes.map((tp) => ({
+      ...tp,
+      forca: forcaDaEquipe(tp.teamId, tp.driver1Id, tp.driver2Id),
+    }))
+    comForca.sort((a, b) => b.forca - a.forca)
+    return comForca.map((tp, i) => ({ ...tp, position: i + 1 }))
+  }, [teamsParticipantes])
 
   /** Equipe gerenciada, para o resumo da revisão. */
   const equipeGerenciada = useMemo(
@@ -229,9 +239,11 @@ export default function RapidCareerWizard() {
         {/* PASSO 3 — EQUIPE GERENCIADA */}
         {step === 3 && (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {teamsParticipantes.map((tp) => (
-                <TeamSelectionCard
+            {/* Ranking de força entre as 11 equipes — a posição exibida no card
+                vem daqui, então a ordem da tela é a ordem da pista. */}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {ranking.map((tp) => (
+                <TeamCard
                   key={tp.teamId}
                   team={tp.team}
                   teamName={tp.teamName}
@@ -239,8 +251,11 @@ export default function RapidCareerWizard() {
                   driver2Id={tp.driver2Id}
                   reserveDriverId={tp.reserveDriverId}
                   engineId={tp.engineId}
+                  position={tp.position}
+                  totalEquipes={ranking.length}
                   selected={managedTeamId === tp.teamId}
                   onSelect={() => setManagedTeamId(tp.teamId)}
+                  mode="view"
                 />
               ))}
             </div>

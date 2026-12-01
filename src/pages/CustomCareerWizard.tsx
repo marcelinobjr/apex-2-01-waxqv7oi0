@@ -39,7 +39,7 @@ import {
 } from '@/services/calendarService'
 import { CHALLENGER_2026_TEAM_IDS, CHALLENGER_2026_LINEUP } from '@/data/challengerPreset'
 import { ArchetypeCard } from '@/components/career/ArchetypeCard'
-import { TeamSelectionCard } from '@/components/career/TeamSelectionCard'
+import { TeamCard, forcaDaEquipe } from '@/components/career/TeamCard'
 import { FIA_2026_SCORING_POLICY, type ScoringPolicy } from '@/services/scoringPolicyService'
 
 const STEPS = [
@@ -202,6 +202,55 @@ export default function CustomCareerWizard() {
     }
     return conflitos
   }, [selectedTeams, lineups])
+
+  /**
+   * Equipes do card editável, unindo F1 e Challenger.
+   *
+   * `selectedTeams` = equipes da F1; `selectedChallengerTeamIds` = equipes da
+   * Challenger. Uma equipe está em UM campeonato só, então a lista é a união
+   * das duas — e o rodapé do card diz em qual campeonato ela está.
+   */
+  const equipesDoUniverso = useMemo(() => {
+    const f1 = selectedTeams.map((id) => ({ teamId: id, nota: 'F1' }))
+    const ch = selectedChallengerTeamIds
+      .filter((id) => !selectedTeams.includes(id))
+      .map((id) => ({ teamId: id, nota: 'APEX Challenger' }))
+    return [...f1, ...ch]
+  }, [selectedTeams, selectedChallengerTeamIds])
+
+  /** Ranking de força + posição, com a escalação ATUAL (muda quando edita). */
+  const rankingEditavel = useMemo(() => {
+    const comForca = equipesDoUniverso.map((e) => {
+      const t = teams.find((x) => x.id === e.teamId)
+      const l = lineups[e.teamId]
+      return {
+        ...e,
+        team: t || null,
+        teamName: t?.nome || 'Equipe',
+        lineup: l,
+        forca: forcaDaEquipe(e.teamId, l?.driver1Id, l?.driver2Id),
+      }
+    })
+    comForca.sort((a, b) => b.forca - a.forca)
+    return comForca.map((e, i) => ({ ...e, position: i + 1 }))
+  }, [equipesDoUniverso, lineups])
+
+  /**
+   * Pilotos já escalados em QUALQUER vaga do universo.
+   * É o que impede o mesmo piloto em duas vagas, duas equipes ou nos dois
+   * campeonatos — a trava é no seletor, não só um aviso depois.
+   */
+  const pilotosOcupados = useMemo(() => {
+    const usados = new Set<string>()
+    for (const id of equipesDoUniverso.map((e) => e.teamId)) {
+      const l = lineups[id]
+      if (!l) continue
+      for (const v of [l.driver1Id, l.driver2Id, l.reserveDriverId]) {
+        if (v) usados.add(v)
+      }
+    }
+    return usados
+  }, [equipesDoUniverso, lineups])
 
   const toggleTeam = (id: string) => {
     setSelectedTeams((prev) => {
@@ -367,26 +416,42 @@ export default function CustomCareerWizard() {
                 </Button>
               </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[480px] overflow-y-auto pr-1">
-              {teams.map((t) => {
-                const on = selectedTeams.includes(t.id)
-                const l = lineups[t.id]
-                return (
-                  <div key={t.id} className="relative">
-                    <TeamSelectionCard
-                      team={t}
-                      teamName={t.nome}
-                      driver1Id={l?.driver1Id || ''}
-                      driver2Id={l?.driver2Id || ''}
-                      reserveDriverId={l?.reserveDriverId}
-                      engineId={l?.engineId || t.engineId || ''}
-                      selected={on}
-                      onSelect={() => toggleTeam(t.id)}
-                      nota={on ? 'No campeonato' : 'Fora do campeonato'}
-                    />
-                  </div>
-                )
-              })}
+            {/*
+              Cards EDITÁVEIS de todas as equipes participantes.
+              O jogador configura a escalação de qualquer equipe — F1 e
+              Challenger — e não só a que vai comandar.
+            */}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 max-h-[600px] overflow-y-auto pr-1">
+              {rankingEditavel.map((tp) => (
+                <TeamCard
+                  key={tp.teamId}
+                  team={tp.team}
+                  teamName={tp.teamName}
+                  driver1Id={tp.lineup?.driver1Id || ''}
+                  driver2Id={tp.lineup?.driver2Id || ''}
+                  reserveDriverId={tp.lineup?.reserveDriverId}
+                  engineId={tp.lineup?.engineId || tp.team?.engineId || ''}
+                  position={tp.position}
+                  totalEquipes={rankingEditavel.length}
+                  selected={selectedTeams.includes(tp.teamId)}
+                  onSelect={() => toggleTeam(tp.teamId)}
+                  mode="edit"
+                  onChangeDriver={(slot, id) =>
+                    setLineups((prev) => ({
+                      ...prev,
+                      [tp.teamId]: { ...prev[tp.teamId], [slot]: id },
+                    }))
+                  }
+                  onChangeEngine={(id) =>
+                    setLineups((prev) => ({
+                      ...prev,
+                      [tp.teamId]: { ...prev[tp.teamId], engineId: id },
+                    }))
+                  }
+                  bloqueados={pilotosOcupados}
+                  nota={tp.nota}
+                />
+              ))}
             </div>
           </div>
         )}
