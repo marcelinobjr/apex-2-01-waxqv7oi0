@@ -285,10 +285,30 @@ export function validateCalendarConfiguration(
   const errors: string[] = []
   const warnings: string[] = []
 
-  if (rounds.length !== 24) {
-    errors.push(
-      `O calendário oficial deve possuir exatamente 24 etapas (atualmente possui ${rounds.length}).`,
-    )
+  // ENTREGA-02: a obrigatoriedade de 24 etapas foi REMOVIDA.
+  //
+  // Antes: `if (rounds.length !== 24) errors.push(...)`. Isso impedia qualquer
+  // calendário personalizado — o proprietário pediu explicitamente para eliminar
+  // essa trava. As 24 etapas continuam sendo a configuração da Carreira Rápida
+  // (ver SPRINT_CIRCUIT_IDS_2026 e o preset canônico), mas não mais uma
+  // exigência do validador.
+  //
+  // O que permanece validado: pelo menos 1 etapa, sem circuito duplicado, sem
+  // circuito inativo (Adelaide/Brasília), e sequência 1..N sem buraco.
+  if (rounds.length < 1) {
+    errors.push('O calendário deve possuir pelo menos uma etapa.')
+  }
+
+  // Sequência de rodadas precisa ser contígua de 1 a N, senão a numeração de
+  // etapas e o histórico de resultados ficam ambíguos.
+  const rodadas = rounds.map((r) => r.round).sort((a, b) => a - b)
+  for (let i = 0; i < rodadas.length; i++) {
+    if (rodadas[i] !== i + 1) {
+      errors.push(
+        `A numeração das etapas deve ser sequencial de 1 a ${rounds.length} (encontrado ${rodadas[i]} na posição ${i + 1}).`,
+      )
+      break
+    }
   }
 
   const seenCircuits = new Set<string>()
