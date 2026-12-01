@@ -29,6 +29,7 @@ import {
   CarComponentRecord,
 } from '@/services/teamManagement'
 import { circuits, teams, drivers, findCanonicalDriver } from '@/data/game'
+import { readChallengerState } from '@/services/challengerService'
 import pb from '@/lib/pocketbase/client'
 import { assets } from '@/lib/assets'
 import { Button } from '@/components/ui/button'
@@ -342,7 +343,8 @@ export function SeasonPage() {
               ? season.constructors_standings.map((c) => c.teamId)
               : (career.teams_config_frozen || []).map((f) => f.teamId)
 
-          const candidates = getAvailableCandidateTeams({ activeTeamIds: activeIds })
+          const candidatesBase = getAvailableCandidateTeams({ activeTeamIds: activeIds })
+          const candidates = await enriquecerCandidatasComChallenger(candidatesBase)
 
           setEligibleTeam(eligible)
           setReplacementCandidates(candidates)
@@ -355,6 +357,53 @@ export function SeasonPage() {
       await executeSeasonClosingTransition()
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Falha ao iniciar transição')
+    }
+  }
+
+  /**
+   * ENTREGA-04, item 2 — CANDIDATAS DA CHALLENGER NO MODAL EXISTENTE.
+   *
+   * O modal de substituição já pergunta "manter ou trocar" e já persiste a
+   * decisão. Faltava ele OFERECER as equipes da Challenger: as candidatas que
+   * ele montava eram só as do catálogo que não estavam no grid.
+   *
+   * Aqui a lista é enriquecida com as equipes da Challenger da carreira, sem
+   * duplicar: equipe que já está no grid não entra duas vezes, e o modal é o
+   * MESMO — não há tela nova.
+   */
+  const enriquecerCandidatasComChallenger = async (
+    base: CandidateTeamDTO[],
+  ): Promise<CandidateTeamDTO[]> => {
+    if (!career) return base
+    try {
+      const estado = await careerService.getCareerState(career.id)
+      const challenger = readChallengerState(estado)
+      if (!challenger) return base
+
+      const ativos = new Set(base.map((c) => c.id))
+      const daChallenger: CandidateTeamDTO[] = challenger.teams
+        .filter((t) => !ativos.has(t.teamId))
+        .map((t) => {
+          const cat = teams.find((x) => x.id === t.teamId)
+          return {
+            id: t.teamId,
+            name: t.teamName,
+            code: cat?.codigo || t.teamName.slice(0, 3).toUpperCase(),
+            country: cat?.pais || '',
+            countryCode: cat?.codigoPais || '',
+            primaryColor: cat?.corPrimaria || '#D4AF37',
+            secondaryColor: cat?.corSecundaria || '#1a1a1a',
+            logoUrl: cat?.emblema,
+            carImageUrl: cat?.imagem,
+            engineId: t.engineId,
+          }
+        })
+
+      // Challenger primeiro: é a novidade da temporada e a razão de existir do
+      // campeonato paralelo — quem sobe, sobe de lá.
+      return [...daChallenger, ...base]
+    } catch {
+      return base
     }
   }
 

@@ -3314,6 +3314,25 @@ export const teamManagementService = {
       constructors_standings: updatedConstructors,
     })
 
+    // ENTREGA-04, item 3 — CHALLENGER AUTOMÁTICA
+    // ------------------------------------------
+    // A Challenger anda junto com a F1, sem o jogador precisar abrir a tela da
+    // categoria. Aqui, logo depois de a temporada avançar, processamos as provas
+    // cuja etapa já foi concluída.
+    //
+    // Try/catch obrigatório: a Challenger é campeonato PARALELO. Um problema
+    // nela não pode impedir o fechamento de uma etapa da F1.
+    try {
+      const { syncAfterF1Round } = await import('@/services/challengerSyncService')
+      await syncAfterF1Round({
+        career,
+        season: updatedSeason,
+        seasonYear: updatedSeason.year,
+      })
+    } catch (chErr) {
+      console.warn('[CHALLENGER-SYNC] falha ao sincronizar após a etapa:', chErr)
+    }
+
     // Gravar recibo canônico no ledger de recibos (P0-IDEMPOTENCIA-RECEIPTS-01:
     // re-execução do fechamento de rodada suspensa vira replay, não tempestade de 400)
     if (userId) {
@@ -3839,6 +3858,19 @@ export const teamManagementService = {
       drivers_standings: updatedDrivers,
       constructors_standings: updatedConstructors,
     })
+
+    // ENTREGA-04, item 3 — CHALLENGER AUTOMÁTICA (mesmo motivo do closeWeekend).
+    // Sem try/catch aqui, uma falha da Challenger abortaria o fechamento da F1.
+    try {
+      const { syncAfterF1Round } = await import('@/services/challengerSyncService')
+      await syncAfterF1Round({
+        career,
+        season: updatedSeason,
+        seasonYear: updatedSeason.year,
+      })
+    } catch (chErr) {
+      console.warn('[CHALLENGER-SYNC] falha ao sincronizar após a etapa:', chErr)
+    }
 
     // 7. Gravar recibo oficial (utilizando chave efetiva com sufixo _RERUN caso tenha havido reparo de contaminação)
     // P0-IDEMPOTENCIA-RECEIPTS-02: re-simulação de rodada já fechada não pode virar
@@ -5256,6 +5288,26 @@ export const teamManagementService = {
       careerUpdates.calendar_frozen = nextCalendarFrozen
     }
     await adapter.updateCareer(career.id, careerUpdates)
+
+    // ENTREGA-04, item 1 — VIRADA DE TEMPORADA DA CHALLENGER
+    // ----------------------------------------------------
+    // A temporada da F1 acabou de virar para `nextYear`. A Challenger acompanha:
+    // arquiva o ano encerrado (classificação final, campeões e TODAS as provas)
+    // e abre a temporada nova com a mesma escalação — contratos, motores e
+    // pilotos não mudam.
+    //
+    // Idempotente por ano: reexecutar não arquiva duas vezes.
+    // Try/catch: a Challenger é paralela e não pode travar a virada da F1.
+    try {
+      const { rolloverAfterF1Season } = await import('@/services/challengerSyncService')
+      await rolloverAfterF1Season({
+        career,
+        closedSeasonYear: currentSeason.year,
+        totalF1Rounds: nextCalendarFrozen?.rounds?.length || currentSeason.total_rounds || 24,
+      })
+    } catch (chErr) {
+      console.warn('[CHALLENGER-ROLLOVER] falha ao virar a temporada da Challenger:', chErr)
+    }
 
     // 6b. ROOKIE-FP-QUOTA-01B / FIN-01: Liquidação definitiva de multas da cota de novatos da temporada encerrada
     // Garante que o débito da multa ocorra no fechamento definitivo da temporada,

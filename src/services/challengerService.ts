@@ -81,7 +81,7 @@ export interface ChallengerState {
   teams: ChallengerLineup[]
   /** Etapas da F1 que hospedam prova da Challenger. */
   f1Rounds: number[]
-  /** Resultados por prova já disputada. */
+  /** Resultados por prova já disputada NA TEMPORADA CORRENTE. */
   results: ChallengerRoundResult[]
   /** Política de pontos congelada. */
   scoring: {
@@ -90,8 +90,29 @@ export interface ChallengerState {
     poleBonus: number
     fastestLapBonus: number
   }
+  /**
+   * TEMPORADAS ENCERRADAS — histórico preservado.
+   *
+   * Cada virada de temporada empilha aqui a classificação final, os campeões e
+   * TODAS as provas daquele ano. Nada é apagado: `results` volta vazio para a
+   * temporada nova, e o ano anterior continua legível neste array.
+   *
+   * Opcional: estado criado antes desta entrega não tem o campo.
+   */
+  seasons?: ChallengerSeasonArchive[]
   createdAt: string
   updatedAt: string
+}
+
+/** Uma temporada da Challenger já encerrada e congelada. */
+export interface ChallengerSeasonArchive {
+  seasonYear: number
+  drivers: Array<{ id: string; name: string; points: number; wins: number; podiums: number }>
+  constructors: Array<{ id: string; name: string; points: number; wins: number; podiums: number }>
+  results: ChallengerRoundResult[]
+  driversChampionId: string | null
+  constructorsChampionId: string | null
+  fechadaEm: string
 }
 
 /* ------------------------------------------------------------------ */
