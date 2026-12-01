@@ -82,17 +82,20 @@ export function PilotoAvatar({ driverId, size = 40 }: PilotoAvatarProps) {
   /**
    * ZOOM MÍNIMO NECESSÁRIO — o ajuste que faz o rosto ficar mesmo no centro.
    *
-   * Para o rosto caber no meio do círculo, a imagem precisa ter, ACIMA do
-   * rosto, pelo menos meio círculo: `fy * altura >= size/2`, ou seja
-   * `altura >= size / (2 * fy)`.
+   * Para o rosto cair no CENTRO do círculo, a imagem tem de ser grande o
+   * bastante para que o topo dela fique ACIMA do topo do círculo:
+   *   top = size/2 - fy * altura  <  0   =>   altura > size / (2*fy)
    *
-   * Sem isso, um rosto muito alto (fy = 0,13, que existe no catálogo) não tem
-   * imagem suficiente em cima, o deslocamento é preso em 0 e o rosto volta a
-   * ficar deslocado. Aumentar o zoom resolve, e é imperceptível num círculo
-   * pequeno.
+   * A conta exata esbarra no limite: com `altura = size/(2*fy)` o resultado é
+   * `top = 0` — o rosto fica na BORDA superior, não no centro. Era esse o
+   * defeito. Por isso 25% de folga (`1.25`): o topo passa para dentro da área
+   * recortada e o rosto cai de fato no meio.
+   *
+   * Rosto muito alto (fy = 0,13 existe no catálogo) exigia zoom 3,85; com a
+   * folga fica ~4,8 — imperceptível num círculo de 24-40px.
    */
   const fySeguro = Math.min(0.5, Math.max(0.05, foco.y))
-  const zoomNecessario = 1 / (2 * fySeguro)
+  const zoomNecessario = 1.25 / (2 * fySeguro)
   const zoom = Math.max(PORTRAIT_ZOOM, zoomNecessario)
 
   const altura = size * zoom
