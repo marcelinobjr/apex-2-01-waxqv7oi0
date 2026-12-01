@@ -41,8 +41,7 @@ const EFEITO_PRATICO: Record<string, string> = {
   Estratégia: 'mais acerto na escolha de pneus, janela de parada e leitura de corrida.',
   Finanças: 'orçamento rende mais: menos desperdício e melhor controle do teto.',
   Negociação: 'contratos e patrocínios fecham em condições melhores.',
-  'Gestão de pessoas':
-    'equipe mais estável, menos atrito interno — e ela cobra resultado com mais cobrança no dia a dia.',
+  'Gestão de pessoas': 'equipe mais estável e menos atrito interno no dia a dia.',
   'Desenvolvimento (P&D)': 'o carro evolui mais rápido a cada janela de desenvolvimento.',
   Desenvolvimento: 'o carro evolui mais rápido ao longo da temporada.',
   'Desenvolvimento técnico': 'o carro evolui mais rápido ao longo da temporada.',
@@ -58,10 +57,20 @@ const EFEITO_PRATICO: Record<string, string> = {
   'Organização e processos': 'menos retrabalho e execução mais consistente.',
   'Paciência com resultados':
     'a diretoria cobra resultado rápido — tolerância curta com seca de pontos.',
+  // Alvos de "O Competidor" — conferidos no catálogo, não deduzidos.
+  Pilotos: 'os pilotos rendem mais: extrai resultado de quem já está na equipe.',
+  'Desempenho em corrida': 'a equipe converte melhor o ritmo do carro em resultado de domingo.',
+  'Motivação da equipe': 'o grupo mantém moral alta por mais tempo, mesmo em fase ruim.',
+  'Relacionamento político': 'menos jogo político com a diretoria e com as outras equipes.',
 }
 
+/**
+ * Tradução do efeito prático. Cobre TODOS os alvos do catálogo — conferi a lista
+ * completa em `src/data/game.ts` (22 alvos). Alvo novo que alguém acrescente no
+ * futuro cai no texto neutro; nenhum alvo atual cai.
+ */
 function efeitoDe(alvo: string): string {
-  return EFEITO_PRATICO[alvo] || 'influencia a área correspondente da gestão da equipe.'
+  return EFEITO_PRATICO[alvo] || 'atua nesta área da gestão da equipe.'
 }
 
 /** URL da imagem oficial do arquétipo, com avatar neutro de reserva. */
