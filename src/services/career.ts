@@ -788,10 +788,7 @@ export const careerService = {
     // de antes (`createFrozenRulesSnapshot(getDefaultRuleset())`), logo a
     // Carreira Rápida e qualquer criação antiga não mudam de comportamento.
     const activeRuleset: VersionedRuleset = getDefaultRuleset()
-    const rulesFrozen: FrozenRules = createFrozenRulesSnapshot(
-      activeRuleset,
-      input.scoringPolicy,
-    )
+    const rulesFrozen: FrozenRules = createFrozenRulesSnapshot(activeRuleset, input.scoringPolicy)
     if (Number.isFinite(input.financialCapAmount)) {
       const cap = Math.max(1_000_000, Math.round(input.financialCapAmount as number))
       rulesFrozen.financialCapAmount = cap
@@ -844,17 +841,16 @@ export const careerService = {
           input.initialYear,
           input.universeType,
         )
-          if (published) {
-            calendarFrozen = officialCalendarService.createFrozenSnapshot(published)
-          } else {
-            // Fallback canônico: 24 circuitos ativos com as Sprints de 2026
-            // vinculadas ao CIRCUITO (não à posição da rodada).
-            calendarFrozen = officialCalendarService.createFrozenSnapshot({
-              year: input.initialYear,
-              universe_type: input.universeType,
-              rounds: buildCanonicalPresetRounds(),
-            })
-          }
+        if (published) {
+          calendarFrozen = officialCalendarService.createFrozenSnapshot(published)
+        } else {
+          // Fallback canônico: 24 circuitos ativos, com as Sprints de 2026
+          // vinculadas ao CIRCUITO (nunca à posição da rodada).
+          calendarFrozen = officialCalendarService.createFrozenSnapshot({
+            year: input.initialYear,
+            universe_type: input.universeType,
+            rounds: buildCanonicalPresetRounds(),
+          })
         }
       }
     } catch (err) {
