@@ -71,6 +71,11 @@ export interface FrozenTeamConfig {
   driver1Id: string
   driver2Id: string
   engineId: string
+  /**
+   * ENTREGA-02: reserva congelada no snapshot da equipe.
+   * Opcional — snapshots antigos não têm o campo e continuam válidos.
+   */
+  reserveDriverId?: string
 }
 
 export type FinancialDebtStatus =
@@ -817,6 +822,12 @@ export const careerService = {
         driver1Id: lineup?.driver1Id || drivers[0].id,
         driver2Id: lineup?.driver2Id || drivers[1].id,
         engineId: lineup?.engineId || engines[0].id,
+        // ENTREGA-02: reserva faz parte do snapshot congelado da equipe.
+        // `undefined` quando não informada — igual ao comportamento anterior,
+        // em que o campo simplesmente não existia.
+        ...(input.reserveDrivers?.[teamId]
+          ? { reserveDriverId: input.reserveDrivers[teamId] }
+          : {}),
       }
     })
 
