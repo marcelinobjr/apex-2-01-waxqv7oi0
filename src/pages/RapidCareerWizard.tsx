@@ -222,9 +222,9 @@ export default function RapidCareerWizard() {
                 >
                   <div className="flex items-center gap-2 mb-2">
                     <UserCheck className="w-4 h-4 text-primary" />
-                    <span className="font-semibold text-sm">{m.nome}</span>
+                    <span className="font-semibold text-sm">{m.displayName}</span>
                   </div>
-                  <p className="text-xs text-muted-foreground line-clamp-3">{m.descricao}</p>
+                  <p className="text-xs text-muted-foreground line-clamp-3">{m.profileText}</p>
                 </button>
               )
             })}
@@ -294,7 +294,7 @@ export default function RapidCareerWizard() {
                   <div className="text-xs text-muted-foreground uppercase tracking-wider">
                     Gestor
                   </div>
-                  <div>{currentManager?.nome}</div>
+                  <div>{currentManager?.displayName}</div>
                 </div>
                 <div className="space-y-1">
                   <div className="text-xs text-muted-foreground uppercase tracking-wider">

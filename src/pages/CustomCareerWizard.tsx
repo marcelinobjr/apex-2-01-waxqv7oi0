@@ -537,8 +537,8 @@ export default function CustomCareerWizard() {
                     selectedManagerId === m.id ? 'border-primary bg-primary/10' : 'border-border/40'
                   }`}
                 >
-                  <div className="font-semibold mb-1">{m.nome}</div>
-                  <div className="text-muted-foreground line-clamp-2">{m.descricao}</div>
+                  <div className="font-semibold mb-1">{m.displayName}</div>
+                  <div className="text-muted-foreground line-clamp-2">{m.profileText}</div>
                 </button>
               ))}
             </div>
@@ -575,7 +575,7 @@ export default function CustomCareerWizard() {
                 <div>
                   Carreira: <span className="font-mono">{careerName}</span>
                 </div>
-                <div>Gestor: {managers.find((m) => m.id === selectedManagerId)?.nome}</div>
+                <div>Gestor: {managers.find((m) => m.id === selectedManagerId)?.displayName}</div>
                 <div>
                   Equipe: {teams.find((t) => t.id === managedTeamId)?.nome} · {powerFactor}%
                 </div>
