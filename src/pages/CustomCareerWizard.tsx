@@ -32,9 +32,9 @@ import { Badge } from '@/components/ui/badge'
 import { Slider } from '@/components/ui/slider'
 import { toast } from 'sonner'
 import {
-  buildCanonicalPresetRounds,
+  buildRoundsFromCircuitIds,
   validateCalendarConfiguration,
-  getWeekendSessions,
+  CALENDAR_2026_ROUNDS,
   type CalendarRoundConfig,
 } from '@/services/calendarService'
 import { FIA_2026_SCORING_POLICY, type ScoringPolicy } from '@/services/scoringPolicyService'
@@ -48,6 +48,32 @@ const STEPS = [
   { num: 6, label: 'Regulamento' },
   { num: 7, label: 'Equipe' },
   { num: 8, label: 'Revisão' },
+]
+
+/**
+ * ENTREGA-03 — PILOTOS LENDÁRIOS disponíveis para inclusão opcional.
+ *
+ * São IDs do catálogo do próprio jogo (188 pilotos), escolhidos por serem
+ * campeões mundiais ou nomes históricos já presentes nele. NÃO invento piloto
+ * nenhum: a lista é de IDs reais, e a tela confere com `drivers.find` — id que
+ * não existir simplesmente não aparece.
+ *
+ * Entram como pilotos LIVRES no mercado da carreira. Não ocupam vaga de
+ * titular automaticamente: quem escala é o jogador, como manda a regra.
+ */
+const LEGEND_DRIVER_IDS: readonly string[] = [
+  'pil_0035', // Lewis Hamilton
+  'pil_0002', // Fernando Alonso
+  'pil_0078', // Max Verstappen
+  'pil_0048', // Charles Leclerc
+  'pil_0057', // Lando Norris
+  'pil_0069', // George Russell
+  'pil_0070', // Carlos Sainz
+  'pil_0001', // Alex Albon
+  'pil_0064', // Sergio Pérez
+  'pil_0010', // Valtteri Bottas
+  'pil_0074', // Yuki Tsunoda
+  'pil_0038', // Nico Hülkenberg
 ]
 
 type Lineup = { driver1Id: string; driver2Id: string; reserveDriverId: string; engineId: string }
@@ -82,8 +108,10 @@ export default function CustomCareerWizard() {
     return init
   })
 
-  // 5. Calendário
-  const [roundCount, setRoundCount] = useState<number>(24)
+  // 5. Calendário — ENTREGA-03: seleção EXPLÍCITA, na ordem do jogador.
+  // Começa no calendário aprovado de 2026; ele pode remover, reordenar e
+  // acrescentar qualquer circuito ativo do catálogo.
+  const [selectedCircuitIds, setSelectedCircuitIds] = useState<string[]>([...CALENDAR_2026_ROUNDS])
   const [sprintCircuitIds, setSprintCircuitIds] = useState<string[]>([
     'CIR-0002',
     'CIR-0006',
@@ -92,6 +120,11 @@ export default function CustomCareerWizard() {
     'CIR-0015',
     'CIR-0018',
   ])
+
+  // ENTREGA-03: pilotos lendários (opcional). Marcados como lendários nesta
+  // carreira; entram como pilotos livres disponíveis no mercado.
+  const [legendsEnabled, setLegendsEnabled] = useState(false)
+  const [selectedLegendIds, setSelectedLegendIds] = useState<string[]>([])
 
   // 6. Regulamento
   const [gpPointsText, setGpPointsText] = useState('25-18-15-12-10-8-6-4-2-1')
@@ -115,11 +148,16 @@ export default function CustomCareerWizard() {
   const gpPoints = useMemo(() => parsePoints(gpPointsText), [gpPointsText])
   const sprintPoints = useMemo(() => parsePoints(sprintPointsText), [sprintPointsText])
 
-  /** Calendário derivado: N circuitos ativos na ordem do catálogo, Sprint por ID. */
-  const rounds: CalendarRoundConfig[] = useMemo(() => {
-    const preset = buildCanonicalPresetRounds(sprintCircuitIds)
-    return preset.slice(0, Math.max(1, Math.min(roundCount, preset.length)))
-  }, [roundCount, sprintCircuitIds])
+  /**
+   * ENTREGA-03: o calendário vem da SELEÇÃO EXPLÍCITA do jogador
+   * (`selectedCircuitIds`), na ordem em que ele montou — não de um recorte do
+   * catálogo. `buildRoundsFromCircuitIds` descarta circuito inativo e renumera
+   * 1..N.
+   */
+  const rounds: CalendarRoundConfig[] = useMemo(
+    () => buildRoundsFromCircuitIds(selectedCircuitIds, sprintCircuitIds),
+    [selectedCircuitIds, sprintCircuitIds],
+  )
 
   const calendarCheck = useMemo(() => validateCalendarConfiguration(rounds), [rounds])
 
@@ -209,6 +247,8 @@ export default function CustomCareerWizard() {
       scoringPolicy: policy,
       financialCapAmount: financialCap,
       engineAllocationPerDriver: engineAllocation,
+      // ENTREGA-03: pilotos lendários escolhidos entram como livres no mercado.
+      legendDriverIds: legendsEnabled ? selectedLegendIds : [],
     }
   }
 
@@ -230,7 +270,8 @@ export default function CustomCareerWizard() {
       toast.success(
         `Carreira "${result.career.name}" criada com regulamento e calendário próprios.`,
       )
-      navigate('/painel')
+      // ENTREGA-03: o briefing é obrigatório entre a criação e a Central.
+      navigate(`/carreira/${result.career.id}/briefing`)
     } catch (err: unknown) {
       console.error('Falha ao criar carreira personalizada:', err)
       const errObj = err as { response?: { message?: string }; message?: string }
@@ -408,19 +449,106 @@ export default function CustomCareerWizard() {
 
         {step === 5 && (
           <div className="space-y-5">
-            <div className="max-w-md space-y-2">
-              <Label>Quantidade de etapas: {rounds.length}</Label>
-              <Slider
-                value={[roundCount]}
-                min={1}
-                max={activeCircuits.length}
-                step={1}
-                onValueChange={(v) => setRoundCount(v[0])}
-              />
-              <p className="text-xs text-muted-foreground">
-                O calendário usa os circuitos ativos do catálogo na ordem do campeonato. 24 é a
-                configuração da Carreira Rápida; aqui você escolhe.
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <p className="text-sm">
+                <span className="font-semibold">{rounds.length}</span> etapas selecionadas ·{' '}
+                <span className="font-semibold">
+                  {rounds.filter((r) => sprintCircuitIds.includes(r.circuit_id)).length}
+                </span>{' '}
+                com Sprint
               </p>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setSelectedCircuitIds([...CALENDAR_2026_ROUNDS])}
+                >
+                  Restaurar 2026
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setSelectedCircuitIds([])}>
+                  Limpar
+                </Button>
+              </div>
+            </div>
+
+            {/* Calendário escolhido: ordem = ordem da lista, com reordenação. */}
+            <div className="rounded-lg border border-border/40 divide-y divide-border/20 max-h-[260px] overflow-y-auto">
+              {rounds.length === 0 && (
+                <div className="p-3 text-xs text-muted-foreground">
+                  Nenhum circuito selecionado. Escolha abaixo.
+                </div>
+              )}
+              {rounds.map((r, idx) => (
+                <div key={r.circuit_id} className="p-2 flex items-center gap-2 text-xs">
+                  <span className="font-mono w-6 text-muted-foreground">R{idx + 1}</span>
+                  <span className="flex-1 truncate">{r.track_name}</span>
+                  {sprintCircuitIds.includes(r.circuit_id) && (
+                    <Badge variant="outline" className="text-[9px]">
+                      Sprint
+                    </Badge>
+                  )}
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() =>
+                      setSelectedCircuitIds((prev) => {
+                        const next = [...prev]
+                        ;[next[idx - 1], next[idx]] = [next[idx], next[idx - 1]]
+                        return next
+                      })
+                    }
+                    className="px-1.5 disabled:opacity-30"
+                    title="Subir"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === rounds.length - 1}
+                    onClick={() =>
+                      setSelectedCircuitIds((prev) => {
+                        const next = [...prev]
+                        ;[next[idx + 1], next[idx]] = [next[idx], next[idx + 1]]
+                        return next
+                      })
+                    }
+                    className="px-1.5 disabled:opacity-30"
+                    title="Descer"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedCircuitIds((prev) => prev.filter((x) => x !== r.circuit_id))
+                    }
+                    className="px-1.5 text-destructive"
+                    title="Remover"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {/* Catálogo disponível para adicionar */}
+            <div className="space-y-2">
+              <Label>Adicionar circuito do catálogo</Label>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-[200px] overflow-y-auto">
+                {activeCircuits
+                  .filter((c) => !selectedCircuitIds.includes(c.id))
+                  .map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setSelectedCircuitIds((prev) => [...prev, c.id])}
+                      className="rounded border border-border/40 p-2 text-[11px] text-left truncate hover:border-primary"
+                    >
+                      <Plus className="w-3 h-3 inline mr-1" />
+                      {c.nome}
+                    </button>
+                  ))}
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -460,6 +588,52 @@ export default function CustomCareerWizard() {
                 </ul>
               </div>
             )}
+
+            {/* ENTREGA-03: pilotos lendários (opcional). */}
+            <div className="rounded-lg border border-border/40 p-3 space-y-2">
+              <label className="flex items-center gap-2 text-sm font-semibold">
+                <input
+                  type="checkbox"
+                  checked={legendsEnabled}
+                  onChange={(e) => {
+                    setLegendsEnabled(e.target.checked)
+                    if (!e.target.checked) setSelectedLegendIds([])
+                  }}
+                />
+                Incluir pilotos lendários nesta carreira
+              </label>
+              {legendsEnabled && (
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    Lendas entram como pilotos livres no mercado — não ocupam vaga de titular
+                    automaticamente e não alteram as escalações acima.
+                  </p>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-[180px] overflow-y-auto">
+                    {LEGEND_DRIVER_IDS.map((id) => {
+                      const d = drivers.find((x) => x.id === id)
+                      if (!d) return null
+                      const on = selectedLegendIds.includes(id)
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedLegendIds((prev) =>
+                              prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+                            )
+                          }
+                          className={`rounded border p-2 text-[11px] text-left truncate ${
+                            on ? 'border-amber-500 bg-amber-500/10' : 'border-border/40'
+                          }`}
+                        >
+                          {d.nome}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         )}
 

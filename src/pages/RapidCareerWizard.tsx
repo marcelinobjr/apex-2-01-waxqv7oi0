@@ -126,7 +126,8 @@ export default function RapidCareerWizard() {
       toast.success(
         `Carreira Rápida "${result.career.name}" criada. Regulamento, escalação e calendário congelados.`,
       )
-      navigate('/painel')
+      // ENTREGA-03: o briefing é obrigatório entre a criação e a Central.
+      navigate(`/carreira/${result.career.id}/briefing`)
     } catch (err: unknown) {
       console.error('Falha ao criar Carreira Rápida:', err)
       const errObj = err as { response?: { message?: string }; message?: string }

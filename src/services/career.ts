@@ -261,6 +261,13 @@ export interface CreateCareerInput {
    * Cota de unidades de potência por piloto. Ausente = 4.
    */
   engineAllocationPerDriver?: number
+
+  /**
+   * ENTREGA-03: pilotos lendários desta carreira (IDs do catálogo).
+   * Ficam registrados no snapshot como pilotos livres — NÃO ocupam vaga de
+   * titular automaticamente.
+   */
+  legendDriverIds?: string[]
 }
 
 /**
@@ -922,6 +929,11 @@ export const careerService = {
       aero_wear_multiplier: aeroWearSnapshot,
       rookie_max_age: rookieMaxAgeSnapshot,
       rookie_fp_fine_usd: rookieFineSnapshot,
+      // ENTREGA-03: lendas registradas no snapshot da carreira. Campo opcional;
+      // ausente/vazio = comportamento anterior (nenhuma lenda).
+      ...(Array.isArray(input.legendDriverIds) && input.legendDriverIds.length > 0
+        ? { legend_driver_ids: input.legendDriverIds }
+        : {}),
     })
 
     // 4. Montar finanças canônicas e contratos iniciais

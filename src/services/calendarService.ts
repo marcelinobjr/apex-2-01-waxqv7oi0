@@ -239,6 +239,80 @@ export const SPRINT_CIRCUIT_IDS_2026: readonly string[] = [
   'CIR-0018', // Marina Bay Street Circuit (Singapore)
 ]
 
+/**
+ * CALENDÁRIO 2026 APROVADO — lista EXPLÍCITA, na ordem oficial.
+ *
+ * ENTREGA-03 (01/12/2026): antes, o preset usava `activeCircuits.slice(0,24)`.
+ * Isso é RECORTE — "os primeiros 24 do catálogo" — e o proprietário foi
+ * explícito: não é isso que ele aprovou. A ordem do catálogo pode mudar e o
+ * calendário mudaria junto, sem ninguém decidir.
+ *
+ * Esta lista é a ordem oficial de 2026, medida no calendário da carreira
+ * HOMOLOG-01 (24 etapas, R1..R24). A partir daqui, mudar o catálogo não move
+ * mais uma etapa sequer.
+ */
+export const CALENDAR_2026_ROUNDS: readonly string[] = [
+  'CIR-0001', // R1  Albert Park — Austrália
+  'CIR-0002', // R2  Shanghai — China (SPRINT)
+  'CIR-0003', // R3  Suzuka — Japão
+  'CIR-0004', // R4  Bahrain
+  'CIR-0005', // R5  Jeddah — Arábia Saudita
+  'CIR-0006', // R6  Miami — EUA (SPRINT)
+  'CIR-0007', // R7  Gilles-Villeneuve — Canadá (SPRINT)
+  'CIR-0008', // R8  Mônaco
+  'CIR-0009', // R9  Barcelona — Espanha
+  'CIR-0010', // R10 Madring
+  'CIR-0011', // R11 Red Bull Ring — Áustria
+  'CIR-0012', // R12 Silverstone — Reino Unido (SPRINT)
+  'CIR-0013', // R13 Spa-Francorchamps — Bélgica
+  'CIR-0014', // R14 Hungaroring — Hungria
+  'CIR-0015', // R15 Zandvoort — Holanda (SPRINT)
+  'CIR-0016', // R16 Monza — Itália
+  'CIR-0017', // R17 Baku — Azerbaijão
+  'CIR-0018', // R18 Marina Bay — Singapura (SPRINT)
+  'CIR-0019', // R19 COTA — EUA
+  'CIR-0020', // R20 Hermanos Rodríguez — México
+  'CIR-0021', // R21 Interlagos — Brasil
+  'CIR-0022', // R22 Las Vegas — EUA
+  'CIR-0023', // R23 Lusail — Catar
+  'CIR-0024', // R24 Yas Marina — Abu Dhabi
+]
+
+/**
+ * ENTREGA-03: monta o calendário a partir de uma LISTA EXPLÍCITA de circuitos,
+ * na ordem dada. É o que a Carreira Personalizada usa quando o jogador escolhe
+ * etapa por etapa — quantidade, ordem e Sprints, cada um decidido.
+ *
+ * Circuito inexistente ou inativo é DESCARTADO (não entra "buraco"): o
+ * resultado é sempre uma sequência 1..N válida.
+ */
+export function buildRoundsFromCircuitIds(
+  circuitIds: readonly string[],
+  sprintCircuitIds: readonly string[] = [],
+): CalendarRoundConfig[] {
+  const porId = new Map(activeCircuits.filter((c) => c.id).map((c) => [c.id, c]))
+  const escolhidos = circuitIds
+    .map((id) => porId.get(id))
+    .filter((c): c is NonNullable<typeof c> => Boolean(c))
+
+  return escolhidos.map((circ, idx) => {
+    const hasSprint = sprintCircuitIds.includes(circ.id)
+    const format: WeekendFormatType = hasSprint ? 'SPRINT' : 'CONVENTIONAL'
+    return {
+      round: idx + 1,
+      circuit_id: circ.id,
+      track_name: circ.nome,
+      country_code: circ.codigoPais,
+      country_name: circ.pais,
+      length_km: circ.extensaoKm,
+      laps: circ.voltas,
+      format,
+      has_sprint: hasSprint,
+      sessions: getWeekendSessions(format),
+    }
+  })
+}
+
 export function buildCanonicalPresetRounds(
   /** Opcional: lista explícita de circuitos COM Sprint. Vazio = o aprovado de 2026. */
   sprintCircuitIds: readonly string[] = SPRINT_CIRCUIT_IDS_2026,
@@ -254,7 +328,22 @@ export function buildCanonicalPresetRounds(
   //
   // O padrão 24 é a configuração da Carreira Rápida (decisão do dono). A
   // Carreira Personalizada passa o seu próprio número em `limit`.
-  const chosenCircuits = activeCircuits.filter((c) => c.id).slice(0, limit)
+  // ENTREGA-03: quando o limite é o padrão (24), usa a LISTA EXPLÍCITA aprovada
+  // e não um recorte do catálogo. Para quantidade diferente (Carreira
+  // Personalizada) o jogador escolhe os circuitos; aqui mantemos o
+  // comportamento anterior só como fallback de conveniência.
+  const porId = new Map(activeCircuits.filter((c) => c.id).map((c) => [c.id, c]))
+  const circuitoPorId = (id: string) => porId.get(id)
+
+  const chosenCircuits =
+    limit === CALENDAR_2026_ROUNDS.length
+      ? // ordem oficial de 2026, resolvida por ID; circuitos ausentes/inativos
+        // são descartados SEM quebrar a ordem dos demais.
+        CALENDAR_2026_ROUNDS.map((id) => circuitoPorId(id)).filter(
+          (c): c is NonNullable<typeof c> => Boolean(c),
+        )
+      : activeCircuits.filter((c) => c.id).slice(0, limit)
+
   return chosenCircuits.map((circ, idx) => {
     const roundNumber = idx + 1
     const hasSprint = sprintCircuitIds.includes(circ.id)

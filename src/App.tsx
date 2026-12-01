@@ -27,6 +27,7 @@ import { DriverAcademyPage } from '@/pages/DriverAcademyPage'
 import CreateCareerWizard from '@/pages/CreateCareerPage'
 import RapidCareerWizard from '@/pages/RapidCareerWizard'
 import CustomCareerWizard from '@/pages/CustomCareerWizard'
+import CareerBriefingPage from '@/pages/CareerBriefingPage'
 import { CareersPage } from '@/pages/CareersPage'
 import { TeamHubPage } from '@/pages/TeamHubPage'
 import { TeamDriversPage } from '@/pages/TeamDriversPage'
@@ -178,6 +179,15 @@ export default function App() {
                 element={
                   <Protected>
                     <CustomCareerWizard />
+                  </Protected>
+                }
+              />
+              {/* ENTREGA-03: briefing obrigatório entre a criação e a Central. */}
+              <Route
+                path="/carreira/:careerId/briefing"
+                element={
+                  <Protected>
+                    <CareerBriefingPage />
                   </Protected>
                 }
               />
