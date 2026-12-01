@@ -540,19 +540,14 @@ export default function CustomCareerWizard() {
                   selected={selectedTeams.includes(tp.teamId)}
                   onSelect={() => toggleTeam(tp.teamId)}
                   mode="edit"
-                  onChangeDriver={(slot, id) =>
-                    setLineups((prev) => ({
-                      ...prev,
-                      [tp.teamId]: { ...prev[tp.teamId], [slot]: id },
-                    }))
-                  }
+                  onChangeDriver={(slot, id) => trocarPiloto(tp.teamId, slot, id)}
                   onChangeEngine={(id) =>
                     setLineups((prev) => ({
                       ...prev,
                       [tp.teamId]: { ...prev[tp.teamId], engineId: id },
                     }))
                   }
-                  bloqueados={pilotosOcupados}
+                  ondeEsta={ondeEsta}
                   nota={tp.nota}
                 />
               ))}
