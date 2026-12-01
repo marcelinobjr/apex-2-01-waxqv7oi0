@@ -76,7 +76,11 @@ export const FIA_2026_SCORING_POLICY: ScoringPolicy = {
   gpPoints: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1],
   sprintPoints: [8, 7, 6, 5, 4, 3, 2, 1],
   poleBonus: 0,
-  fastestLapBonus: 1,
+  // DECISÃO DO PROPRIETÁRIO (Entrega 2): a política FIA 2026 NÃO concede bônus
+  // de volta rápida. Carreiras antigas continuam com o +1 porque ele é
+  // reconstruído do snapshot delas (`pointsForFastestLap: true`), não daqui —
+  // ver o caminho (2) de `resolveScoringPolicy`. Nenhum resultado antigo muda.
+  fastestLapBonus: 0,
   fastestLapRequiresPoints: true,
   sprintEnabled: true,
   suspendedRaceScales: {
@@ -97,6 +101,26 @@ export const RAPID_CAREER_2026_SCORING_POLICY: ScoringPolicy = {
   id: 'RAPID_2026',
   poleBonus: 0,
   fastestLapBonus: 0,
+}
+
+/**
+ * Política FIA HISTÓRICA — o comportamento do APEX 2.0, com o ponto de volta
+ * rápida.
+ *
+ * Existe por um motivo específico e ela não é "a política FIA 2026": é o
+ * fallback dos caminhos de código que rodam SEM política (nem toda chamada de
+ * `simulateRace` passa uma). Usar `FIA_2026_SCORING_POLICY` nesses caminhos
+ * tiraria 1 ponto de corridas de carreiras antigas — exatamente o que o
+ * proprietário proibiu ("preservar o comportamento legado sem modificar
+ * snapshots ou resultados antigos").
+ *
+ * Regra: código NOVO sempre passa política explícita. Sem política, vale o
+ * legado.
+ */
+export const LEGACY_FIA_2026_SCORING_POLICY: ScoringPolicy = {
+  ...FIA_2026_SCORING_POLICY,
+  id: 'FIA_2026_LEGACY',
+  fastestLapBonus: 1,
 }
 
 /** Faixas de distância percorrida pelo líder, para prova interrompida. */

@@ -22,7 +22,7 @@ import {
 import { canonicalDriversRawData } from '@/data/driversData'
 import {
   computeDriverPoints,
-  FIA_2026_SCORING_POLICY,
+  LEGACY_FIA_2026_SCORING_POLICY,
   type ScoringPolicy,
 } from '@/services/scoringPolicyService'
 import type { CareerRecord, CareerStateRecord, FrozenTeamConfig } from '@/services/career'
@@ -1010,7 +1010,10 @@ export function simulateRace(
   // Antes: `const fiaPointsScale = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]`, fixa.
   // Agora: vem da política da temporada. Sem política explícita, é a FIA 2026 —
   // exatamente aquela lista. A ordem e o formato de `results` não mudam.
-  const scoringPolicy = policy || FIA_2026_SCORING_POLICY
+  // Fallback LEGADO: sem política explícita, mantém o +1 de volta rápida que o
+  // APEX 2.0 sempre deu. Usar FIA_2026 aqui tiraria esse ponto de carreiras
+  // antigas nos caminhos que não passam política.
+  const scoringPolicy = policy || LEGACY_FIA_2026_SCORING_POLICY
   const fiaPointsScale = scoringPolicy.gpPoints
 
   // DEAD-HEAT-01 (20/11/2026) — Art. 7.1 das Regras Desportivas da FIA:

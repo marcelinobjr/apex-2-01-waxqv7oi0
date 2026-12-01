@@ -216,13 +216,40 @@ export interface FrozenCalendarSnapshot {
 /**
  * Cria a configuração padrão canônica de 24 etapas para fallback ou inicialização manual
  */
+/**
+ * Circuitos com Sprint no calendário 2026 APROVADO pelo proprietário.
+ *
+ * A Sprint é vinculada ao CIRCUITO, não à posição no calendário. Antes o preset
+ * usava números de rodada `[2,6,11,19,21,23]`, o que vinculava o Sprint à
+ * POSIÇÃO — e a posição muda quando o calendário muda. Foi exatamente o que
+ * aconteceu: o calendário em uso tinha Sprint em Red Bull Ring, COTA, Interlagos
+ * e Lusail em vez de Montreal, Silverstone, Zandvoort e Singapore.
+ *
+ * Aprovação do proprietário (Entrega 2): Shanghai, Miami, Montreal, Silverstone,
+ * Zandvoort e Singapore.
+ *
+ * NUNCA use índice de array nem número de rodada para decidir Sprint.
+ */
+export const SPRINT_CIRCUIT_IDS_2026: readonly string[] = [
+  'CIR-0002', // Shanghai International Circuit
+  'CIR-0006', // Miami International Autodrome
+  'CIR-0007', // Circuit Gilles-Villeneuve (Montreal)
+  'CIR-0012', // Silverstone Circuit
+  'CIR-0015', // Circuit Zandvoort
+  'CIR-0018', // Marina Bay Street Circuit (Singapore)
+]
+
 export function buildCanonicalPresetRounds(
-  sprintRoundNumbers: number[] = [2, 6, 11, 19, 21, 23],
+  /** Opcional: lista explícita de circuitos COM Sprint. Vazio = o aprovado de 2026. */
+  sprintCircuitIds: readonly string[] = SPRINT_CIRCUIT_IDS_2026,
 ): CalendarRoundConfig[] {
-  const chosenCircuits = activeCircuits.slice(0, 24)
+  // Seleção por IDENTIDADE do circuito (campo `id` do catálogo), nunca por
+  // recorte de lista: o dono foi explícito — nada de posição em array como
+  // identificador de negócio.
+  const chosenCircuits = activeCircuits.filter((c) => c.id)
   return chosenCircuits.map((circ, idx) => {
     const roundNumber = idx + 1
-    const hasSprint = sprintRoundNumbers.includes(roundNumber)
+    const hasSprint = sprintCircuitIds.includes(circ.id)
     const format: WeekendFormatType = hasSprint ? 'SPRINT' : 'CONVENTIONAL'
     return {
       round: roundNumber,

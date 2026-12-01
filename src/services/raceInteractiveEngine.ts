@@ -11,7 +11,7 @@
 import { createRNG } from './raceEngine'
 import {
   computeDriverPoints,
-  FIA_2026_SCORING_POLICY,
+  LEGACY_FIA_2026_SCORING_POLICY,
   type ScoringPolicy,
 } from './scoringPolicyService'
 // RACE-START-01 (fase 2 do APEX-RACE-03): modelo de largada extraído da relargada.
@@ -4649,7 +4649,8 @@ export function buildSprintRaceResultData(
    */
   scoringPolicy?: ScoringPolicy,
 ): import('@/services/weekendModel').SprintRaceResultData {
-  const sprintPolicy = scoringPolicy || FIA_2026_SCORING_POLICY
+  // Fallback LEGADO: sem política explícita mantém o comportamento do APEX 2.0.
+  const sprintPolicy = scoringPolicy || LEGACY_FIA_2026_SCORING_POLICY
   const finishedList = state.drivers
     .filter((d) => d.status === 'FINISHED')
     .sort((a, b) => a.totalAccumulatedTimeS - b.totalAccumulatedTimeS)
