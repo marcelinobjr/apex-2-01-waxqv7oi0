@@ -3427,8 +3427,29 @@ export const teamManagementService = {
       (career as unknown as { rules_frozen?: unknown }).rules_frozen,
     )
 
+    // ENTREGA-02 — POLE POSITION NO FECHAMENTO INTERATIVO.
+    //
+    // O dono foi específico: o bônus de pole usa o resultado OFICIAL DA
+    // CLASSIFICAÇÃO, não a posição no grid após penalidades. Um piloto
+    // penalizado pode sair do P1 do grid e continuar sendo o pole da sessão.
+    //
+    // Fonte: `results.qualifyingResults` — o grid oficial congelado da
+    // classificação, gravado ANTES de qualquer penalidade de grid. Se o campo
+    // não existir, não inventamos pole: o bônus simplesmente não é atribuído.
+    // Como `poleBonus` é 0 nas duas políticas vigentes, isto não altera nenhuma
+    // pontuação hoje — passa a valer no dia em que o bônus for ligado.
+    const poleDaClassificacao = (() => {
+      const raw = (currentEvent.results as Record<string, unknown> | undefined)?.qualifyingResults
+      if (!Array.isArray(raw) || raw.length === 0) return undefined
+      const ordenada = [...(raw as Array<{ driverId?: string; position?: number }>)].sort(
+        (a, b) => (Number(a.position) || 99) - (Number(b.position) || 99),
+      )
+      return ordenada[0]?.driverId || undefined
+    })()
+
     const { homologatedResult } = homologateOfficialResult({
       scoringPolicy: eventScoringPolicy,
+      poleSitterDriverId: poleDaClassificacao,
       careerId: career.id,
       eventId: currentEvent.id,
       seasonId: season.id,
