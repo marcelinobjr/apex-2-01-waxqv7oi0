@@ -61,25 +61,49 @@ interface PilotoAvatarProps {
 export function PilotoAvatar({ driverId, size = 40 }: PilotoAvatarProps) {
   const src = driverId ? getDriverPortrait(driverId) : AVATAR_NEUTRO
   const foco = getPortraitFocus(driverId)
+
+  /**
+   * ENQUADRAMENTO EXATO DO ROSTO
+   *
+   * `object-position` + `transform: scale()` NÃO centraliza: o
+   * `object-position` alinha a fração da IMAGEM com a mesma fração da CAIXA
+   * (o rosto em y=0,24 fica a 24% do círculo, não no meio), e o `scale` com
+   * `transform-origin` naquele ponto mantém o ponto parado. Resultado: rosto
+   * alto e torto.
+   *
+   * Aqui a conta é direta, e é a mesma que validei fora do navegador:
+   *   - a imagem é desenhada com altura = N * círculo (N = PORTRAIT_ZOOM);
+   *   - o ponto (fx, fy) da imagem é deslocado para o CENTRO do círculo;
+   *   - sobra é recortada pelo `overflow: hidden` do círculo.
+   *
+   * As posições são presas nas bordas: nunca aparece faixa vazia, mesmo com
+   * rosto muito alto (pilotos com retrato diferente do padrão).
+   */
+  const altura = size * PORTRAIT_ZOOM
+  // Proporção original do retrato é ~1.78 (943x1672); usar 1.78 como proporção
+  // de desenho mantém o enquadramento igual ao validado. Imagem quadrada
+  // (avatar neutro) também funciona: largura = tamanho da caixa.
+  const largura = altura / 1.78
+
+  const left = Math.min(0, Math.max(size - largura, size / 2 - foco.x * largura))
+  const top = Math.min(0, Math.max(size - altura, size / 2 - foco.y * altura))
+
   return (
     <span
-      className="rounded-full overflow-hidden shrink-0 bg-muted ring-1 ring-border/40 inline-block"
+      className="rounded-full overflow-hidden shrink-0 bg-muted ring-1 ring-border/40 inline-block relative"
       style={{ width: size, height: size }}
     >
       <img
         src={src || AVATAR_NEUTRO}
         alt={nomePiloto(driverId)}
         loading="lazy"
-        width={size}
-        height={size}
         style={{
-          width: size,
-          height: size,
+          position: 'absolute',
+          width: largura,
+          height: altura,
+          left,
+          top,
           objectFit: 'cover',
-          // O rosto medido vai para o centro; a ampliação corta o tronco.
-          objectPosition: `${foco.x * 100}% ${foco.y * 100}%`,
-          transform: `scale(${PORTRAIT_ZOOM})`,
-          transformOrigin: `${foco.x * 100}% ${foco.y * 100}%`,
           display: 'block',
         }}
         onError={(e) => {
@@ -87,7 +111,11 @@ export function PilotoAvatar({ driverId, size = 40 }: PilotoAvatarProps) {
           if (img.dataset.fallback !== '1') {
             img.dataset.fallback = '1'
             img.src = AVATAR_NEUTRO
-            img.style.transform = 'none'
+            // Avatar neutro é quadrado: volta ao enquadramento simples.
+            img.style.width = `${size}px`
+            img.style.height = `${size}px`
+            img.style.left = '0px'
+            img.style.top = '0px'
           }
         }}
       />
