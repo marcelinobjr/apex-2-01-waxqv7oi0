@@ -751,7 +751,7 @@ export default function CustomCareerWizard() {
                   </p>
                   <div className="flex items-center gap-2 text-xs">
                     <Badge variant="outline" className="text-[10px]">
-                      F1: {selectedTeamIds.length} equipes
+                      F1: {selectedTeams.length} equipes
                     </Badge>
                     <Badge variant="outline" className="text-[10px]">
                       Challenger: {selectedChallengerTeamIds.length} equipes
@@ -775,7 +775,7 @@ export default function CustomCareerWizard() {
                             )
                             // Mesma equipe não pode estar nos dois campeonatos.
                             if (!on) {
-                              setSelectedTeamIds((prev) => prev.filter((x) => x !== l.teamId))
+                              setSelectedTeams((prev) => prev.filter((x) => x !== l.teamId))
                             }
                           }}
                           className={`rounded border p-2 text-[11px] text-left truncate ${

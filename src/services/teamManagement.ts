@@ -3017,7 +3017,7 @@ export const teamManagementService = {
       championshipId: 'F1',
     })
     let decisaoFechamento:
-      | { tipo: 'SUBSTITUIR'; motivo: string }
+      | { tipo: 'SUBSTITUIR'; motivo: string; pendencias: string[] }
       | { tipo: 'RECONCILIAR'; motivo: string; pendencias: string[] }
       | { tipo: 'RECUSAR'; motivo: string } = {
       tipo: 'RECONCILIAR',
@@ -3459,7 +3459,8 @@ export const teamManagementService = {
     // Como `poleBonus` é 0 nas duas políticas vigentes, isto não altera nenhuma
     // pontuação hoje — passa a valer no dia em que o bônus for ligado.
     const poleDaClassificacao = (() => {
-      const raw = (currentEvent.results as Record<string, unknown> | undefined)?.qualifyingResults
+      const raw = (currentEvent.results as unknown as Record<string, unknown> | undefined)
+        ?.qualifyingResults
       if (!Array.isArray(raw) || raw.length === 0) return undefined
       const ordenada = [...(raw as Array<{ driverId?: string; position?: number }>)].sort(
         (a, b) => (Number(a.position) || 99) - (Number(b.position) || 99),
@@ -3522,7 +3523,7 @@ export const teamManagementService = {
       championshipId: 'F1',
     })
     let decisaoFechamento:
-      | { tipo: 'SUBSTITUIR'; motivo: string }
+      | { tipo: 'SUBSTITUIR'; motivo: string; pendencias: string[] }
       | { tipo: 'RECONCILIAR'; motivo: string; pendencias: string[] }
       | { tipo: 'RECUSAR'; motivo: string } = {
       tipo: 'RECONCILIAR',

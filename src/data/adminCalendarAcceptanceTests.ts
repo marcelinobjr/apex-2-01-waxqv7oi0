@@ -107,7 +107,14 @@ export async function runAdminCalendarAcceptanceTests(): Promise<CalendarAccepta
   )
 
   // Invariante 4: Montagem de um calendário de 24 etapas com 6 Sprints
-  const sprintRoundsIndices = [2, 6, 11, 19, 21, 23]
+  const sprintRoundsIndices: string[] = [
+    'CIR-0002',
+    'CIR-0006',
+    'CIR-0011',
+    'CIR-0019',
+    'CIR-0021',
+    'CIR-0023',
+  ]
   const testRounds = buildCanonicalPresetRounds(sprintRoundsIndices)
   check(
     'Preset oficial gera exatamente 24 etapas',

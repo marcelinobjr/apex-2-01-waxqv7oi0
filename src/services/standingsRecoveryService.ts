@@ -35,6 +35,7 @@ import {
   rebuildSeasonStandingsFromOfficialResults,
   type StandingsAccumResult,
 } from './seasonStandingsAccumulator'
+import type { SeasonRecord } from './teamManagement'
 import { buildClosingContext, decidirFechamento } from './closingContext'
 
 export interface RecuperacaoResultado {
@@ -175,12 +176,10 @@ export async function recuperarClassificacaoPendente(
     // eventos protegida por nova tentativa (STANDINGS-RETRY-01).
     rebuilt = await rebuildSeasonStandingsFromOfficialResults(
       careerId,
-      season as unknown as {
-        id: string
-        year: number
-        drivers_standings: unknown
-        constructors_standings: unknown
-      },
+      season as unknown as Pick<
+        SeasonRecord,
+        'id' | 'year' | 'drivers_standings' | 'constructors_standings'
+      >,
       {
         championshipId: ctx.championshipId,
         calendar: ctx.calendar,

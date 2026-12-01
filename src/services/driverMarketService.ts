@@ -5,7 +5,13 @@
 
 import pb from '@/lib/pocketbase/client'
 import { drivers, teams, Driver, findCanonicalDriver } from '@/data/game'
-import { careerService, CareerRecord, CareerStateRecord, CareerReceiptRecord } from './career'
+import {
+  careerService,
+  CareerRecord,
+  CareerStateRecord,
+  CareerReceiptRecord,
+  type FrozenTeamConfig,
+} from './career'
 import { validateFinancialOperation, FinancialCheckResult } from '@/data/ruleset'
 import { authorizeFinancialExpense } from '@/services/financialSpendingService'
 // GRUPO D (30/11/2026) — IMPORT FALTANTE: o Grupo D passou a USAR estas três

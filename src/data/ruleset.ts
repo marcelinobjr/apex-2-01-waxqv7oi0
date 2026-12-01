@@ -144,7 +144,7 @@ export interface FrozenRulesSnapshot {
    * Opcional — snapshots antigos não a têm e continuam válidos
    * (`resolveScoringPolicy` deriva da notação histórica `scoringSystem`).
    */
-  scoring_policy?: import('./scoringPolicyService').ScoringPolicy
+  scoring_policy?: import('../services/scoringPolicyService').ScoringPolicy
   financialCapAmount: number
   financialCapStrict: boolean
   scoringSystem: string
@@ -185,7 +185,7 @@ export function createFrozenRulesSnapshot(
    * próprio ruleset — logo uma carreira nova nasce com a política gravada e
    * imutável, e qualquer regra futura só vale para temporadas criadas depois.
    */
-  scoringPolicy?: import('./scoringPolicyService').ScoringPolicy,
+  scoringPolicy?: import('../services/scoringPolicyService').ScoringPolicy,
 ): FrozenRulesSnapshot {
   return {
     rulesetVersion: ruleset.version,
