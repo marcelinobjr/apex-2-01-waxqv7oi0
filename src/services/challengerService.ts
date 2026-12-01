@@ -200,11 +200,14 @@ export function buildChallengerCompetitors(
   career: CareerRecord,
   challenger: ChallengerState,
 ): CompetitorEntry[] {
+  // `managed_team_id` continua sendo a equipe da F1 do jogador — que NÃO está
+  // na Challenger. Assim nenhuma equipe da Challenger é marcada como "do
+  // jogador" (isPlayerTeam) nem recebe o multiplicador de power factor, que é
+  // um ajuste exclusivo da equipe gerenciada.
   const pseudoCareer = {
     ...career,
     universe_type: 'grid_expandido',
-    managed_team_id:
-      challenger.teams.find((t) => teams.some((x) => x.id === t.teamId))?.teamId || 'team_0012',
+    managed_team_id: career.managed_team_id,
     teams_config_frozen: challenger.teams.map((t) => ({
       teamId: t.teamId,
       teamName: t.teamName,
@@ -417,4 +420,32 @@ export function simulatePendingRounds(params: {
 export function challengerRoundCount(challenger: ChallengerState | null): number {
   if (!challenger) return CHALLENGER_ROUNDS_COUNT
   return challenger.f1Rounds.length
+}
+
+/**
+ * ENTREGA-04 — candidatas da Challenger para substituir a última equipe da F1.
+ *
+ * REGRA DO PROPRIETÁRIO: a substituição é DECISÃO DO JOGADOR no fim da
+ * temporada. Não existe promoção nem rebaixamento automático — esta função só
+ * MONTA A LISTA de quem poderia subir. Quem decide é o jogador, pelo serviço
+ * existente de substituição de equipe (`seasonTeamReplacementService`), que já
+ * grava recibo idempotente e já respeita a regra de não substituir a equipe
+ * humana.
+ *
+ * Elegibilidade: equipe da Challenger que NÃO está no grid da F1 desta carreira.
+ * Uma equipe que já corre na F1 não é candidata — não há o que substituir.
+ */
+export function challengerReplacementCandidates(params: {
+  challenger: ChallengerState | null
+  f1TeamIds: readonly string[]
+}): Array<{ teamId: string; teamName: string; engineName: string }> {
+  if (!params.challenger) return []
+  const naF1 = new Set(params.f1TeamIds)
+  return params.challenger.teams
+    .filter((t) => !naF1.has(t.teamId))
+    .map((t) => ({
+      teamId: t.teamId,
+      teamName: t.teamName,
+      engineName: engineName(t.engineId),
+    }))
 }

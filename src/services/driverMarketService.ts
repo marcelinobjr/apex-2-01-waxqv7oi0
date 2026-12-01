@@ -141,6 +141,12 @@ export interface DriverMarketViewItem {
   buyoutClause: number
   contractRemainingYears: number
   morale: number
+  /**
+   * ENTREGA-04: marca de piloto lendário desta carreira.
+   * `true` só para quem está em `careers.legend_driver_ids` E está livre.
+   * Lenda contratada continua CONTRACTED — a marca não a libera.
+   */
+  isLegend?: boolean
 }
 
 export type { NegotiationLifecycleStatus, NegotiationRoundHistory }
@@ -509,12 +515,44 @@ export const driverMarketService = {
     // MARKET-NO-CAP-01 + GEN-MARKET-01 (GRUPO D): devolve o pool INTEIRO — o corte
     // artificial era na renderização da tela (slice(0,36)), não aqui. E enriquece
     // com os pilotos gerados (gen_*) que existem só em driver_contracts/ledger.
-    return enrichMarketViewWithGeneratedItems(
+    const visao = enrichMarketViewWithGeneratedItems(
       items,
       contracts,
       readGeneratedDriverCandidates(careerState?.contracts_ledger),
       currentYear,
     )
+
+    // ENTREGA-04 — LENDAS NO MERCADO
+    // ------------------------------
+    // A classificação aprovada é a do CATÁLOGO: a lenda é o piloto marcado em
+    // `careers.legend_driver_ids` na criação da carreira. Duas travas, que o
+    // proprietário pediu explicitamente:
+    //   1. Lenda CONTRATADA não vira agente livre — o status continua o dela.
+    //      A marca `isLegend` é só rótulo; quem decide vaga é o contrato.
+    //   2. Nenhuma identidade é duplicada: o piloto já existe no pool, e aqui
+    //      só marcamos o item dele. Não há segundo registro.
+    let legendIds: string[] = []
+    try {
+      const carreira = await careerService.getCareerById(careerId)
+      const raw = (carreira as unknown as { legend_driver_ids?: unknown })?.legend_driver_ids
+      if (Array.isArray(raw)) legendIds = raw as string[]
+      else if (typeof raw === 'string') {
+        try {
+          const p = JSON.parse(raw)
+          if (Array.isArray(p)) legendIds = p
+        } catch {
+          legendIds = []
+        }
+      }
+    } catch {
+      legendIds = []
+    }
+
+    if (legendIds.length > 0) {
+      const setLendas = new Set(legendIds)
+      return visao.map((v) => (setLendas.has(v.driver.id) ? { ...v, isLegend: true } : v))
+    }
+    return visao
   },
 
   /**

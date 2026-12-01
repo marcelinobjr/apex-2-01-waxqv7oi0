@@ -182,6 +182,44 @@ function deterministicRandom(seedStr: string): number {
   return normalized
 }
 
+/**
+ * ENTREGA-04 — a carreira tem pilotos lendários?
+ *
+ * Lê `contracts_ledger.legendDriverIds`, gravado na criação da carreira. Existe
+ * como função separada porque tanto a aposentadoria quanto a progressão anual
+ * precisam da mesma resposta, e as duas recebem o CAREER_STATE — não a carreira.
+ *
+ * Defesa obrigatória: campo JSON do PocketBase pode chegar como string. Se
+ * chegar string e eu chamar `.includes` direto, o laço percorre CARACTERES e a
+ * lenda nunca é encontrada — falha silenciosa.
+ */
+export function isLegendDriver(
+  careerState: CareerStateRecord | null | undefined,
+  driverId: string,
+): boolean {
+  if (!careerState || !driverId) return false
+
+  let ledger: unknown = (careerState as unknown as { contracts_ledger?: unknown })?.contracts_ledger
+  if (typeof ledger === 'string') {
+    try {
+      ledger = JSON.parse(ledger)
+    } catch {
+      return false
+    }
+  }
+  if (!ledger || typeof ledger !== 'object') return false
+
+  let lista: unknown = (ledger as { legendDriverIds?: unknown }).legendDriverIds
+  if (typeof lista === 'string') {
+    try {
+      lista = JSON.parse(lista)
+    } catch {
+      return false
+    }
+  }
+  return Array.isArray(lista) && (lista as string[]).includes(driverId)
+}
+
 export const driverLifecycleService = {
   /**
    * Obtém o registro de ciclo de vida de um piloto dentro do estado da carreira.
@@ -248,6 +286,31 @@ export const driverLifecycleService = {
 
     if (lifecycle.status === 'RETIRED') {
       reasons.push('Piloto já se encontra aposentado (RETIRED).')
+      return {
+        eligible: false,
+        reasons,
+        seasonsCompleted: lifecycle.seasonsCompleted,
+        currentStatus: lifecycle.status,
+      }
+    }
+
+    // ENTREGA-04 — LENDAS NÃO SE APOSENTAM AUTOMATICAMENTE
+    // ---------------------------------------------------
+    // Decisão do proprietário: lenda habilitada não se aposenta sozinha nem
+    // perde atributo só por causa da idade. A trava é AQUI, na elegibilidade —
+    // antes de qualquer sorteio — para que nenhum caminho de fechamento de
+    // temporada consiga colocá-la em RETIRING.
+    //
+    // FONTE: `careerState.contracts_ledger.legendDriverIds`, gravado na criação
+    // da carreira. Leio do ESTADO porque esta função recebe o estado, não a
+    // carreira — usar um cache global seria frágil e sobreviveria a trocas de
+    // carreira dentro da mesma sessão.
+    //
+    // Carreira criada antes desta entrega não tem o campo: cai no histórico.
+    if (isLegendDriver(careerState, driverId)) {
+      reasons.push(
+        'Piloto lendário desta carreira: não se aposenta automaticamente e mantém os atributos por decisão do regulamento (ENTREGA-04).',
+      )
       return {
         eligible: false,
         reasons,

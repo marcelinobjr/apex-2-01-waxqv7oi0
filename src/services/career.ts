@@ -216,6 +216,20 @@ export interface ContractsLedger {
    * ACADEMY-SERIES-01: Estado persistido da categoria Fórmula Academy simulada.
    */
   academyState?: import('@/services/academySeriesService').AcademySeriesState
+  /**
+   * ENTREGA-03/04: pilotos lendários desta carreira (IDs do catálogo).
+   *
+   * Fica no ledger — e não só em `careers.legend_driver_ids` — porque os
+   * serviços que precisam da informação (ciclo de vida/aposentadoria) recebem
+   * o CAREER_STATE, não a carreira. Carreira antiga não tem o campo: lista
+   * vazia, comportamento histórico.
+   */
+  legendDriverIds?: string[]
+  /**
+   * ENTREGA-04: estado da APEX Challenger (campeonato independente).
+   * Ausente = carreira sem Challenger.
+   */
+  challengerState?: import('@/services/challengerService').ChallengerState
 }
 
 export interface CreateCareerInput {
@@ -1010,6 +1024,18 @@ export const careerService = {
       ...contractsLedger,
       sponsorContracts: initialSponsors,
       otherRevenues: [],
+    }
+
+    // ENTREGA-04 — LENDAS NO LEDGER
+    // -----------------------------
+    // `careers.legend_driver_ids` guarda a lista, mas quem avalia aposentadoria
+    // e progressão recebe o CAREER_STATE. Gravar também no ledger evita que
+    // esses serviços tenham de buscar a carreira só para saber quem é lenda.
+    if (Array.isArray(input.legendDriverIds) && input.legendDriverIds.length > 0) {
+      contractsLedgerWithSponsors = {
+        ...contractsLedgerWithSponsors,
+        legendDriverIds: input.legendDriverIds,
+      } as typeof contractsLedgerWithSponsors
     }
 
     // ENTREGA-04 — APEX CHALLENGER
