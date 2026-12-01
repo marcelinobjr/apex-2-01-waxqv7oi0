@@ -72,18 +72,33 @@ export default function ChallengerPage() {
   const [erro, setErro] = useState<string | null>(null)
   const [aba, setAba] = useState<Aba>('visao')
   const [simulando, setSimulando] = useState(false)
+  /**
+   * Id resolvido quando a rota /challenger (do menu) não traz a carreira.
+   * Sem isso, simular/salvar não saberia em qual carreira gravar.
+   */
+  const [careerIdResolvido, setCareerIdResolvido] = useState<string | null>(null)
+  const idEfetivo = careerId || careerIdResolvido
 
   const carregar = useCallback(async () => {
-    if (!careerId) {
-      setErro('Carreira não informada.')
-      return
-    }
     try {
-      const c = await careerService.getCareerById(careerId)
-      const s = await careerService.getCareerState(careerId)
+      // A rota com :careerId vem do briefing/central; a rota /challenger (menu)
+      // não tem id e resolve pela carreira ATIVA do usuário. Sem carreira ativa,
+      // a tela explica em vez de estourar.
+      let id = careerId
+      if (!id) {
+        const ativa = await careerService.getActiveCareer()
+        id = ativa?.id
+        if (!id) {
+          setErro('Nenhuma carreira ativa. Abra uma carreira para ver a Challenger.')
+          return
+        }
+      }
+      const c = await careerService.getCareerById(id)
+      const s = await careerService.getCareerState(id)
       setCareer(c)
       setState(s)
       setChallenger(readChallengerState(s))
+      if (!careerId) setCareerIdResolvido(id)
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Falha ao carregar a Challenger.')
     } finally {
@@ -102,7 +117,7 @@ export default function ChallengerPage() {
   }, [state])
 
   const handleSimular = async () => {
-    if (!career || !challenger || !careerId) return
+    if (!career || !challenger || !idEfetivo) return
     setSimulando(true)
     try {
       const { challenger: novo, simuladas } = simulatePendingRounds({
@@ -114,7 +129,7 @@ export default function ChallengerPage() {
       if (simuladas === 0) {
         toast.info('Nenhuma prova pendente: todas as etapas já disputadas na F1 têm resultado.')
       } else {
-        await saveChallengerState({ careerId, challenger: novo })
+        await saveChallengerState({ careerId: idEfetivo, challenger: novo })
         setChallenger(novo)
         toast.success(`${simuladas} prova(s) da Challenger simulada(s).`)
       }

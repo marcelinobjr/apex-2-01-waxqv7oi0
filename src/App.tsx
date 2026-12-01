@@ -192,9 +192,18 @@ export default function App() {
                   </Protected>
                 }
               />
-              {/* ENTREGA-04: área da APEX Challenger. */}
+              {/* ENTREGA-04: área da APEX Challenger.
+                  Sem id, resolve a carreira ativa — é o caminho do menu. */}
               <Route
                 path="/carreira/:careerId/challenger"
+                element={
+                  <Protected>
+                    <ChallengerPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/challenger"
                 element={
                   <Protected>
                     <ChallengerPage />

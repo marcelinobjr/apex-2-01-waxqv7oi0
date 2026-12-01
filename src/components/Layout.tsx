@@ -32,6 +32,7 @@ const baseNavItems = [
   ['/carreiras', 'Carreiras'],
   ['/equipe', 'Minha Equipe'],
   ['/temporada', 'Temporada'],
+  ['/challenger', 'Challenger'],
   ['/radar-temporada', 'Radar da Temporada'],
   ['/noticias', 'Notícias'],
   ['/categorias-base', 'Categorias de Base'],
