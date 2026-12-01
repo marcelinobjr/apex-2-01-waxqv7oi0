@@ -222,10 +222,7 @@ function SeletorPiloto({ titulo, ondeEsta, atualId, onEscolher, onFechar }: Sele
   const lista = drivers
     .filter((d) => {
       if (!termo) return true
-      return (
-        d.nome.toLowerCase().includes(termo) ||
-        (d.sigla || '').toLowerCase().includes(termo)
-      )
+      return d.nome.toLowerCase().includes(termo) || (d.sigla || '').toLowerCase().includes(termo)
     })
     .slice()
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
@@ -366,9 +363,7 @@ function SeletorMotor({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[12px] font-semibold truncate">{e.nome}</span>
-                  <span className="block text-[9px] text-muted-foreground truncate">
-                    {e.pais}
-                  </span>
+                  <span className="block text-[9px] text-muted-foreground truncate">{e.pais}</span>
                 </span>
                 <span
                   className="text-[10px] font-mono shrink-0 rounded px-1.5 py-0.5"
@@ -488,9 +483,7 @@ export function TeamCard({
             >
               {forca.toFixed(1)}
             </div>
-            <div className="text-[7px] uppercase tracking-[0.14em] text-muted-foreground">
-              OVR
-            </div>
+            <div className="text-[7px] uppercase tracking-[0.14em] text-muted-foreground">OVR</div>
           </div>
           {selected && (
             <span

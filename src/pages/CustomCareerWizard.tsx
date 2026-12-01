@@ -53,7 +53,8 @@ import { FIA_2026_SCORING_POLICY, type ScoringPolicy } from '@/services/scoringP
  * TeamCard também poder usar uma barra igual, se precisar.
  */
 function MotorMiniBarra({ rotulo, valor }: { rotulo: string; valor: number }) {
-  const cor = valor >= 88 ? '#22d3ee' : valor >= 78 ? '#7dd3fc' : valor >= 68 ? '#e2e8f0' : '#f59e0b'
+  const cor =
+    valor >= 88 ? '#22d3ee' : valor >= 78 ? '#7dd3fc' : valor >= 68 ? '#e2e8f0' : '#f59e0b'
   return (
     <div className="min-w-0">
       <div className="flex items-baseline justify-between gap-1">
@@ -698,12 +699,7 @@ export default function CustomCareerWizard() {
                   </>
                 )}
               </span>
-              <Button
-                size="sm"
-                variant="outline"
-                className="shrink-0"
-                onClick={() => setStep(2)}
-              >
+              <Button size="sm" variant="outline" className="shrink-0" onClick={() => setStep(2)}>
                 Alterar equipes
               </Button>
             </div>
@@ -731,7 +727,14 @@ export default function CustomCareerWizard() {
                   position={tp.position}
                   totalEquipes={rankingEditavel.length}
                   selected={selectedTeams.includes(tp.teamId)}
-                  onSelect={() => toggleTeam(tp.teamId)}
+                  /*
+                    SEM `onSelect` AQUI, de propósito.
+                    Antes o card chamava `toggleTeam` também no passo 3: clicar
+                    em qualquer lugar da equipe a REMOVIA do campeonato. Agora
+                    que a lista é a definida em Universo, clique não pode
+                    desfazer a escolha — só o botão "Alterar equipes" volta ao
+                    passo 2. Os lápis continuam funcionando normalmente.
+                  */
                   mode="edit"
                   onChangeDriver={(slot, id) => trocarPiloto(tp.teamId, slot, id)}
                   onChangeEngine={(id) =>
@@ -762,8 +765,8 @@ export default function CustomCareerWizard() {
           */
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              {engines.length} unidades de potência no catálogo. Cada equipe mostra a ficha do
-              motor que está usando — clique para trocar.
+              {engines.length} unidades de potência no catálogo. Cada equipe mostra a ficha do motor
+              que está usando — clique para trocar.
             </p>
             <div className="max-h-[520px] overflow-y-auto space-y-2 pr-1">
               {equipesDoUniverso.map((e) => {
@@ -855,9 +858,7 @@ export default function CustomCareerWizard() {
                         style={{
                           color: en.custo === 'Alto' ? '#e0b341' : '#22d3ee',
                           background:
-                            en.custo === 'Alto'
-                              ? 'rgba(224,179,65,0.12)'
-                              : 'rgba(34,211,238,0.10)',
+                            en.custo === 'Alto' ? 'rgba(224,179,65,0.12)' : 'rgba(34,211,238,0.10)',
                         }}
                       >
                         {en.custo}
