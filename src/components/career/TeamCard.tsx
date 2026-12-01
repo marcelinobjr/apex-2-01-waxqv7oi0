@@ -2,39 +2,33 @@
  * TeamCard — card de equipe da seleção (Padronização Visual 08)
  *
  * UM componente, DOIS modos:
- *   - `mode="view"`  → Carreira Rápida: só seleciona, não edita escalação.
- *   - `mode="edit"`  → Carreira Personalizada: edita os 3 pilotos e o motor.
- *
- * Foi escrito para ser o MESMO card nas duas modalidades, como o proprietário
- * pediu — não são dois componentes parecidos que depois divergem.
+ *   - `mode="view"`  → passo Universo: ficha da EQUIPE (histórico, OVR,
+ *                       características do carro). Nada editável.
+ *   - `mode="edit"`  → passo Escalações: edita os 3 pilotos e o motor.
  *
  * VISUAL (referência aprovada)
  * ----------------------------
  * Fundo escuro de baixa transparência, contorno ciano luminoso na selecionada,
- * emblema oficial do GitHub, nome em destaque, motor logo abaixo, barra
- * segmentada de competitividade, posição ("1ª força") e separadores discretos
- * entre os pilotos. Titulares em ciano; reserva em dourado.
+ * emblema oficial, nome em destaque, barra segmentada de competitividade,
+ * posição ("1ª força"). Titulares em ciano; reserva em dourado.
  *
- * IDENTIFICAÇÃO DO PILOTO (decisão do proprietário, 01/12)
- * --------------------------------------------------------
- * Sem fotografia. Bandeira + sigla de 3 letras dentro do círculo + nome
- * completo + função + OVR à direita. A sigla é a do catálogo (`short_code`),
- * nunca abreviação inventada — VES é de Frederik Vesti porque o catálogo diz
- * VES, não porque eu cortei o nome.
- *
- * DADOS: todos reais.
- *   - OVR ....... `driver.overall` do catálogo;
- *   - motor ..... `ENG-XXXX` → nome do catálogo;
- *   - força ..... baseline do carro × 0,65 + média dos titulares × 0,35
- *                 (MESMA fórmula do `buildCompetitorsList`, que o motor de
- *                 corrida usa) — por isso a ordem daqui é a ordem da pista.
- *   - posição ... ranking dessa força entre as equipes DESTA carreira.
+ * DADOS: todos reais, nenhum inventado aqui.
+ *   - OVR da equipe .. `forcaDaEquipe` = carro × 0,65 + média dos titulares
+ *                       × 0,35 — a MESMA fórmula do `buildCompetitorsList`
+ *                       que o motor de corrida usa. Por isso a ordem do card
+ *                       é a ordem da pista.
+ *   - características . `team.carBaseline` (8 números do catálogo)
+ *   - histórico ...... `src/data/teamHistories.ts`
+ *   - motor .......... catálogo `engines` (potência, confiabilidade,
+ *                       eficiência, potencial, custo)
+ *   - piloto ......... `driver.overall` e `driver.sigla` do catálogo
  */
 import { useState } from 'react'
-import { Check, ChevronDown, Pencil, Search, X } from 'lucide-react'
+import { Check, Pencil, X } from 'lucide-react'
 import { drivers, engines, teams, type Team } from '@/data/game'
 import { CountryFlag } from '@/components/career/CountryFlag'
 import { TeamEmblemAvatar } from '@/components/career/GridLineupControls'
+import { historicoDaEquipe, textoDeTitulos } from '@/data/teamHistories'
 
 /** Força de uma equipe — mesma composição do motor de corrida. */
 export function forcaDaEquipe(
@@ -56,6 +50,27 @@ export function forcaDaEquipe(
   return car * 0.65 + media * 0.35
 }
 
+/**
+ * As 5 características que formam o OVR, com nome em português.
+ *
+ * São exatamente as 5 que entram na conta da força — as outras 3 do catálogo
+ * (pneu, térmica, confiabilidade) existem e são mostradas à parte, marcadas,
+ * para o número não parecer arbitrário.
+ */
+const CARRO_PRINCIPAL: Array<{ chave: keyof Team['carBaseline']; rotulo: string }> = [
+  { chave: 'aeroDownforce', rotulo: 'Aerodinâmica' },
+  { chave: 'aeroEfficiency', rotulo: 'Eficiência aero' },
+  { chave: 'mechanicalGrip', rotulo: 'Aderência' },
+  { chave: 'chassisBalance', rotulo: 'Equilíbrio' },
+  { chave: 'brakingPerformance', rotulo: 'Freios' },
+]
+
+const CARRO_EXTRA: Array<{ chave: keyof Team['carBaseline']; rotulo: string }> = [
+  { chave: 'tyrePreservation', rotulo: 'Pneus' },
+  { chave: 'thermalManagement', rotulo: 'Térmica' },
+  { chave: 'chassisReliability', rotulo: 'Confiabilidade' },
+]
+
 interface Props {
   team: Team | null
   teamName: string
@@ -68,7 +83,7 @@ interface Props {
   totalEquipes: number
   selected: boolean
   onSelect?: () => void
-  /** `view` = só leitura (Carreira Rápida). `edit` = edita (Personalizada). */
+  /** `view` = ficha da equipe (Universo). `edit` = edita pilotos (Escalações). */
   mode?: 'view' | 'edit'
   onChangeDriver?: (slot: 'driver1Id' | 'driver2Id' | 'reserveDriverId', driverId: string) => void
   onChangeEngine?: (engineId: string) => void
@@ -88,6 +103,37 @@ export const DOURADO = '#e0b341'
 function nomeMotor(engineId?: string | null): string {
   if (!engineId) return 'Não definido'
   return engines.find((e) => e.id === engineId)?.nome || 'Fornecedor não identificado'
+}
+
+/** Cor por nota: fraco em âmbar, forte em ciano. Nunca "vermelho de erro". */
+function corDaNota(n: number): string {
+  if (n >= 88) return CIANO
+  if (n >= 78) return '#7dd3fc'
+  if (n >= 68) return '#e2e8f0'
+  return '#f59e0b'
+}
+
+/* ------------------------------------------------------------------ */
+/* Barra de uma característica                                         */
+/* ------------------------------------------------------------------ */
+
+function BarraCaracteristica({ rotulo, valor }: { rotulo: string; valor: number }) {
+  return (
+    <div className="min-w-0">
+      <div className="flex items-baseline justify-between gap-1">
+        <span className="text-[9px] text-muted-foreground truncate">{rotulo}</span>
+        <span className="text-[9px] font-mono shrink-0" style={{ color: corDaNota(valor) }}>
+          {valor}
+        </span>
+      </div>
+      <div className="h-[3px] rounded-full mt-0.5 overflow-hidden bg-white/[0.09]">
+        <div
+          className="h-full rounded-full"
+          style={{ width: `${Math.max(4, Math.min(100, valor))}%`, background: corDaNota(valor) }}
+        />
+      </div>
+    </div>
+  )
 }
 
 /* ------------------------------------------------------------------ */
@@ -172,20 +218,17 @@ function SeletorPiloto({ titulo, ondeEsta, atualId, onEscolher, onFechar }: Sele
   const [busca, setBusca] = useState('')
   const termo = busca.trim().toLowerCase()
 
+  // Ordem alfabética por nome, sem acento influenciar a posição.
   const lista = drivers
     .filter((d) => {
       if (!termo) return true
       return (
         d.nome.toLowerCase().includes(termo) ||
-        d.sigla.toLowerCase().includes(termo) ||
-        (d.codigoPais || '').toLowerCase() === termo
+        (d.sigla || '').toLowerCase().includes(termo)
       )
     })
-    // ORDEM ALFABÉTICA (decisão do proprietário, 01/12). Antes era por overall;
-    // ordem alfabética é como se procura um nome — e o overall continua visível
-    // à direita de cada linha.
+    .slice()
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-    .slice(0, 100)
 
   return (
     <div
@@ -193,21 +236,23 @@ function SeletorPiloto({ titulo, ondeEsta, atualId, onEscolher, onFechar }: Sele
       onClick={onFechar}
     >
       <div
-        className="w-full sm:max-w-lg max-h-[85dvh] flex flex-col rounded-t-2xl sm:rounded-xl border border-white/10 bg-[#0b1220]"
+        className="w-full sm:max-w-md max-h-[85dvh] flex flex-col rounded-t-2xl sm:rounded-xl border border-white/10 bg-[#0b1220]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2 p-3 border-b border-white/10">
-          <Search className="w-4 h-4 text-muted-foreground shrink-0" />
+        <div className="p-3 border-b border-white/10 flex items-center justify-between gap-2">
+          <span className="text-xs uppercase tracking-wider text-muted-foreground">{titulo}</span>
+          <button type="button" onClick={onFechar} className="p-1 text-muted-foreground">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-2 border-b border-white/5">
           <input
             autoFocus
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder={titulo}
-            className="flex-1 bg-transparent outline-none text-sm placeholder:text-muted-foreground"
+            placeholder="Buscar piloto…"
+            className="w-full bg-white/5 border border-white/10 rounded px-2.5 py-1.5 text-xs outline-none focus:border-cyan-400/50"
           />
-          <button type="button" onClick={onFechar} className="p-1 text-muted-foreground">
-            <X className="w-4 h-4" />
-          </button>
         </div>
         <div className="overflow-y-auto divide-y divide-white/5">
           {lista.length === 0 && (
@@ -261,7 +306,7 @@ function SeletorPiloto({ titulo, ondeEsta, atualId, onEscolher, onFechar }: Sele
 }
 
 /* ------------------------------------------------------------------ */
-/* Seletor de motor                                                    */
+/* Seletor de motor — emblema grande + características                 */
 /* ------------------------------------------------------------------ */
 
 function SeletorMotor({
@@ -279,11 +324,16 @@ function SeletorMotor({
       onClick={onFechar}
     >
       <div
-        className="w-full sm:max-w-md max-h-[85dvh] flex flex-col rounded-t-2xl sm:rounded-xl border border-white/10 bg-[#0b1220]"
+        className="w-full sm:max-w-lg max-h-[85dvh] flex flex-col rounded-t-2xl sm:rounded-xl border border-white/10 bg-[#0b1220]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-3 border-b border-white/10 text-xs uppercase tracking-wider text-muted-foreground">
-          Fornecedor de motor
+        <div className="p-3 border-b border-white/10 flex items-center justify-between gap-2">
+          <span className="text-xs uppercase tracking-wider text-muted-foreground">
+            Fornecedor de motor
+          </span>
+          <button type="button" onClick={onFechar} className="p-1 text-muted-foreground">
+            <X className="w-4 h-4" />
+          </button>
         </div>
         <div className="overflow-y-auto divide-y divide-white/5">
           {engines.map((e) => (
@@ -294,26 +344,52 @@ function SeletorMotor({
                 onEscolher(e.id)
                 onFechar()
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-white/5"
+              className="w-full px-3 py-2.5 text-left hover:bg-white/5"
             >
-              <img
-                src={e.imagem}
-                alt=""
-                className="w-8 h-8 rounded object-contain bg-white/5 shrink-0"
-                loading="lazy"
-                onError={(ev) => {
-                  ev.currentTarget.style.visibility = 'hidden'
-                }}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="text-[12px] font-semibold truncate">{e.nome}</div>
-                <div className="text-[9px] text-muted-foreground">
-                  Pot {e.potencia} · Conf {e.confiabilidade} · Efic {e.eficiencia}
-                </div>
+              <div className="flex items-center gap-3">
+                {/*
+                  EMBLEMA DO MOTOR — fundo claro de propósito.
+                  As imagens do catálogo são logotipos com fundo branco
+                  (295×128). Num card escuro elas somem; numa placa clara
+                  ficam legíveis, como num painel de fornecedores.
+                */}
+                <span className="shrink-0 inline-flex items-center justify-center rounded-md bg-white px-2 py-1">
+                  <img
+                    src={e.imagem}
+                    alt={`Emblema ${e.nome}`}
+                    className="h-6 object-contain"
+                    loading="lazy"
+                    onError={(ev) => {
+                      ev.currentTarget.style.display = 'none'
+                    }}
+                  />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12px] font-semibold truncate">{e.nome}</span>
+                  <span className="block text-[9px] text-muted-foreground truncate">
+                    {e.pais}
+                  </span>
+                </span>
+                <span
+                  className="text-[10px] font-mono shrink-0 rounded px-1.5 py-0.5"
+                  style={{
+                    color: e.custo === 'Alto' ? DOURADO : CIANO,
+                    background:
+                      e.custo === 'Alto' ? 'rgba(224,179,65,0.12)' : 'rgba(34,211,238,0.10)',
+                  }}
+                >
+                  {e.custo}
+                </span>
+                {e.id === atualId && (
+                  <Check className="w-3.5 h-3.5 shrink-0" style={{ color: CIANO }} />
+                )}
               </div>
-              {e.id === atualId && (
-                <Check className="w-3.5 h-3.5 shrink-0" style={{ color: CIANO }} />
-              )}
+              <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1">
+                <BarraCaracteristica rotulo="Potência" valor={e.potencia} />
+                <BarraCaracteristica rotulo="Confiabilidade" valor={e.confiabilidade} />
+                <BarraCaracteristica rotulo="Eficiência" valor={e.eficiencia} />
+                <BarraCaracteristica rotulo="Potencial" valor={e.potencial} />
+              </div>
             </button>
           ))}
         </div>
@@ -351,6 +427,8 @@ export function TeamCard({
   // Barra relativa ao melhor do grid desta carreira (100% = a mais forte).
   const pctBarra = Math.max(8, Math.min(100, Math.round((forca / 95) * 100)))
   const editavel = mode === 'edit'
+  const historico = historicoDaEquipe(team?.id)
+  const motor = engines.find((e) => e.id === engineId)
 
   return (
     <>
@@ -368,13 +446,12 @@ export function TeamCard({
           onSelect ? 'cursor-pointer' : 'cursor-default'
         }`}
         style={{
-          // Fundo escuro de baixa transparência, como na referência.
           background: selected ? 'rgba(13,26,42,0.92)' : 'rgba(10,18,30,0.72)',
           border: `1px solid ${selected ? CIANO : 'rgba(255,255,255,0.08)'}`,
           boxShadow: selected ? `0 0 0 1px ${CIANO}66, 0 0 18px -4px ${CIANO}80` : 'none',
         }}
       >
-        {/* Cabeçalho: emblema, nome, motor, seleção */}
+        {/* Cabeçalho: emblema, nome, país, seleção + OVR da equipe */}
         <div className="flex items-start gap-2.5 min-w-0">
           {team && <TeamEmblemAvatar team={team} />}
           <div className="min-w-0 flex-1">
@@ -383,7 +460,8 @@ export function TeamCard({
             </div>
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="text-[10px] text-muted-foreground truncate">
-                Motor: {nomeMotor(engineId)}
+                {team?.pais || '—'}
+                {historico.desde ? ` · desde ${historico.desde}` : ''}
               </span>
               {editavel && onChangeEngine && (
                 <button
@@ -399,6 +477,19 @@ export function TeamCard({
                   <Pencil className="w-2.5 h-2.5" />
                 </button>
               )}
+            </div>
+          </div>
+          {/* OVR da equipe — calculado, não digitado */}
+          <div className="text-right shrink-0">
+            <div
+              className="font-heading font-bold text-lg leading-none"
+              style={{ color: corDaNota(forca) }}
+              title="Overall da equipe: carro 65% + média dos titulares 35%"
+            >
+              {forca.toFixed(1)}
+            </div>
+            <div className="text-[7px] uppercase tracking-[0.14em] text-muted-foreground">
+              OVR
             </div>
           </div>
           {selected && (
@@ -447,28 +538,89 @@ export function TeamCard({
           </div>
         </div>
 
-        {/* Pilotos */}
-        <div className="mt-2 divide-y divide-white/[0.06]">
-          <LinhaPiloto
-            driverId={driver1Id}
-            funcao="CARRO 1"
-            mode={mode}
-            onEditar={() => setEditando('driver1Id')}
-          />
-          <LinhaPiloto
-            driverId={driver2Id}
-            funcao="CARRO 2"
-            mode={mode}
-            onEditar={() => setEditando('driver2Id')}
-          />
-          <LinhaPiloto
-            driverId={reserveDriverId}
-            funcao="PILOTO RESERVA"
-            reserva
-            mode={mode}
-            onEditar={() => setEditando('reserveDriverId')}
-          />
-        </div>
+        {/*
+          DOIS CONTEÚDOS, UM CARD.
+
+          `view` (Universo) mostra a EQUIPE: histórico e características do
+          carro. `edit` (Escalações) mostra os PILOTOS, que é o que se edita
+          ali. Antes os dois passos mostravam a mesma coisa — era a duplicação
+          que o proprietário apontou em 01/12.
+        */}
+        {mode === 'view' ? (
+          <>
+            {historico.resumo && (
+              <p className="mt-2.5 text-[10px] leading-snug text-muted-foreground">
+                {historico.resumo}
+              </p>
+            )}
+
+            <div className="mt-2 flex flex-wrap items-center gap-1">
+              <span
+                className="text-[8px] uppercase tracking-wider rounded px-1.5 py-0.5"
+                style={{
+                  color: historico.titulos ? DOURADO : 'rgba(255,255,255,0.45)',
+                  background: historico.titulos
+                    ? 'rgba(224,179,65,0.12)'
+                    : 'rgba(255,255,255,0.05)',
+                }}
+              >
+                {textoDeTitulos(historico.titulos)}
+              </span>
+              {motor && (
+                <span className="text-[8px] rounded px-1.5 py-0.5 bg-white/5 text-muted-foreground">
+                  Motor {motor.nome} · Pot {motor.potencia} · Conf {motor.confiabilidade}
+                </span>
+              )}
+            </div>
+
+            {/* Características — as 5 que formam o OVR + as 3 de comportamento */}
+            <div className="mt-2.5">
+              <div className="text-[8px] uppercase tracking-[0.14em] text-muted-foreground mb-1">
+                Carro
+              </div>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                {CARRO_PRINCIPAL.map((c) => (
+                  <BarraCaracteristica
+                    key={c.chave}
+                    rotulo={c.rotulo}
+                    valor={team?.carBaseline?.[c.chave] ?? 70}
+                  />
+                ))}
+              </div>
+              <div className="mt-1.5 pt-1.5 border-t border-white/[0.06] grid grid-cols-3 gap-x-3 gap-y-1.5">
+                {CARRO_EXTRA.map((c) => (
+                  <BarraCaracteristica
+                    key={c.chave}
+                    rotulo={c.rotulo}
+                    valor={team?.carBaseline?.[c.chave] ?? 70}
+                  />
+                ))}
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="mt-2 divide-y divide-white/[0.06]">
+            <LinhaPiloto
+              driverId={driver1Id}
+              funcao="CARRO 1"
+              mode={mode}
+              onEditar={() => setEditando('driver1Id')}
+            />
+            <LinhaPiloto
+              driverId={driver2Id}
+              funcao="CARRO 2"
+              mode={mode}
+              onEditar={() => setEditando('driver2Id')}
+            />
+            <LinhaPiloto
+              driverId={reserveDriverId}
+              funcao="PILOTO RESERVA"
+              reserva
+              mode={mode}
+              onEditar={() => setEditando('reserveDriverId')}
+            />
+          </div>
+        )}
 
         {nota && <div className="mt-2 text-[9px] text-muted-foreground">{nota}</div>}
       </div>
