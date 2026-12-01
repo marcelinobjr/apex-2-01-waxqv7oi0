@@ -28,6 +28,7 @@ import CreateCareerWizard from '@/pages/CreateCareerPage'
 import RapidCareerWizard from '@/pages/RapidCareerWizard'
 import CustomCareerWizard from '@/pages/CustomCareerWizard'
 import CareerBriefingPage from '@/pages/CareerBriefingPage'
+import CareerModeSelectPage from '@/pages/CareerModeSelectPage'
 import ChallengerPage from '@/pages/ChallengerPage'
 import { CareersPage } from '@/pages/CareersPage'
 import { TeamHubPage } from '@/pages/TeamHubPage'
@@ -158,8 +159,19 @@ export default function App() {
                   </Protected>
                 }
               />
+              {/* ENTREGA-05: /carreira/nova passa a ser a SELEÇÃO DE MODALIDADE.
+                  O wizard legado saiu deste caminho e vive em /carreira/legada,
+                  fora de qualquer menu — carreiras criadas por ele seguem válidas. */}
               <Route
                 path="/carreira/nova"
+                element={
+                  <Protected>
+                    <CareerModeSelectPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/carreira/legada"
                 element={
                   <Protected>
                     <CreateCareerWizard />
