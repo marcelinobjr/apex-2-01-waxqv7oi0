@@ -177,9 +177,11 @@ function SeletorPiloto({ titulo, bloqueados, atualId, onEscolher, onFechar }: Se
         (d.codigoPais || '').toLowerCase() === termo
       )
     })
-    // mais forte primeiro: é assim que o gestor procura
-    .sort((a, b) => b.overall - a.overall)
-    .slice(0, 80)
+    // ORDEM ALFABÉTICA (decisão do proprietário, 01/12). Antes era por overall;
+    // ordem alfabética é como se procura um nome — e o overall continua visível
+    // à direita de cada linha.
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+    .slice(0, 100)
 
   return (
     <div

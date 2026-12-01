@@ -500,6 +500,15 @@ export default function CustomCareerWizard() {
         )}
 
         {step === 3 && (
+          /*
+            ESTE PASSO USA O MESMO CARD DO PASSO 2.
+
+            Antes era uma grade de <select> cru. Era lá que o mesmo piloto podia
+            ser escalado em duas equipes — o Alonso aparecia em McLaren e Aston
+            Martin — porque o <select> listava os 188 pilotos sem trava nenhuma.
+            O card bloqueia quem já está escalado, então a origem do conflito
+            deixou de existir. A edição continua possível aqui, como antes.
+          */
           <div className="space-y-3">
             {driverConflicts.length > 0 && (
               <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs">
@@ -511,38 +520,37 @@ export default function CustomCareerWizard() {
                 </ul>
               </div>
             )}
-            <div className="max-h-[420px] overflow-y-auto divide-y divide-border/20 rounded-lg border border-border/40">
-              {selectedTeams.map((tId) => {
-                const t = teams.find((x) => x.id === tId)
-                const l = lineups[tId]
-                if (!l) return null
-                const set = (campo: 'driver1Id' | 'driver2Id' | 'reserveDriverId', v: string) =>
-                  setLineups((prev) => ({ ...prev, [tId]: { ...prev[tId], [campo]: v } }))
-                return (
-                  <div key={tId} className="p-3 grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-                    <div className="text-xs font-semibold truncate">
-                      {t?.nome || 'Equipe não identificada'}
-                    </div>
-                    {(['driver1Id', 'driver2Id', 'reserveDriverId'] as const).map((campo) => (
-                      <select
-                        key={campo}
-                        value={l[campo]}
-                        onChange={(e) => set(campo, e.target.value)}
-                        className="bg-background border border-border/40 rounded px-2 py-1 text-xs"
-                      >
-                        <option value="">
-                          {campo === 'reserveDriverId' ? '— sem reserva —' : '— escolher —'}
-                        </option>
-                        {drivers.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.nome}
-                          </option>
-                        ))}
-                      </select>
-                    ))}
-                  </div>
-                )
-              })}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 max-h-[600px] overflow-y-auto pr-1">
+              {rankingEditavel.map((tp) => (
+                <TeamCard
+                  key={tp.teamId}
+                  team={tp.team}
+                  teamName={tp.teamName}
+                  driver1Id={tp.lineup?.driver1Id || ''}
+                  driver2Id={tp.lineup?.driver2Id || ''}
+                  reserveDriverId={tp.lineup?.reserveDriverId}
+                  engineId={tp.lineup?.engineId || tp.team?.engineId || ''}
+                  position={tp.position}
+                  totalEquipes={rankingEditavel.length}
+                  selected={selectedTeams.includes(tp.teamId)}
+                  onSelect={() => toggleTeam(tp.teamId)}
+                  mode="edit"
+                  onChangeDriver={(slot, id) =>
+                    setLineups((prev) => ({
+                      ...prev,
+                      [tp.teamId]: { ...prev[tp.teamId], [slot]: id },
+                    }))
+                  }
+                  onChangeEngine={(id) =>
+                    setLineups((prev) => ({
+                      ...prev,
+                      [tp.teamId]: { ...prev[tp.teamId], engineId: id },
+                    }))
+                  }
+                  bloqueados={pilotosOcupados}
+                  nota={tp.nota}
+                />
+              ))}
             </div>
           </div>
         )}
