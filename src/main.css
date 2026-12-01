@@ -1525,6 +1525,45 @@ html {
 .career-wizard-container {
   overflow-x: hidden;
 }
+
+/* ------------------------------------------------------------------ */
+/* REFINAMENTO-FINAL da etapa Motores (01/12/2026)                    */
+/* ------------------------------------------------------------------ */
+
+/* O cabeçalho do comparador é um BOTÃO no mobile/tablet (recolhível) e  *
+ * texto estático no desktop. A partir de 1280px o afford de clique não  *
+ * faz sentido e o ícone some — mas o painel continua sempre aberto.    */
+@media (min-width: 1280px) {
+  .apx-engine-compare-head {
+    pointer-events: none;
+  }
+}
+
+/* Barra de rolagem DISCRETA dentro do painel de motores.               *
+ * O tema global pinta o polegar de vermelho F1, o que nas três colunas  *
+ * parecia alerta de erro. Aqui o polegar é cinza-azulado e o trilho     *
+ * transparente, mantendo a rolagem visível quando ela existe.          */
+.apx-engine-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+.apx-engine-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.apx-engine-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.apx-engine-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.apx-engine-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.6);
+  background-clip: content-box;
+}
 /* Stepper de etapas: permite rolar no celular sem exibir barra de rolagem.
    Alinhado à esquerda quando transborda — justify-center + overflow escondia
    o início da lista (etapa 1) e travava a rolagem no início. */

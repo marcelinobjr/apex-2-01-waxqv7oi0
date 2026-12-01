@@ -66,6 +66,47 @@ function MotorMiniBarra({ rotulo, valor }: { rotulo: string; valor: number }) {
       <div className="h-[2px] rounded-full mt-0.5 overflow-hidden bg-white/[0.09]">
         <div className="h-full rounded-full" style={{ width: `${valor}%`, background: cor }} />
       </div>
+
+      {/*
+        REFINAMENTO-FINAL — confirmação de descarte no próprio wizard.
+        O painel de motores avisa quando há alteração pendente; aqui é o
+        último ponto antes de trocar de etapa. "Salvar combinação" fica no
+        painel, então a saída segura é cancelar e voltar para salvar.
+      */}
+      {motorPendente && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setMotorPendente(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl border border-white/12 bg-[#0b1220] p-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-sm font-semibold mb-1.5">Alteração de motor não salva</div>
+            <p className="text-[11px] leading-snug text-muted-foreground">
+              Você trocou o fornecedor de motor de uma equipe e ainda não salvou. Se{' '}
+              {motorPendente === 'avancar' ? 'avançar' : 'voltar'} agora, a alteração será
+              descartada.
+            </p>
+            <div className="mt-3 flex justify-end gap-2">
+              <Button size="sm" variant="outline" onClick={() => setMotorPendente(null)}>
+                Voltar e salvar
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  const acao = motorPendente
+                  setMotorDirty(false)
+                  setMotorPendente(null)
+                  setStep((s) => (acao === 'avancar' ? Math.min(8, s + 1) : Math.max(1, s - 1)))
+                }}
+              >
+                Descartar e continuar
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -217,6 +258,11 @@ export default function CustomCareerWizard() {
 
   // REDESIGN-MOTORES: protege alteração de motor ainda não salva ao avançar.
   const [motorDirty, setMotorDirty] = useState(false)
+  /** Confirmação antes de descartar combinação de motor não salva. */
+  const [motorPendente, setMotorPendente] = useState<null | 'avancar' | 'voltar'>(null)
+
+  /** Pede confirmação; a ação só acontece no "Descartar e continuar". */
+  const confirmarTroca = (acao: 'avancar' | 'voltar') => setMotorPendente(acao)
 
   // 7. Arquétipo + equipe
   const [selectedManagerId, setSelectedManagerId] = useState<string>(managers[0].id)
@@ -1213,8 +1259,17 @@ export default function CustomCareerWizard() {
           onClick={() => {
             // No passo 1, "Voltar" retorna à seleção de modalidade — o jogador
             // não fica preso no wizard.
-            if (step === 1) navigate('/carreira/nova')
-            else setStep((s) => Math.max(1, s - 1))
+            if (step === 1) {
+              navigate('/carreira/nova')
+              return
+            }
+            // REFINAMENTO-FINAL: sair do passo 4 com motor não salvo pergunta
+            // antes de descartar — nunca descarta para avisar depois.
+            if (step === 4 && motorDirty) {
+              confirmarTroca('voltar')
+              return
+            }
+            setStep((s) => Math.max(1, s - 1))
           }}
         >
           <ArrowLeft className="w-4 h-4 mr-1" /> Voltar
@@ -1223,15 +1278,14 @@ export default function CustomCareerWizard() {
           <Button
             onClick={() => {
               /*
-                REDESIGN-MOTORES: avança sem perder combinação não salva em
-                silêncio. Não bloqueia o jogador — ele pediu para seguir — mas
-                avisa que a alteração pendente foi descartada.
+                REFINAMENTO-FINAL: PERGUNTA antes de descartar.
+                Antes eu avançava e avisava depois por toast — o jogador
+                perdia a combinação e só então sabia. Agora abre confirmação
+                e ele decide: salvar voltando, ou descartar e seguir.
               */
               if (step === 4 && motorDirty) {
-                toast.warning(
-                  'A troca de motor não salva foi descartada. Use "Salvar combinação" para mantê-la.',
-                )
-                setMotorDirty(false)
+                confirmarTroca('avancar')
+                return
               }
               setStep((s) => Math.min(8, s + 1))
             }}
