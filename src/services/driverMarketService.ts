@@ -183,7 +183,23 @@ export const driverMarketService = {
     if (!userId) throw new Error('Sem usuário autenticado para inicializar contratos.')
 
     const seasonYear = career.current_year || career.initial_year || 2026
-    const frozenConfigs = career.teams_config_frozen || []
+
+    // DEFESA OBRIGATÓRIA (lição do próprio projeto): campo JSON vindo do
+    // PocketBase pode chegar como STRING. Se chegar string e eu iterar, o laço
+    // percorre CARACTERES, nenhuma equipe é encontrada e a função devolve
+    // "0 criados, 0 esperados" SEM ERRO — falha silenciosa perfeita.
+    const rawConfigs = career.teams_config_frozen as unknown
+    let frozenConfigs: FrozenTeamConfig[] = []
+    if (Array.isArray(rawConfigs)) {
+      frozenConfigs = rawConfigs as FrozenTeamConfig[]
+    } else if (typeof rawConfigs === 'string') {
+      try {
+        const parsed = JSON.parse(rawConfigs)
+        if (Array.isArray(parsed)) frozenConfigs = parsed as FrozenTeamConfig[]
+      } catch {
+        frozenConfigs = []
+      }
+    }
 
     // (2) Leitura do que JÁ existe — por equipe e por vaga, não um "existe algo?".
     const existentes = await pb.collection('driver_contracts').getFullList<DriverContractRecord>({
