@@ -385,8 +385,12 @@ export default function RapidCareerWizard() {
         </Button>
 
         {step < 4 ? (
-          <Button onClick={() => setStep((s) => Math.min(4, s + 1))}>
-            Avançar <ArrowRight className="w-4 h-4 ml-1" />
+          <Button
+            onClick={() => setStep((s) => Math.min(4, s + 1))}
+            className="gap-1 font-semibold"
+            style={{ background: 'linear-gradient(90deg,#0891b2,#22d3ee)', color: '#04141c' }}
+          >
+            Próximo <ArrowRight className="w-4 h-4" />
           </Button>
         ) : (
           <Button onClick={handleCreate} disabled={isSubmitting}>
