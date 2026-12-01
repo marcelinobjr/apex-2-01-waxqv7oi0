@@ -223,6 +223,39 @@ export interface CreateCareerInput {
   selectedTeamIds: string[]
   lineups: Record<string, { driver1Id: string; driver2Id: string; engineId: string }>
   idempotencyKey?: string
+
+  /* ---------------------------------------------------------------------
+   * ENTREGA-02 — CAMPO OPCIONAIS DA CARREIRA PERSONALIZADA.
+   *
+   * Todos são OPCIONAIS. Ausente = comportamento atual da Carreira Rápida,
+   * que é o mesmo da criação original. Nenhuma carreira existente é afetada
+   * porque estes campos só são lidos no momento da criação.
+   * --------------------------------------------------------------------- */
+
+  /** Reserva por equipe: teamId -> driverId. Reserva é opcional por equipe. */
+  reserveDrivers?: Record<string, string>
+
+  /**
+   * Calendário escolhido pelo jogador. Quando presente, é usado no lugar do
+   * calendário publicado/preset. Permite N etapas diferentes de 24.
+   */
+  customRounds?: import('@/services/calendarService').CalendarRoundConfig[]
+
+  /**
+   * Regulamento de pontuação personalizado. Quando presente, é congelado no
+   * snapshot da carreira em vez do padrão.
+   */
+  scoringPolicy?: import('@/services/scoringPolicyService').ScoringPolicy
+
+  /**
+   * Teto financeiro anual. Ausente = US$ 135M do regulamento padrão.
+   */
+  financialCapAmount?: number
+
+  /**
+   * Cota de unidades de potência por piloto. Ausente = 4.
+   */
+  engineAllocationPerDriver?: number
 }
 
 /**
@@ -748,8 +781,27 @@ export const careerService = {
 
     // 2. Montagem dos dados canônicos congelados via Regulamento Versionado
     const masterSeed = generateDeterministicSeed(input.name, input.initialYear, input.managedTeamId)
+
+    // ENTREGA-02 — regulamento congelado a partir da configuração da carreira.
+    //
+    // Sem `scoringPolicy` e sem os overrides abaixo, o snapshot é EXATAMENTE o
+    // de antes (`createFrozenRulesSnapshot(getDefaultRuleset())`), logo a
+    // Carreira Rápida e qualquer criação antiga não mudam de comportamento.
     const activeRuleset: VersionedRuleset = getDefaultRuleset()
-    const rulesFrozen: FrozenRules = createFrozenRulesSnapshot(activeRuleset)
+    const rulesFrozen: FrozenRules = createFrozenRulesSnapshot(
+      activeRuleset,
+      input.scoringPolicy,
+    )
+    if (Number.isFinite(input.financialCapAmount)) {
+      const cap = Math.max(1_000_000, Math.round(input.financialCapAmount as number))
+      rulesFrozen.financialCapAmount = cap
+    }
+    if (
+      Number.isFinite(input.engineAllocationPerDriver) &&
+      (input.engineAllocationPerDriver as number) > 0
+    ) {
+      rulesFrozen.engineAllocationPerDriver = Math.round(input.engineAllocationPerDriver as number)
+    }
 
     // Equipes e forças participantes congeladas (50% - 150%, passo 5%)
     const teamsConfigFrozen: FrozenTeamConfig[] = input.selectedTeamIds.map((teamId) => {
@@ -776,19 +828,34 @@ export const careerService = {
     try {
       const { officialCalendarService, buildCanonicalPresetRounds } =
         await import('@/services/calendarService')
-      const published = await officialCalendarService.getPublishedCalendar(
-        input.initialYear,
-        input.universeType,
-      )
-      if (published) {
-        calendarFrozen = officialCalendarService.createFrozenSnapshot(published)
-      } else {
-        // Fallback canônico se ainda não houver publicado no banco: 24 circuitos ativos
+
+      // ENTREGA-02: calendário PERSONALIZADO tem precedência absoluta. Quando o
+      // jogador escolheu circuitos, ordem e quantidade, esse é o calendário —
+      // não o publicado, não o preset de 24. Assim a carreira personalizada pode
+      // ter N etapas sem tocar no catálogo de calendários oficiais.
+      if (Array.isArray(input.customRounds) && input.customRounds.length > 0) {
         calendarFrozen = officialCalendarService.createFrozenSnapshot({
           year: input.initialYear,
           universe_type: input.universeType,
-          rounds: buildCanonicalPresetRounds(),
+          rounds: input.customRounds,
         })
+      } else {
+        const published = await officialCalendarService.getPublishedCalendar(
+          input.initialYear,
+          input.universeType,
+        )
+          if (published) {
+            calendarFrozen = officialCalendarService.createFrozenSnapshot(published)
+          } else {
+            // Fallback canônico: 24 circuitos ativos com as Sprints de 2026
+            // vinculadas ao CIRCUITO (não à posição da rodada).
+            calendarFrozen = officialCalendarService.createFrozenSnapshot({
+              year: input.initialYear,
+              universe_type: input.universeType,
+              rounds: buildCanonicalPresetRounds(),
+            })
+          }
+        }
       }
     } catch (err) {
       console.warn('Não foi possível obter calendário publicado para snapshot:', err)
