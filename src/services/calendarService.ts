@@ -242,11 +242,19 @@ export const SPRINT_CIRCUIT_IDS_2026: readonly string[] = [
 export function buildCanonicalPresetRounds(
   /** Opcional: lista explícita de circuitos COM Sprint. Vazio = o aprovado de 2026. */
   sprintCircuitIds: readonly string[] = SPRINT_CIRCUIT_IDS_2026,
+  /**
+   * Quantidade de etapas. Padrão 24 — o calendário aprovado de 2026.
+   * A Carreira Personalizada informa o seu próprio número.
+   */
+  limit: number = 24,
 ): CalendarRoundConfig[] {
-  // Seleção por IDENTIDADE do circuito (campo `id` do catálogo), nunca por
-  // recorte de lista: o dono foi explícito — nada de posição em array como
-  // identificador de negócio.
-  const chosenCircuits = activeCircuits.filter((c) => c.id)
+  // Seleção por IDENTIDADE do circuito. O `limit` existe porque o calendário
+  // APROVADO de 2026 tem 24 etapas — o catálogo tem 41 ativos. Antes eu usava
+  // TODOS os ativos, e a carreira nasceu com 41 etapas em vez de 24.
+  //
+  // O padrão 24 é a configuração da Carreira Rápida (decisão do dono). A
+  // Carreira Personalizada passa o seu próprio número em `limit`.
+  const chosenCircuits = activeCircuits.filter((c) => c.id).slice(0, limit)
   return chosenCircuits.map((circ, idx) => {
     const roundNumber = idx + 1
     const hasSprint = sprintCircuitIds.includes(circ.id)
