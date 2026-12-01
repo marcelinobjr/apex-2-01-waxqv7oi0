@@ -253,7 +253,14 @@ export const driverMarketService = {
 
       const salario = salarioDe(vaga.driverId, vaga.role)
       // (3) Sem try/catch engolindo: se a gravação falhar, a função falha.
-      const criado = await pb.collection('driver_contracts').create<DriverContractRecord>({
+      //
+      // CONTRACTS-RATE-LIMIT-01 — CAUSA MEDIDA nos logs do backend (01/12 01:29):
+      // o bootstrap da carreira grava ~188 `car_components` em sequência e
+      // satura o limite por IP; as criações de contrato que vêm logo depois
+      // recebiam 429 "Too Many Requests" e a inicialização morria com 0 criados.
+      // Por isso o retry com espera crescente: o mesmo padrão `comRetry` que o
+      // projeto já usa no salvamento do fim de semana.
+      const payload: Partial<DriverContractRecord> = {
         career_id: career.id,
         user_id: userId,
         driver_id: vaga.driverId,
@@ -266,7 +273,30 @@ export const driverMarketService = {
         contract_status: 'ACTIVE',
         source: 'INITIAL_SETUP',
         signed_at: new Date().toISOString(),
-      })
+      }
+
+      let criado: DriverContractRecord | null = null
+      let ultimoErro: unknown = null
+      for (let tentativa = 0; tentativa < 6 && !criado; tentativa++) {
+        try {
+          criado = await pb.collection('driver_contracts').create<DriverContractRecord>(payload)
+        } catch (err) {
+          ultimoErro = err
+          const status = (err as { status?: number })?.status
+          // Só vale insistir em limite/instabilidade. 400/403 não melhora repetindo.
+          const retentavel =
+            status === 429 || status === 408 || status === 500 || status === 502 || status === 503
+          if (!retentavel && status !== undefined) break
+          await new Promise((r) => setTimeout(r, 600 * (tentativa + 1)))
+        }
+      }
+      if (!criado) {
+        throw new Error(
+          `Falha ao gravar contrato ${vaga.role} de ${vaga.driverId} em ${vaga.teamId}: ${
+            ultimoErro instanceof Error ? ultimoErro.message : String(ultimoErro)
+          }`,
+        )
+      }
       ocupadas.set(chave, criado)
       criados += 1
     }
