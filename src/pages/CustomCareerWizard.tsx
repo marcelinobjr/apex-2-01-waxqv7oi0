@@ -371,6 +371,63 @@ export default function CustomCareerWizard() {
     })
   }
 
+  /**
+   * PASSO 2 — incluir/excluir uma equipe do campeonato, olhando o catálogo todo.
+   *
+   * O passo mostra as 33 equipes, marcadas ou não. Clicar numa marcada a tira
+   * do campeonato (de onde ela estiver); clicar numa desmarcada a coloca na F1.
+   * A Challenger continua sendo configurada no passo 5, que tem a regra própria
+   * de "uma equipe em um campeonato só".
+   */
+  const alternarEquipeDoCatalogo = (id: string) => {
+    if (selectedTeams.includes(id)) {
+      toggleTeam(id)
+      return
+    }
+    if (challengerEnabled && selectedChallengerTeamIds.includes(id)) {
+      setSelectedChallengerTeamIds((prev) => prev.filter((x) => x !== id))
+      return
+    }
+    setSelectedTeams((prev) => (prev.includes(id) ? prev : [...prev, id]))
+  }
+
+  /** Equipes do catálogo que estão FORA do campeonato — separadas por campeonato. */
+  const excluidas = useMemo(() => {
+    return teams
+      .filter((t) => !selectedTeams.includes(t.id))
+      .filter((t) => !(challengerEnabled && selectedChallengerTeamIds.includes(t.id)))
+      .map((t) => t.id)
+  }, [selectedTeams, selectedChallengerTeamIds, challengerEnabled])
+
+  const incluirEquipe = (id: string) => {
+    setSelectedTeams((prev) => (prev.includes(id) ? prev : [...prev, id]))
+  }
+
+  /**
+   * Catálogo INTEIRO com força e posição — as 33 equipes, marcadas ou não.
+   *
+   * O passo 2 precisa mostrar o que está fora do campeonato também, senão não
+   * existe como incluir uma equipe que o jogador tirou. Usa o mesmo cálculo de
+   * força do ranking (`forcaDaEquipe`) para a posição ser coerente entre os
+   * dois passos.
+   */
+  const catalogoComForca = useMemo(() => {
+    const comForca = teams.map((t) => {
+      const l = lineups[t.id]
+      return {
+        teamId: t.id,
+        team: t,
+        teamName: t.nome || 'Equipe',
+        lineup: l,
+        nota:
+          selectedChallengerTeamIds.includes(t.id) && challengerEnabled ? 'APEX Challenger' : 'F1',
+        forca: forcaDaEquipe(t.id, l?.driver1Id, l?.driver2Id),
+      }
+    })
+    comForca.sort((a, b) => b.forca - a.forca)
+    return comForca.map((e, i) => ({ ...e, position: i + 1 }))
+  }, [lineups, selectedChallengerTeamIds, challengerEnabled])
+
   const toggleSprintCircuit = (circuitId: string) => {
     setSprintCircuitIds((prev) =>
       prev.includes(circuitId) ? prev.filter((c) => c !== circuitId) : [...prev, circuitId],
@@ -505,7 +562,8 @@ export default function CustomCareerWizard() {
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-sm text-muted-foreground">
-                {selectedTeams.length} de {teams.length} equipes do catálogo
+                {selectedTeams.length + (challengerEnabled ? selectedChallengerTeamIds.length : 0)}{' '}
+                de {teams.length} equipes no campeonato
               </p>
               <div className="flex gap-2">
                 <Button
@@ -521,37 +579,64 @@ export default function CustomCareerWizard() {
               </div>
             </div>
             {/*
-              Cards EDITÁVEIS de todas as equipes participantes.
-              O jogador configura a escalação de qualquer equipe — F1 e
-              Challenger — e não só a que vai comandar.
+              PASSO 2 — MONTAR O GRID, só isso.
+
+              Este passo renderizava os MESMOS cards editáveis do passo 3: mesma
+              lista, mesma grade, mesma edição de piloto. Quem avançava via a
+              tela repetida e editava a escalação sem perceber onde estava.
+
+              Agora o card aqui é somente leitura (`mode="view"`): mostra a
+              equipe, a força, a posição e quem está escalado. O clique serve
+              para INCLUIR ou EXCLUIR a equipe do campeonato. Editar piloto,
+              reserva e motor é no passo 3 — um lugar só para cada coisa.
             */}
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 max-h-[600px] overflow-y-auto pr-1">
-              {rankingEditavel.map((tp) => (
-                <TeamCard
-                  key={tp.teamId}
-                  team={tp.team}
-                  teamName={tp.teamName}
-                  driver1Id={tp.lineup?.driver1Id || ''}
-                  driver2Id={tp.lineup?.driver2Id || ''}
-                  reserveDriverId={tp.lineup?.reserveDriverId}
-                  engineId={tp.lineup?.engineId || tp.team?.engineId || ''}
-                  position={tp.position}
-                  totalEquipes={rankingEditavel.length}
-                  selected={selectedTeams.includes(tp.teamId)}
-                  onSelect={() => toggleTeam(tp.teamId)}
-                  mode="edit"
-                  onChangeDriver={(slot, id) => trocarPiloto(tp.teamId, slot, id)}
-                  onChangeEngine={(id) =>
-                    setLineups((prev) => ({
-                      ...prev,
-                      [tp.teamId]: { ...prev[tp.teamId], engineId: id },
-                    }))
-                  }
-                  ondeEsta={ondeEsta}
-                  nota={tp.nota}
-                />
-              ))}
+              {catalogoComForca.map((tp) => {
+                const marcada =
+                  selectedTeams.includes(tp.teamId) ||
+                  (challengerEnabled && selectedChallengerTeamIds.includes(tp.teamId))
+                return (
+                  <TeamCard
+                    key={tp.teamId}
+                    team={tp.team}
+                    teamName={tp.teamName}
+                    driver1Id={tp.lineup?.driver1Id || ''}
+                    driver2Id={tp.lineup?.driver2Id || ''}
+                    reserveDriverId={tp.lineup?.reserveDriverId}
+                    engineId={tp.lineup?.engineId || tp.team?.engineId || ''}
+                    position={tp.position}
+                    totalEquipes={catalogoComForca.length}
+                    selected={marcada}
+                    onSelect={() => alternarEquipeDoCatalogo(tp.teamId)}
+                    mode="view"
+                    nota={tp.nota}
+                  />
+                )
+              })}
             </div>
+
+            {excluidas.length > 0 && (
+              <div className="rounded-lg border border-border/40 p-3 space-y-2">
+                <div className="text-xs font-semibold">
+                  Fora do campeonato ({excluidas.length}) — clique para incluir de volta
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {excluidas.map((tId) => {
+                    const t = teams.find((x) => x.id === tId)
+                    return (
+                      <button
+                        key={tId}
+                        type="button"
+                        onClick={() => incluirEquipe(tId)}
+                        className="rounded border border-border/40 px-2 py-1 text-[11px] hover:bg-white/5"
+                      >
+                        {t?.nome || tId} +
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
