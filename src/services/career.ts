@@ -1059,6 +1059,28 @@ export const careerService = {
     // CORREÇÃO: inicializar aqui, dentro do bootstrap, antes de devolver a carreira.
     // Import dinâmico de propósito: `teamManagement` já importa `career`, e um import
     // estático criaria ciclo (mesmo padrão usado no cálculo de patrocínio acima).
+    // CONTRACTS-INIT-01: os contratos iniciais são criados ANTES do bootstrap da
+    // temporada, e não depois.
+    //
+    // CAUSA MEDIDA nos logs do backend (01/12 01:29): o `ensureSeasonInitialized`
+    // grava ~188 `car_components` em sequência e satura o limite por IP do
+    // PocketBase. Quando os contratos vinham DEPOIS, cada POST recebia
+    // 429 "Too Many Requests" e a carreira nascia com 0 contratos.
+    // Criando primeiro, o contrato é gravado com a cota intacta.
+    try {
+      const { driverMarketService } = await import('@/services/driverMarketService')
+      const contratoResumo =
+        await driverMarketService.ensureCareerContractsInitialized(createdCareer)
+      console.info(
+        `[CONTRACTS-INIT-01] contratos iniciais: ${contratoResumo.criados} criados, ` +
+          `${contratoResumo.jaExistiam} já existiam, ${contratoResumo.esperados} esperados.`,
+      )
+    } catch (contractsErr) {
+      // Falha aqui NÃO derruba a carreira (ela já existe e é jogável), mas
+      // precisa ser visível: sem contrato a escalação não é fonte de verdade.
+      console.error('[CONTRACTS-INIT-01] falha ao inicializar contratos iniciais:', contractsErr)
+    }
+
     try {
       const { teamManagementService } = await import('@/services/teamManagement')
       await teamManagementService.ensureSeasonInitialized(createdCareer)
@@ -1074,27 +1096,6 @@ export const careerService = {
           seasonErr instanceof Error ? seasonErr.message : String(seasonErr)
         }`,
       )
-    }
-
-    // CONTRACTS-INIT-01 (ENTREGA-02): criar os contratos iniciais AQUI, no
-    // bootstrap da carreira — não ao abrir o mercado de pilotos.
-    //
-    // Motivo medido: as carreiras criadas pelos wizards novos nasciam com
-    // `teams_config_frozen` correto e ZERO registros em `driver_contracts`,
-    // porque a função só era chamada na tela do mercado. Escalação congelada
-    // sem contrato = o motor não reconhece a escalação pelo caminho canônico.
-    try {
-      const { driverMarketService } = await import('@/services/driverMarketService')
-      const contratoResumo =
-        await driverMarketService.ensureCareerContractsInitialized(createdCareer)
-      console.info(
-        `[CONTRACTS-INIT-01] contratos iniciais: ${contratoResumo.criados} criados, ` +
-          `${contratoResumo.jaExistiam} já existiam, ${contratoResumo.esperados} esperados.`,
-      )
-    } catch (contractsErr) {
-      // Falha aqui NÃO derruba a carreira (ela já existe e é jogável), mas
-      // precisa ser visível: sem contrato a escalação não é fonte de verdade.
-      console.error('[CONTRACTS-INIT-01] falha ao inicializar contratos iniciais:', contractsErr)
     }
 
     return { career: createdCareer, state: createdState }
