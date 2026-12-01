@@ -223,6 +223,114 @@ export const CHALLENGER_2026_TEAM_IDS: readonly string[] = CHALLENGER_2026_LINEU
 )
 
 /**
+ * GRID F1 2026 — escalação aprovada (11 equipes).
+ *
+ * Mesma tabela da Carreira Rápida, num formato único para que o wizard da
+ * Personalizada monte o default do universo inteiro (F1 + Challenger) com um
+ * só import.
+ *
+ * DUAS CORREÇÕES EM RELAÇÃO À TABELA ENVIADA (medidas no catálogo):
+ *
+ *   1. Jordan / reserva — a tabela diz "Max Browne". O catálogo NÃO tem Max
+ *      Browne; tem `pil_0131` **Jonathan Browne** (irlandês), que já é o
+ *      reserva da escalação aprovada da Carreira Rápida. Usei o do catálogo.
+ *
+ *   2. De Tomaso / reserva — a tabela diz "Juan Pablo Montoya". O catálogo não
+ *      tem Juan Pablo; tem `pil_0118` **Sebastián Montoya** (colombiano, filho
+ *      de Juan Pablo). Usei o ID existente.
+ */
+export const CHALLENGER_GRID_F1: readonly ChallengerLineup[] = [
+  {
+    teamId: 'team_0001',
+    teamName: 'Mercedes',
+    driver1Id: 'pil_0069', // George Russell
+    driver2Id: 'pil_0003', // Kimi Antonelli
+    reserveDriverId: 'pil_0100', // Frederik Vesti
+    engineId: 'ENG-0005', // Mercedes
+  },
+  {
+    teamId: 'team_0002',
+    teamName: 'McLaren',
+    driver1Id: 'pil_0057', // Lando Norris
+    driver2Id: 'pil_0062', // Oscar Piastri
+    reserveDriverId: 'pil_0102', // Leonardo Fornaroli
+    engineId: 'ENG-0005', // Mercedes
+  },
+  {
+    teamId: 'team_0003',
+    teamName: 'Ferrari',
+    driver1Id: 'pil_0048', // Charles Leclerc
+    driver2Id: 'pil_0035', // Lewis Hamilton
+    reserveDriverId: 'pil_0098', // Antonio Giovinazzi
+    engineId: 'ENG-0002', // Ferrari
+  },
+  {
+    teamId: 'team_0004',
+    teamName: 'Red Bull Racing',
+    driver1Id: 'pil_0078', // Max Verstappen
+    driver2Id: 'pil_0034', // Isack Hadjar
+    reserveDriverId: 'pil_0074', // Yuki Tsunoda
+    engineId: 'ENG-0003', // Ford
+  },
+  {
+    teamId: 'team_0005',
+    teamName: 'Aston Martin',
+    driver1Id: 'pil_0002', // Fernando Alonso
+    driver2Id: 'pil_0072', // Lance Stroll
+    reserveDriverId: 'pil_0112', // Jak Crawford
+    engineId: 'ENG-0004', // Honda
+  },
+  {
+    teamId: 'team_0006',
+    teamName: 'Audi',
+    driver1Id: 'pil_0038', // Nico Hülkenberg
+    driver2Id: 'pil_0009', // Gabriel Bortoleto
+    reserveDriverId: 'pil_0021', // Jack Doohan
+    engineId: 'ENG-0001', // Audi
+  },
+  {
+    teamId: 'team_0007',
+    teamName: 'Williams',
+    driver1Id: 'pil_0070', // Carlos Sainz
+    driver2Id: 'pil_0001', // Alex Albon
+    reserveDriverId: 'pil_0111', // Luke Browning
+    engineId: 'ENG-0005', // Mercedes
+  },
+  {
+    teamId: 'team_0008',
+    teamName: 'Racing Bulls',
+    driver1Id: 'pil_0047', // Liam Lawson
+    driver2Id: 'pil_0049', // Arvid Lindblad
+    reserveDriverId: 'pil_0099', // Ayumi Iwasa
+    engineId: 'ENG-0003', // Ford
+  },
+  {
+    teamId: 'team_0009',
+    teamName: 'Haas',
+    driver1Id: 'pil_0058', // Esteban Ocon
+    driver2Id: 'pil_0005', // Oliver Bearman
+    reserveDriverId: 'pil_0013', // Rafael Câmara
+    engineId: 'ENG-0002', // Ferrari
+  },
+  {
+    teamId: 'team_0010',
+    teamName: 'Alpine',
+    driver1Id: 'pil_0031', // Pierre Gasly
+    driver2Id: 'pil_0016', // Franco Colapinto
+    reserveDriverId: 'pil_0129', // Paul Aron
+    engineId: 'ENG-0005', // Mercedes
+  },
+  {
+    teamId: 'team_0011',
+    teamName: 'Cadillac',
+    driver1Id: 'pil_0064', // Sergio Pérez
+    driver2Id: 'pil_0010', // Valtteri Bottas
+    reserveDriverId: 'pil_0081', // Guanyu Zhou
+    engineId: 'ENG-0002', // Ferrari
+  },
+] as const
+
+/**
  * Política de pontuação da Challenger.
  * 10-8-6-5-4-3-2-1, sem Sprint, sem bônus de pole e sem bônus de volta rápida.
  */

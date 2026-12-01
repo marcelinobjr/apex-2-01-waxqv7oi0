@@ -37,7 +37,11 @@ import {
   CALENDAR_2026_ROUNDS,
   type CalendarRoundConfig,
 } from '@/services/calendarService'
-import { CHALLENGER_2026_TEAM_IDS, CHALLENGER_2026_LINEUP } from '@/data/challengerPreset'
+import {
+  CHALLENGER_2026_TEAM_IDS,
+  CHALLENGER_2026_LINEUP,
+  CHALLENGER_GRID_F1,
+} from '@/data/challengerPreset'
 import { ArchetypeCard } from '@/components/career/ArchetypeCard'
 import { TeamCard, forcaDaEquipe } from '@/components/career/TeamCard'
 import { FIA_2026_SCORING_POLICY, type ScoringPolicy } from '@/services/scoringPolicyService'
@@ -93,21 +97,52 @@ export default function CustomCareerWizard() {
   const [selectedTeams, setSelectedTeams] = useState<string[]>(teams.map((t) => t.id))
 
   // 3/4. Escalações e motores
+  //
+  // PONTO DE PARTIDA = GRID 2026 APROVADO, não o catálogo em ordem.
+  //
+  // Antes o wizard pegava pilotos por índice de array (`drivers[i*3]`), o que
+  // dava escalações sem sentido. Agora o default é a escalação oficial de 2026:
+  // as 11 equipes da F1 (Carreira Rápida) e as 22 da Challenger, exatamente a
+  // tabela aprovada pelo proprietário — 33 equipes, 99 pilotos, 0 repetição.
+  //
+  // O jogador continua livre para trocar tudo; isto é só o ponto de partida.
   const [lineups, setLineups] = useState<Record<string, Lineup>>(() => {
     const init: Record<string, Lineup> = {}
-    // Escalação inicial: usa o catálogo por identidade (primeiros pilotos livres),
-    // apenas como ponto de partida editável — o jogador troca o que quiser.
+
+    // F1 — escalação aprovada
+    for (const l of CHALLENGER_GRID_F1) {
+      init[l.teamId] = {
+        driver1Id: l.driver1Id,
+        driver2Id: l.driver2Id,
+        reserveDriverId: l.reserveDriverId,
+        engineId: l.engineId,
+      }
+    }
+
+    // Challenger — escalação aprovada
+    for (const l of CHALLENGER_2026_LINEUP) {
+      if (!init[l.teamId]) {
+        init[l.teamId] = {
+          driver1Id: l.driver1Id,
+          driver2Id: l.driver2Id,
+          reserveDriverId: l.reserveDriverId,
+          engineId: l.engineId,
+        }
+      }
+    }
+
+    // Qualquer equipe do catálogo fora das duas listas: mantém comportamento
+    // antigo só para ela, sem quebrar e sem deixar vaga vazia.
     teams.forEach((t, i) => {
-      const d1 = drivers[(i * 3) % drivers.length]
-      const d2 = drivers[(i * 3 + 1) % drivers.length]
-      const d3 = drivers[(i * 3 + 2) % drivers.length]
+      if (init[t.id]) return
       init[t.id] = {
-        driver1Id: d1?.id || '',
-        driver2Id: d2?.id || '',
-        reserveDriverId: d3?.id || '',
+        driver1Id: drivers[(i * 3) % drivers.length]?.id || '',
+        driver2Id: drivers[(i * 3 + 1) % drivers.length]?.id || '',
+        reserveDriverId: drivers[(i * 3 + 2) % drivers.length]?.id || '',
         engineId: engines[i % engines.length]?.id || engines[0].id,
       }
     })
+
     return init
   })
 
