@@ -94,7 +94,15 @@ export default function CustomCareerWizard() {
   const [initialYear] = useState(2026)
 
   // 2. Universo — equipes participantes
-  const [selectedTeams, setSelectedTeams] = useState<string[]>(teams.map((t) => t.id))
+  //
+  // DEFAULT = a distribuição aprovada: 11 equipes na F1 e 22 na Challenger.
+  //
+  // Antes vinha com as 33 na F1, e as da Challenger apareciam marcadas como
+  // "F1" no card (cada equipe corre em UM campeonato só). Agora a F1 nasce com
+  // as 11 da tabela aprovada, e a Challenger com as 22 dela.
+  const [selectedTeams, setSelectedTeams] = useState<string[]>(
+    CHALLENGER_GRID_F1.map((l) => l.teamId),
+  )
 
   // 3/4. Escalações e motores
   //
