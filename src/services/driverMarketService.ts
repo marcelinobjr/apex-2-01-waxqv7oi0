@@ -150,68 +150,112 @@ export const driverMarketService = {
    * Garante a inicialização canônica de contratos da carreira
    * Cria contratos para todas as equipes participantes se ainda não existirem.
    */
-  async ensureCareerContractsInitialized(career: CareerRecord): Promise<void> {
+  /**
+   * Garante a inicialização canônica de contratos da carreira.
+   *
+   * CONTRACTS-INIT-01 (ENTREGA-02, 30/11/2026) — três correções pontuais na
+   * versão herdada do APEX 2.0 (driverMarketService.ts L143-230 da v0.0.53):
+   *
+   *   (1) SÓ CRIava PRIMARY_1 e PRIMARY_2. As reservas ficavam sem contrato, e
+   *       a escalação congelada dizia uma coisa e `driver_contracts` dizia
+   *       outra. Agora cria também RESERVE, a partir de
+   *       `teams_config_frozen[].reserveDriverId`.
+   *
+   *   (2) RETORNAVA CEDO se existisse QUALQUER contrato. Uma inicialização que
+   *       morresse na 3ª equipe nunca mais era retomada: a carreira ficava
+   *       eternamente com 6 contratos. Agora a função é IDEMPOTENTE POR VAGA:
+   *       olha o que já existe (team_id + role) e cria só o que falta, sem
+   *       duplicar.
+   *
+   *   (3) CAÍA EM `mock_cnt_...` quando a persistência falhava. Isso produzia
+   *       contrato fantasma em memória, contagem falsa e — pior — uma carreira
+   *       que "parecia" ter contratos e não tinha. Agora a falha de persistência
+   *       é LANÇADA: quem chamou sabe que falhou e pode decidir. Nada de mock.
+   *
+   * Retorna um resumo do que fez, para o chamador poder registrar/provar.
+   */
+  async ensureCareerContractsInitialized(career: CareerRecord): Promise<{
+    criados: number
+    jaExistiam: number
+    esperados: number
+  }> {
     const userId = pb.authStore.record?.id
-    if (!userId) return
+    if (!userId) throw new Error('Sem usuário autenticado para inicializar contratos.')
 
-    // Verificar se já há contratos cadastrados nesta carreira
-    try {
-      const existing = await pb.collection('driver_contracts').getList(1, 1, {
-        filter: `career_id = "${career.id}"`,
-      })
-      if (existing.totalItems > 0) {
-        return // Já inicializado
-      }
-    } catch {
-      // Coleção pode não estar pronta no client se offline
-    }
-
-    const seasonYear = career.current_year || 2026
+    const seasonYear = career.current_year || career.initial_year || 2026
     const frozenConfigs = career.teams_config_frozen || []
 
+    // (2) Leitura do que JÁ existe — por equipe e por vaga, não um "existe algo?".
+    const existentes = await pb.collection('driver_contracts').getFullList<DriverContractRecord>({
+      filter: `career_id = "${career.id}" && contract_status = "ACTIVE"`,
+    })
+
+    /** Chave canônica de uma vaga: equipe + papel. */
+    const chaveVaga = (teamId: string, role: string) => `${teamId}|${role}`
+    const ocupadas = new Map<string, DriverContractRecord>()
+    for (const c of existentes) {
+      ocupadas.set(chaveVaga(c.team_id, c.role), c)
+    }
+
+    /**
+     * Salário provisório derivado dos ATRIBUTOS do catálogo.
+     *
+     * PROVISÓRIO — o proprietário autorizou valores provisórios nas carreiras
+     * de teste, sem que isso seja aprovação comercial. Fórmula: overall do
+     * piloto x faixa por papel. Titular 1 ganha mais que titular 2; reserva
+     * ganha menos que ambos.
+     */
+    const salarioDe = (driverId: string, papel: ContractRole): number => {
+      const d = drivers.find((x) => x.id === driverId)
+      const overall = d?.overall ?? 75
+      const base = papel === 'PRIMARY_1' ? 160_000 : papel === 'PRIMARY_2' ? 140_000 : 70_000
+      return Math.round(overall * base)
+    }
+
+    /** Duração provisória: titular 1 = 2 anos, titular 2 = 1 ano, reserva = 1 ano. */
+    const duracaoDe = (papel: ContractRole): number => (papel === 'PRIMARY_1' ? 1 : 0)
+
+    let criados = 0
+    let jaExistiam = 0
+    const vagas: Array<{ teamId: string; driverId: string; role: ContractRole }> = []
+
     for (const tc of frozenConfigs) {
-      const d1 = drivers.find((d) => d.id === tc.driver1Id)
-      const d2 = drivers.find((d) => d.id === tc.driver2Id)
-
-      const salary1 = d1 ? Math.round(d1.overall * 160_000) : 12_000_000
-      const salary2 = d2 ? Math.round(d2.overall * 140_000) : 8_000_000
-
-      // Piloto 1 (contrato de 2 anos por padrão)
-      if (tc.driver1Id) {
-        await this.createContractRecordDirectly({
-          career_id: career.id,
-          user_id: userId,
-          driver_id: tc.driver1Id,
-          team_id: tc.teamId,
-          role: 'PRIMARY_1',
-          start_season: seasonYear,
-          end_season: seasonYear + 1,
-          salary_annual: salary1,
-          buyout_clause: Math.round(salary1 * 0.5),
-          contract_status: 'ACTIVE',
-          source: 'INITIAL_SETUP',
-          signed_at: new Date().toISOString(),
-        })
-      }
-
-      // Piloto 2 (contrato de 1 ano por padrão)
-      if (tc.driver2Id) {
-        await this.createContractRecordDirectly({
-          career_id: career.id,
-          user_id: userId,
-          driver_id: tc.driver2Id,
-          team_id: tc.teamId,
-          role: 'PRIMARY_2',
-          start_season: seasonYear,
-          end_season: seasonYear,
-          salary_annual: salary2,
-          buyout_clause: Math.round(salary2 * 0.5),
-          contract_status: 'ACTIVE',
-          source: 'INITIAL_SETUP',
-          signed_at: new Date().toISOString(),
-        })
+      if (tc.driver1Id) vagas.push({ teamId: tc.teamId, driverId: tc.driver1Id, role: 'PRIMARY_1' })
+      if (tc.driver2Id) vagas.push({ teamId: tc.teamId, driverId: tc.driver2Id, role: 'PRIMARY_2' })
+      // (1) A RESERVA agora entra na inicialização.
+      if (tc.reserveDriverId) {
+        vagas.push({ teamId: tc.teamId, driverId: tc.reserveDriverId, role: 'RESERVE' })
       }
     }
+
+    for (const vaga of vagas) {
+      const chave = chaveVaga(vaga.teamId, vaga.role)
+      if (ocupadas.has(chave)) {
+        jaExistiam += 1
+        continue
+      }
+
+      const salario = salarioDe(vaga.driverId, vaga.role)
+      // (3) Sem try/catch engolindo: se a gravação falhar, a função falha.
+      const criado = await pb.collection('driver_contracts').create<DriverContractRecord>({
+        career_id: career.id,
+        user_id: userId,
+        driver_id: vaga.driverId,
+        team_id: vaga.teamId,
+        role: vaga.role,
+        start_season: seasonYear,
+        end_season: seasonYear + duracaoDe(vaga.role),
+        salary_annual: salario,
+        buyout_clause: Math.round(salario * 0.5),
+        contract_status: 'ACTIVE',
+        source: 'INITIAL_SETUP',
+        signed_at: new Date().toISOString(),
+      })
+      ocupadas.set(chave, criado)
+      criados += 1
+    }
+
+    return { criados, jaExistiam, esperados: vagas.length }
   },
 
   /**

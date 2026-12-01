@@ -1076,6 +1076,27 @@ export const careerService = {
       )
     }
 
+    // CONTRACTS-INIT-01 (ENTREGA-02): criar os contratos iniciais AQUI, no
+    // bootstrap da carreira — não ao abrir o mercado de pilotos.
+    //
+    // Motivo medido: as carreiras criadas pelos wizards novos nasciam com
+    // `teams_config_frozen` correto e ZERO registros em `driver_contracts`,
+    // porque a função só era chamada na tela do mercado. Escalação congelada
+    // sem contrato = o motor não reconhece a escalação pelo caminho canônico.
+    try {
+      const { driverMarketService } = await import('@/services/driverMarketService')
+      const contratoResumo =
+        await driverMarketService.ensureCareerContractsInitialized(createdCareer)
+      console.info(
+        `[CONTRACTS-INIT-01] contratos iniciais: ${contratoResumo.criados} criados, ` +
+          `${contratoResumo.jaExistiam} já existiam, ${contratoResumo.esperados} esperados.`,
+      )
+    } catch (contractsErr) {
+      // Falha aqui NÃO derruba a carreira (ela já existe e é jogável), mas
+      // precisa ser visível: sem contrato a escalação não é fonte de verdade.
+      console.error('[CONTRACTS-INIT-01] falha ao inicializar contratos iniciais:', contractsErr)
+    }
+
     return { career: createdCareer, state: createdState }
   },
 
