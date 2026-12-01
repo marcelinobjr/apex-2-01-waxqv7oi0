@@ -249,7 +249,7 @@ export default function RapidCareerWizard() {
                     }`}
                   >
                     <div className="flex items-center gap-2">
-                      <TeamEmblemAvatar teamId={tp.teamId} />
+                      {tp.team && <TeamEmblemAvatar team={tp.team} />}
                       <div className="min-w-0">
                         <div className="font-semibold text-sm truncate">{tp.teamName}</div>
                         <div className="text-[10px] text-muted-foreground font-mono truncate">
@@ -326,7 +326,7 @@ export default function RapidCareerWizard() {
                     className="px-4 py-2 flex items-center justify-between gap-3 text-xs"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <TeamEmblemAvatar teamId={tp.teamId} />
+                      {tp.team && <TeamEmblemAvatar team={tp.team} />}
                       <span className="font-semibold truncate">{tp.teamName}</span>
                       {tp.teamId === managedTeamId && (
                         <Badge variant="outline" className="text-[9px]">
