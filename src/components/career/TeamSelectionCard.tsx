@@ -79,10 +79,24 @@ export function PilotoAvatar({ driverId, size = 40 }: PilotoAvatarProps) {
    * As posições são presas nas bordas: nunca aparece faixa vazia, mesmo com
    * rosto muito alto (pilotos com retrato diferente do padrão).
    */
-  const altura = size * PORTRAIT_ZOOM
-  // Proporção original do retrato é ~1.78 (943x1672); usar 1.78 como proporção
-  // de desenho mantém o enquadramento igual ao validado. Imagem quadrada
-  // (avatar neutro) também funciona: largura = tamanho da caixa.
+  /**
+   * ZOOM MÍNIMO NECESSÁRIO — o ajuste que faz o rosto ficar mesmo no centro.
+   *
+   * Para o rosto caber no meio do círculo, a imagem precisa ter, ACIMA do
+   * rosto, pelo menos meio círculo: `fy * altura >= size/2`, ou seja
+   * `altura >= size / (2 * fy)`.
+   *
+   * Sem isso, um rosto muito alto (fy = 0,13, que existe no catálogo) não tem
+   * imagem suficiente em cima, o deslocamento é preso em 0 e o rosto volta a
+   * ficar deslocado. Aumentar o zoom resolve, e é imperceptível num círculo
+   * pequeno.
+   */
+  const fySeguro = Math.min(0.5, Math.max(0.05, foco.y))
+  const zoomNecessario = 1 / (2 * fySeguro)
+  const zoom = Math.max(PORTRAIT_ZOOM, zoomNecessario)
+
+  const altura = size * zoom
+  // Proporção do retrato oficial (~1.78 — 943x1672).
   const largura = altura / 1.78
 
   const left = Math.min(0, Math.max(size - largura, size / 2 - foco.x * largura))
