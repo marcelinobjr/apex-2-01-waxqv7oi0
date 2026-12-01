@@ -3332,6 +3332,7 @@ export const teamManagementService = {
     } catch (chErr) {
       console.warn('[CHALLENGER-SYNC] falha ao sincronizar após a etapa:', chErr)
     }
+    // CHALLENGER-SYNC-closeWeekend OK
 
     // Gravar recibo canônico no ledger de recibos (P0-IDEMPOTENCIA-RECEIPTS-01:
     // re-execução do fechamento de rodada suspensa vira replay, não tempestade de 400)
@@ -3871,6 +3872,7 @@ export const teamManagementService = {
     } catch (chErr) {
       console.warn('[CHALLENGER-SYNC] falha ao sincronizar após a etapa:', chErr)
     }
+    // CHALLENGER-SYNC-advanceNextRound OK
 
     // 7. Gravar recibo oficial (utilizando chave efetiva com sufixo _RERUN caso tenha havido reparo de contaminação)
     // P0-IDEMPOTENCIA-RECEIPTS-02: re-simulação de rodada já fechada não pode virar
