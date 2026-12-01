@@ -72,8 +72,11 @@ interface Props {
   mode?: 'view' | 'edit'
   onChangeDriver?: (slot: 'driver1Id' | 'driver2Id' | 'reserveDriverId', driverId: string) => void
   onChangeEngine?: (engineId: string) => void
-  /** IDs já usados em outras vagas/equipes — bloqueados no seletor. */
-  bloqueados?: Set<string>
+  /**
+   * Onde cada piloto está hoje: `driverId -> "McLaren · CARRO 1"`.
+   * Usado pelo seletor para oferecer a TROCA em vez de bloquear.
+   */
+  ondeEsta?: Record<string, string>
   /** Nota curta no rodapé (ex.: campeonato da equipe). */
   nota?: string
 }
@@ -158,13 +161,14 @@ function LinhaPiloto({ driverId, funcao, reserva, mode, onEditar }: LinhaPilotoP
 
 interface SeletorProps {
   titulo: string
-  bloqueados: Set<string>
+  /** Onde cada piloto está hoje: id -> "McLaren · CARRO 1". */
+  ondeEsta: Record<string, string>
   atualId?: string | null
   onEscolher: (driverId: string) => void
   onFechar: () => void
 }
 
-function SeletorPiloto({ titulo, bloqueados, atualId, onEscolher, onFechar }: SeletorProps) {
+function SeletorPiloto({ titulo, ondeEsta, atualId, onEscolher, onFechar }: SeletorProps) {
   const [busca, setBusca] = useState('')
   const termo = busca.trim().toLowerCase()
 
@@ -210,38 +214,43 @@ function SeletorPiloto({ titulo, bloqueados, atualId, onEscolher, onFechar }: Se
             <div className="p-4 text-xs text-muted-foreground">Nenhum piloto encontrado.</div>
           )}
           {lista.map((d) => {
-            const bloqueado = bloqueados.has(d.id) && d.id !== atualId
+            /*
+              TROCA DIRETA (decisão do proprietário, 01/12).
+
+              Antes, piloto já escalado aparecia BLOQUEADO. Agora aparece
+              normalmente e o seletor diz ONDE ele está. Escolher um piloto
+              ocupado faz a TROCA: ele vem para esta vaga e o piloto que estava
+              aqui assume a vaga dele. Ninguém fica sem piloto e nenhum nome
+              aleatório entra no grid.
+            */
+            const onde = ondeEsta[d.id]
+            const ehEste = d.id === atualId
             return (
               <button
                 key={d.id}
                 type="button"
-                disabled={bloqueado}
                 onClick={() => {
-                  if (!bloqueado) {
-                    onEscolher(d.id)
-                    onFechar()
-                  }
+                  onEscolher(d.id)
+                  onFechar()
                 }}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 text-left ${
-                  bloqueado ? 'opacity-35 cursor-not-allowed' : 'hover:bg-white/5'
-                }`}
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-white/5"
               >
                 <CountryFlag codigo={d.codigoPais} width={20} />
                 <span className="inline-flex items-center justify-center rounded-full text-[9px] font-bold font-mono shrink-0 w-7 h-7 border border-white/15 text-muted-foreground">
                   {d.sigla}
                 </span>
-                <span className="flex-1 min-w-0 truncate text-[12px]">{d.nome}</span>
-                {bloqueado && (
-                  <span className="text-[8px] uppercase tracking-wider text-muted-foreground shrink-0">
-                    já escalado
-                  </span>
-                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12px]">{d.nome}</span>
+                  {onde && !ehEste && (
+                    <span className="block text-[9px] truncate" style={{ color: DOURADO }}>
+                      Trocar com {onde}
+                    </span>
+                  )}
+                </span>
                 <span className="font-mono text-[11px] shrink-0" style={{ color: CIANO }}>
                   {d.overall}
                 </span>
-                {d.id === atualId && (
-                  <Check className="w-3.5 h-3.5 shrink-0" style={{ color: CIANO }} />
-                )}
+                {ehEste && <Check className="w-3.5 h-3.5 shrink-0" style={{ color: CIANO }} />}
               </button>
             )
           })}
@@ -331,7 +340,7 @@ export function TeamCard({
   mode = 'view',
   onChangeDriver,
   onChangeEngine,
-  bloqueados = new Set<string>(),
+  ondeEsta = {},
   nota,
 }: Props) {
   const [editando, setEditando] = useState<
@@ -481,7 +490,7 @@ export function TeamCard({
                 ? 'Escolher piloto do Carro 2'
                 : 'Escolher piloto reserva'
           }
-          bloqueados={bloqueados}
+          ondeEsta={ondeEsta}
           atualId={
             editando === 'driver1Id'
               ? driver1Id

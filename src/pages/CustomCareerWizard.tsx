@@ -279,21 +279,82 @@ export default function CustomCareerWizard() {
   }, [equipesDoUniverso, lineups])
 
   /**
-   * Pilotos já escalados em QUALQUER vaga do universo.
-   * É o que impede o mesmo piloto em duas vagas, duas equipes ou nos dois
-   * campeonatos — a trava é no seletor, não só um aviso depois.
+   * Onde cada piloto está agora: `driverId -> "McLaren · CARRO 1"`.
+   *
+   * É o mapa que o seletor usa para oferecer a TROCA. Antes eu passava um Set
+   * de "bloqueados"; agora passo o paradeiro, porque escolher um piloto ocupado
+   * é uma operação válida (ele troca de lugar com quem está na vaga de destino).
    */
-  const pilotosOcupados = useMemo(() => {
-    const usados = new Set<string>()
-    for (const id of equipesDoUniverso.map((e) => e.teamId)) {
-      const l = lineups[id]
+  const ondeEsta = useMemo(() => {
+    const mapa: Record<string, string> = {}
+    const rotulo: Record<'driver1Id' | 'driver2Id' | 'reserveDriverId', string> = {
+      driver1Id: 'CARRO 1',
+      driver2Id: 'CARRO 2',
+      reserveDriverId: 'RESERVA',
+    }
+    for (const e of equipesDoUniverso) {
+      const l = lineups[e.teamId]
       if (!l) continue
-      for (const v of [l.driver1Id, l.driver2Id, l.reserveDriverId]) {
-        if (v) usados.add(v)
+      const nomeEq = teams.find((t) => t.id === e.teamId)?.nome || 'Equipe'
+      for (const campo of ['driver1Id', 'driver2Id', 'reserveDriverId'] as const) {
+        const id = l[campo]
+        if (id) mapa[id] = `${nomeEq} · ${rotulo[campo]}`
       }
     }
-    return usados
+    return mapa
   }, [equipesDoUniverso, lineups])
+
+  /**
+   * TROCA DIRETA entre vagas.
+   *
+   * Regra (decisão do proprietário): ao escolher um piloto que JÁ está em outra
+   * vaga, ele vem para a vaga de destino e o piloto que ocupava o destino vai
+   * para a vaga de origem. Uma troca, dois lugares afetados, nenhum piloto
+   * duplicado e nenhuma vaga vazia.
+   *
+   * Se o piloto escolhido estiver LIVRE, é uma simples substituição.
+   * Se a vaga de destino estiver vazia, não há com quem trocar: o escolhido
+   * apenas ocupa a vaga.
+   *
+   * A troca acontece no MESMO update de estado — nunca há um instante em que o
+   * piloto esteja em duas equipes.
+   */
+  const trocarPiloto = (
+    destinoTeamId: string,
+    destinoSlot: 'driver1Id' | 'driver2Id' | 'reserveDriverId',
+    escolhidoId: string,
+  ) => {
+    setLineups((prev) => {
+      const destinoAtual = prev[destinoTeamId]?.[destinoSlot] || ''
+      if (destinoAtual === escolhidoId) return prev
+
+      // Onde o escolhido está hoje (se estiver ocupado).
+      let origem: { teamId: string; slot: 'driver1Id' | 'driver2Id' | 'reserveDriverId' } | null =
+        null
+      for (const e of equipesDoUniverso) {
+        const l = prev[e.teamId]
+        if (!l) continue
+        for (const campo of ['driver1Id', 'driver2Id', 'reserveDriverId'] as const) {
+          if (l[campo] === escolhidoId) origem = { teamId: e.teamId, slot: campo }
+        }
+      }
+
+      const proximo: Record<string, Lineup> = { ...prev }
+
+      // 1. O escolhido assume o destino.
+      proximo[destinoTeamId] = { ...proximo[destinoTeamId], [destinoSlot]: escolhidoId }
+
+      // 2. Quem estava no destino vai para a origem do escolhido — a troca.
+      if (origem && destinoAtual) {
+        proximo[origem.teamId] = { ...proximo[origem.teamId], [origem.slot]: destinoAtual }
+      } else if (origem && !destinoAtual) {
+        // Destino vazio: não há troca, o escolhido simplesmente muda de lugar.
+        proximo[origem.teamId] = { ...proximo[origem.teamId], [origem.slot]: '' }
+      }
+
+      return proximo
+    })
+  }
 
   const toggleTeam = (id: string) => {
     setSelectedTeams((prev) => {
@@ -535,19 +596,14 @@ export default function CustomCareerWizard() {
                   selected={selectedTeams.includes(tp.teamId)}
                   onSelect={() => toggleTeam(tp.teamId)}
                   mode="edit"
-                  onChangeDriver={(slot, id) =>
-                    setLineups((prev) => ({
-                      ...prev,
-                      [tp.teamId]: { ...prev[tp.teamId], [slot]: id },
-                    }))
-                  }
+                  onChangeDriver={(slot, id) => trocarPiloto(tp.teamId, slot, id)}
                   onChangeEngine={(id) =>
                     setLineups((prev) => ({
                       ...prev,
                       [tp.teamId]: { ...prev[tp.teamId], engineId: id },
                     }))
                   }
-                  bloqueados={pilotosOcupados}
+                  ondeEsta={ondeEsta}
                   nota={tp.nota}
                 />
               ))}
