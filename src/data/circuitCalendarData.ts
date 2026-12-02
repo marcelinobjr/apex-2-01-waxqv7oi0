@@ -4,19 +4,20 @@
  *
  * O que vive aqui:
  *  - o mapa EXPLÍCITO CIR-XXXX -> arquivo em circuitos_imagens/ do repo
- *    oficial (APEX-ASSET-CANON-01: única fonte de assets do projeto);
- *  - o histórico dos circuitos, extraído de historico_circuitos.csv do
- *    mesmo repo (dados complementares da ficha individual).
+ *    oficial da 2.01 (github.com/marcelinobjr/apex-2-01-waxqv7oi0), seguindo
+ *    APEX-ASSET-CANON-01 (única fonte de assets do projeto);
+ *  - o histórico dos circuitos, do historico_circuitos.csv do mesmo repo
+ *    (dados complementares da ficha individual).
  *
- * O que NUNCA vive aqui: substituição dos campos originais do catálogo
- * (imagem/svgPath) — fotografia, traçado e histórico são independentes.
- *
- * O mapeamento é por IDENTIFICADOR (CIR-XXXX), nunca por posição no
- * calendário, país ou aproximação de nome. Arquivos sem acento (nomes
- * reais do repo), correspondência conferida item a item.
+ * O mapeamento é por IDENTIFICADOR (CIR-XXXX) — nunca por posição no
+ * calendário, país ou aproximação de nome. Os nomes de arquivo seguem a
+ * MESMA convenção dos SVGs oficiais do catálogo (assets.circuit em
+ * src/lib/assets.ts): sem acento, com sublinhado nos compostos.
+ * Campos originais do catálogo (imagem/svgPath) permanecem intocados —
+ * fotografia, traçado e histórico são informações independentes.
  */
 
-/** URL base crua (para referência de documentação). */
+/** URL base crua (referência de documentação e origem canônica). */
 export const CIRCUIT_PHOTOS_BASE =
   'https://raw.githubusercontent.com/marcelinobjr/apex-2-01-waxqv7oi0/main/circuitos_imagens'
 
@@ -49,32 +50,37 @@ export const CIRCUIT_PHOTO_FILES: Record<string, string> = {
   'CIR-0022': '22-Las_Vegas.jpg',
   'CIR-0023': '23-Qatar.jpg',
   'CIR-0024': '24-Abu_Dhabi.jpg',
-  'CIR-0025': '25-Zandvoort.jpg',
-  'CIR-0026': '26-Turquia.jpg',
-  'CIR-0027': '27-Coreia.jpg',
-  'CIR-0028': '28-India.jpg',
-  'CIR-0029': '29-Malasia.jpg',
-  'CIR-0030': '30-Vietnam.jpg',
-  'CIR-0031': '31-Franca.jpg',
+  'CIR-0025': '25-Imola.jpg',
+  'CIR-0026': '26-Portimao.jpg',
+  'CIR-0027': '27-Istambul.jpg',
+  'CIR-0028': '28-Sepang.jpg',
+  'CIR-0029': '29-Nurburgring.jpg',
+  'CIR-0030': '30-Hockenheim.jpg',
+  'CIR-0031': '31-Paul_Ricard.jpg',
   'CIR-0032': '32-Magny_Cours.jpg',
-  'CIR-0033': '33-Alemanha.jpg',
+  'CIR-0033': '33-Adelaide.jpg',
   'CIR-0034': '34-Estoril.jpg',
-  'CIR-0035': '35-Jerez.jpg',
-  'CIR-0036': '36-Mugello.jpg',
-  'CIR-0037': '37-Nurburgring.jpg',
-  'CIR-0038': '38-Hockenheim.jpg',
-  'CIR-0039': '39-Kyalami.jpg',
-  'CIR-0040': '40-Buenos_Aires.jpg',
+  'CIR-0035': '35-Kyalami.jpg',
+  'CIR-0036': '36-Jerez.jpg',
+  'CIR-0037': '37-Mugello.jpg',
+  'CIR-0038': '38-Indianapolis.jpg',
+  'CIR-0039': '39-Fuji.jpg',
+  'CIR-0040': '40-Jacarepagua.jpg',
   'CIR-0041': '41-Brasilia.jpg',
-  'CIR-0042': '42-Detroit.jpg',
+  'CIR-0042': '42-Goiania.jpg',
   'CIR-0043': '43-Sochi.jpg',
 }
 
+/** URL da foto panorâmica oficial do circuito (ou null se sem mapeamento). */
+export function circuitPhotoUrl(circuitId: string): string | null {
+  const file = CIRCUIT_PHOTO_FILES[circuitId]
+  return file ? `${CIRCUIT_PHOTOS_BASE}/${file}` : null
+}
+
 /**
- * Histórico dos circuitos — trechos curtos e objetivos, extraídos do
- * historico_circuitos.csv do repo oficial. Chave = id do circuito.
- * Só entra aqui o que o CSV registra; circuito sem registro fica sem
- * texto (a ficha não inventa dados ausentes).
+ * História dos circuitos — do historico_circuitos.csv do repo oficial.
+ * Chave = id do circuito. Circuito sem registro fica sem texto: a ficha
+ * mostra estado neutro, nunca inventa dado ausente.
  */
 export const CIRCUIT_HISTORY: Record<string, string> = {
   'CIR-0001':
@@ -126,41 +132,46 @@ export const CIRCUIT_HISTORY: Record<string, string> = {
   'CIR-0024':
     'Yas Marina Circuit, em Abu Dhabi, desde 2009. Traçado noturno com o hotel sobre a reta e a marina ao lado; palco de finais de temporada e decisões de título.',
   'CIR-0025':
-    'Zandvoort, na Holanda, é um circuito à beira do Mar do Norte com dunas e inclinações características; retorno ao calendário em 2021 após 36 anos.',
+    'Autodromo Enzo e Dino Ferrari, em Imola, recebeu o GP de San Marino de 1981 a 2006 e voltou ao calendário em 2020 como GP da Emília-Romanha. Anti-horário, com zebras altas e curvas clássicas como Tamburello e Acque Minerali.',
   'CIR-0026':
-    'Istanbul Park, na Turquia, estreou em 2005. A curva 8 quadrupla de alta velocidade, em descida, é comparada a Eau Rouge e é uma das mais desafiadoras do mundo.',
+    'Autódromo Internacional do Algarve, em Portimão, estreou na F1 em 2020. Relevo ondulado com quedas e subidas acentuadas e a curva final em declive que virou marca visual do traçado.',
   'CIR-0027':
-    'Korean International Circuit, em Yeongam, recebeu o GP da Coreia entre 2010 e 2013. Metade permanente, metade urbano, com areta longa e zona de DRS generosa.',
+    'Istanbul Park recebeu o GP da Turquia de 2005 a 2011 e depois entre 2020 e 2021. A Curva 8, longa e de múltiplos ápices em descida, é comparada a Eau Rouge.',
   'CIR-0028':
-    'Buddh International Circuit, na Índia, recebeu o GP da Índia entre 2011 e 2013. Traçado amplo e fluido, desenhado para favorecer a velocidade de reta.',
+    'Sepang inaugurou, em 1999, a era dos circuitos desenhados por Hermann Tilke e sediou o GP da Malásia até 2017. Duas retas longas e o calor tropical úmido são suas marcas.',
   'CIR-0029':
-    'Sepang International Circuit, na Malásia, inaugurou a era Tilke em 1999. Duas retas longas e o calor tropical úmido são suas marcas registradas.',
+    'Nürburgring, o "Inferno Verde", recebe GPs de F1 desde 1951. O GP-Strecke moderno (1984) convive com a lendária Nordschleife; clima frio e instável nas montanhas Eifel.',
   'CIR-0030':
-    'Hanoi Street Circuit, no Vietnã, estreia como circuito urbano da capital, combinando seções de rua com um trecho permanente.',
+    'Hockenheimring recebeu GPs de F1 de 1970 a 2019. O trecho do estádio (Motodrom) concentra as arquibancadas; o layout antigo cruzava a floresta com retas quilométricas.',
   'CIR-0031':
-    'Circuit Paul Ricard, na França, recebeu GPs entre 1971 e 1990 e depois de 2018. Famoso pelas cores Blue Line/Red Line nas escape e pela longa Mistral Straight.',
+    'Circuit Paul Ricard, em Le Castellet, recebeu o GP da França entre 1971–1990 e de 2018 a 2022. Famoso pelas áreas de escape pintadas em listras azul e vermelha e pela reta Mistral.',
   'CIR-0032':
     'Magny-Cours, na Borgonha, sediou o GP da França de 1991 a 2008. Traçado técnico, com a chicane Imola e a curva Adelaide em ponto de frenagem brusco.',
   'CIR-0033':
-    'Nürburgring é um dos circuitos mais históricos do mundo ("O Inferno Verde"). A Nordschleife de 20,8 km convive com o GP-Strecke moderno, palco de GPs de F1 desde 1951.',
+    'Adelaide Street Circuit recebeu o GP da Austrália de 1985 a 1995, encerrando a era clássica dos GPs de rua. A Senna Chicane e as decisões de título de 1986 e 1994 são históricas.',
   'CIR-0034':
     'Circuito do Estoril, em Portugal, recebeu GPs de 1984 a 1996. Famoso pela chicane do sol e pelo vento Atlântico; palco de títulos históricos como o de 1988.',
   'CIR-0035':
-    'Jerez–Ángel Nieto, na Espanha, recebeu GPs de 1986 a 1997. Palco de decisões históricas (1986, 1990, 1997) e hoje sede tradicional do automobilismo ibérico.',
+    'Kyalami, em Midrand, recebeu o GP da África do Sul em várias eras (1967–1993). Traçado de altitude no planalto, refeito em 1991 e palco de vitórias históricas.',
   'CIR-0036':
-    'Mugello, na Toscana, é um traçado de alta velocidade entre colinas, propriedade da Ferrari; recebeu o GP da Toscana em 2020.',
+    'Jerez–Ángel Nieto recebeu GPs de Espanha (1986–1990) e da Europa (1994 e 1997). A curva Crivillé e as decisões históricas de 1986 e 1997 marcaram o traçado.',
   'CIR-0037':
-    'Nürburgring (GP-Strecke) é a versão moderna do Inferno Verde, com curvas rápidas e o cenário das colinas de Eifel.',
+    'Mugello, na Toscana, é propriedade da Ferrari e recebeu o GP da Toscana em 2020. Traçado de alta velocidade entre colinas, com a reta principal Arrabbiata.',
   'CIR-0038':
-    'Hockenheimring, na Alemanha, é palco de GPs desde 1970. Famoso pelo estádio (Südkurve) e pela longa reta pela floresta no layout antigo.',
+    'Indianapolis Motor Speedway recebeu o GP dos Estados Unidos de 2000 a 2007, com o traçado misto usando parte do famoso oval inclinado.',
   'CIR-0039':
-    'Kyalami, na África do Sul, recebeu GPs entre 1967 e 1993 (e em 1985). Circuito de altitude em Midrand, com o histórico Leeukop ao fundo.',
+    'Fuji Speedway recebeu GPs do Japão em 2007 e 2008. Reta principal de 1,5 km aos pés do Monte Fuji, com setor final sinuoso entre as árvores.',
   'CIR-0040':
-    'Autódromo Oscar y Juan Gálvez, em Buenos Aires, recebeu GPs de 1953 a 1998. O curvão da Atalaya e o ambiente apaixonado da torcida argentina são históricos.',
+    'Autódromo Internacional Nelson Piquet (Jacarepaguá), no Rio de Janeiro, recebeu o GP do Brasil de 1978 a 1989. Traçado plano e rápido, demolido nos anos 2010.',
   'CIR-0041':
     'Brasília recebeu o GP do Brasil de 1974 a 1978. Circuito urbano planejado, entre os marcos modernistas da capital.',
   'CIR-0042':
-    'Detroit Street Circuit, recebeu GPs de F1 entre 1982 e 1988, pelas ruas do centro de Detroit, com muros colados e pista irregular.',
+    'Autódromo Internacional Ayrton Senna, em Goiânia, é palco tradicional do automobilismo brasileiro desde 1974, com reta longa e curvas técnicas no Centro-Oeste.',
   'CIR-0043':
     'Sochi Autodrom, na Rússia, recebeu GPs de 2014 a 2021. Circuito no Parque Olímpico, com a série de curvas em volta dos prédios olímpicos e reta longa.',
+}
+
+/** História do circuito (string vazia quando não há registro — estado neutro). */
+export function circuitHistory(circuitId: string): string {
+  return CIRCUIT_HISTORY[circuitId] || ''
 }
