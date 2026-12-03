@@ -401,12 +401,14 @@ export default function CustomCareerWizard() {
     }
   }
 
+  const universoIds = useMemo(() => equipesDoUniverso.map((e) => e.teamId), [equipesDoUniverso])
+
   const canCreate =
     careerName.trim().length > 0 &&
     driverConflicts.length === 0 &&
     calendarCheck.valid &&
     gpPoints.length > 0 &&
-    selectedTeams.includes(managedTeamId)
+    universoIds.includes(managedTeamId)
 
   const handleCreate = async () => {
     if (!canCreate) {
@@ -759,18 +761,31 @@ export default function CustomCareerWizard() {
               ))}
             </div>
             <div className="space-y-2 max-w-md">
-              <Label>Equipe que você gerencia</Label>
+              <Label htmlFor="managed-team-select">Equipe que você gerencia</Label>
+              {/*
+                Universo COMPLETO (F1 + Challenger selecionadas) — a Challenger
+                é campeonato independente, mas o jogador PODE assumir uma equipe
+                dela: a identificação é só visual, nenhuma regra esportiva muda.
+              */}
               <select
+                id="managed-team-select"
                 value={managedTeamId}
                 onChange={(e) => setManagedTeamId(e.target.value)}
                 className="w-full bg-background border border-border/40 rounded px-2 py-1.5 text-sm"
               >
-                {selectedTeams.map((tId) => (
-                  <option key={tId} value={tId}>
-                    {teams.find((t) => t.id === tId)?.nome || tId}
-                  </option>
-                ))}
+                {equipesDoUniverso.map((e) => {
+                  const nome = teams.find((t) => t.id === e.teamId)?.nome || e.teamId
+                  return (
+                    <option key={e.teamId} value={e.teamId}>
+                      {e.nota === 'APEX Challenger' ? `${nome} · Challenger` : nome}
+                    </option>
+                  )
+                })}
               </select>
+              <p className="text-[11px] text-muted-foreground">
+                {equipesDoUniverso.length} equipes do universo da carreira (F1 + Challenger).
+                Equipes marcadas com “· Challenger” pertencem à APEX Challenger.
+              </p>
               <Label className="pt-2">Força da equipe: {powerFactor}%</Label>
               <Slider
                 value={[powerFactor]}
