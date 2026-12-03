@@ -1,0 +1,881 @@
+/*
+ * career-wizard-calendar.css — APEX201-REDESIGN-CALENDARIO
+ *
+ * CSS escopado da ETAPA 5 (Calendário | Sprints | Extras) do
+ * CustomCareerWizard e da ficha individual do circuito (CircuitDossier,
+ * classes .apx-ds-*). Importado em main.tsx APÓS careers.css.
+ *
+ * - Traçados em alto contraste sobre fundo escuro (branco/ciano), geometria
+ *   preservada — tratamento só de apresentação, sem tocar os SVGs canônicos
+ *   (APEX-CIRCUIT-CONTRAST-01).
+ * - Emblemas/retratos sem distorção (APEX-PORTRAIT-01).
+ */
+
+:root {
+  --apx5-ciano: #22d3ee;
+  --apx5-ouro: #f0b429;
+  --apx5-cartao: rgba(10, 18, 30, 0.72);
+  --apx5-cartao-claro: rgba(13, 26, 42, 0.92);
+  --apx5-borda: rgba(255, 255, 255, 0.1);
+}
+
+.apx5cal {
+  min-width: 0;
+}
+
+.apx5cal h3 {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.apx5cal button:focus-visible,
+.apx5cal input:focus-visible,
+.apx-ds-overlay button:focus-visible,
+.apx-ds-overlay input:focus-visible {
+  outline: 2px solid var(--apx5-ciano);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Abas internas da etapa 5                                            */
+/* ------------------------------------------------------------------ */
+
+.apx5cal-abas {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--apx5-borda);
+  margin-bottom: 16px;
+  overflow-x: auto;
+}
+
+.apx5cal-aba {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 8px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.apx5cal-aba[aria-selected='true'] {
+  color: var(--apx5-ciano);
+  border-bottom-color: var(--apx5-ciano);
+}
+
+.apx5cal-aba-contador {
+  font-size: 0.65rem;
+  line-height: 1;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* ------------------------------------------------------------------ */
+/* Colunas (Calendário selecionado | Catálogo)                         */
+/* ------------------------------------------------------------------ */
+
+.apx5cal-cols {
+  display: grid;
+  grid-template-columns: 45fr 55fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.apx5cal-col {
+  background: var(--apx5-cartao);
+  border: 1px solid var(--apx5-borda);
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 0;
+}
+
+.apx5cal-col-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.apx5cal-col-acoes {
+  display: flex;
+  gap: 6px;
+}
+
+.apx5cal-contador {
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.55);
+  margin: 0 0 8px;
+}
+
+.apx5cal-vazio {
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.5);
+  padding: 12px 4px;
+  margin: 0;
+}
+
+/* Seletor secundário — só no mobile (aba Calendário). */
+.apx5cal-mobswitch {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Lista do calendário selecionado                                     */
+/* ------------------------------------------------------------------ */
+
+.apx5cal-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 420px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.apx5cal-linha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.78rem;
+  min-width: 0;
+}
+
+.apx5cal-num {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.5);
+  width: 20px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.apx5cal-nome {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apx5cal-acoes {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.apx5cal-acao {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: rgba(255, 255, 255, 0.65);
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.apx5cal-acao:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.apx5cal-acao:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.apx5cal-acao--remover {
+  color: #f87171;
+}
+
+.apx5badge {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.apx5badge--ciano {
+  color: var(--apx5-ciano);
+  border: 1px solid rgba(34, 211, 238, 0.55);
+  background: rgba(34, 211, 238, 0.12);
+}
+
+.apx5badge--ouro {
+  color: var(--apx5-ouro);
+  border: 1px solid rgba(240, 180, 41, 0.55);
+  background: rgba(240, 180, 41, 0.12);
+}
+
+.apx5cal-erros {
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(248, 113, 113, 0.1);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.75rem;
+}
+
+.apx5cal-erros-titulo {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.apx5cal-erros ul {
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+/* ------------------------------------------------------------------ */
+/* Catálogo de circuitos                                               */
+/* ------------------------------------------------------------------ */
+
+.apx5cat-busca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--apx5-borda);
+  border-radius: 8px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.apx5cat-busca input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  color: #fff;
+  font-size: 0.78rem;
+}
+
+.apx5cat-busca input:focus {
+  outline: none;
+}
+
+.apx5cat-busca button {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  display: inline-flex;
+  padding: 2px;
+}
+
+.apx5cat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 520px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.apx5cat-card {
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.apx5cat-corpo {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.apx5cat-foto {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.apx5cat-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.apx5cat-foto-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 0.65rem;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.apx5cat-linha1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  min-width: 0;
+}
+
+.apx5cat-nome {
+  font-size: 0.78rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apx5cat-meta {
+  font-size: 0.68rem;
+  color: rgba(255, 255, 255, 0.55);
+  padding: 0 10px 8px;
+}
+
+.apx5cat-rodape {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* Traçado em miniatura: branco puro sobre o cartão escuro, geometria intacta. */
+.apx5cat-tracado {
+  width: 72px;
+  height: 40px;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+  opacity: 0.9;
+  flex-shrink: 0;
+}
+
+.apx5cat-add {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(34, 211, 238, 0.55);
+  background: rgba(34, 211, 238, 0.12);
+  color: var(--apx5-ciano);
+  font-size: 0.68rem;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 5px 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.apx5cat-add:hover {
+  background: rgba(34, 211, 238, 0.22);
+}
+
+/* ------------------------------------------------------------------ */
+/* Aba Sprints                                                         */
+/* ------------------------------------------------------------------ */
+
+.apx5spr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 520px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.apx5spr-card {
+  appearance: none;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: rgba(255, 255, 255, 0.75);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.apx5spr-card--on {
+  border-color: var(--apx5-ciano);
+  background: rgba(34, 211, 238, 0.1);
+  box-shadow: 0 0 14px -6px rgba(34, 211, 238, 0.7);
+  color: #fff;
+}
+
+.apx5spr-topo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.apx5spr-etapa {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.68rem;
+  color: rgba(255, 255, 255, 0.55);
+  flex-shrink: 0;
+}
+
+.apx5spr-nome {
+  font-size: 0.75rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apx5spr-tracado {
+  width: 96px;
+  height: 44px;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+  opacity: 0.85;
+  align-self: flex-start;
+}
+
+.apx5spr-estado {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.apx5spr-card--on .apx5spr-estado {
+  color: var(--apx5-ciano);
+}
+
+.apx5spr-nota {
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.55);
+  margin: 0 0 8px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Aba Extras (Challenger + Lendários)                                 */
+/* ------------------------------------------------------------------ */
+
+.apx5ext-painel {
+  background: var(--apx5-cartao);
+  border: 1px solid var(--apx5-borda);
+  border-radius: 12px;
+  padding: 14px;
+  min-width: 0;
+}
+
+.apx5ext-painel + .apx5ext-painel {
+  margin-top: 14px;
+}
+
+.apx5ext-chave {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.apx5ext-nota {
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.55);
+  margin: 8px 0 0;
+}
+
+.apx5ext-contagens {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.apx5ext-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.apx5ext-equipe {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 7px 9px;
+  cursor: pointer;
+  color: rgba(255, 255, 255, 0.75);
+  min-width: 0;
+}
+
+.apx5ext-equipe--ouro {
+  border-color: rgba(240, 180, 41, 0.6);
+  background: rgba(240, 180, 41, 0.1);
+  color: #fff;
+}
+
+.apx5ext-emblema {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  padding: 1px;
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.apx5ext-emblema--fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.6rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.apx5ext-equipe-nome {
+  font-size: 0.72rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apx5ext-piloto--ouro {
+  border-color: rgba(240, 180, 41, 0.6);
+  background: rgba(240, 180, 41, 0.1);
+  color: #fff;
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile (≤767px): seletor secundário + coluna única                  */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 767px) {
+  .apx5cal-cols {
+    grid-template-columns: 1fr;
+  }
+
+  .apx5cal-col--moboff {
+    display: none;
+  }
+
+  .apx5cal-mobswitch {
+    display: flex;
+    gap: 0;
+    border: 1px solid var(--apx5-borda);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+
+  .apx5cal-mobswitch button {
+    appearance: none;
+    flex: 1;
+    border: 0;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 10px 8px;
+    cursor: pointer;
+  }
+
+  .apx5cal-mobswitch button.on {
+    background: rgba(34, 211, 238, 0.14);
+    color: var(--apx5-ciano);
+  }
+
+  .apx5cat-grid,
+  .apx5spr-grid {
+    grid-template-columns: 1fr;
+    max-height: none;
+  }
+
+  .apx5cal-acao {
+    padding: 8px;
+  }
+
+  .apx5cat-add {
+    padding: 9px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apx5cal *,
+  .apx-ds-overlay * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Ficha individual do circuito (CircuitDossier, .apx-ds-*)            */
+/* ------------------------------------------------------------------ */
+
+.apx-ds-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.75);
+  padding: 16px;
+}
+
+.apx-ds-panel {
+  width: 100%;
+  max-width: 640px;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  background: #0b1220;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  overflow: hidden;
+  outline: none;
+}
+
+.apx-ds-cabecalho {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.apx-ds-cabecalho-titulo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.apx-ds-nome {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.apx-ds-local {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.apx-ds-fechar {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: rgba(255, 255, 255, 0.65);
+  padding: 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.apx-ds-fechar:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.apx-ds-corpo {
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.apx-ds-foto {
+  margin: 0;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.apx-ds-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.apx-ds-foto-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.apx-ds-campos {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.apx-ds-campo {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 6px 9px;
+  min-width: 0;
+}
+
+.apx-ds-campo dt {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.apx-ds-campo-valor {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.apx-ds-secao-titulo {
+  margin: 0 0 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--apx5-ciano);
+}
+
+.apx-ds-tracado {
+  margin: 0;
+}
+
+/* Traçado original: branco de alto contraste, geometria preservada. */
+.apx-ds-tracado-img {
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+  opacity: 0.92;
+}
+
+.apx-ds-historia {
+  margin: 0;
+}
+
+.apx-ds-historia p {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.apx-ds-neutro {
+  color: rgba(255, 255, 255, 0.4) !important;
+  font-style: italic;
+}
+
+.apx-ds-complementar summary {
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.apx-ds-complementar summary:hover {
+  color: #fff;
+}
+
+.apx-ds-campos--complementar {
+  margin-top: 8px;
+}
+
+.apx-ds-rodape {
+  padding: 12px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.apx-ds-situacao {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--apx5-ciano);
+}
+
+.apx-ds-situacao--neutra {
+  color: rgba(255, 255, 255, 0.5);
+  font-weight: 500;
+}
+
+/* Mobile: ficha em tela cheia (bottom sheet). */
+@media (max-width: 767px) {
+  .apx-ds-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .apx-ds-panel {
+    max-width: none;
+    max-height: 92dvh;
+    border-radius: 16px 16px 0 0;
+  }
+}
