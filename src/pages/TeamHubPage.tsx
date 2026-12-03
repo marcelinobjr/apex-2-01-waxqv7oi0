@@ -25,7 +25,7 @@ import { driverMoraleService, intentLabel } from '@/services/driverMoraleService
 import type { DriverMorale } from '@/services/driverMoraleService'
 import { detectRecoverableSession } from '@/services/seasonEventResultsService'
 import { canonicalDriversRawData } from '@/data/driversData'
-import { pb } from '@/lib/pocketbase/client'
+import pb from '@/lib/pocketbase/client'
 import { teams, engines, circuits, findCanonicalDriver } from '@/data/game'
 import { assets, DRIVER_PORTRAIT_PLACEHOLDER } from '@/lib/assets'
 import { assetsResolver, TEAM_PLACEHOLDER } from '@/services/assetsResolver'
@@ -381,9 +381,11 @@ export function TeamHubPage() {
   const fimDeSemanaEmAndamento = (() => {
     if (!currentEvent || currentEvent.status === 'COMPLETED') return false
     if (detectRecoverableSession(currentEvent, career)) return true
-    const stage = ((currentEvent.results || {}) as { weekendProgress?: { currentStage?: string } })
-      .weekendProgress?.currentStage
-    return !!stage && stage !== 'BRIEFING'
+    const progresso = (
+      (currentEvent.results || {}) as { weekendProgress?: { currentStage?: string } }
+    ).weekendProgress
+    if (!progresso?.currentStage) return false
+    return progresso.currentStage !== 'BRIEFING'
   })()
   const rotuloAcao = fimDeSemanaEmAndamento ? 'Continuar Fim de Semana' : 'Iniciar Fim de Semana'
   const formatoFds =
@@ -931,10 +933,10 @@ export function TeamHubPage() {
                   <span className="apx2ce-cockpit-state">
                     {moral && (
                       <span
-                        className={`apx2ce-cockpit-state--item apx2ce-moral-${moral.status}`}
-                        title={`Moral: ${moral.score} — ${moral.statusLabel} (intenção: ${intentLabel(moral.intent)})`}
+                        className={`apx2ce-cockpit-state--item apx2ce-moral-${moral.intent.toLowerCase()}`}
+                        title={`Moral: ${moral.morale} — ${moral.headline} (intenção: ${intentLabel(moral.intent)})`}
                       >
-                        {moral.statusLabel}
+                        {moral.headline}
                       </span>
                     )}
                     {condCarro !== undefined && (
@@ -1038,12 +1040,12 @@ export function TeamHubPage() {
                 return (
                   <div
                     key={m.driverId}
-                    className={`apx2ce-morale apx2ce-moral-${m.status}`}
-                    title={`Moral: ${m.score} — intenção: ${intentLabel(m.intent)}`}
+                    className={`apx2ce-morale apx2ce-moral-${m.intent.toLowerCase()}`}
+                    title={`Moral: ${m.morale} — intenção: ${intentLabel(m.intent)}`}
                   >
                     <span className="apx2ce-morale-nome">{nome}</span>
-                    <span className="apx2ce-morale-estado">{m.statusLabel}</span>
-                    <span className="apx2ce-morale-score">{m.score}</span>
+                    <span className="apx2ce-morale-estado">{m.headline}</span>
+                    <span className="apx2ce-morale-score">{m.morale}</span>
                   </div>
                 )
               })}

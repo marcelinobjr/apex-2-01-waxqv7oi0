@@ -1,0 +1,109 @@
+APEX 2.01 — APEX201-UX-02 · CENTRAL DA EQUIPE (PRANCHA 02.01)
+Relatório de correção e validação
+Gerado em: 2026-12-03
+
+VERSÃO / COMMIT
+- Versão corrigida: v0.0.130 (a v0.0.129, commit a744f0e, foi lacrada com build quebrado pelo auto-commit da rodada anterior).
+- Correção aplicada em cima do commit a744f0e; build de produção validado verde (lint + typecheck + build) antes do commit.
+
+SITUAÇÃO ENCONTRADA
+- O preview estava fora do ar: o build de produção quebrava com erro de import em
+  src/pages/TeamHubPage.tsx (linha 28): `import { pb } from '@/lib/pocketbase/client'`.
+  O módulo src/lib/pocketbase/client.ts usa export default (const pb = new PocketBase(...)),
+  sem export nomeado — o bundler não resolvia `pb` e o build falhava.
+
+ALTERAÇÕES REALIZADAS (correção pontual, implementação da prancha 02.01 preservada)
+1. src/pages/TeamHubPage.tsx
+   - Import do cliente PocketBase corrigido para `import pb from '@/lib/pocketbase/client'`
+     (export default), alinhado com todas as outras ~50 ocorrências do projeto.
+   - Moral dos pilotos (cockpits + lista "Alertas da Equipe") agora usa os campos REAIS do
+     tipo DriverMorale (src/services/driverMoraleService.ts):
+       * m.statusLabel → m.headline (texto curto, ex.: "Quer renovar")
+       * m.score       → m.morale (número 0–100)
+       * classes CSS   → m.intent.toLowerCase() (renovar | negociar | duvida | sair)
+     Antes disso o código lia m.status/m.statusLabel/m.score, campos que não existem no
+     tipo — o painel mostraria undefined ou quebraria em runtime.
+   - A chamada a driverMoraleService.computeMoraleBoard({ career, seasonYear, teamMorale,
+     contracts, standings, teamId }) já estava de acordo com a assinatura real do serviço
+     (objeto único de parâmetros; contratos com driver_id/team_id/role/salary_annual/
+     end_season/start_season; standings com driverId/driverName/points/teamId) — conferida
+     e mantida sem alteração.
+   - Rótulo do fim de semana ("Iniciar"/"Continuar"): leitura de weekendProgress endurecida
+     (sem mudança de comportamento) — mostra "Continuar Fim de Semana" quando há sessão
+     recuperável (detectRecoverableSession / WE-STATE-PERSIST-01) ou weekendProgress além
+     do briefing; senão "Iniciar Fim de Semana".
+2. src/design-system/team-hub.css
+   - Classes .apx2ce-moral-* reescritas para as chaves do intent real do DRIVER-MORALE-01:
+     renovar (verde), negociar/duvida (âmbar), sair (vermelho). As antigas
+     (feliz/motivado/neutro/Preocupado/insatisfeito/furioso) não correspondiam a nenhum
+     valor produzido pelo serviço e foram substituídas.
+
+IMPLEMENTAÇÃO PRESERVADA (prancha 02.01, sem reescrita)
+- Painel de 3 regiões: identidade da equipe (emblema + dados), monoposto central e
+  indicadores 2×2 (Caixa = cash_balance, Teto = budget − spent, Moral = team_morale,
+  OVR = "—" indisponível).
+- Faixa de 5 departamentos clicáveis (Pilotos & Contratos, Carro & Desgaste, P&D,
+  Instalações QG, Finanças & Teto).
+- Painéis A–D: Próximo Desafio Oficial (foto oficial do circuito + botão
+  Iniciar/Continuar fim de semana), Cockpits Titulares (moral + condição do carro),
+  Campeonatos (construtores + pilotos, classificações oficiais sem recálculo),
+  Alertas da Equipe (alertas operacionais reais + painel de moral).
+- Fichas técnicas TeamDossier (02.02) e DriverDossier (02.03), abertas pelo emblema,
+  nome da equipe e cards de cockpit; fecham com Escape.
+- Modo administrador para carreira de outro usuário (ownership preservado).
+
+COMPONENTES REUTILIZADOS
+- TeamDossier / DriverDossier (src/components/team/), dossierTypes.
+- driverMoraleService (DRIVER-MORALE-01) — mesmo cálculo da página /equipe/pilotos.
+- detectRecoverableSession (seasonEventResultsService, WE-STATE-PERSIST-01).
+- assetsResolver (emblema, carro, retrato de piloto) + assets.branding.logo.
+- circuitPhotoUrl (repo canônico da 2.01) com fallback "Foto indisponível".
+- driverMarketService.listContracts (fonte única de escalação, LINEUP-SINGLE-SOURCE-01).
+
+ASSETS USADOS
+- Emblemas/fotos de equipe via assetsResolver (repo canônico APEX 2.01);
+  fallback TEAM_PLACEHOLDER em falha de load.
+- Retratos de pilotos via assetsResolver.driver + DRIVER_PORTRAIT_PLACEHOLDER;
+  cover/center top conforme diretriz APEX-PORTRAIT-01.
+- Foto panorâmica do circuito do Próximo Desafio via circuitPhotoUrl
+  (pasta circuitos_imagens do repo oficial); fallback textual "Foto indisponível".
+- Logo de branding via assets.branding.logo.
+
+TESTES EXECUTADOS
+- run_qa completo da plataforma: setup, lint (oxlint), typecheck (tsc em todo o projeto)
+  e build de produção — todos verdes.
+- A suíte de testes do projeto NÃO é executada nesta plataforma (limitação conhecida);
+  os testes isolados em src/data/ não rodam aqui. Validação funcional/comportamental
+  depende da homologação visual no preview.
+
+CRITÉRIOS DE ACEITE — STATUS
+1. /equipe carrega sem página de erro, com a prancha 02.01 visível — build verde
+   elimina o erro de import; validação visual final no preview (não executável aqui).
+2. Build de produção compila sem erros — COMPROVADO (run_qa: lint, tsc e build limpos).
+3. Indicador de moral nos cards de Cockpit mostra valor real — código corrigido para os
+   campos reais (headline/morale); runtime a validar no preview (plataforma não executa
+   a suíte).
+4. Botão "Continuar"/"Iniciar" conforme sessão em andamento — implementado com
+   detectRecoverableSession + weekendProgress; runtime a validar no preview.
+5. Este arquivo existe na raiz com versão, commit, alterações, testes e limitações — OK.
+
+INFORMAÇÕES AINDA INDISPONÍVEIS
+- OVR da equipe: exibido como "—" (Indisponível). Não existe definição canônica de OVR
+  agregado de equipe nos dados/fontes atuais; o slot está pronto para receber o cálculo
+  quando ele for definido.
+- Monoposto: sem asset oficial de vista lateral para todas as equipes; o painel usa o
+  asset de carro disponível no assetsResolver com fallback para TEAM_PLACEHOLDER.
+- Foto panorâmica do circuito: quando a pasta circuitos_imagens não tem o traçado/arquivo
+  da etapa, a UI mostra "Foto indisponível" (comportamento tratado, não é erro).
+
+DIVERGÊNCIAS EM RELAÇÃO AO PDF (APEX_02_Central_da_Equipe_v01.pdf)
+- OVR da equipe ausente (sem definição canônica) — o PDF o exibe; aqui fica "—".
+- Vista lateral do carro pode não corresponder ao mock quando falta o asset da equipe.
+- Rótulos de moral seguem o vocabulário real do DRIVER-MORALE-01 ("Quer renovar",
+  "Quer renovar, mas vai pedir mais", "Em dúvida — ouve propostas", "Quer sair") em vez
+  de qualquer nomenclatura ilustrativa do PDF.
+
+RESTRIÇÕES RESPEITADAS
+- Nenhuma alteração em motor de simulação, catálogos, regulamento, contratos, banco de
+  dados ou outras etapas; sem migrações; nada publicado; mensagens ao usuário em pt-BR
+  (APEX-I18N-ERRORS).

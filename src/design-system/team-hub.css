@@ -851,17 +851,18 @@
   text-align: right;
 }
 
-/* Estados de moral/condição nos cockpits e na lista de moral */
-.apx2ce-moral-feliz,
-.apx2ce-moral-motivado {
+/* Estados de moral/condição nos cockpits e na lista de moral.
+ * Chaves = intent do DRIVER-MORALE-01 (renovar/negociar/duvida/sair). */
+.apx2ce-moral-renovar {
   border-left-color: var(--apx2ce-green);
 }
-.apx2ce-moral-neutro,
-.apx2ce-moral-Preocupado {
+.apx2ce-moral-negociar {
   border-left-color: var(--apx2ce-amber);
 }
-.apx2ce-moral-insatisfeito,
-.apx2ce-moral-furioso {
+.apx2ce-moral-duvida {
+  border-left-color: var(--apx2ce-amber);
+}
+.apx2ce-moral-sair {
   border-left-color: var(--apx2ce-red);
 }
 
