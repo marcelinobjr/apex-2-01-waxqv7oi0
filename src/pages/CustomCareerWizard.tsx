@@ -35,6 +35,7 @@ import {
 } from '@/data/challengerPreset'
 import { ArchetypeCard } from '@/components/career/ArchetypeCard'
 import { CalendarStep } from '@/components/career/CalendarStep'
+import { ReviewStep } from '@/components/career/ReviewStep'
 import { TeamCard, forcaDaEquipe } from '@/components/career/TeamCard'
 import { EngineMarketPanel } from '@/components/career/EngineMarketPanel'
 import { FIA_2026_SCORING_POLICY, type ScoringPolicy } from '@/services/scoringPolicyService'
@@ -799,60 +800,42 @@ export default function CustomCareerWizard() {
         )}
 
         {step === 8 && (
-          <div className="space-y-4">
-            <div className="rounded-lg border border-border/40 p-4 space-y-2 text-sm">
-              <div className="font-semibold">Briefing funcional</div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-                <div>
-                  Carreira: <span className="font-mono">{careerName}</span>
-                </div>
-                <div>Gestor: {managers.find((m) => m.id === selectedManagerId)?.displayName}</div>
-                <div>
-                  Equipe: {teams.find((t) => t.id === managedTeamId)?.nome} · {powerFactor}%
-                </div>
-                <div>
-                  Grid: {selectedTeams.length} equipes · {selectedTeams.length * 2} titulares ·{' '}
-                  {
-                    Object.keys(lineups).filter(
-                      (k) => selectedTeams.includes(k) && lineups[k]?.reserveDriverId,
-                    ).length
-                  }{' '}
-                  reservas
-                </div>
-                <div>Calendário: {rounds.length} etapas</div>
-                <div>
-                  Sprints: {rounds.filter((r) => sprintCircuitIds.includes(r.circuit_id)).length}
-                </div>
-                <div>GP: {gpPoints.join('/')}</div>
-                <div>Sprint: {sprintPoints.join('/')}</div>
-                <div>
-                  Pole: +{poleBonus} · Volta rápida: +{fastestLapBonus}
-                </div>
-                <div>Teto: US$ {financialCap.toLocaleString('pt-BR')}</div>
-                <div>PU por piloto: {engineAllocation}</div>
-                <div>
-                  Motores: {new Set(selectedTeams.map((t) => lineups[t]?.engineId)).size}{' '}
-                  fornecedores
-                </div>
-              </div>
-            </div>
-
-            {driverConflicts.length > 0 && (
-              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs">
-                {driverConflicts.length} conflito(s) de escalação — corrija no passo 3.
-              </div>
-            )}
-            {!calendarCheck.valid && (
-              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs">
-                Calendário inválido — corrija no passo 5.
-              </div>
-            )}
-            {gpPoints.length === 0 && (
-              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs">
-                Tabela de pontos do GP vazia — corrija no passo 6.
-              </div>
-            )}
-          </div>
+          /*
+            APEX201-REDESIGN-REVISAO — a etapa 8 passa a ser a Central de
+            Confirmação da Carreira (ReviewStep): 4 blocos (equipe, universo,
+            calendário, regulamento) com comandos de edição que navegam via
+            setStep. Componente de APRESENTAÇÃO: nenhum estado novo, nenhum
+            handler novo — os mesmos estados do wizard chegam prontos e a
+            criação segue 100% no handleCreate (isSubmitting/canCreate).
+          */
+          <ReviewStep
+            careerName={careerName}
+            initialYear={initialYear}
+            selectedTeams={selectedTeams}
+            challengerEnabled={challengerEnabled}
+            selectedChallengerTeamIds={selectedChallengerTeamIds}
+            legendsEnabled={legendsEnabled}
+            selectedLegendIds={selectedLegendIds}
+            lineups={lineups}
+            rounds={rounds}
+            sprintCircuitIds={sprintCircuitIds}
+            gpPoints={gpPoints}
+            sprintPoints={sprintPoints}
+            poleBonus={poleBonus}
+            fastestLapBonus={fastestLapBonus}
+            financialCap={financialCap}
+            engineAllocation={engineAllocation}
+            selectedManagerId={selectedManagerId}
+            managedTeamId={managedTeamId}
+            managedTeamIsChallenger={
+              challengerEnabled && selectedChallengerTeamIds.includes(managedTeamId)
+            }
+            powerFactor={powerFactor}
+            driverConflicts={driverConflicts}
+            calendarValid={calendarCheck.valid}
+            calendarErrors={calendarCheck.errors}
+            onEditar={(n) => setStep(n)}
+          />
         )}
       </div>
 

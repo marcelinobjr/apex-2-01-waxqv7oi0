@@ -1,0 +1,119 @@
+APEX201-REDESIGN-REVISAO — RELATÓRIO DE ENTREGA
+================================================
+
+Data: 03/12/2026
+Tarefa: Conclusão do redesign da ETAPA 8 (Revisão da Carreira Personalizada,
+/carreira/personalizada), transformando-a na "Central de Confirmação da
+Carreira" — intervenção exclusivamente visual/de interface, sem mudança de
+regras, schemas, PocketBase ou fluxo de criação.
+
+ESTADO INICIAL
+--------------
+v0.0.121 (2e78beb) já trazia os três artefatos de apresentação prontos:
+- src/components/career/ReviewStep.tsx (733 linhas) — Central de Confirmação
+  com 4 blocos (Sua carreira e equipe / Universo da carreira / Calendário /
+  Regulamento esportivo e financeiro), modal de calendário completo,
+  painéis expansíveis no mobile e cartão compacto da equipe.
+- src/design-system/career-wizard-review.css (684 linhas) — CSS escopado
+  .apx8rv-* (mais badges .apx8badge--ciano/ouro).
+- src/main.tsx — import do CSS já presente após career-wizard-calendar.css.
+
+TRABALHO DESTA RODADA
+---------------------
+1. WIRING em src/pages/CustomCareerWizard.tsx: importado o ReviewStep e
+   substituído o bloco step === 8 (a "briefing funcional" antiga, ~55 linhas)
+   por <ReviewStep ...props/>, repassando exatamente os estados existentes do
+   wizard: careerName, initialYear, selectedTeams, challengerEnabled,
+   selectedChallengerTeamIds, legendsEnabled, selectedLegendIds, lineups,
+   rounds, sprintCircuitIds, gpPoints, sprintPoints, poleBonus,
+   fastestLapBonus, financialCap, engineAllocation, selectedManagerId,
+   managedTeamId, managedTeamIsChallenger, powerFactor, driverConflicts,
+   calendarValid (calendarCheck.valid), calendarErrors (calendarCheck.errors)
+   e onEditar={(n) => setStep(n)}.
+   ZERO estado novo, ZERO handler novo — managedTeamIsChallenger é derivado
+   inline (challengerEnabled && selectedChallengerTeamIds.includes(managedTeamId)),
+   mesma regra que o wizard já usa para o badge da Challenger no passo 7.
+2. VERIFICAÇÃO DOS CAMPOS contra src/data/game.ts e services reais:
+   - drivers[].nome/pais/codigoPais/imagem ✓ (game.ts 1808–1826; drivers[]
+     montado em 2448; drivers[].imagem = getDriverPortrait(d.id))
+   - teams[].nome/pais/emblema/imagem/corPrimaria/engineId ✓
+     (game.ts 564–577 e 1014–1046; imagem = assetsResolver.teamCar(t.id),
+     emblema = assetsResolver.teamEmblem(t.id))
+   - Engine[].nome/id/imagem ✓ (game.ts 302–314)
+   - managers[].displayName/image ✓ (game.ts 17–30, image = assets.manager(...))
+   - circuits[].id/nome/pais/codigoPais/svgPath ✓ (game.ts 1051–1071)
+   - CalendarRoundConfig (round/circuit_id/track_name/country_code) ✓
+     (calendarService.ts 175–179); validateCalendarConfiguration retorna
+     { valid, errors, warnings } ✓ (calendarService.ts 379–443)
+   - assets.team(id) / assets.emblem(id) / assets.driver(id) / assets.engine(id)
+     aceitam o id da equipe (team_XXXX) ✓ — assets.ts delega para
+     assetsResolver.teamCar/teamEmblem, que normaliza team_XXXX pelo mapeamento
+     canônico CATALOG-REPAIR-02; assets.driver recebe o pil_XXXX real do
+     catálogo (assetsResolver.driver).
+   - circuitPhotoUrl(CIR-XXXX) → foto oficial de circuitos_imagens/ do repo
+     oficial da 2.01 ✓ (circuitCalendarData.ts 75–78).
+   Nenhum nome divergiu; nenhum ajuste foi necessário. Nada foi inventado:
+   todo dado exibido vem do catálogo real (teams/drivers/engines/managers/
+   circuits) ou dos estados do wizard.
+3. PRESERVAÇÃO: handleCreate, canCreate, validadores (driverConflicts,
+   validateCalendarConfiguration), todas as demais etapas (1–7), fluxo de
+   criação, PocketBase, schemas e regras comerciais intocados. A edição volta
+   pelo próprio setStep do wizard; a criação segue 100% no handleCreate
+   (isSubmitting/canCreate inclusive no rodapé do wizard, fora do ReviewStep).
+
+O QUE A ETAPA 8 ENTREGA
+-----------------------
+- Desktop: 4 blocos na mesma página. Bloco 1 (Sua carreira e equipe): nome da
+  carreira, temporada inicial, arquétipo do gestor (retrato), participação
+  (powerFactor), carro da equipe (assets.team), emblema, nacionalidade,
+  fornecedor de motor (emblema oficial), Titular 1/Titular 2/Reserva com
+  retratos (object-fit cover/center top — APEX-PORTRAIT-01) e país. Bloco 2
+  (Universo): indicadores de equipes/titulares/reservas/fornecedores da F1,
+  painel Challenger em dourado (equipes, titulares, etapas via
+  challengerF1Rounds) e Lendas. Bloco 3 (Calendário): contagens GPs/Sprints/
+  etapas Challenger, fotos oficiais de abertura e encerramento (lazy, com
+  fallback "Foto indisponível") e modal com as etapas completas (bandeiras
+  CountryFlag, badges Sprint em ciano e Challenger em ouro). Bloco 4
+  (Regulamento): tabelas compactas de pontos GP/Sprint e configurações
+  complementares (pole, volta mais rápida, teto orçamentário em US$ pt-BR,
+  PUs por piloto).
+- Mobile (~390px): cartão compacto da equipe (emblema + nome + resumo) e 4
+  painéis expansíveis (Escalações e motorização / Universo / Calendário /
+  Regulamento) com resumo no cabeçalho recolhido — sem rolagem horizontal.
+- Comandos de edição: "Editar identidade/equipe/motores/escalações/universo/
+  calendário/regulamento" navegam via onEditar(setStep) para as etapas 1–7;
+  ao retornar à etapa 8, os dados refletem a nova escolha (mesmos estados).
+- Validações: bloco de inconsistências (conflitos de escalação, calendário
+  inválido com os erros do validador, tabela de pontos vazia) com atalhos de
+  edição, e confirmação "Tudo pronto para criar a carreira." quando limpo.
+- Tema escuro premium: ciano nos comandos, vermelho F1, dourado Challenger;
+  interface e mensagens 100% em pt-BR com terminologia APEX.
+
+TESTES EXECUTADOS
+-----------------
+- run_qa completo (oxlint + tsc --noEmit + build de desenvolvimento): VERDE
+  na v0.0.122 (resultado desta rodada; executado 2× após a última escrita).
+- Suíte de testes automatizados do projeto: NÃO executada pela plataforma
+  (o run_qa informa que este ambiente não roda a suíte do projeto).
+- Verificação de dados: campos conferidos diretamente nas fontes listadas
+  acima (game.ts, calendarService.ts, circuitCalendarData.ts, challengerPreset,
+  assetsResolver) — todas as propriedades usadas pelo ReviewStep existem nas
+  interfaces reais.
+
+LIMITAÇÕES / NÃO COMPROVADO NESTE AMBIENTE
+------------------------------------------
+- Comportamento em execução real (voltar/avançar entre a revisão e as etapas,
+  modal do calendário, painéis expansíveis em 390×844 e 360×800, ausência de
+  rolagem horizontal) não é reproduzível por testes automatizados nesta
+  plataforma — o QA cobre lint, typecheck e build. Recomenda-se homologar no
+  preview: critérios 1 a 4 do aceite (central visível na etapa 8; edição
+  retorna e reflete; Criar carreira + Voltar operacionais; mobile compacto).
+- As fotos de circuito e emblemas são carregadas dos repos oficiais
+  (APEX-ASSET-CANON-01); sem rede, o bloco exibe o estado neutro "Foto
+  indisponível" (comportamento tratado, não erro).
+- Migrações e publicação NÃO executadas (fora do escopo, conforme instruído).
+
+VERSÃO
+------
+- v0.0.122 (este commit): wiring do ReviewStep na etapa 8 + verificação de
+  campos contra o catálogo real. QA verde.
