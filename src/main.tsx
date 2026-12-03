@@ -21,6 +21,10 @@ import './design-system/dashboard.css'
 /* APEX-REDESIGN-01.08 — estilos de Minhas Carreiras (/carreiras), escopados em
  * .careers-page; importado APÓS o dashboard para sobrepor apenas nessa tela. */
 import './design-system/careers.css'
+/* APEX201-REDESIGN-CALENDARIO — estilos da etapa 5 (Calendário) do
+ * CustomCareerWizard, escopados em .apx5cal/.apx-ds-overlay; importado por
+ * último para só valer dentro desse escopo. */
+import './design-system/career-wizard-calendar.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador

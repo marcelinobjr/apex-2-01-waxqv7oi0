@@ -13,14 +13,13 @@
  */
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CheckCircle2, Loader2, Trash2, Plus } from 'lucide-react'
-import { teams, drivers, engines, managers, activeCircuits } from '@/data/game'
+import { ArrowLeft, ArrowRight, CheckCircle2, Loader2 } from 'lucide-react'
+import { teams, drivers, engines, managers } from '@/data/game'
 import { careerService } from '@/services/career'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
 import { Slider } from '@/components/ui/slider'
 import { toast } from 'sonner'
 import {
@@ -35,6 +34,7 @@ import {
   CHALLENGER_GRID_F1,
 } from '@/data/challengerPreset'
 import { ArchetypeCard } from '@/components/career/ArchetypeCard'
+import { CalendarStep } from '@/components/career/CalendarStep'
 import { TeamCard, forcaDaEquipe } from '@/components/career/TeamCard'
 import { EngineMarketPanel } from '@/components/career/EngineMarketPanel'
 import { FIA_2026_SCORING_POLICY, type ScoringPolicy } from '@/services/scoringPolicyService'
@@ -682,236 +682,6 @@ export default function CustomCareerWizard() {
               .filter((d): d is (typeof drivers)[number] => Boolean(d))
               .map((d) => ({ id: d.id, nome: d.nome }))}
           />
-        )}
-
-
-            <div className="rounded-lg border border-border/40 divide-y divide-border/20 max-h-[260px] overflow-y-auto">
-              {rounds.length === 0 && (
-                <div className="p-3 text-xs text-muted-foreground">
-                  Nenhum circuito selecionado. Escolha abaixo.
-                </div>
-              )}
-              {rounds.map((r, idx) => (
-                <div key={r.circuit_id} className="p-2 flex items-center gap-2 text-xs">
-                  <span className="font-mono w-6 text-muted-foreground">R{idx + 1}</span>
-                  <span className="flex-1 truncate">{r.track_name}</span>
-                  {sprintCircuitIds.includes(r.circuit_id) && (
-                    <Badge variant="outline" className="text-[9px]">
-                      Sprint
-                    </Badge>
-                  )}
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() =>
-                      setSelectedCircuitIds((prev) => {
-                        const next = [...prev]
-                        ;[next[idx - 1], next[idx]] = [next[idx], next[idx - 1]]
-                        return next
-                      })
-                    }
-                    className="px-1.5 disabled:opacity-30"
-                    title="Subir"
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === rounds.length - 1}
-                    onClick={() =>
-                      setSelectedCircuitIds((prev) => {
-                        const next = [...prev]
-                        ;[next[idx + 1], next[idx]] = [next[idx], next[idx + 1]]
-                        return next
-                      })
-                    }
-                    className="px-1.5 disabled:opacity-30"
-                    title="Descer"
-                  >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSelectedCircuitIds((prev) => prev.filter((x) => x !== r.circuit_id))
-                    }
-                    className="px-1.5 text-destructive"
-                    title="Remover"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            {/* Catálogo disponível para adicionar */}
-            <div className="space-y-2">
-              <Label>Adicionar circuito do catálogo</Label>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-[200px] overflow-y-auto">
-                {activeCircuits
-                  .filter((c) => !selectedCircuitIds.includes(c.id))
-                  .map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setSelectedCircuitIds((prev) => [...prev, c.id])}
-                      className="rounded border border-border/40 p-2 text-[11px] text-left truncate hover:border-primary"
-                    >
-                      <Plus className="w-3 h-3 inline mr-1" />
-                      {c.nome}
-                    </button>
-                  ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Sprints (por circuito, não por posição)</Label>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-[260px] overflow-y-auto">
-                {rounds.map((r) => {
-                  const on = sprintCircuitIds.includes(r.circuit_id)
-                  return (
-                    <button
-                      key={r.circuit_id}
-                      type="button"
-                      onClick={() => toggleSprintCircuit(r.circuit_id)}
-                      className={`rounded border p-2 text-[11px] text-left truncate ${
-                        on
-                          ? 'border-primary bg-primary/10'
-                          : 'border-border/40 text-muted-foreground'
-                      }`}
-                    >
-                      R{r.round} · {r.track_name}
-                    </button>
-                  )
-                })}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {rounds.filter((r) => sprintCircuitIds.includes(r.circuit_id)).length} etapas com
-                Sprint
-              </p>
-            </div>
-
-            {!calendarCheck.valid && (
-              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs">
-                <div className="font-semibold mb-1">Calendário inválido</div>
-                <ul className="list-disc pl-4">
-                  {calendarCheck.errors.map((e, i) => (
-                    <li key={i}>{e}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {/* ENTREGA-04 — DISTRIBUIÇÃO DE CAMPEONATOS. */}
-            <div className="rounded-lg border border-border/40 p-3 space-y-3">
-              <label className="flex items-center gap-2 text-sm font-semibold">
-                <input
-                  type="checkbox"
-                  checked={challengerEnabled}
-                  onChange={(e) => {
-                    setChallengerEnabled(e.target.checked)
-                    if (!e.target.checked) setSelectedChallengerTeamIds([])
-                    else setSelectedChallengerTeamIds([...CHALLENGER_2026_TEAM_IDS])
-                  }}
-                />
-                Incluir a APEX Challenger nesta carreira
-              </label>
-
-              {challengerEnabled && (
-                <>
-                  <p className="text-xs text-muted-foreground">
-                    A Challenger é um campeonato independente: grid próprio, calendário nas etapas
-                    pares da F1, pontuação 10-8-6-5-4-3-2-1 e dois mundiais próprios. Uma equipe
-                    fica em um campeonato só — ao entrar na Challenger, ela sai da F1.
-                  </p>
-                  <div className="flex items-center gap-2 text-xs">
-                    <Badge variant="outline" className="text-[10px]">
-                      F1: {selectedTeams.length} equipes
-                    </Badge>
-                    <Badge variant="outline" className="text-[10px]">
-                      Challenger: {selectedChallengerTeamIds.length} equipes
-                    </Badge>
-                    <span className="text-muted-foreground">
-                      {selectedChallengerTeamIds.length * 3} contratos na Challenger
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-[200px] overflow-y-auto">
-                    {CHALLENGER_2026_LINEUP.map((l) => {
-                      const on = selectedChallengerTeamIds.includes(l.teamId)
-                      return (
-                        <button
-                          key={l.teamId}
-                          type="button"
-                          onClick={() => {
-                            setSelectedChallengerTeamIds((prev) =>
-                              prev.includes(l.teamId)
-                                ? prev.filter((x) => x !== l.teamId)
-                                : [...prev, l.teamId],
-                            )
-                            // Mesma equipe não pode estar nos dois campeonatos.
-                            if (!on) {
-                              setSelectedTeams((prev) => prev.filter((x) => x !== l.teamId))
-                            }
-                          }}
-                          className={`rounded border p-2 text-[11px] text-left truncate ${
-                            on ? 'border-amber-500 bg-amber-500/10' : 'border-border/40'
-                          }`}
-                        >
-                          {l.teamName}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* ENTREGA-03: pilotos lendários (opcional). */}
-            <div className="rounded-lg border border-border/40 p-3 space-y-2">
-              <label className="flex items-center gap-2 text-sm font-semibold">
-                <input
-                  type="checkbox"
-                  checked={legendsEnabled}
-                  onChange={(e) => {
-                    setLegendsEnabled(e.target.checked)
-                    if (!e.target.checked) setSelectedLegendIds([])
-                  }}
-                />
-                Incluir pilotos lendários nesta carreira
-              </label>
-              {legendsEnabled && (
-                <>
-                  <p className="text-xs text-muted-foreground">
-                    Lendas entram como pilotos livres no mercado — não ocupam vaga de titular
-                    automaticamente e não alteram as escalações acima.
-                  </p>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-[180px] overflow-y-auto">
-                    {LEGEND_DRIVER_IDS.map((id) => {
-                      const d = drivers.find((x) => x.id === id)
-                      if (!d) return null
-                      const on = selectedLegendIds.includes(id)
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          onClick={() =>
-                            setSelectedLegendIds((prev) =>
-                              prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-                            )
-                          }
-                          className={`rounded border p-2 text-[11px] text-left truncate ${
-                            on ? 'border-amber-500 bg-amber-500/10' : 'border-border/40'
-                          }`}
-                        >
-                          {d.nome}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
         )}
 
         {step === 6 && (

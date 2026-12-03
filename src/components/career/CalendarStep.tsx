@@ -2,7 +2,7 @@
  * CalendarStep — ETAPA 5 do CustomCareerWizard (APEX201-REDESIGN-CALENDARIO).
  *
  * Redesign APENAS de interface: consome o CSS escopado
- * career-wizard-calendar.css (classes .apx5cal-*/.apx5cat-*/.apx5spr-*/.apx5ext-*)
+ * career-wizard-calendar.css (classes apx5cal, apx5cat, apx5spr, apx5ext)
  * e o CircuitDossier já existentes. NENHUMA lógica de estado vive aqui — todos
  * os estados e handlers continuam no CustomCareerWizard e chegam via props,
  * com reordenar/remover/Restaurar 2026/Limpar usando exatamente os mesmos
@@ -214,10 +214,11 @@ export function CalendarStep({
       {/* Abas internas — Calendário | Sprints | Extras */}
       <div className="apx5cal-abas" role="tablist" aria-label="Seções do calendário">
         {(
-          [
-            ...abas,
-            { id: 'extras' as const, rotulo: 'Extras', contador: undefined },
-          ] as Array<{ id: AbaInterna; rotulo: string; contador?: number }>
+          [...abas, { id: 'extras' as const, rotulo: 'Extras', contador: undefined }] as Array<{
+            id: AbaInterna
+            rotulo: string
+            contador?: number
+          }>
         ).map((t) => (
           <button
             key={t.id}
@@ -371,11 +372,7 @@ export function CalendarStep({
                   aria-label="Buscar circuito por nome, país ou tipo"
                 />
                 {busca && (
-                  <button
-                    type="button"
-                    onClick={() => setBusca('')}
-                    aria-label="Limpar busca"
-                  >
+                  <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca">
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 )}
@@ -590,7 +587,10 @@ export function CalendarStep({
                         }
                         aria-pressed={on}
                       >
-                        <span className="apx5ext-emblema apx5ext-emblema--fallback" aria-hidden="true">
+                        <span
+                          className="apx5ext-emblema apx5ext-emblema--fallback"
+                          aria-hidden="true"
+                        >
                           {iniciais(d.nome)}
                         </span>
                         <span className="apx5ext-equipe-nome">{d.nome}</span>
