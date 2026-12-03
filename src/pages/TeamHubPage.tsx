@@ -529,7 +529,7 @@ export function TeamHubPage() {
     <div className="apx2ce-page">
       <div className="apx2ce-shell">
         {isForeignCareer && (
-          <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 flex items-center justify-between gap-3 text-xs">
+          <div className="apx2ce-admin-note p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 flex items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2.5">
               <Shield className="w-4 h-4 text-rose-400" />
               <span className="p-1 rounded bg-rose-500/30 text-rose-200 font-bold uppercase text-[10px]">

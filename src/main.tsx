@@ -29,6 +29,10 @@ import './design-system/career-wizard-calendar.css'
  * Confirmação) do CustomCareerWizard, escopados em .apx8rv-*; importado por
  * último para só valer dentro desse escopo. */
 import './design-system/career-wizard-review.css'
+/* APEX201-UX-02 — Central da Equipe (/equipe) + fichas 02.02/02.03, escopados
+ * em .apx2ce- (página), .apx2ds- e .apx-dossier__ (fichas). Importado por
+ * último para valer apenas dentro desses escopos. */
+import './design-system/team-hub.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador

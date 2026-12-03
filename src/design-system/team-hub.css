@@ -401,19 +401,42 @@
   color: var(--apx2ce-cyan);
 }
 
-/* ---------- Painéis inferiores ---------- */
-.apx2ce-lower {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.apx2ce-lower-col {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
+/* ---------- Painéis inferiores (A–D) ---------- */
+@media (min-width: 1081px) {
+  /* Desktop: A (Próximo Desafio) à esquerda em coluna alta; B/C/D à direita.
+   * Implementado como uma grade única de fundo: cada painel ocupa sua
+   * grid-area, mantendo os 4 irmãos diretos no .apx2ce-shell (sem DOM extra). */
+  .apx2ce-shell:has(.apx2ce-next) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    grid-template-areas:
+      'next  next'
+      'next  cockpits'
+      'next  champs'
+      'next  alerts'
+      'depts depts';
+    align-items: start;
+  }
+  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-header,
+  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-main,
+  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-admin-note {
+    grid-column: 1 / -1;
+  }
+  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-next {
+    grid-area: next;
+  }
+  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-cockpits {
+    grid-area: cockpits;
+  }
+  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-champs {
+    grid-area: champs;
+  }
+  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-alerts {
+    grid-area: alerts;
+  }
+  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-depts {
+    grid-area: depts;
+  }
 }
 
 .apx2ce-panel {
@@ -694,6 +717,25 @@
   color: var(--apx2ce-cyan);
 }
 
+.apx2ce-champ-heading {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--apx2ce-muted);
+  margin: 0 0 8px;
+}
+
+/* Foto do circuito indisponível (falha de rede ou asset ausente) */
+.apx2ce-gp-foto-vazio {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 0.78rem;
+  color: var(--apx2ce-muted);
+}
+
 .apx2ce-empty {
   padding: 18px 12px;
   border: 1px dashed var(--apx2ce-border);
@@ -770,6 +812,32 @@
 
 /* ---------- Responsivo ---------- */
 @media (max-width: 1080px) {
+  /* Prancha 02.01 — sequência mobile: identidade+carro → indicadores →
+   * Próximo Desafio → Alertas → departamentos → Cockpits → Campeonatos.
+   * (o cabeçalho permanece primeiro; ordem via flex, sem duplicar DOM) */
+  /* A grade de áreas do desktop NÃO vale no mobile */
+  .apx2ce-shell {
+    display: flex;
+  }
+  .apx2ce-shell > .apx2ce-main {
+    order: 0;
+  }
+  .apx2ce-shell > .apx2ce-next {
+    order: 1;
+  }
+  .apx2ce-shell > .apx2ce-alerts {
+    order: 2;
+  }
+  .apx2ce-shell > .apx2ce-depts {
+    order: 3;
+  }
+  .apx2ce-shell > .apx2ce-cockpits {
+    order: 4;
+  }
+  .apx2ce-shell > .apx2ce-champs {
+    order: 5;
+  }
+
   .apx2ce-main {
     grid-template-columns: 1fr;
   }
