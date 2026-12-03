@@ -396,7 +396,7 @@ export function EngineMarketPanel({
 
   const confirmarPendente = () => {
     if (!pendente) return
-    aplicarEquipe(pendente.teamId)
+    if (pendente.tipo === 'equipe') aplicarEquipe(pendente.teamId)
     setPendente(null)
   }
 
@@ -828,7 +828,7 @@ export function EngineMarketPanel({
                   <div className="flex items-center gap-2.5 min-w-0">
                     {/* Emblema 40×40 */}
                     <div className="shrink-0" style={{ width: 40, height: 40 }}>
-                      {t ? <TeamEmblemAvatar team={t} size={40} /> : null}
+                      {t ? <TeamEmblemAvatar team={t} size="md" /> : null}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-semibold truncate leading-tight">
@@ -932,7 +932,7 @@ export function EngineMarketPanel({
             borderColor: equipeAtual ? `${CIANO}44` : 'rgba(255,255,255,0.10)',
           }}
         >
-          {equipeAtual && <TeamEmblemAvatar team={equipeAtual} size={40} />}
+          {equipeAtual && <TeamEmblemAvatar team={equipeAtual} size="md" />}
           <div className="min-w-0 flex-1">
             <div className="text-[9px] uppercase tracking-wider text-muted-foreground">
               Equipe selecionada
@@ -1043,7 +1043,7 @@ export function EngineMarketPanel({
                     }}
                   >
                     <div className="shrink-0" style={{ width: 40, height: 40 }}>
-                      {t ? <TeamEmblemAvatar team={t} size={40} /> : null}
+                      {t ? <TeamEmblemAvatar team={t} size="md" /> : null}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-semibold truncate">{t?.nome}</div>
