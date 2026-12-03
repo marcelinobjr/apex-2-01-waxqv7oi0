@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Trophy,
@@ -7,12 +8,9 @@ import {
   Lightbulb,
   Building2,
   DollarSign,
-  Calendar,
-  AlertTriangle,
-  Flame,
-  ArrowRight,
-  TrendingUp,
   RefreshCw,
+  UserRound,
+  Shield,
 } from 'lucide-react'
 import { careerService, CareerRecord, CareerStateRecord } from '@/services/career'
 import {
@@ -23,14 +21,84 @@ import {
   RDProjectRecord,
 } from '@/services/teamManagement'
 import { driverMarketService, DriverContractRecord } from '@/services/driverMarketService'
-import { teams, drivers, circuits, engines, findCanonicalDriver } from '@/data/game'
-import { assets, getDriverPortrait, DRIVER_PORTRAIT_PLACEHOLDER } from '@/lib/assets'
-import { assetsResolver } from '@/services/assetsResolver'
-import { DriverProfileDialog, TeamProfileDialog } from '@/components/career/GridLineupControls'
+import { teams, engines, circuits, findCanonicalDriver } from '@/data/game'
+import { assets, DRIVER_PORTRAIT_PLACEHOLDER } from '@/lib/assets'
+import { assetsResolver, TEAM_PLACEHOLDER } from '@/services/assetsResolver'
+import { circuitPhotoUrl } from '@/data/circuitCalendarData'
+import TeamDossier from '@/components/team/TeamDossier'
+import DriverDossier from '@/components/team/DriverDossier'
+import type {
+  DossierTeamData,
+  DossierDriverData,
+  DossierDriverLine,
+  DossierContribution,
+} from '@/components/team/dossierTypes'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/AuthContext'
-import { Shield } from 'lucide-react'
+
+/**
+ * APEX201-UX-02 — PRANCHA 02.01: Central da Equipe.
+ * Redesign de apresentação: toda a lógica (carreira ativa, escalação
+ * LINEUP-SINGLE-SOURCE-01, fluxo RACE-LIVE-01) é preservada; o que muda
+ * é o layout (painel de identidade + monoposto + indicadores 2×2, faixa
+ * de departamentos, Próximo Desafio, Cockpits, Campeonatos e Alertas) e
+ * as fichas (TeamDossier/DriverDossier no lugar dos diálogos antigos).
+ */
+
+type CanonicalDriver = ReturnType<typeof findCanonicalDriver>
+
+interface DriverStandingRow {
+  driverId?: string
+  driver_id?: string
+  teamId?: string
+  team_id?: string
+  points?: number
+}
+
+function fmtMoney(valor: number): string {
+  return `$${(valor / 1_000_000).toFixed(1)}M`
+}
+
+function siglaDe(nome: string): string {
+  const partes = nome.trim().split(/\s+/)
+  if (partes.length === 1) return partes[0].slice(0, 3).toUpperCase()
+  const iniciais =
+    (partes[0][0] ?? '') +
+    partes
+      .slice(1)
+      .map((p) => p[0] ?? '')
+      .join('')
+  return iniciais.slice(0, 3).toUpperCase()
+}
+
+/** Foto panorâmica oficial do circuito (repo canônico da 2.01). Falha → "Foto indisponível". */
+function FotoCircuito({ circuitoId, nome }: { circuitoId?: string; nome?: string }) {
+  const [falhou, setFalhou] = useState(false)
+  const url = circuitoId ? circuitPhotoUrl(certId(circuitoId)) : null
+  if (!url || falhou) {
+    return <span className="apx2ce-gp-foto-vazio">Foto indisponível</span>
+  }
+  return (
+    <img
+      src={url}
+      alt={`Foto panorâmica do circuito ${nome ?? ''}`}
+      loading="lazy"
+      onError={() => setFalhou(true)}
+    />
+  )
+}
+
+function certId(id: string): string {
+  return id
+}
+
+interface AlertaItem {
+  severidade: 'critical' | 'warning' | 'info'
+  titulo: string
+  detalhe: string
+  irPara: string
+}
 
 export function TeamHubPage() {
   const navigate = useNavigate()
@@ -43,9 +111,8 @@ export function TeamHubPage() {
   const [rdProjects, setRdProjects] = useState<RDProjectRecord[]>([])
   const [contracts, setContracts] = useState<DriverContractRecord[]>([])
   const [loading, setLoading] = useState(true)
-  const [advancing, setAdvancing] = useState(false)
-  const [profileModalDriver, setProfileModalDriver] = useState<any | null>(null)
-  const [teamModalOpen, setTeamModalOpen] = useState(false)
+  const [dossierEquipeAberta, setDossierEquipeAberta] = useState(false)
+  const [dossierPilotoId, setDossierPilotoId] = useState<string | null>(null)
 
   const loadData = async () => {
     try {
@@ -87,24 +154,37 @@ export function TeamHubPage() {
 
   useEffect(() => {
     loadData()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Fichas fecham com Escape
+  useEffect(() => {
+    if (!dossierEquipeAberta && !dossierPilotoId) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDossierEquipeAberta(false)
+        setDossierPilotoId(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [dossierEquipeAberta, dossierPilotoId])
 
   if (loading || !career || !state || !season) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <RefreshCw className="w-8 h-8 animate-spin text-primary" />
-        <p className="text-muted-foreground font-mono">
-          Carregando telemetria e dados canônicos da equipe...
-        </p>
+      <div className="apx2ce-page">
+        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+          <RefreshCw className="w-8 h-8 animate-spin text-primary" />
+          <p className="text-muted-foreground">Carregando dados da equipe...</p>
+        </div>
       </div>
     )
   }
 
   const managedTeam = teams.find((t) => t.id === career.managed_team_id)
-
-  const managedTeamContracts = contracts.filter((c) => c.team_id === career.managed_team_id)
   const currentYear = career.current_year || 2026
 
+  const managedTeamContracts = contracts.filter((c) => c.team_id === career.managed_team_id)
   const activeDriver1Contract = managedTeamContracts.find(
     (c) =>
       c.role === 'PRIMARY_1' &&
@@ -112,11 +192,19 @@ export function TeamHubPage() {
       c.start_season <= currentYear &&
       c.end_season >= currentYear,
   )
-
   const activeDriver2Contract = managedTeamContracts.find(
     (c) =>
       c.role === 'PRIMARY_2' &&
       c.contract_status === 'ACTIVE' &&
+      c.start_season <= currentYear &&
+      c.end_season >= currentYear,
+  )
+  // Reserva: contrato ativo vigente que não é titular (mesma fonte: driver_contracts).
+  const reservaContract = managedTeamContracts.find(
+    (c) =>
+      c.contract_status === 'ACTIVE' &&
+      c.role !== 'PRIMARY_1' &&
+      c.role !== 'PRIMARY_2' &&
       c.start_season <= currentYear &&
       c.end_season >= currentYear,
   )
@@ -125,19 +213,14 @@ export function TeamHubPage() {
     (tc) => tc.teamId === career.managed_team_id,
   )
 
-  // LINEUP-SINGLE-SOURCE-01 (GRUPO C, 29/11/2026): a ORDEM importa.
-  // O contrato ACTIVE decide; o ledger é espelho derivado e só entra quando não
-  // há contrato algum para a equipe (save legado sem driver_contracts). A config
-  // congelada é o último recurso — é retrato da fundação, não da escalação atual.
-  // Antes, o ledger vinha PRIMEIRO: resíduo de contrato encerrado virava titular
-  // na tela e o cockpit vazio aparecia ocupado.
+  // LINEUP-SINGLE-SOURCE-01 (GRUPO C): a ORDEM importa. O contrato ACTIVE decide;
+  // o ledger é espelho derivado e só entra quando não há contrato algum para a
+  // equipe; a config congelada é o último recurso (retrato da fundação).
   const temContratosDaEquipe = managedTeamContracts.length > 0
-
   const d1RawId =
     activeDriver1Contract?.driver_id ||
     (temContratosDaEquipe ? undefined : state.contracts_ledger?.driver1?.driverId) ||
     managedTeamConfig?.driver1Id
-
   const d2RawId =
     activeDriver2Contract?.driver_id ||
     (temContratosDaEquipe ? undefined : state.contracts_ledger?.driver2?.driverId) ||
@@ -145,14 +228,12 @@ export function TeamHubPage() {
 
   const d1 = findCanonicalDriver(d1RawId)
   const d2 = findCanonicalDriver(d2RawId)
+  const reservaDriver = findCanonicalDriver(reservaContract?.driver_id)
 
-  // Mesma regra para o salário exibido: o contrato ACTIVE é a verdade; o ledger
-  // é espelho e pode carregar o valor de um contrato já encerrado.
   const salaryD1 =
     activeDriver1Contract?.salary_annual ??
     (temContratosDaEquipe ? undefined : state.contracts_ledger?.driver1?.salaryAnnual) ??
     (d1 ? Math.round(d1.overall * 160_000) : 12_000_000)
-
   const salaryD2 =
     activeDriver2Contract?.salary_annual ??
     (temContratosDaEquipe ? undefined : state.contracts_ledger?.driver2?.salaryAnnual) ??
@@ -160,7 +241,7 @@ export function TeamHubPage() {
 
   const eng = engines.find((e) => e.id === state.contracts_ledger?.engineSupplier?.engineId)
 
-  // Próximo evento: busca estritamente o evento agendado da rodada atual ou o primeiro não completado
+  // Próximo evento: rodada atual ou primeiro não completado (mantido do hub original).
   const currentEvent =
     events.find((ev) => ev.round === season.current_round && ev.status !== 'COMPLETED') ||
     events.find((ev) => ev.status !== 'COMPLETED') ||
@@ -168,427 +249,658 @@ export function TeamHubPage() {
     events[0]
   const currentCircuit = circuits.find((c) => c.id === currentEvent?.circuit_id)
 
-  // Posição no campeonato
+  // Classificações OFICIAIS — exibidas como estão, nunca recalculadas.
   const teamStanding = season.constructors_standings?.find(
     (cs) => cs.teamId === career.managed_team_id,
   )
   const teamPosition =
     (season.constructors_standings?.findIndex((cs) => cs.teamId === career.managed_team_id) ?? -1) +
     1
+  const winsEquipe = teamStanding ? ((teamStanding as unknown as { wins?: number }).wins ?? 0) : 0
+  const driversStandings: DriverStandingRow[] =
+    (season as unknown as { drivers_standings?: DriverStandingRow[] }).drivers_standings ?? []
+  const temporadaIniciada =
+    (season.constructors_standings?.length ?? 0) > 0 || driversStandings.length > 0
 
-  // Média de condição das peças
+  const classificacaoPiloto = (driverId: string) => {
+    const idx = driversStandings.findIndex((s) => (s.driverId ?? s.driver_id) === driverId)
+    if (idx < 0) return undefined
+    return { posicao: idx + 1, pontos: driversStandings[idx].points ?? 0 }
+  }
+
   const avgCondition =
     components.length > 0
       ? Math.round(components.reduce((acc, c) => acc + c.condition_pct, 0) / components.length)
       : 100
 
-  // Disputar / avançar rodada (RACE-LIVE-01: abre o Painel da Corrida antes da oficialização)
+  // RACE-LIVE-01: Preparação → Painel da Corrida (/temporada/corrida-live/:eventId).
+  // A oficialização ocorre somente após a chegada, no painel ao vivo.
   const handleAdvanceRound = async () => {
     if (!currentEvent) {
       toast.info('Temporada sem etapa pendente.')
       return
     }
-    // Fluxo RACE-LIVE-01: Preparação → Painel da Corrida (/temporada/corrida-live/:eventId)
-    // A oficialização ocorre somente após a chegada, no painel ao vivo.
     navigate(`/temporada/corrida-live/${currentEvent.id}`)
   }
 
   const isForeignCareer = !!(user && career && career.user_id !== user.id)
+  const corEquipe =
+    (managedTeam as unknown as { corPrimaria?: string } | undefined)?.corPrimaria ?? '#FF183B'
+  const baseEquipe = (managedTeam as unknown as { base?: string } | undefined)?.base
+  const statusCarreiraRaw = (career as unknown as { status?: string } | undefined)?.status
+  const statusCarreira = statusCarreiraRaw
+    ? statusCarreiraRaw === 'ACTIVE'
+      ? 'Ativa'
+      : statusCarreiraRaw
+    : undefined
+  const plano = (user as unknown as { plan?: string } | undefined)?.plan
+  const planoPremium = !!plano && plano.toLowerCase() === 'premium'
+
+  const statusEvento = String(currentEvent?.status ?? '')
+  const rotuloAcao = statusEvento.toUpperCase().includes('PROGRESS')
+    ? 'Continuar Fim de Semana'
+    : 'Iniciar Fim de Semana'
+  const formatoFds =
+    (currentEvent as unknown as { format?: string; weekend_format?: string } | undefined)?.format ??
+    (currentEvent as unknown as { weekend_format?: string } | undefined)?.weekend_format
+  const etiquetaFormato = formatoFds
+    ? formatoFds.toUpperCase().includes('SPRINT')
+      ? 'Fim de semana com Sprint'
+      : formatoFds
+    : null
+  const progressoPct =
+    season.total_rounds > 0
+      ? Math.max(0, Math.min(100, (season.current_round / season.total_rounds) * 100))
+      : 0
+
+  // ---------- Dados das fichas (02.02 / 02.03) ----------
+  const linhaPiloto = (drv: CanonicalDriver, funcao: string): DossierDriverLine | null => {
+    if (!drv) return null
+    return {
+      id: drv.id,
+      nome: drv.nome,
+      sigla: siglaDe(drv.nome),
+      pais: drv.pais ?? '—',
+      retrato: assetsResolver.driver(drv.id),
+      funcao,
+      ovr: drv.overall,
+      campeonato: classificacaoPiloto(drv.id),
+      campeonatoIndisponivel: temporadaIniciada ? undefined : 'Temporada ainda não iniciada',
+    }
+  }
+
+  const pilotosCatalogo: {
+    drv: CanonicalDriver
+    funcao: string
+    contrato?: DriverContractRecord
+  }[] = [
+    { drv: d1, funcao: 'Titular — Carro 1', contrato: activeDriver1Contract },
+    { drv: d2, funcao: 'Titular — Carro 2', contrato: activeDriver2Contract },
+    { drv: reservaDriver, funcao: 'Reserva', contrato: reservaContract },
+  ]
+
+  const contribuicaoEquipe: DossierContribution[] = (() => {
+    if (!temporadaIniciada) return []
+    const linhas = pilotosCatalogo.filter((p) => p.drv)
+    const pontosPorPiloto = linhas.map((p) => {
+      const standing = driversStandings.find((s) => (s.driverId ?? s.driver_id) === p.drv!.id)
+      // Se a classificação oficial informa a equipe da pontuação, só conta o
+      // que foi marcado POR esta equipe (trocas não inflam a contribuição).
+      const equipeDoStanding = standing?.teamId ?? standing?.team_id
+      const pontos =
+        equipeDoStanding && equipeDoStanding !== career.managed_team_id
+          ? 0
+          : (standing?.points ?? 0)
+      return { pilotoId: p.drv!.id, pilotoNome: p.drv!.nome, pontos }
+    })
+    const maior = Math.max(1, ...pontosPorPiloto.map((p) => p.pontos))
+    return pontosPorPiloto.map((p) => ({ ...p, maxPontos: maior }))
+  })()
+
+  const teamDossierDados: DossierTeamData | null = managedTeam
+    ? {
+        id: managedTeam.id,
+        nome: managedTeam.nome,
+        sigla: managedTeam.codigo || siglaDe(managedTeam.nome),
+        nacionalidade: managedTeam.pais ?? '—',
+        emblema: assetsResolver.teamEmblem(managedTeam.id),
+        corPrimaria: corEquipe,
+        gerenciada: true,
+        vitorias: winsEquipe,
+        temporada: {
+          ano: currentYear,
+          etapaAtual: season.current_round,
+          etapasTotal: season.total_rounds,
+        },
+        construtores:
+          teamPosition > 0
+            ? { posicao: teamPosition, pontos: teamStanding?.points ?? 0 }
+            : { naoIniciada: 'Temporada ainda não iniciada' },
+        escalacao: [
+          linhaPiloto(d1, 'Titular — Carro 1'),
+          linhaPiloto(d2, 'Titular — Carro 2'),
+        ].filter((l): l is DossierDriverLine => l !== null),
+        reserva: linhaPiloto(reservaDriver, 'Reserva'),
+        contribuicao: contribuicaoEquipe,
+        onAbrirPiloto: (id) => setDossierPilotoId(id),
+      }
+    : null
+
+  const driverDossierDados: DossierDriverData | null = (() => {
+    if (!dossierPilotoId || !managedTeam) return null
+    const item = pilotosCatalogo.find((p) => p.drv?.id === dossierPilotoId)
+    if (!item?.drv) return null
+    const drv = item.drv
+    const futuro = managedTeamContracts
+      .filter((c) => c.driver_id === drv.id && c.start_season > currentYear)
+      .sort((a, b) => a.start_season - b.start_season)[0]
+    return {
+      id: drv.id,
+      nome: drv.nome,
+      sigla: siglaDe(drv.nome),
+      nacionalidade: drv.pais ?? '—',
+      retrato: assetsResolver.driver(drv.id),
+      funcao: item.funcao,
+      ovr: drv.overall,
+      campeonato: classificacaoPiloto(drv.id),
+      campeonatoIndisponivel: temporadaIniciada ? undefined : 'Temporada ainda não iniciada',
+      nomeEquipe: managedTeam.nome,
+      emblemaEquipe: assetsResolver.teamEmblem(managedTeam.id),
+      corEquipe,
+      atributos: { ritmo: null, consistencia: null, gestaoPneus: null, feedbackTecnico: null },
+      vinculo: item.contrato
+        ? {
+            funcao: item.funcao,
+            salarioAnual: fmtMoney(item.contrato.salary_annual ?? 0),
+            vigencia: `${item.contrato.start_season}–${item.contrato.end_season}`,
+            status:
+              item.contrato.contract_status === 'ACTIVE' ? 'Ativo' : item.contrato.contract_status,
+          }
+        : undefined,
+      contratoFuturo: futuro
+        ? {
+            equipe: teams.find((t) => t.id === futuro.team_id)?.nome ?? '—',
+            temporadaInicio: String(futuro.start_season),
+            duracao: `${futuro.end_season - futuro.start_season + 1} temporada(s)`,
+            salarioAnual: futuro.salary_annual != null ? fmtMoney(futuro.salary_annual) : undefined,
+            status: futuro.contract_status === 'ACTIVE' ? 'Assinado' : futuro.contract_status,
+          }
+        : null,
+    }
+  })()
+
+  // ---------- Alertas reais (sem situações fictícias) ----------
+  const alertas: AlertaItem[] = []
+  if (state.cash_balance < 0) {
+    alertas.push({
+      severidade: 'critical',
+      titulo: 'Caixa negativo',
+      detalhe: `Saldo atual: ${fmtMoney(state.cash_balance)}`,
+      irPara: '/equipe/financas',
+    })
+  }
+  const capRatio = state.cost_cap_budget > 0 ? state.cost_cap_spent / state.cost_cap_budget : 0
+  if (capRatio > 0.9) {
+    alertas.push({
+      severidade: 'critical',
+      titulo: 'Teto orçamentário em risco',
+      detalhe: `${Math.round(capRatio * 100)}% do teto já consumido`,
+      irPara: '/equipe/financas',
+    })
+  } else if (capRatio > 0.75) {
+    alertas.push({
+      severidade: 'warning',
+      titulo: 'Teto orçamentário em atenção',
+      detalhe: `${Math.round(capRatio * 100)}% do teto já consumido`,
+      irPara: '/equipe/financas',
+    })
+  }
+  const pecasDesgastadas = components.filter((c) => c.condition_pct < 40)
+  if (pecasDesgastadas.length > 0) {
+    alertas.push({
+      severidade: 'warning',
+      titulo: 'Componente com desgaste elevado',
+      detalhe: `${pecasDesgastadas.length} peça(s) abaixo de 40% de condição`,
+      irPara: '/equipe/carro',
+    })
+  }
+  const contratosVencendo = managedTeamContracts.filter(
+    (c) => c.contract_status === 'ACTIVE' && c.end_season === currentYear,
+  )
+  for (const c of contratosVencendo.slice(0, 2)) {
+    const nome = findCanonicalDriver(c.driver_id)?.nome ?? 'Piloto'
+    alertas.push({
+      severidade: 'warning',
+      titulo: 'Contrato próximo do vencimento',
+      detalhe: `${nome} — vigência até ${c.end_season}`,
+      irPara: '/equipe/pilotos',
+    })
+  }
+
+  const departamentos = [
+    {
+      to: '/equipe/pilotos',
+      icone: Users,
+      titulo: 'Pilotos & Contratos',
+      desc: 'Escalação, negociações e contratos',
+      indicador: `${managedTeamContracts.filter((c) => c.contract_status === 'ACTIVE').length} contrato(s) ativo(s)`,
+    },
+    {
+      to: '/equipe/carro',
+      icone: Wrench,
+      titulo: 'Carro & Desgaste',
+      desc: 'Componentes, aero e confiabilidade',
+      indicador: `Condição média: ${avgCondition}%`,
+    },
+    {
+      to: '/equipe/projetos',
+      icone: Lightbulb,
+      titulo: 'P&D / Projetos',
+      desc: 'Pesquisa e desenvolvimento',
+      indicador: `${rdProjects.length} projeto(s) em carteira`,
+    },
+    {
+      to: '/equipe/instalacoes',
+      icone: Building2,
+      titulo: 'Instalações QG',
+      desc: 'Estruturas da fábrica',
+      indicador: '9 estruturas mapeadas',
+    },
+    {
+      to: '/equipe/financas',
+      icone: DollarSign,
+      titulo: 'Finanças & Teto',
+      desc: 'Caixa, patrocínios e teto orçamentário',
+      indicador: `Caixa: ${fmtMoney(state.cash_balance)}`,
+    },
+  ]
+
+  const tetoRestante = state.cost_cap_budget - state.cost_cap_spent
+  const corTeto =
+    capRatio > 0.9 ? 'apx2ce-v-red' : capRatio > 0.75 ? 'apx2ce-v-amber' : 'apx2ce-v-green'
+  const corMoral =
+    state.team_morale >= 70
+      ? 'apx2ce-v-green'
+      : state.team_morale >= 45
+        ? 'apx2ce-v-yellow'
+        : 'apx2ce-v-red'
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
-      {/* Banner de Modo Administrador em Carreira de Terceiro */}
-      {isForeignCareer && (
-        <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 flex items-center justify-between gap-3 animate-in fade-in text-xs font-mono">
-          <div className="flex items-center gap-2.5">
-            <Shield className="w-4 h-4 text-rose-400" />
-            <span className="p-1 rounded bg-rose-500/30 text-rose-200 font-bold uppercase text-[10px]">
-              Modo Administrador
-            </span>
-            <span>
-              Carreira pertencente ao usuário ID:{' '}
-              <strong className="text-white font-mono">{career.user_id}</strong>. Ownership original
-              estritamente preservado.
-            </span>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => navigate('/admin')}
-            className="h-7 text-xs font-mono text-rose-200 border-rose-500/40 hover:bg-rose-500/20"
-          >
-            Painel Geral
-          </Button>
-        </div>
-      )}
-
-      {/* Banner Superior da Equipe */}
-      <div className="relative overflow-hidden rounded-2xl border border-border/40 bg-gradient-to-r from-card/90 via-card/50 to-background p-6 md:p-8 backdrop-blur shadow-2xl">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative z-10">
-          <div className="flex items-center gap-5">
-            <img
-              src={managedTeam ? assetsResolver.teamEmblem(managedTeam.id) : assets.branding.logo}
-              alt=""
-              className="w-16 h-16 rounded-xl border border-border/50 object-cover bg-black/40 p-1 cursor-pointer hover:ring-2 hover:ring-primary hover:scale-105 transition-all shadow-md"
-              onError={(e) => {
-                e.currentTarget.src = assets.branding.cover
-              }}
-              title="Clique para ver a ficha completa da equipe"
-              onClick={() => managedTeam && setTeamModalOpen(true)}
-            />
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs uppercase font-mono tracking-widest text-primary font-semibold">
-                  Carreira {career.current_year} · {career.name}
-                </span>
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono bg-primary/20 text-primary border border-primary/30">
-                  {career.universe_type}
-                </span>
-                <Link
-                  to="/carreiras"
-                  className="inline-flex items-center gap-1 text-[11px] font-mono text-muted-foreground hover:text-primary transition-colors underline underline-offset-2 ml-1"
-                >
-                  Trocar Carreira
-                </Link>
-              </div>
-              <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight mt-1 text-foreground flex items-center gap-3">
-                {managedTeam?.nome || 'Minha Equipe'}
-                <span className="text-sm font-mono px-2.5 py-0.5 rounded-md bg-secondary text-secondary-foreground border border-border">
-                  {managedTeam?.codigo || 'GP'}
-                </span>
-              </h1>
-              <p className="text-sm text-muted-foreground mt-1">
-                Motor: {eng?.nome || 'Unidade Canônica'} · Força Regulamentar:{' '}
-                {career.managed_team_power_factor}%
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="bg-black/40 border border-border/40 rounded-xl px-4 py-2 text-right">
-              <span className="text-[11px] font-mono uppercase text-muted-foreground block">
-                Posição Mundial
+    <div className="apx2ce-page">
+      <div className="apx2ce-shell">
+        {isForeignCareer && (
+          <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2.5">
+              <Shield className="w-4 h-4 text-rose-400" />
+              <span className="p-1 rounded bg-rose-500/30 text-rose-200 font-bold uppercase text-[10px]">
+                Modo Administrador
               </span>
-              <span className="text-2xl font-black text-amber-400">
-                {teamPosition > 0 ? `${teamPosition}º` : '-'}
-                <span className="text-xs font-normal text-muted-foreground ml-1">
-                  ({teamStanding?.points || 0} pts)
-                </span>
+              <span>
+                Carreira pertencente ao usuário <strong>{career.user_id}</strong>. Ownership
+                original preservado.
               </span>
             </div>
-            <div className="bg-black/40 border border-border/40 rounded-xl px-4 py-2 text-right">
-              <span className="text-[11px] font-mono uppercase text-muted-foreground block">
-                Moral da Equipe
-              </span>
-              <span className="text-2xl font-black text-emerald-400 flex items-center gap-1">
-                <Flame className="w-5 h-5 text-emerald-400 animate-pulse" />
-                {state.team_morale}%
-              </span>
-            </div>
+            <Button variant="outline" size="sm" onClick={() => navigate('/admin')}>
+              Painel Geral
+            </Button>
           </div>
-        </div>
-      </div>
+        )}
 
-      {/* Grid de Atalhos de Gestão (Módulo 4.x & 5.x) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <Link
-          to="/equipe/pilotos"
-          className="group p-4 rounded-xl border border-border/50 bg-card/60 hover:bg-card/90 hover:border-primary/50 transition-all flex flex-col justify-between"
+        {/* ============ Cabeçalho ============ */}
+        <header className="apx2ce-header">
+          <div className="apx2ce-header-brand">
+            <img className="apx2ce-logo" src={assets.branding.logo} alt="APEX GP Manager" />
+            <span className="apx2ce-header-title">Central da Equipe</span>
+          </div>
+          <div className="apx2ce-header-actions">
+            {planoPremium && <span className="apx2ce-plan">Premium</span>}
+            <Link className="apx2ce-header-link" to="/meu-plano">
+              <UserRound size={14} aria-hidden="true" /> Minha Conta
+            </Link>
+            <span className="apx2ce-user">{user?.email ?? ''}</span>
+          </div>
+        </header>
+
+        {/* ============ Painel principal: identidade + monoposto + indicadores ============ */}
+        <section
+          className="apx2ce-main"
+          style={{ '--apx2ce-team': corEquipe } as CSSProperties}
+          aria-label="Identidade e indicadores da equipe"
         >
-          <div className="flex items-center justify-between text-muted-foreground group-hover:text-primary">
-            <Users className="w-5 h-5" />
-            <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity" />
-          </div>
-          <div className="mt-4">
-            <p className="text-xs font-mono text-muted-foreground uppercase">Módulo 4.2</p>
-            <h3 className="font-bold text-sm text-foreground">Pilotos & Contratos</h3>
-          </div>
-        </Link>
-
-        <Link
-          to="/equipe/carro"
-          className="group p-4 rounded-xl border border-border/50 bg-card/60 hover:bg-card/90 hover:border-primary/50 transition-all flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between text-muted-foreground group-hover:text-primary">
-            <Wrench className="w-5 h-5" />
-            <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity" />
-          </div>
-          <div className="mt-4">
-            <p className="text-xs font-mono text-muted-foreground uppercase">Módulo 4.3</p>
-            <h3 className="font-bold text-sm text-foreground">Carro & Desgaste</h3>
-          </div>
-        </Link>
-
-        <Link
-          to="/equipe/projetos"
-          className="group p-4 rounded-xl border border-border/50 bg-card/60 hover:bg-card/90 hover:border-primary/50 transition-all flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between text-muted-foreground group-hover:text-primary">
-            <Lightbulb className="w-5 h-5" />
-            <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity" />
-          </div>
-          <div className="mt-4">
-            <p className="text-xs font-mono text-muted-foreground uppercase">Módulo 4.4</p>
-            <h3 className="font-bold text-sm text-foreground">P&D / Projetos</h3>
-          </div>
-        </Link>
-
-        <Link
-          to="/equipe/instalacoes"
-          className="group p-4 rounded-xl border border-border/50 bg-card/60 hover:bg-card/90 hover:border-primary/50 transition-all flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between text-muted-foreground group-hover:text-primary">
-            <Building2 className="w-5 h-5" />
-            <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity" />
-          </div>
-          <div className="mt-4">
-            <p className="text-xs font-mono text-muted-foreground uppercase">9 Estruturas</p>
-            <h3 className="font-bold text-sm text-foreground">Instalações QG</h3>
-          </div>
-        </Link>
-
-        <Link
-          to="/equipe/financas"
-          className="group p-4 rounded-xl border border-border/50 bg-card/60 hover:bg-card/90 hover:border-primary/50 transition-all flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between text-muted-foreground group-hover:text-primary">
-            <DollarSign className="w-5 h-5" />
-            <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity" />
-          </div>
-          <div className="mt-4">
-            <p className="text-xs font-mono text-muted-foreground uppercase">INV-04</p>
-            <h3 className="font-bold text-sm text-foreground">Finanças & Teto</h3>
-          </div>
-        </Link>
-
-        <Link
-          to="/temporada"
-          className="group p-4 rounded-xl border border-border/50 bg-card/60 hover:bg-card/90 hover:border-primary/50 transition-all flex flex-col justify-between"
-        >
-          <div className="flex items-center justify-between text-muted-foreground group-hover:text-primary">
-            <Calendar className="w-5 h-5" />
-            <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity" />
-          </div>
-          <div className="mt-4">
-            <p className="text-xs font-mono text-muted-foreground uppercase">Módulo 5.x</p>
-            <h3 className="font-bold text-sm text-foreground">Temporada & GP</h3>
-          </div>
-        </Link>
-      </div>
-
-      {/* Grid Central: Próximo GP e Status Operacional */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Painel do Próximo GP */}
-        <div className="lg:col-span-2 rounded-2xl border border-border/50 bg-card/40 p-6 backdrop-blur flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-4 border-b border-border/40">
-              <div className="flex items-center gap-2">
-                <Trophy className="w-5 h-5 text-primary" />
-                <h2 className="font-bold text-lg">Próximo Desafio Oficial</h2>
-              </div>
-              <span className="text-xs font-mono px-2.5 py-1 rounded bg-primary/10 text-primary border border-primary/20">
-                ETAPA {season.current_round} DE {season.total_rounds}
-              </span>
-            </div>
-
-            <div className="mt-6 flex flex-col md:flex-row items-center gap-6">
-              <div className="relative w-full md:w-48 h-32 rounded-xl overflow-hidden border border-border/50 bg-white flex items-center justify-center p-2">
-                {currentCircuit?.svgPath ? (
-                  <img
-                    src={currentCircuit.svgPath}
-                    alt={currentCircuit.nome}
-                    className="max-h-full max-w-full object-contain"
-                    onError={(e) => {
-                      e.currentTarget.src = currentCircuit.imagem || assets.branding.cover
-                    }}
-                  />
-                ) : (
-                  <img
-                    src={currentCircuit?.imagem || assets.circuit(1)}
-                    alt=""
-                    className="w-full h-full object-cover"
-                  />
-                )}
-              </div>
-
-              <div className="flex-1 space-y-2">
-                <h3 className="text-2xl font-extrabold text-foreground">
-                  {currentEvent?.track_name}
-                </h3>
-                <p className="text-sm text-muted-foreground">
-                  {currentCircuit?.pais} · {currentCircuit?.extensaoKm} km ·{' '}
-                  {currentCircuit?.voltas} voltas
-                </p>
-                <div className="flex flex-wrap gap-2 pt-2">
-                  <span className="text-xs font-mono px-2 py-0.5 rounded bg-muted/80 text-muted-foreground border border-border">
-                    Clima: {currentEvent?.weather?.condition || 'SECO'}
-                  </span>
-                  <span className="text-xs font-mono px-2 py-0.5 rounded bg-muted/80 text-muted-foreground border border-border">
-                    Ar: {currentEvent?.weather?.airTempC || 24}°C · Pista:{' '}
-                    {currentEvent?.weather?.trackTempC || 34}°C
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-8 pt-4 border-t border-border/40 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <p className="text-xs text-muted-foreground font-mono">
-              INV-01: Simulação oficial idempotente. Um lançamento canônico por sessão.
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                onClick={() => navigate('/temporada')}
-                variant="outline"
-                className="font-bold border-primary/50 text-primary hover:bg-primary/10"
-              >
-                Abrir Central da Temporada
-              </Button>
-              <Button
-                onClick={handleAdvanceRound}
-                disabled={advancing || season.status === 'COMPLETED'}
-                className="w-full sm:w-auto font-bold px-6 shadow-lg shadow-primary/20 bg-primary hover:bg-primary/90 text-primary-foreground"
-              >
-                {advancing ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 mr-2 animate-spin" /> Processando Corrida...
-                  </>
-                ) : (
-                  <>Disputar Sessão Oficial #{currentEvent?.round || season.current_round}</>
-                )}
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        {/* Resumo Rápido da Garagem */}
-        <div className="rounded-2xl border border-border/50 bg-card/40 p-6 backdrop-blur space-y-6">
-          <div className="flex items-center justify-between pb-3 border-b border-border/40">
-            <h3 className="font-bold text-base flex items-center gap-2">
-              <Wrench className="w-4 h-4 text-primary" /> Condição do Carro
-            </h3>
-            <span className="text-xs font-mono font-bold text-emerald-400">{avgCondition}%</span>
-          </div>
-
-          {/* Dupla de pilotos */}
-          <div className="space-y-3">
-            <p className="text-xs uppercase font-mono text-muted-foreground">Dupla de Pilotos</p>
-            <div className="flex items-center justify-between p-2.5 rounded-lg bg-black/40 border border-border/30">
-              <div className="flex items-center gap-3">
-                <img
-                  src={d1 ? assetsResolver.driver(d1.id) : assetsResolver.driver(d1RawId)}
-                  alt={d1?.nome || 'Piloto 1'}
-                  className="w-9 h-9 rounded-full object-cover border border-border/50 cursor-pointer hover:ring-2 hover:ring-primary transition-all"
-                  onError={(e) => {
-                    e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
-                  }}
-                  title="Clique para ver características do piloto"
-                  onClick={() => d1 && setProfileModalDriver(d1)}
-                />
-                <div>
-                  <p
-                    className="text-sm font-bold leading-none cursor-pointer hover:underline"
-                    onClick={() => d1 && setProfileModalDriver(d1)}
-                  >
-                    {d1?.nome || 'Piloto 1'}
-                  </p>{' '}
-                  <span className="text-[11px] font-mono text-muted-foreground">
-                    Salário: ${(salaryD1 / 1_000_000).toFixed(1)}M/ano
-                  </span>
-                </div>
-              </div>
-              <span className="text-xs font-mono px-2 py-0.5 rounded bg-primary/20 text-primary font-bold">
-                OV {d1?.overall ?? 80}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between p-2.5 rounded-lg bg-black/40 border border-border/30">
-              <div className="flex items-center gap-3">
-                <img
-                  src={d2 ? assetsResolver.driver(d2.id) : assetsResolver.driver(d2RawId)}
-                  alt={d2?.nome || 'Piloto 2'}
-                  className="w-9 h-9 rounded-full object-cover border border-border/50 cursor-pointer hover:ring-2 hover:ring-primary transition-all"
-                  onError={(e) => {
-                    e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
-                  }}
-                  title="Clique para ver características do piloto"
-                  onClick={() => d2 && setProfileModalDriver(d2)}
-                />
-                <div>
-                  <p
-                    className="text-sm font-bold leading-none cursor-pointer hover:underline"
-                    onClick={() => d2 && setProfileModalDriver(d2)}
-                  >
-                    {d2?.nome || 'Piloto 2'}
-                  </p>{' '}
-                  <span className="text-[11px] font-mono text-muted-foreground">
-                    Salário: ${(salaryD2 / 1_000_000).toFixed(1)}M/ano
-                  </span>
-                </div>
-              </div>
-              <span className="text-xs font-mono px-2 py-0.5 rounded bg-primary/20 text-primary font-bold">
-                OV {d2?.overall ?? 75}
-              </span>
-            </div>
-          </div>
-
-          {/* Teto de Gastos / Caixa */}
-          <div className="space-y-2 pt-2 border-t border-border/30">
-            <div className="flex justify-between text-xs font-mono">
-              <span className="text-muted-foreground">Teto de Gastos (INV-04)</span>
-              <span className="font-bold text-foreground">
-                ${(state.cost_cap_spent / 1_000_000).toFixed(1)}M / $
-                {(state.cost_cap_budget / 1_000_000).toFixed(0)}M
-              </span>
-            </div>
-            <div className="w-full h-2 rounded-full bg-secondary overflow-hidden">
-              <div
-                className={`h-full transition-all ${
-                  state.cost_cap_spent / state.cost_cap_budget > 0.9
-                    ? 'bg-rose-500'
-                    : state.cost_cap_spent / state.cost_cap_budget > 0.75
-                      ? 'bg-amber-500'
-                      : 'bg-primary'
-                }`}
-                style={{
-                  width: `${Math.min(100, (state.cost_cap_spent / state.cost_cap_budget) * 100)}%`,
+          <div className="apx2ce-identity">
+            <button
+              type="button"
+              className="apx2ce-emblem-btn"
+              onClick={() => setDossierEquipeAberta(true)}
+              aria-label={`Abrir ficha técnica da equipe ${managedTeam?.nome ?? ''}`}
+            >
+              <img
+                src={assetsResolver.teamEmblem(managedTeam?.id ?? '')}
+                alt={`Emblema da equipe ${managedTeam?.nome ?? ''}`}
+                width={92}
+                height={92}
+                onError={(e) => {
+                  e.currentTarget.src = TEAM_PLACEHOLDER
                 }}
               />
+            </button>
+            <span className="apx2ce-kicker">Carreira {currentYear}</span>
+            <button
+              type="button"
+              className="apx2ce-team-name"
+              onClick={() => setDossierEquipeAberta(true)}
+            >
+              {managedTeam?.nome || 'Minha Equipe'}
+            </button>
+            <dl>
+              <div className="apx2ce-row">
+                <dt>Carreira ativa</dt>
+                <dd>{career.name}</dd>
+              </div>
+              <div className="apx2ce-row">
+                <dt>Etapa</dt>
+                <dd>
+                  {season.current_round} de {season.total_rounds}
+                </dd>
+              </div>
+              <div className="apx2ce-row">
+                <dt>Motor</dt>
+                <dd>{eng?.nome || 'Unidade canônica'}</dd>
+              </div>
+              <div className="apx2ce-row">
+                <dt>Base</dt>
+                <dd>{baseEquipe || '—'}</dd>
+              </div>
+              <div className="apx2ce-row">
+                <dt>Força regulamentar</dt>
+                <dd>{career.managed_team_power_factor}%</dd>
+              </div>
+              {statusCarreira && (
+                <div className="apx2ce-row">
+                  <dt>Status</dt>
+                  <dd>{statusCarreira}</dd>
+                </div>
+              )}
+            </dl>
+            <Link to="/carreiras" className="apx2ce-identity-link">
+              Trocar de carreira
+            </Link>
+          </div>
+
+          <div className="apx2ce-stage">
+            <img
+              className="apx2ce-car"
+              src={assetsResolver.teamCar(managedTeam?.id ?? '')}
+              alt={`Monoposto da equipe ${managedTeam?.nome ?? ''}`}
+              width={520}
+              height={228}
+              onError={(e) => {
+                e.currentTarget.src = TEAM_PLACEHOLDER
+              }}
+            />
+            <span className="apx2ce-stage-caption">Monoposto {currentYear}</span>
+          </div>
+
+          <div className="apx2ce-indicators">
+            <div className="apx2ce-indicator">
+              <dt>Caixa disponível</dt>
+              <dd className={state.cash_balance < 0 ? 'apx2ce-v-red' : 'apx2ce-v-green'}>
+                {fmtMoney(state.cash_balance)}
+              </dd>
             </div>
-            <div className="flex justify-between text-xs font-mono pt-1">
-              <span className="text-muted-foreground">Caixa Disponível</span>
-              <span className="font-bold text-emerald-400">
-                ${(state.cash_balance / 1_000_000).toFixed(2)}M
-              </span>
+            <div className="apx2ce-indicator">
+              <dt>Teto orçamentário</dt>
+              <dd className={corTeto}>
+                {fmtMoney(tetoRestante)} <small>de {fmtMoney(state.cost_cap_budget)}</small>
+              </dd>
+            </div>
+            <div className="apx2ce-indicator">
+              <dt>Moral da equipe</dt>
+              <dd className={corMoral}>{state.team_morale}%</dd>
+            </div>
+            <div className="apx2ce-indicator apx2ce-ind--na">
+              <dt>OVR da equipe</dt>
+              <dd>
+                — <small>Indisponível</small>
+              </dd>
             </div>
           </div>
-        </div>
+        </section>
+
+        {/* ============ Faixa de departamentos ============ */}
+        <nav className="apx2ce-depts" aria-label="Departamentos da equipe">
+          {departamentos.map((d) => {
+            const Icone = d.icone
+            return (
+              <Link key={d.to} to={d.to} className="apx2ce-dept">
+                <span className="apx2ce-dept-media apx2ce-dept-media--neutral">
+                  <Icone aria-hidden="true" />
+                </span>
+                <span className="apx2ce-dept-body">
+                  <span className="apx2ce-dept-title">{d.titulo}</span>
+                  <span className="apx2ce-dept-desc">{d.desc}</span>
+                  <span className="apx2ce-dept-indicator">{d.indicador}</span>
+                </span>
+              </Link>
+            )
+          })}
+        </nav>
+
+        {/* ============ (A) Próximo Desafio Oficial ============ */}
+        <section className="apx2ce-panel apx2ce-next" aria-labelledby="apx2ce-next-title">
+          <div className="apx2ce-panel-head">
+            <h2 id="apx2ce-next-title" className="apx2ce-panel-title">
+              <Trophy size={14} aria-hidden="true" /> Próximo Desafio Oficial
+            </h2>
+            <span className="apx2ce-tag">
+              Etapa {season.current_round} de {season.total_rounds}
+            </span>
+          </div>
+          <div className="apx2ce-gp">
+            <figure className="apx2ce-gp-photo" key={currentCircuit?.id ?? 'sem-circuito'}>
+              <FotoCircuito circuitoId={currentCircuit?.id} nome={currentEvent?.track_name} />
+              <figcaption>Foto oficial do calendário</figcaption>
+            </figure>
+            <div>
+              <h3 className="apx2ce-gp-name">{currentEvent?.track_name ?? 'Etapa a definir'}</h3>
+              <p className="apx2ce-gp-meta">
+                <span className="apx2ce-tag">{currentCircuit?.pais ?? '—'}</span>
+                <span className="apx2ce-tag">{currentCircuit?.extensaoKm ?? '—'} km</span>
+                <span className="apx2ce-tag">{currentCircuit?.voltas ?? '—'} voltas</span>
+                <span className="apx2ce-tag">
+                  Clima: {currentEvent?.weather?.condition || 'seco'}
+                </span>
+                <span className="apx2ce-tag">
+                  Ar {currentEvent?.weather?.airTempC ?? 24}°C · Pista{' '}
+                  {currentEvent?.weather?.trackTempC ?? 34}°C
+                </span>
+                {etiquetaFormato && (
+                  <span
+                    className={`apx2ce-tag${etiquetaFormato.includes('Sprint') ? ' apx2ce-tag--sprint' : ''}`}
+                  >
+                    {etiquetaFormato}
+                  </span>
+                )}
+              </p>
+              <div
+                className="apx2ce-progress"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={season.total_rounds}
+                aria-valuenow={season.current_round}
+                aria-label="Progresso da temporada"
+              >
+                <div className="apx2ce-progress-track">
+                  <div className="apx2ce-progress-fill" style={{ width: `${progressoPct}%` }} />
+                </div>
+                <p className="apx2ce-progress-label">
+                  {season.current_round} de {season.total_rounds} etapas
+                </p>
+              </div>
+              <div className="apx2ce-actions">
+                <button
+                  type="button"
+                  className="apx2ce-btn apx2ce-btn--ghost"
+                  onClick={() => navigate('/temporada')}
+                >
+                  Abrir Central da Temporada
+                </button>
+                <button
+                  type="button"
+                  className="apx2ce-btn"
+                  disabled={season.status === 'COMPLETED'}
+                  onClick={handleAdvanceRound}
+                >
+                  {season.status === 'COMPLETED' ? 'Temporada concluída' : rotuloAcao}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ============ (B) Cockpits Titulares ============ */}
+        <section className="apx2ce-panel apx2ce-cockpits" aria-labelledby="apx2ce-cockpits-title">
+          <h2 id="apx2ce-cockpits-title" className="apx2ce-panel-title">
+            Cockpits Titulares
+          </h2>
+          {[
+            { rotulo: 'Carro 1', drv: d1, rawId: d1RawId, salario: salaryD1 },
+            { rotulo: 'Carro 2', drv: d2, rawId: d2RawId, salario: salaryD2 },
+          ].map((cockpit) => (
+            <button
+              key={cockpit.rotulo}
+              type="button"
+              className="apx2ce-cockpit"
+              onClick={() => cockpit.drv && setDossierPilotoId(cockpit.drv.id)}
+              disabled={!cockpit.drv}
+            >
+              <img
+                className="apx2ce-portrait"
+                src={assetsResolver.driver(cockpit.drv?.id ?? cockpit.rawId)}
+                alt={cockpit.drv ? `Retrato do piloto ${cockpit.drv.nome}` : 'Cockpit sem piloto'}
+                width={56}
+                height={56}
+                onError={(e) => {
+                  e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
+                }}
+              />
+              <span className="apx2ce-cockpit-info">
+                <span className="apx2ce-cockpit-role">{cockpit.rotulo}</span>
+                <span className="apx2ce-cockpit-name">{cockpit.drv?.nome ?? 'Cockpit vazio'}</span>
+                <span className="apx2ce-cockpit-nat">{cockpit.drv?.pais ?? '—'}</span>
+              </span>
+              <span className="apx2ce-cockpit-ovr">
+                {cockpit.drv?.overall ?? '—'}
+                <small>salário {fmtMoney(cockpit.salario)}</small>
+              </span>
+            </button>
+          ))}
+        </section>
+
+        {/* ============ (C) Campeonatos ============ */}
+        <section className="apx2ce-panel apx2ce-champs" aria-labelledby="apx2ce-champs-title">
+          <h2 id="apx2ce-champs-title" className="apx2ce-panel-title">
+            Campeonatos
+          </h2>
+          <h3 className="apx2ce-champ-heading">Mundial de Construtores</h3>
+          {(season.constructors_standings?.length ?? 0) > 0 ? (
+            <div className="apx2ce-champ">
+              {season.constructors_standings.map((cs, i) => {
+                const ehMinha = cs.teamId === career.managed_team_id
+                return (
+                  <div
+                    key={cs.teamId}
+                    className="apx2ce-champ-row"
+                    style={ehMinha ? { borderColor: 'var(--apx2ce-cyan)' } : undefined}
+                  >
+                    <img
+                      src={assetsResolver.teamEmblem(cs.teamId)}
+                      alt=""
+                      width={26}
+                      height={26}
+                      loading="lazy"
+                    />
+                    <span className="apx2ce-champ-pos">{i + 1}º</span>
+                    <span
+                      className="apx2ce-champ-name"
+                      style={ehMinha ? { color: 'var(--apx2ce-cyan)', fontWeight: 700 } : undefined}
+                    >
+                      {teams.find((t) => t.id === cs.teamId)?.nome ?? cs.teamId}
+                    </span>
+                    <span className="apx2ce-champ-pts">{cs.points ?? 0} pts</span>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="apx2ce-empty">
+              Temporada ainda não iniciada — a classificação oficial aparece após a primeira sessão
+              oficializada.
+            </p>
+          )}
+
+          <h3 className="apx2ce-champ-heading">Mundial de Pilotos</h3>
+          {driversStandings.length > 0 ? (
+            <div className="apx2ce-champ">
+              {driversStandings.map((s, i) => {
+                const driverId = s.driverId ?? s.driver_id ?? ''
+                const drv = findCanonicalDriver(driverId)
+                const ehMeu = pilotosCatalogo.some((p) => p.drv?.id === driverId)
+                return (
+                  <div
+                    key={driverId || i}
+                    className="apx2ce-champ-row"
+                    style={ehMeu ? { borderColor: 'var(--apx2ce-cyan)' } : undefined}
+                  >
+                    <span className="apx2ce-champ-pos">{i + 1}º</span>
+                    <span className="apx2ce-champ-name">{drv?.nome ?? (driverId || 'Piloto')}</span>
+                    <span className="apx2ce-champ-pts">{s.points ?? 0} pts</span>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="apx2ce-empty">
+              Temporada ainda não iniciada — a classificação oficial aparece após a primeira sessão
+              oficializada.
+            </p>
+          )}
+        </section>
+
+        {/* ============ (D) Alertas da Equipe ============ */}
+        <section className="apx2ce-panel apx2ce-alerts" aria-labelledby="apx2ce-alerts-title">
+          <h2 id="apx2ce-alerts-title" className="apx2ce-panel-title">
+            Alertas da Equipe
+          </h2>
+          {alertas.length === 0 ? (
+            <p className="apx2ce-empty">Nenhum alerta operacional no momento.</p>
+          ) : (
+            <div className="apx2ce-alert-list">
+              {alertas.map((a, i) => (
+                <button
+                  key={`${a.titulo}-${i}`}
+                  type="button"
+                  className={`apx2ce-alert apx2ce-alert--${a.severidade}`}
+                  onClick={() => navigate(a.irPara)}
+                >
+                  <span>
+                    <strong>{a.titulo}</strong>
+                    <span>{a.detalhe}</span>
+                  </span>
+                  <span className="apx2ce-alert-go">Abrir →</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
 
-      {/* Ficha do Piloto */}
-      <DriverProfileDialog
-        driver={profileModalDriver}
-        career={career}
-        careerState={state}
-        open={!!profileModalDriver}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) setProfileModalDriver(null)
-        }}
-      />
-
-      {/* Ficha da Equipe */}
-      {managedTeam && (
-        <TeamProfileDialog
-          team={managedTeam}
-          career={career}
-          careerState={state}
-          open={teamModalOpen}
-          onOpenChange={setTeamModalOpen}
-          onSelectDriver={(driver) => {
-            setTeamModalOpen(false)
-            setProfileModalDriver(driver)
-          }}
-        />
+      {/* ============ Fichas técnicas (02.02 / 02.03) ============ */}
+      {dossierEquipeAberta && teamDossierDados && (
+        <TeamDossier dados={teamDossierDados} onClose={() => setDossierEquipeAberta(false)} />
+      )}
+      {driverDossierDados && (
+        <DriverDossier dados={driverDossierDados} onClose={() => setDossierPilotoId(null)} />
       )}
     </div>
   )
