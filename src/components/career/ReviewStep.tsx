@@ -3,7 +3,7 @@
  *
  * Etapa 8 da Carreira Personalizada: apresenta as configurações reais do
  * wizard em 4 blocos (Equipe, Universo, Calendário, Regulamento), com comandos
- * discretos de edição que navegam para a etapa correspondente.
+ * discretos de edição que navegam para a etapa correspondente (setStep).
  *
  * Componente de APRESENTAÇÃO: nenhum estado do wizard é alterado aqui — os
  * estados chegam prontos via props e a criação continua sendo 100% do
@@ -11,24 +11,28 @@
  *
  * Regras respeitadas:
  *  - APEX-ASSET-CANON-01: emblemas/carros/retratos/motores via resolvedores
- *    canônicos (assets.*, circuitCalendarData.circuitPhotoUrl) — nada externo.
+ *    canônicos (assets.* de src/lib/assets.ts, circuitCalendarData.circuitPhotoUrl)
+ *    — nada externo, nada do catálogo todo de fotos.
  *  - APEX-PORTRAIT-01: retratos com object-fit cover + object-position center
  *    top, sem distorção (classe .apx8rv-retrato).
+ *  - APEX-CIRCUIT-CONTRAST-01: sem traçado nesta tela; fotos panorâmicas em
+ *    moldura própria com borda escura.
  *  - APEX-I18N-ERRORS: todo texto em pt-BR com terminologia APEX.
- *  - Sem fotografia global de fundo (regra por página, como no Dashboard).
  *
  * Fotos de circuito: apenas abertura/encerramento, lazy loading — nunca todas
  * de uma vez. O modal de calendário completo lista as etapas com badges de
- * Sprint/Challenger (reuso do padrão visual da etapa 5).
+ * Sprint/Challenger (padrão visual da etapa 5).
  */
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronDown, Pencil, X } from 'lucide-react'
 import { teams, drivers, engines, managers, circuits } from '@/data/game'
+import { challengerF1Rounds } from '@/data/challengerPreset'
 import { circuitPhotoUrl } from '@/data/circuitCalendarData'
+import { assets } from '@/lib/assets'
 import { CountryFlag } from '@/components/career/CountryFlag'
 import type { CalendarRoundConfig } from '@/services/calendarService'
 
-/** Etapas que cada bloco aponta para edição. */
+/** Etapas que cada comando de edição aponta (setStep do próprio wizard). */
 const ETAPAS = {
   identidade: 1,
   universo: 2,
@@ -49,7 +53,7 @@ export interface ReviewStepProps {
   selectedChallengerTeamIds: string[]
   legendsEnabled: boolean
   selectedLegendIds: string[]
-  /* Escalações */
+  /* Escalações (mesma forma do estado `lineups` do wizard). */
   lineups: Record<
     string,
     { driver1Id: string; driver2Id: string; reserveDriverId: string; engineId: string }
@@ -173,6 +177,7 @@ export function ReviewStep(props: ReviewStepProps) {
   const nomesFornecedores = [...fornecedores]
     .map((id) => engines.find((e) => e.id === id)?.nome)
     .filter((n): n is string => Boolean(n))
+  const etapasChallenger = challengerEnabled ? challengerF1Rounds(rounds.length).length : 0
 
   /* ---------------- Bloco 3 — CALENDÁRIO ---------------- */
   const sprints = rounds.filter((r) => sprintCircuitIds.includes(r.circuit_id))
@@ -203,7 +208,7 @@ export function ReviewStep(props: ReviewStepProps) {
   }, [modalCalendario])
 
   const etapaChallenger = (round?: CalendarRoundConfig) =>
-    challengerEnabled && round ? round.round % 2 === 0 : false
+    challengerEnabled && round ? challengerF1Rounds(rounds.length).includes(round.round) : false
 
   /* Conteúdo interno dos 4 blocos, compartilhado entre desktop e mobile. */
   const conteudoEquipe = (
@@ -233,6 +238,13 @@ export function ReviewStep(props: ReviewStepProps) {
             <span className="apx8rv-valor">{powerFactor}%</span>
           </div>
         </div>
+        <button
+          type="button"
+          className="apx8rv-editar apx8rv-editar--inline"
+          onClick={() => onEditar(ETAPAS.identidade)}
+        >
+          <Pencil className="w-3 h-3" aria-hidden="true" /> Editar identidade
+        </button>
       </div>
       <figure className="apx8rv-equipe-fig">
         <img
@@ -241,6 +253,9 @@ export function ReviewStep(props: ReviewStepProps) {
           loading="lazy"
           className="apx8rv-carro"
         />
+        <figcaption className="apx8rv-micro">
+          Carro {team?.nome || ''} — temporada {initialYear}
+        </figcaption>
       </figure>
       <div className="apx8rv-equipe-dados">
         <div className="apx8rv-linha-equipe">
@@ -265,6 +280,13 @@ export function ReviewStep(props: ReviewStepProps) {
             </span>
             {team?.pais && <span className="apx8rv-micro">Nacionalidade: {team.pais}</span>}
           </div>
+          <button
+            type="button"
+            className="apx8rv-editar apx8rv-editar--inline"
+            onClick={() => onEditar(ETAPAS.equipe)}
+          >
+            <Pencil className="w-3 h-3" aria-hidden="true" /> Editar equipe
+          </button>
         </div>
         {engine && (
           <div className="apx8rv-linha-equipe">
@@ -281,6 +303,13 @@ export function ReviewStep(props: ReviewStepProps) {
               <span className="apx8rv-micro">Fornecedor de motor</span>
               <span className="apx8rv-valor">{engine.nome}</span>
             </div>
+            <button
+              type="button"
+              className="apx8rv-editar apx8rv-editar--inline"
+              onClick={() => onEditar(ETAPAS.motores)}
+            >
+              <Pencil className="w-3 h-3" aria-hidden="true" /> Editar motores
+            </button>
           </div>
         )}
         <ul className="apx8rv-pilotos">
@@ -311,6 +340,15 @@ export function ReviewStep(props: ReviewStepProps) {
               {d?.pais && <span className="apx8rv-micro">{d.pais}</span>}
             </li>
           ))}
+          <li className="apx8rv-pilotos-acoes">
+            <button
+              type="button"
+              className="apx8rv-editar apx8rv-editar--inline"
+              onClick={() => onEditar(ETAPAS.escalacoes)}
+            >
+              <Pencil className="w-3 h-3" aria-hidden="true" /> Editar escalações
+            </button>
+          </li>
         </ul>
       </div>
     </div>
@@ -334,17 +372,32 @@ export function ReviewStep(props: ReviewStepProps) {
         <span className="apx8rv-ind-num">{fornecedores.size}</span>
         <span className="apx8rv-ind-rotulo">Fornecedores de motor</span>
       </div>
+      {nomesFornecedores.length > 0 && (
+        <p className="apx8rv-ind-lista">{nomesFornecedores.join(' · ')}</p>
+      )}
+      <div className="apx8rv-ind-sep" aria-hidden="true" />
       {challengerEnabled ? (
-        <div className="apx8rv-ind apx8rv-ind--ch">
-          <span className="apx8rv-ind-num">{selectedChallengerTeamIds.length}</span>
-          <span className="apx8rv-ind-rotulo">Equipes na Challenger</span>
-        </div>
+        <>
+          <div className="apx8rv-ind apx8rv-ind--ch">
+            <span className="apx8rv-ind-num">{selectedChallengerTeamIds.length}</span>
+            <span className="apx8rv-ind-rotulo">Equipes na Challenger</span>
+          </div>
+          <div className="apx8rv-ind apx8rv-ind--ch">
+            <span className="apx8rv-ind-num">{selectedChallengerTeamIds.length * 2}</span>
+            <span className="apx8rv-ind-rotulo">Pilotos titulares</span>
+          </div>
+          <div className="apx8rv-ind apx8rv-ind--ch">
+            <span className="apx8rv-ind-num">{etapasChallenger}</span>
+            <span className="apx8rv-ind-rotulo">Etapas da Challenger</span>
+          </div>
+        </>
       ) : (
         <div className="apx8rv-ind apx8rv-ind--neutro">
           <span className="apx8rv-ind-num">—</span>
           <span className="apx8rv-ind-rotulo">Challenger fora desta carreira</span>
         </div>
       )}
+      <div className="apx8rv-ind-sep" aria-hidden="true" />
       {legendsEnabled ? (
         <div className="apx8rv-ind apx8rv-ind--lendas">
           <span className="apx8rv-ind-num">{selectedLegendIds.length}</span>
@@ -372,7 +425,7 @@ export function ReviewStep(props: ReviewStepProps) {
         </div>
         {challengerEnabled && (
           <div className="apx8rv-ind apx8rv-ind--ch">
-            <span className="apx8rv-ind-num">{rounds.filter((r) => r.round % 2 === 0).length}</span>
+            <span className="apx8rv-ind-num">{etapasChallenger}</span>
             <span className="apx8rv-ind-rotulo">Etapas Challenger</span>
           </div>
         )}
@@ -429,9 +482,11 @@ export function ReviewStep(props: ReviewStepProps) {
       <div className="apx8rv-reg-tabela" aria-label="Pontuação das Sprints">
         <span className="apx8rv-micro">Pontuação das Sprints</span>
         <div className="apx8rv-pontos">
-          {sprintPoints.map((p, i) => (
-            <CelulaPonto key={i} pos={i + 1} pts={p} />
-          ))}
+          {sprintPoints.length > 0 ? (
+            sprintPoints.map((p, i) => <CelulaPonto key={i} pos={i + 1} pts={p} />)
+          ) : (
+            <span className="apx8rv-micro">Sem pontuação de Sprint configurada</span>
+          )}
         </div>
       </div>
       <details className="apx8rv-complementar">
@@ -465,9 +520,6 @@ export function ReviewStep(props: ReviewStepProps) {
         <section className="apx8rv-bloco apx8rv-bloco--equipe" aria-label="Sua carreira e equipe">
           <header className="apx8rv-cab">
             <h2>Sua carreira e equipe</h2>
-            <button type="button" className="apx8rv-editar" onClick={() => onEditar(ETAPAS.equipe)}>
-              <Pencil className="w-3.5 h-3.5" aria-hidden="true" /> Editar equipe
-            </button>
           </header>
           {conteudoEquipe}
         </section>

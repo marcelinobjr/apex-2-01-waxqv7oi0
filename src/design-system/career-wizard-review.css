@@ -1,0 +1,684 @@
+/* ============================================================
+   APEX201-REDESIGN-REVISAO — Etapa 8: Central de Confirmação
+   Escopo exclusivo: .apx8rv-* (ReviewStep.tsx).
+   Tema escuro premium, ciano nos comandos, transparente moderado.
+   ============================================================ */
+
+.apx8rv {
+  --apx8rv-borda: rgba(255, 255, 255, 0.12);
+  --apx8rv-fundo: rgba(8, 18, 26, 0.55);
+  --apx8rv-fundo2: rgba(8, 18, 26, 0.78);
+  --apx8rv-ciano: #22d3ee;
+  --apx8rv-ciano-escuro: #0891b2;
+  --apx8rv-ouro: #fbbf24;
+  --apx8rv-vermelho: #f87171;
+  color: #e7f1f5;
+}
+
+/* ---------- Badges reusados do padrão da etapa 5 ---------- */
+.apx8badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.apx8badge--ciano {
+  background: rgba(34, 211, 238, 0.16);
+  color: var(--apx8rv-ciano);
+  border: 1px solid rgba(34, 211, 238, 0.4);
+}
+.apx8badge--ouro {
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--apx8rv-ouro);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+}
+
+/* ---------- Blocos ---------- */
+.apx8rv-bloco {
+  background: var(--apx8rv-fundo);
+  border: 1px solid var(--apx8rv-borda);
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+.apx8rv-bloco--equipe {
+  background: var(--apx8rv-fundo2);
+  border-color: rgba(34, 211, 238, 0.28);
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.06),
+    0 8px 28px rgba(0, 0, 0, 0.35);
+}
+.apx8rv-bloco--alerta {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: rgba(80, 10, 10, 0.35);
+}
+.apx8rv-bloco--ok {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(6, 46, 36, 0.4);
+  color: #6ee7b7;
+  font-size: 13px;
+}
+.apx8rv-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.apx8rv-cab h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+}
+.apx8rv-cab h2::after {
+  content: '';
+  display: block;
+  width: 34px;
+  height: 2px;
+  margin-top: 4px;
+  background: linear-gradient(90deg, var(--apx8rv-ciano-escuro), var(--apx8rv-ciano));
+  border-radius: 2px;
+}
+
+/* ---------- Tipografia utilitária ---------- */
+.apx8rv-micro {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(231, 241, 245, 0.55);
+}
+.apx8rv-valor {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+}
+.apx8rv-nome {
+  margin: 0 0 2px;
+  font-size: 22px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1.2;
+}
+.apx8rv-temporada {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: rgba(231, 241, 245, 0.6);
+}
+
+/* ---------- Comandos de edição (discretos) ---------- */
+.apx8rv-editar {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  background: rgba(34, 211, 238, 0.08);
+  color: var(--apx8rv-ciano);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+  white-space: nowrap;
+}
+.apx8rv-editar:hover {
+  background: rgba(34, 211, 238, 0.16);
+  border-color: rgba(34, 211, 238, 0.6);
+}
+.apx8rv-editar:focus-visible {
+  outline: 2px solid var(--apx8rv-ciano);
+  outline-offset: 2px;
+}
+.apx8rv-editar--inline {
+  padding: 3px 9px;
+  font-size: 11px;
+}
+
+/* ---------- Bloco 1 — equipe ---------- */
+.apx8rv-equipe-grid {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(240px, 380px) minmax(240px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.apx8rv-equipe-fig {
+  margin: 0;
+}
+.apx8rv-carro {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  object-position: center;
+  background: rgba(4, 12, 18, 0.6);
+  border: 1px solid var(--apx8rv-borda);
+  border-radius: 10px;
+  padding: 8px;
+}
+.apx8rv-equipe-fig figcaption {
+  margin-top: 6px;
+  text-align: center;
+}
+.apx8rv-emblema {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.apx8rv-emblema--motor {
+  width: 32px;
+  height: 32px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 3px;
+}
+.apx8rv-linha-equipe {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.apx8rv-linha-equipe > div {
+  flex: 1;
+  min-width: 0;
+}
+.apx8rv-retrato {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 50%;
+  border: 1px solid var(--apx8rv-borda);
+  flex-shrink: 0;
+}
+/* APEX-PORTRAIT-01: gestor em moldura retangular, rosto para cima */
+.apx8rv-retrato--gestor {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+}
+.apx8rv-retrato--fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(34, 211, 238, 0.1);
+  color: var(--apx8rv-ciano);
+  font-size: 14px;
+  font-weight: 700;
+}
+.apx8rv-gestor {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.apx8rv-pilotos {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.apx8rv-piloto {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.apx8rv-piloto-nome {
+  flex: 1;
+  min-width: 0;
+}
+.apx8rv-pilotos-acoes {
+  margin-top: 2px;
+}
+
+/* ---------- Bloco 2 — universo / indicadores ---------- */
+.apx8rv-indicadores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: stretch;
+}
+.apx8rv-ind {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 108px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--apx8rv-borda);
+  background: rgba(4, 12, 18, 0.5);
+}
+.apx8rv-ind-num {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.apx8rv-ind-rotulo {
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(231, 241, 245, 0.55);
+}
+/* F1 = vermelho; Challenger = dourado; nunca misturados */
+.apx8rv-ind--f1 {
+  border-color: rgba(248, 113, 113, 0.35);
+}
+.apx8rv-ind--f1 .apx8rv-ind-num {
+  color: var(--apx8rv-vermelho);
+}
+.apx8rv-ind--ch {
+  border-color: rgba(251, 191, 36, 0.38);
+}
+.apx8rv-ind--ch .apx8rv-ind-num {
+  color: var(--apx8rv-ouro);
+}
+.apx8rv-ind--lendas .apx8rv-ind-num {
+  color: var(--apx8rv-ciano);
+}
+.apx8rv-ind--lendas {
+  border-color: rgba(34, 211, 238, 0.35);
+}
+.apx8rv-ind--neutro {
+  opacity: 0.75;
+}
+.apx8rv-ind-lista {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: rgba(231, 241, 245, 0.6);
+}
+.apx8rv-ind-sep {
+  flex-basis: 100%;
+  height: 1px;
+  background: var(--apx8rv-borda);
+  margin: 2px 0;
+}
+
+/* ---------- Bloco 3 — calendário ---------- */
+.apx8rv-cal-contagens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.apx8rv-cal-abertura {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.apx8rv-cal-fig {
+  margin: 0;
+  flex: 1 1 180px;
+  max-width: 260px;
+}
+.apx8rv-cal-foto {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--apx8rv-borda);
+  background: rgba(4, 12, 18, 0.6);
+}
+.apx8rv-cal-foto--fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: rgba(231, 241, 245, 0.45);
+}
+.apx8rv-cal-fig figcaption {
+  margin-top: 6px;
+}
+.apx8rv-btn-secundario {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  background: rgba(34, 211, 238, 0.08);
+  color: var(--apx8rv-ciano);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.apx8rv-btn-secundario:hover {
+  background: rgba(34, 211, 238, 0.16);
+}
+.apx8rv-btn-secundario:focus-visible {
+  outline: 2px solid var(--apx8rv-ciano);
+  outline-offset: 2px;
+}
+
+/* ---------- Bloco 4 — regulamento ---------- */
+.apx8rv-reg {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.apx8rv-pontos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.apx8rv-ponto {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--apx8rv-borda);
+  background: rgba(4, 12, 18, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+.apx8rv-ponto-pos {
+  font-size: 10px;
+  color: rgba(231, 241, 245, 0.55);
+  min-width: 20px;
+}
+.apx8rv-ponto-pts {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+.apx8rv-complementar summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--apx8rv-ciano);
+  padding: 6px 0;
+}
+.apx8rv-complementar summary:focus-visible {
+  outline: 2px solid var(--apx8rv-ciano);
+  outline-offset: 2px;
+}
+.apx8rv-comp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+/* ---------- Alerta de inconsistências ---------- */
+.apx8rv-alerta-titulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--apx8rv-vermelho);
+  margin-bottom: 8px;
+}
+.apx8rv-alerta-lista {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.apx8rv-alerta-lista button {
+  color: var(--apx8rv-ciano);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 12.5px;
+}
+.apx8rv-alerta-lista button:focus-visible {
+  outline: 2px solid var(--apx8rv-ciano);
+  outline-offset: 2px;
+}
+
+/* ---------- Mobile: painéis expansíveis ---------- */
+.apx8rv-mobile {
+  display: none;
+}
+.apx8rv-painel {
+  border: 1px solid var(--apx8rv-borda);
+  border-radius: 12px;
+  background: var(--apx8rv-fundo2);
+  margin-bottom: 10px;
+  overflow: hidden;
+}
+.apx8rv-painel--f1 {
+  border-color: rgba(248, 113, 113, 0.35);
+}
+.apx8rv-painel--ciano {
+  border-color: rgba(34, 211, 238, 0.4);
+}
+.apx8rv-painel--neutro {
+  border-color: var(--apx8rv-borda);
+}
+.apx8rv-painel-cab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 14px;
+  background: none;
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  text-align: left;
+  min-height: 44px; /* toque confortável */
+}
+.apx8rv-painel-cab:focus-visible {
+  outline: 2px solid var(--apx8rv-ciano);
+  outline-offset: -2px;
+}
+.apx8rv-painel-titulo {
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.apx8rv-painel-resumo {
+  flex: 1;
+  font-size: 11px;
+  color: rgba(231, 241, 245, 0.55);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.apx8rv-painel-seta {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+  color: rgba(231, 241, 245, 0.6);
+}
+.apx8rv-painel-seta--up {
+  transform: rotate(180deg);
+}
+.apx8rv-painel-corpo {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--apx8rv-borda);
+  padding-top: 12px;
+}
+.apx8rv-painel-corpo .apx8rv-equipe-grid {
+  grid-template-columns: 1fr;
+}
+.apx8rv-painel-corpo .apx8rv-ind {
+  min-width: calc(50% - 5px);
+}
+.apx8rv-painel-corpo .apx8rv-cal-fig {
+  max-width: 100%;
+}
+.apx8rv-mob-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(34, 211, 238, 0.3);
+  background: var(--apx8rv-fundo2);
+  margin-bottom: 10px;
+}
+.apx8rv-mob-nome {
+  font-size: 16px;
+  margin-bottom: 2px;
+}
+
+/* ---------- Modal de calendário completo ---------- */
+.apx8rv-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(2, 8, 12, 0.78);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.apx8rv-modal {
+  width: 100%;
+  max-width: 560px;
+  max-height: min(78dvh, 640px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  background: #0a141c;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+}
+.apx8rv-modal:focus-visible {
+  outline: 2px solid var(--apx8rv-ciano);
+  outline-offset: 2px;
+}
+.apx8rv-modal-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--apx8rv-borda);
+}
+.apx8rv-modal-cab h3 {
+  margin: 0;
+  font-size: 15px;
+  color: #fff;
+}
+.apx8rv-fechar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--apx8rv-borda);
+  background: none;
+  color: rgba(231, 241, 245, 0.7);
+  cursor: pointer;
+}
+.apx8rv-fechar:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.apx8rv-fechar:focus-visible {
+  outline: 2px solid var(--apx8rv-ciano);
+  outline-offset: 2px;
+}
+.apx8rv-modal-corpo {
+  overflow-y: auto;
+  padding: 10px 16px 16px;
+  overscroll-behavior: contain;
+}
+.apx8rv-modal-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.apx8rv-modal-linha {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+}
+.apx8rv-modal-linha:last-child {
+  border-bottom: none;
+}
+.apx8rv-modal-num {
+  min-width: 26px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--apx8rv-ciano);
+  font-variant-numeric: tabular-nums;
+}
+.apx8rv-modal-nome {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #e7f1f5;
+}
+
+/* ---------- Responsivo ---------- */
+@media (max-width: 1023px) {
+  .apx8rv-desktop {
+    display: none;
+  }
+  .apx8rv-mobile {
+    display: block;
+  }
+}
+@media (min-width: 1024px) {
+  .apx8rv-desktop {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .apx8rv-desktop .apx8rv-bloco {
+    margin-bottom: 0;
+  }
+}
+/* Telas muito estreitas: indicadores em coluna única, sem rolagem horizontal */
+@media (max-width: 360px) {
+  .apx8rv-painel-corpo .apx8rv-ind {
+    min-width: 100%;
+  }
+  .apx8rv-ponto {
+    padding: 3px 6px;
+  }
+}
+/* Movimento reduzido: sem transições */
+@media (prefers-reduced-motion: reduce) {
+  .apx8rv-painel-seta,
+  .apx8rv-editar,
+  .apx8rv-btn-secundario {
+    transition: none;
+  }
+}

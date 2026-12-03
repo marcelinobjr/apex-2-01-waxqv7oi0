@@ -25,6 +25,10 @@ import './design-system/careers.css'
  * CustomCareerWizard, escopados em .apx5cal/.apx-ds-overlay; importado por
  * último para só valer dentro desse escopo. */
 import './design-system/career-wizard-calendar.css'
+/* APEX201-REDESIGN-REVISAO — estilos da etapa 8 (Revisão / Central de
+ * Confirmação) do CustomCareerWizard, escopados em .apx8rv-*; importado por
+ * último para só valer dentro desse escopo. */
+import './design-system/career-wizard-review.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador
