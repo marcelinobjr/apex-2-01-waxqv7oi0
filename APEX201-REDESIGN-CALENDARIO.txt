@@ -1,0 +1,113 @@
+APEX201-REDESIGN-CALENDARIO — RELATÓRIO DE ENTREGA
+====================================================
+
+Data: 03/12/2026
+Tarefa: Conclusão do redesign da ETAPA 5 (Calendário da Carreira Personalizada, /carreira/personalizada) — intervenção exclusivamente visual/de interface.
+
+ESTADO INICIAL
+--------------
+v0.0.116 (f46147b) commitada com QA vermelho: build quebrado por corpo órfão
+da antiga etapa 5 dentro do CustomCareerWizard.tsx (JSX sem elemento pai,
+linhas ~688–923) e por comentário de cabeçalho com "*/" embutido no
+CalendarStep.tsx ("classes .apx5cal-*/.apx5cat-*…"), que fechava o bloco de
+comentário na linha 5 e derrubava lint/tsc/build. O preview servia o build
+anterior; o app estava inutilizável.
+
+CORREÇÕES DE ESTADO (v0.0.117, commit 1274497)
+----------------------------------------------
+1. src/pages/CustomCareerWizard.tsx — removido o corpo órfão da antiga etapa 5
+   (o bloco já substituído por <CalendarStep/>); wizard ficou com as 8 etapas
+   exatamente uma vez. Import do CalendarStep já existia. Removidas importações
+   que ficaram sem uso (Trash2, Plus, activeCircuits, Badge).
+2. src/components/career/CalendarStep.tsx — corrigido o comentário de
+   cabeçalho com "*/" embutido (causa real do build vermelho). Nota: o erro
+   relatado como "linha 915 do CustomCareerWizard" era consequência do corpo
+   órfão; o erro primário do CalendarStep só apareceu depois que o primeiro
+   foi corrigido.
+3. src/main.tsx — import ESM de src/design-system/career-wizard-calendar.css
+   após careers.css (padrão dos outros CSS do redesign), escopado em
+   .apx5cal/.apx-ds-overlay.
+4. src/components/career/EngineMarketPanel.tsx — verificado: a linha 399
+   (`pendente.teamId`) já tipa corretamente (a união discrimina por `tipo` e
+   o narrowing cobre o acesso). Nenhuma alteração necessária — não houve erro
+   de typecheck neste arquivo no QA executado.
+
+AJUSTE FINAL (v0.0.118)
+-----------------------
+5. src/components/career/CalendarStep.tsx — o nome do circuito na lista do
+   calendário virou botão que abre a ficha individual (CircuitDossier),
+   atendendo ao requisito "ficha abre do catálogo E do calendário". Antes, a
+   ficha só abria do catálogo.
+6. src/design-system/career-wizard-calendar.css — estilo do botão de nome
+   (button.apx5cal-nome--link): sem alteração visual de texto, hover ciano com
+   sublinhado e focus-visible visível (acessibilidade), dentro do escopo
+   .apx5cal.
+
+O QUE A ETAPA 5 ENTREGA
+-----------------------
+- Abas internas (não são etapas do wizard): Calendário | Sprints | Extras,
+  com contadores (etapas, sprints).
+- Aba Calendário: coluna esquerda com o calendário na ordem do jogador
+  (subir/descer/remover, Restaurar 2026, Limpar, contador "X etapas · Y com
+  Sprint · sem limite de etapas") e coluna direita com catálogo dos circuitos
+  ATIVOS (busca por nome/país/tipo, foto oficial, traçado, Adicionar).
+- Sprints vinculadas ao ID do circuito (estado sprintCircuitIds +
+  toggleSprintCircuit do wizard) — ao reordenar, a Sprint acompanha o
+  circuito, não a posição. Sem limite de 24 etapas.
+- Aba Sprints: resumo + grade de cartões para marcar Sprint por circuito
+  (com traçado, alto contraste — APEX-CIRCUIT-CONTRAST-01).
+- Aba Extras: APEX Challenger (chave + grid de equipes com emblemas oficiais
+  assets.emblem, exclusividade F1/Challenger preservada) e Pilotos Lendários
+  (chave + grid de pilotos, mesmos estados do wizard).
+- Ficha individual (CircuitDossier): foto oficial 16:9 de circuitos_imagens/
+  (mapeamento CIR-XXXX → arquivo em src/data/circuitCalendarData.ts, repo
+  oficial da 2.01 — APEX-ASSET-CANON-01), campos técnicos reais do catálogo,
+  traçado original como elemento independente, história do
+  historico_circuitos.csv, dados complementares. Desktop: modal centralizado
+  com foco no painel, fechamento por Escape e devolução de foco. Mobile
+  (≤767px): bottom sheet; na aba Calendário há seletor secundário
+  "Selecionados | Catálogo".
+- Mobile: mensagens e UI 100% em pt-BR com terminologia APEX. Sem inscrições
+  das pranchas. Sem imagens de IA.
+
+MÍNIMO DE LÓGICA: nenhum estado novo foi criado. CalendarStep consome
+exatamente os estados existentes do wizard (selectedCircuitIds,
+sprintCircuitIds, challengerEnabled, selectedChallengerTeamIds,
+legendsEnabled, selectedLegendIds, selectedTeams) e os mesmos setters
+(setSelectedCircuitIds, toggleSprintCircuit etc.) via props. A validação
+continua sendo calendarCheck/buildRoundsFromCircuitIds/validateCalendarConfiguration
+do wizard; etapas 1–4 e 6–8 intocadas.
+
+TESTES EXECUTADOS
+-----------------
+- run_qa completo (4 ciclos no total; 2 após a última escrita): oxlint,
+  tsc --noEmit (tsconfig.app.json) e build de desenvolvimento — todos VERDES
+  na v0.0.117 e novamente na v0.0.118.
+- Suíte de testes automatizados do projeto: NÃO executada pela plataforma
+  (o run_qa informa que este ambiente não roda a suíte do projeto).
+- Verificação de dados: mapeamento CIR-0001→01-Australia.jpg … CIR-0043→43-
+  Sochi.jpg conferido em circuitCalendarData.ts; histórico dos 43 circuitos
+  presente (ficha usa estado neutro quando não há registro).
+
+LIMITAÇÕES / NÃO COMPROVADO NESTE AMBIENTE
+------------------------------------------
+- Comportamento em execução real (cliques, abas, bottom sheet em 390×844 e
+  360×800, ausência de overflow) não foi reproduzido por testes automatizados
+  aqui — o QA cobre lint, typecheck e build. Recomenda-se validar os pontos
+  de aceite no preview: abas, adicionar/remover/reordenar com Sprint
+  preservada, ficha a partir do catálogo e do calendário, Restaurar 2026 /
+  Limpar / contadores, e layouts móveis.
+- As fotos dos circuitos são carregadas do GitHub oficial
+  (marcelinobjr/apex-2-01-waxqv7oi0, pasta circuitos_imagens/); sem rede, a
+  ficha e o catálogo exibem o estado neutro "Foto indisponível" (comportamento
+  tratado, não erro).
+- Uma rodada anterior registrou 404 ao navegar na pasta circuitos_imagens/ via
+  web; os caminhos dos arquivos individuais seguem o padrão do repo e a UI
+  trata falha de imagem graciosamente.
+
+VERSÕES
+-------
+- v0.0.117 (1274497): correção de estado — wizard + CalendarStep compilando,
+  CSS importado no main.tsx. QA verde.
+- v0.0.118 (este commit): ficha do circuito também a partir do calendário +
+  estilo do link. QA verde.

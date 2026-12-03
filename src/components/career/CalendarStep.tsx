@@ -299,7 +299,15 @@ export function CalendarStep({
                     <li key={r.circuit_id} className="apx5cal-linha">
                       <span className="apx5cal-num">{idx + 1}</span>
                       <CountryFlag codigo={r.country_code} width={16} />
-                      <span className="apx5cal-nome">{r.track_name}</span>
+                      <button
+                        type="button"
+                        className="apx5cal-nome apx5cal-nome--link"
+                        onClick={() => setFichaId(r.circuit_id)}
+                        aria-label={`Abrir ficha do circuito ${r.track_name}`}
+                        title="Abrir ficha do circuito"
+                      >
+                        {r.track_name}
+                      </button>
                       {sprintCircuitIds.includes(r.circuit_id) && (
                         <span className="apx5badge apx5badge--ciano">Sprint</span>
                       )}
@@ -416,7 +424,15 @@ export function CalendarStep({
                   <li key={r.circuit_id} className="apx5cal-linha">
                     <span className="apx5cal-num">{idx + 1}</span>
                     <CountryFlag codigo={r.country_code} width={16} />
-                    <span className="apx5cal-nome">{r.track_name}</span>
+                    <button
+                      type="button"
+                      className="apx5cal-nome apx5cal-nome--link"
+                      onClick={() => setFichaId(r.circuit_id)}
+                      aria-label={`Abrir ficha do circuito ${r.track_name}`}
+                      title="Abrir ficha do circuito"
+                    >
+                      {r.track_name}
+                    </button>
                     {sprintCircuitIds.includes(r.circuit_id) && (
                       <span className="apx5badge apx5badge--ciano">Sprint</span>
                     )}
