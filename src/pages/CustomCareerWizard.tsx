@@ -661,30 +661,30 @@ export default function CustomCareerWizard() {
         )}
 
         {step === 5 && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <p className="text-sm">
-                <span className="font-semibold">{rounds.length}</span> etapas selecionadas ·{' '}
-                <span className="font-semibold">
-                  {rounds.filter((r) => sprintCircuitIds.includes(r.circuit_id)).length}
-                </span>{' '}
-                com Sprint
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setSelectedCircuitIds([...CALENDAR_2026_ROUNDS])}
-                >
-                  Restaurar 2026
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => setSelectedCircuitIds([])}>
-                  Limpar
-                </Button>
-              </div>
-            </div>
+          <CalendarStep
+            rounds={rounds}
+            selectedCircuitIds={selectedCircuitIds}
+            setSelectedCircuitIds={setSelectedCircuitIds}
+            sprintCircuitIds={sprintCircuitIds}
+            toggleSprintCircuit={toggleSprintCircuit}
+            calendarCheck={calendarCheck}
+            challengerEnabled={challengerEnabled}
+            setChallengerEnabled={setChallengerEnabled}
+            selectedChallengerTeamIds={selectedChallengerTeamIds}
+            setSelectedChallengerTeamIds={setSelectedChallengerTeamIds}
+            legendsEnabled={legendsEnabled}
+            setLegendsEnabled={setLegendsEnabled}
+            selectedLegendIds={selectedLegendIds}
+            setSelectedLegendIds={setSelectedLegendIds}
+            selectedTeams={selectedTeams}
+            setSelectedTeams={setSelectedTeams}
+            legendOptions={LEGEND_DRIVER_IDS.map((id) => drivers.find((d) => d.id === id))
+              .filter((d): d is (typeof drivers)[number] => Boolean(d))
+              .map((d) => ({ id: d.id, nome: d.nome }))}
+          />
+        )}
 
-            {/* Calendário escolhido: ordem = ordem da lista, com reordenação. */}
+
             <div className="rounded-lg border border-border/40 divide-y divide-border/20 max-h-[260px] overflow-y-auto">
               {rounds.length === 0 && (
                 <div className="p-3 text-xs text-muted-foreground">
