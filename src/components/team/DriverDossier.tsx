@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { bandeiraIso } from './dossierHelpers'
+import { bandeiraIso } from './dossierTypes'
 import type { DossierDriverData } from './dossierTypes'
 
 /**
@@ -109,7 +109,7 @@ export default function DriverDossier({ dados, onClose }: DriverDossierProps) {
             </div>
             <div className="apx-dossier__resumo-item">
               <dt>Equipe atual</dt>
-              <dd className="apx-dossier__equipe-atuall">
+              <dd className="apx-dossier__equipe-atual">
                 {dados.emblemaEquipe && (
                   <img
                     src={dados.emblemaEquipe}

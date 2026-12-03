@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { bandeiraIso } from './dossierHelpers'
+import { bandeiraIso } from './dossierTypes'
 import type { DossierDriverLine, DossierTeamData } from './dossierTypes'
 
 /**
