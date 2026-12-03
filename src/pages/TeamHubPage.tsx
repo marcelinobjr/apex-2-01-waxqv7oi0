@@ -21,6 +21,11 @@ import {
   RDProjectRecord,
 } from '@/services/teamManagement'
 import { driverMarketService, DriverContractRecord } from '@/services/driverMarketService'
+import { driverMoraleService, intentLabel } from '@/services/driverMoraleService'
+import type { DriverMorale } from '@/services/driverMoraleService'
+import { detectRecoverableSession } from '@/services/seasonEventResultsService'
+import { canonicalDriversRawData } from '@/data/driversData'
+import { pb } from '@/lib/pocketbase/client'
 import { teams, engines, circuits, findCanonicalDriver } from '@/data/game'
 import { assets, DRIVER_PORTRAIT_PLACEHOLDER } from '@/lib/assets'
 import { assetsResolver, TEAM_PLACEHOLDER } from '@/services/assetsResolver'
@@ -110,6 +115,8 @@ export function TeamHubPage() {
   const [components, setComponents] = useState<CarComponentRecord[]>([])
   const [rdProjects, setRdProjects] = useState<RDProjectRecord[]>([])
   const [contracts, setContracts] = useState<DriverContractRecord[]>([])
+  const [moraleBoard, setMoraleBoard] = useState<DriverMorale[]>([])
+  const [condicaoPorCarro, setCondicaoPorCarro] = useState<Map<string, number>>(new Map())
   const [loading, setLoading] = useState(true)
   const [dossierEquipeAberta, setDossierEquipeAberta] = useState(false)
   const [dossierPilotoId, setDossierPilotoId] = useState<string | null>(null)
@@ -135,8 +142,78 @@ export function TeamHubPage() {
       const comps = await teamManagementService.getCarComponents(activeCareer.id)
       setComponents(comps)
 
+      // Condição média dos componentes instalados, por carro (car_index 1/2) —
+      // mesma fonte usada pela página Carro; falha é não bloqueante.
+      try {
+        const mapa = new Map<string, number>()
+        for (const idx of [1, 2]) {
+          const doCarro = comps.filter(
+            (c) => c.is_installed && Number(c.car_index) === idx && c.condition_pct != null,
+          )
+          if (doCarro.length > 0) {
+            const media =
+              doCarro.reduce((acc, c) => acc + (Number(c.condition_pct) || 0), 0) / doCarro.length
+            mapa.set(String(idx), media)
+          }
+        }
+        setCondicaoPorCarro(mapa)
+      } catch (condErr) {
+        console.warn('[APEX201-UX-02] não foi possível calcular a condição por carro:', condErr)
+      }
+
       const projs = await teamManagementService.getRDProjects(activeCareer.id)
       setRdProjects(projs)
+
+      // DRIVER-MORALE-UI: painel de moral dos pilotos — é calculado pela mesma
+      // via que a página /equipe/pilotos (computeMoraleBoard com standings
+      // oficiais); a falha é não bloqueante e o painel fica "Indisponível".
+      try {
+        const seasonRec = await pb
+          .collection('seasons')
+          .getFirstListItem<{ drivers_standings?: unknown[] }>(
+            `career_id = "${activeCareer.id}" && year = ${activeCareer.current_year}`,
+          )
+        const standings = (
+          (seasonRec?.drivers_standings || []) as Array<{
+            driverId?: string
+            driverName?: string
+            points?: number
+            teamId?: string
+          }>
+        ).map((d) => ({
+          driverId: String(d.driverId || ''),
+          driverName: d.driverName,
+          points: Number(d.points) || 0,
+          teamId: String(d.teamId || ''),
+        }))
+        const ano = Number(activeCareer.current_year) || 2026
+        const vigentes = (await driverMarketService.listContracts(activeCareer.id)).filter(
+          (ct) =>
+            ct.team_id === activeCareer.managed_team_id &&
+            ct.contract_status === 'ACTIVE' &&
+            Number(ct.start_season) <= ano &&
+            Number(ct.end_season) >= ano,
+        )
+        const board = driverMoraleService.computeMoraleBoard({
+          career: activeCareer,
+          seasonYear: ano,
+          teamMorale: Number((activeState as { team_morale?: number }).team_morale) || 0,
+          contracts: vigentes.map((ct) => ({
+            driver_id: ct.driver_id,
+            team_id: ct.team_id,
+            role: ct.role,
+            salary_annual: ct.salary_annual,
+            end_season: ct.end_season,
+            start_season: ct.start_season,
+          })),
+          standings,
+          teamId: activeCareer.managed_team_id,
+        })
+        setMoraleBoard(board)
+      } catch (moraleErr) {
+        console.warn('[APEX201-UX-02] não foi possível calcular a moral dos pilotos:', moraleErr)
+        setMoraleBoard([])
+      }
 
       try {
         const cList = await driverMarketService.listContracts(activeCareer.id)
@@ -296,10 +373,19 @@ export function TeamHubPage() {
   const plano = (user as unknown as { plan?: string } | undefined)?.plan
   const planoPremium = !!plano && plano.toLowerCase() === 'premium'
 
-  const statusEvento = String(currentEvent?.status ?? '')
-  const rotuloAcao = statusEvento.toUpperCase().includes('PROGRESS')
-    ? 'Continuar Fim de Semana'
-    : 'Iniciar Fim de Semana'
+  // Rótulo real: o modelo de evento só conhece SCHEDULED | COMPLETED | RECOVERABLE.
+  // "Continuar" existe quando há sessão EM ANDAMENTO detectável — checkpoint de
+  // corrida/sprint válido (WE-STATE-PERSIST-01) ou fim de semana já iniciado
+  // (weekendProgress além do briefing). Mesma leitura que o Hub do Fim de
+  // Semana usa; nenhuma mudança de navegação ou fluxo — só o rótulo.
+  const fimDeSemanaEmAndamento = (() => {
+    if (!currentEvent || currentEvent.status === 'COMPLETED') return false
+    if (detectRecoverableSession(currentEvent, career)) return true
+    const stage = ((currentEvent.results || {}) as { weekendProgress?: { currentStage?: string } })
+      .weekendProgress?.currentStage
+    return !!stage && stage !== 'BRIEFING'
+  })()
+  const rotuloAcao = fimDeSemanaEmAndamento ? 'Continuar Fim de Semana' : 'Iniciar Fim de Semana'
   const formatoFds =
     (currentEvent as unknown as { format?: string; weekend_format?: string } | undefined)?.format ??
     (currentEvent as unknown as { weekend_format?: string } | undefined)?.weekend_format
@@ -474,6 +560,45 @@ export function TeamHubPage() {
       titulo: 'Contrato próximo do vencimento',
       detalhe: `${nome} — vigência até ${c.end_season}`,
       irPara: '/equipe/pilotos',
+    })
+  }
+  // PU a revisar: unidades instaladas por carro com condição abaixo do corte
+  // usado na página Carro (40%).
+  const pusCriticas = components.filter(
+    (c) => c.component_type === 'engine' && c.is_installed && c.condition_pct < 40,
+  )
+  if (pusCriticas.length > 0) {
+    alertas.push({
+      severidade: 'critical',
+      titulo: 'Unidade de Potência a revisar',
+      detalhe: `${pusCriticas.length} PU(s) instalada(s) abaixo de 40% de condição`,
+      irPara: '/equipe/carro',
+    })
+  }
+  // P&D: projeto(s) concluído(s) aguardando leitura do resultado.
+  const projetosConcluidos = rdProjects.filter((p) => p.status === 'COMPLETED')
+  if (projetosConcluidos.length > 0) {
+    alertas.push({
+      severidade: 'info',
+      titulo: 'Projeto de P&D concluído',
+      detalhe:
+        projetosConcluidos.length === 1
+          ? `${projetosConcluidos[0].name} está pronto para avaliação`
+          : `${projetosConcluidos.length} projetos concluídos aguardam avaliação`,
+      irPara: '/equipe/projetos',
+    })
+  }
+  // Pendência financeira: dívidas do ledger ainda não liquidadas.
+  const dividasAbertas = (state.contracts_ledger?.debts ?? []).filter(
+    (d) => d.status !== 'PAID' && d.status !== 'SETTLED' && d.remainingDebtUsd > 0,
+  )
+  if (dividasAbertas.length > 0) {
+    const totalDividas = dividasAbertas.reduce((acc, d) => acc + d.remainingDebtUsd, 0)
+    alertas.push({
+      severidade: 'warning',
+      titulo: 'Pendência financeira em aberto',
+      detalhe: `${dividasAbertas.length} obrigação(ões) — saldo devedor de ${fmtMoney(totalDividas)}`,
+      irPara: '/equipe/financas',
     })
   }
 
@@ -766,35 +891,65 @@ export function TeamHubPage() {
           {[
             { rotulo: 'Carro 1', drv: d1, rawId: d1RawId, salario: salaryD1 },
             { rotulo: 'Carro 2', drv: d2, rawId: d2RawId, salario: salaryD2 },
-          ].map((cockpit) => (
-            <button
-              key={cockpit.rotulo}
-              type="button"
-              className="apx2ce-cockpit"
-              onClick={() => cockpit.drv && setDossierPilotoId(cockpit.drv.id)}
-              disabled={!cockpit.drv}
-            >
-              <img
-                className="apx2ce-portrait"
-                src={assetsResolver.driver(cockpit.drv?.id ?? cockpit.rawId)}
-                alt={cockpit.drv ? `Retrato do piloto ${cockpit.drv.nome}` : 'Cockpit sem piloto'}
-                width={56}
-                height={56}
-                onError={(e) => {
-                  e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
-                }}
-              />
-              <span className="apx2ce-cockpit-info">
-                <span className="apx2ce-cockpit-role">{cockpit.rotulo}</span>
-                <span className="apx2ce-cockpit-name">{cockpit.drv?.nome ?? 'Cockpit vazio'}</span>
-                <span className="apx2ce-cockpit-nat">{cockpit.drv?.pais ?? '—'}</span>
-              </span>
-              <span className="apx2ce-cockpit-ovr">
-                {cockpit.drv?.overall ?? '—'}
-                <small>salário {fmtMoney(cockpit.salario)}</small>
-              </span>
-            </button>
-          ))}
+          ].map((cockpit) => {
+            const moral = cockpit.drv
+              ? moraleBoard.find((m) => m.driverId === cockpit.drv!.id)
+              : undefined
+            const condCarro = cockpit.rawId
+              ? condicaoPorCarro.get(String(cockpit.rawId))
+              : undefined
+            return (
+              <button
+                key={cockpit.rotulo}
+                type="button"
+                className="apx2ce-cockpit"
+                onClick={() => cockpit.drv && setDossierPilotoId(cockpit.drv.id)}
+                disabled={!cockpit.drv}
+              >
+                <img
+                  className="apx2ce-portrait"
+                  src={assetsResolver.driver(cockpit.drv?.id ?? cockpit.rawId)}
+                  alt={cockpit.drv ? `Retrato do piloto ${cockpit.drv.nome}` : 'Cockpit sem piloto'}
+                  width={56}
+                  height={56}
+                  onError={(e) => {
+                    e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
+                  }}
+                />
+                <span className="apx2ce-cockpit-info">
+                  <span className="apx2ce-cockpit-role">{cockpit.rotulo}</span>
+                  <span className="apx2ce-cockpit-name">
+                    {cockpit.drv?.nome ?? 'Cockpit vazio'}
+                  </span>
+                  <span className="apx2ce-cockpit-nat">{cockpit.drv?.pais ?? '—'}</span>
+                </span>
+                <span className="apx2ce-cockpit-ovr">
+                  {cockpit.drv?.overall ?? '—'}
+                  <small>salário {fmtMoney(cockpit.salario)}</small>
+                </span>
+                {(moral || condCarro !== undefined) && (
+                  <span className="apx2ce-cockpit-state">
+                    {moral && (
+                      <span
+                        className={`apx2ce-cockpit-state--item apx2ce-moral-${moral.status}`}
+                        title={`Moral: ${moral.score} — ${moral.statusLabel} (intenção: ${intentLabel(moral.intent)})`}
+                      >
+                        {moral.statusLabel}
+                      </span>
+                    )}
+                    {condCarro !== undefined && (
+                      <span
+                        className={`apx2ce-cockpit-state--item apx2ce-cond-${condCarro < 40 ? 'critica' : condCarro < 70 ? 'baixa' : 'ok'}`}
+                        title="Condição do monoposto deste carro"
+                      >
+                        Carro {Math.round(condCarro)}%
+                      </span>
+                    )}
+                  </span>
+                )}
+              </button>
+            )
+          })}
         </section>
 
         {/* ============ (C) Campeonatos ============ */}
@@ -872,6 +1027,28 @@ export function TeamHubPage() {
           <h2 id="apx2ce-alerts-title" className="apx2ce-panel-title">
             Alertas da Equipe
           </h2>
+          {/* DRIVER-MORALE-UI: painel de moral (mesmo cálculo de /equipe/pilotos). */}
+          {moraleBoard.length > 0 && (
+            <div className="apx2ce-morale-list">
+              {moraleBoard.map((m) => {
+                const nome =
+                  findCanonicalDriver(m.driverId)?.nome ??
+                  canonicalDriversRawData.find((d) => d.id === m.driverId)?.name ??
+                  'Piloto'
+                return (
+                  <div
+                    key={m.driverId}
+                    className={`apx2ce-morale apx2ce-moral-${m.status}`}
+                    title={`Moral: ${m.score} — intenção: ${intentLabel(m.intent)}`}
+                  >
+                    <span className="apx2ce-morale-nome">{nome}</span>
+                    <span className="apx2ce-morale-estado">{m.statusLabel}</span>
+                    <span className="apx2ce-morale-score">{m.score}</span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
           {alertas.length === 0 ? (
             <p className="apx2ce-empty">Nenhum alerta operacional no momento.</p>
           ) : (
