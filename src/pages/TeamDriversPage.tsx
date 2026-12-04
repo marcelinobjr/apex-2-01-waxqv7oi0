@@ -1371,7 +1371,7 @@ export function TeamDriversPage() {
                         <img
                           src={assetsResolver.driver(item.driver.id)}
                           alt={item.driver.nome}
-                          className="w-14 h-14 rounded-lg object-cover border border-border/60 bg-black/40 shrink-0 cursor-pointer hover:ring-2 hover:ring-primary transition-all"
+                          className="w-14 h-14 rounded-lg object-cover object-top border border-border/60 bg-black/40 shrink-0 cursor-pointer hover:ring-2 hover:ring-primary transition-all"
                           onError={(e) => {
                             e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
                           }}
