@@ -879,189 +879,220 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
       }
     }
 
+    // 04-B1.1 — Visão derivada do pool por cockpit (somente apresentação:
+    // não altera handlers, custos, validações nem penalidades existentes).
+    const buildCockpitPoolView = (engines: CarComponentRecord[]) => {
+      const installed = engines.find((e) => e.is_installed) || null
+      const bank = engines.filter((e) => !e.is_installed)
+      const usedInTrack = engines.filter((e) => (e.mileage_km || 0) > 0)
+      const bankFresh = bank.filter((e) => (e.mileage_km || 0) === 0).length
+      return { installed, bank, usedInTrack, bankFresh }
+    }
+
+    /* 04-B1.1 — Prancha 04.02: três blocos por cockpit —
+       (1) unidade instalada em destaque, (2) controle regulamentar com a
+       cota EFETIVA da carreira (effectiveQuota, nunca fixa em 4) e
+       (3) banco de unidades disponíveis. Reutiliza renderEngineUnitCard. */
+    const renderCockpitSection = (carNumber: 1 | 2) => {
+      const engines = carNumber === 1 ? enginesCar1 : enginesCar2
+      const pool = buildCockpitPoolView(engines)
+      const driverId = carNumber === 1 ? d1Id : d2Id
+      const driver = carNumber === 1 ? driver1 : driver2
+      const driverName = carNumber === 1 ? driver1Name : driver2Name
+      const driverOv = carNumber === 1 ? driver1?.overall || 80 : driver2?.overall || 75
+      const nextUnit = carNumber === 1 ? nextUnitCar1 : nextUnitCar2
+      const penalty = carNumber === 1 ? penaltyCar1 : penaltyCar2
+      const overQuota = engines.length > effectiveQuota
+
+      return (
+        <section
+          className="apx2car-panel space-y-6"
+          aria-labelledby={`apx2car-pu-cockpit-${carNumber}`}
+        >
+          {/* Cabeçalho do cockpit */}
+          <div
+            id={`apx2car-pu-cockpit-${carNumber}`}
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/30"
+          >
+            <div className="flex items-center gap-4 min-w-0">
+              <img
+                src={assetsResolver.driver(driverId)}
+                alt={driverName}
+                className="w-12 h-12 rounded-xl object-cover object-top border border-border/50 bg-black/40 shadow-md shrink-0"
+                onError={(e) => {
+                  e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
+                }}
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-primary/20 text-primary border border-primary/30">
+                    Carro #{carNumber} · Cockpit Titular
+                  </span>
+                  <span className="text-xs font-mono text-muted-foreground">OV {driverOv}</span>
+                </div>
+                <h3 className="text-xl font-extrabold tracking-tight mt-1 text-foreground truncate">
+                  {driverName}
+                </h3>
+              </div>
+            </div>
+
+            {!readOnly && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleOpenAcquisitionDialog(carNumber)}
+                  disabled={acquiring}
+                  className="text-xs font-mono font-bold whitespace-normal text-left border-amber-500/40 text-amber-300 hover:bg-amber-500/10 hover:text-amber-200 shadow-sm"
+                >
+                  <PlusCircle className="w-3.5 h-3.5 mr-1.5 text-amber-400 shrink-0" />
+                  Solicitar Nova Unidade de Potência (PU #{nextUnit})
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* BLOCO 1 — Unidade de potência instalada (destaque) */}
+          <div className="space-y-3 min-w-0">
+            <div className="apx2car-section-head">
+              <span className="apx2car-section-title">Unidade de Potência Instalada</span>
+              <span className="apx2car-card-sub">
+                Carro #{carNumber} · {driverName} — unidade em uso ativo na pista
+              </span>
+            </div>
+            {pool.installed ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                {renderEngineUnitCard(pool.installed, carNumber)}
+              </div>
+            ) : (
+              <p className="apx2car-empty">
+                Nenhuma unidade de potência instalada no Carro #{carNumber} no momento — selecione
+                uma unidade do banco abaixo para instalar.
+              </p>
+            )}
+          </div>
+
+          {/* BLOCO 2 — Controle regulamentar (cota efetiva da carreira) */}
+          <div className="space-y-3 min-w-0">
+            <div className="apx2car-section-head">
+              <span className="apx2car-section-title">Controle Regulamentar (FIA Art. 28.3)</span>
+              <span className="apx2car-card-sub">
+                Cota regulamentar efetiva desta carreira: {effectiveQuota} unidade(s) de potência
+                por piloto — distinguindo unidades adquiridas, instaladas e utilizadas em pista.
+              </span>
+            </div>
+            <dl className="apx2car-indicators">
+              <div className="apx2car-indicator">
+                <dt>Cota Regulamentar Efetiva</dt>
+                <dd>
+                  <span className="apx2car-indicator-value">{effectiveQuota}</span>
+                  <span className="apx2car-indicator-extra">PU/piloto (rules_frozen)</span>
+                </dd>
+              </div>
+              <div className="apx2car-indicator">
+                <dt>Unidades Adquiridas</dt>
+                <dd>
+                  <span className="apx2car-indicator-value">{engines.length}</span>
+                  <span className="apx2car-indicator-extra">
+                    {engines.length > effectiveQuota
+                      ? `${engines.length - effectiveQuota} extra(s) · pool físico`
+                      : 'no pool físico'}
+                  </span>
+                </dd>
+              </div>
+              <div className="apx2car-indicator">
+                <dt>Unidades Instaladas</dt>
+                <dd>
+                  <span className="apx2car-indicator-value">{pool.installed ? 1 : 0}</span>
+                  <span className="apx2car-indicator-extra">
+                    {pool.installed
+                      ? `PU #${pool.installed.engine_unit_number || 1} em uso ativo`
+                      : 'nenhuma em pista'}
+                  </span>
+                </dd>
+              </div>
+              <div className="apx2car-indicator">
+                <dt>Utilizadas em Pista</dt>
+                <dd>
+                  <span className="apx2car-indicator-value">{pool.usedInTrack.length}</span>
+                  <span className="apx2car-indicator-extra">
+                    {pool.bank.length} disponível(is) no banco
+                  </span>
+                </dd>
+              </div>
+            </dl>
+            <div className={`apx2car-pending-item${overQuota ? ' critico' : ''}`}>
+              <span className="apx2car-pending-label">
+                {overQuota ? 'Cota Excedida' : 'Dentro da Cota'}
+              </span>
+              <span className="apx2car-pending-text">
+                {overQuota
+                  ? `${engines.length} unidades adquiridas para uma cota de ${effectiveQuota} PU/piloto. A introdução da próxima unidade extra (PU #${nextUnit}) em evento oficial gera sanção de ${penalty} posição(ões) no grid (FIA Art. 28.3).`
+                  : `A carreira homologa ${effectiveQuota} PU/piloto e o pool físico respeita a cota. Banco com ${pool.bank.length} unidade(s) disponível(is) — ${pool.bankFresh} ainda nova(s), sem rodagem em pista.`}
+              </span>
+            </div>
+          </div>
+
+          {/* BLOCO 3 — Banco de unidades disponíveis */}
+          <div className="space-y-3 min-w-0">
+            <div className="apx2car-section-head">
+              <span className="apx2car-section-title">Banco de Unidades Disponíveis</span>
+              <span className="apx2car-card-sub">
+                {engines.length} unidade(s) no inventário do Carro #{carNumber} — a instalada está
+                em destaque acima; as demais seguem no banco com estado próprio.
+              </span>
+            </div>
+            {pool.bank.length === 0 ? (
+              <p className="apx2car-empty">
+                {readOnly
+                  ? `Inventário indisponível para o Carro #${carNumber} desta equipe.`
+                  : engines.length === 0
+                    ? `Nenhuma unidade de potência registrada para o Carro #${carNumber} na temporada ${seasonYear}.`
+                    : `Todas as unidades do Carro #${carNumber} estão instaladas ou fora do banco.`}
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                {pool.bank.map((comp) => renderEngineUnitCard(comp, carNumber))}
+              </div>
+            )}
+          </div>
+        </section>
+      )
+    }
+
     return (
       <div className="space-y-6">
-        {/* Cabeçalho do Painel Unidades de Potência */}
-        <div className="rounded-2xl border border-border/50 bg-card/60 p-6 backdrop-blur space-y-2">
+        {/* 04-B1.1 — Cabeçalho do Painel Unidades de Potência (cota efetiva, não fixa em 4) */}
+        <div className="apx2car-panel space-y-2">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
-                <Gauge className="w-5 h-5" />
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                <Gauge className="w-5 h-5" aria-hidden="true" />
               </div>
-              <div>
-                <h2 className="text-2xl font-black tracking-tight flex items-center gap-2">
-                  Unidades de Potência
-                </h2>
+              <div className="min-w-0">
+                <h2 className="text-2xl font-black tracking-tight">Unidades de Potência</h2>
                 <p className="text-xs font-mono text-muted-foreground mt-0.5">
-                  Painel canônico do pool de 4 motores físicos por piloto (Doc Mestre 13.3).
-                  Rastreio individual de desgaste, quilometragem, sessões e confiabilidade mecânica.
+                  Painel canônico do pool de unidades de potência por piloto (Doc Mestre 13.3). Cota
+                  regulamentar desta carreira:{' '}
+                  <strong className="text-foreground">{effectiveQuota} PU/piloto</strong>. Rastreio
+                  individual de desgaste, quilometragem, sessões e confiabilidade mecânica.
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs font-mono px-3 py-1 rounded-lg bg-background/60 border border-border/40 text-muted-foreground">
+              <span className="text-xs font-mono px-3 py-1 rounded-lg bg-background/60 border border-border/40 text-muted-foreground whitespace-nowrap">
                 Temporada: <strong className="text-foreground">{seasonYear}</strong>
               </span>
             </div>
           </div>
         </div>
 
-        {/* BLOCO 1: PILOTO 1 */}
-        {(!carFocus || carFocus === 1) && (
-          <div className="rounded-2xl border border-border/50 bg-card/40 p-6 backdrop-blur space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/30">
-              <div className="flex items-center gap-4">
-                <img
-                  src={assetsResolver.driver(d1Id)}
-                  alt={driver1Name}
-                  className="w-12 h-12 rounded-xl object-cover border border-border/50 bg-black/40 shadow-md"
-                  onError={(e) => {
-                    e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
-                  }}
-                />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-primary/20 text-primary border border-primary/30">
-                      Carro #1 · Cockpit Titular
-                    </span>
-                    <span className="text-xs font-mono text-muted-foreground">
-                      OV {driver1?.overall || 80}
-                    </span>
-                  </div>
-                  <h3 className="text-xl font-extrabold tracking-tight mt-1 text-foreground">
-                    {driver1Name}
-                  </h3>
-                </div>
-              </div>
+        {/* 04-B1.1 — BLOCO 1: PILOTO 1 (três blocos da prancha 04.02) */}
+        {(!carFocus || carFocus === 1) && renderCockpitSection(1)}
 
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-3 text-xs font-mono text-muted-foreground bg-background/50 px-3 py-1.5 rounded-xl border border-border/30">
-                  <span>
-                    Unidades Alocadas:{' '}
-                    <strong className="text-foreground">
-                      {enginesCar1.length}{' '}
-                      {enginesCar1.length > 4 ? `(${enginesCar1.length - 4} extra)` : '/ 4'}
-                    </strong>
-                  </span>
-                  <span>•</span>
-                  <span>
-                    Instalado:{' '}
-                    <strong className="text-emerald-400">
-                      {enginesCar1.find((e) => e.is_installed)
-                        ? `PU #${enginesCar1.find((e) => e.is_installed)?.engine_unit_number}`
-                        : 'Nenhum'}
-                    </strong>
-                  </span>
-                </div>
-
-                {!readOnly && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleOpenAcquisitionDialog(1)}
-                    disabled={acquiring}
-                    className="text-xs font-mono font-bold border-amber-500/40 text-amber-300 hover:bg-amber-500/10 hover:text-amber-200 shadow-sm"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5 mr-1.5 text-amber-400" />
-                    Solicitar Nova Unidade de Potência (PU #{nextUnitCar1})
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {/* Grade de Unidades Físicas do Piloto 1 */}
-            {enginesCar1.length === 0 ? (
-              <div className="p-8 text-center text-xs font-mono text-muted-foreground border border-dashed rounded-xl">
-                {readOnly
-                  ? 'Inventário indisponível para o Carro #1 desta equipe.'
-                  : `Nenhuma unidade de potência registrada para o Carro #1 na temporada ${seasonYear}.`}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {enginesCar1.map((comp) => renderEngineUnitCard(comp, 1))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* BLOCO 2: PILOTO 2 */}
-        {(!carFocus || carFocus === 2) && (
-          <div className="rounded-2xl border border-border/50 bg-card/40 p-6 backdrop-blur space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/30">
-              <div className="flex items-center gap-4">
-                <img
-                  src={assetsResolver.driver(d2Id)}
-                  alt={driver2Name}
-                  className="w-12 h-12 rounded-xl object-cover border border-border/50 bg-black/40 shadow-md"
-                  onError={(e) => {
-                    e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
-                  }}
-                />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-primary/20 text-primary border border-primary/30">
-                      Carro #2 · Cockpit Titular
-                    </span>
-                    <span className="text-xs font-mono text-muted-foreground">
-                      OV {driver2?.overall || 75}
-                    </span>
-                  </div>
-                  <h3 className="text-xl font-extrabold tracking-tight mt-1 text-foreground">
-                    {driver2Name}
-                  </h3>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-3 text-xs font-mono text-muted-foreground bg-background/50 px-3 py-1.5 rounded-xl border border-border/30">
-                  <span>
-                    Unidades Alocadas:{' '}
-                    <strong className="text-foreground">
-                      {enginesCar2.length}{' '}
-                      {enginesCar2.length > 4 ? `(${enginesCar2.length - 4} extra)` : '/ 4'}
-                    </strong>
-                  </span>
-                  <span>•</span>
-                  <span>
-                    Instalado:{' '}
-                    <strong className="text-emerald-400">
-                      {enginesCar2.find((e) => e.is_installed)
-                        ? `PU #${enginesCar2.find((e) => e.is_installed)?.engine_unit_number}`
-                        : 'Nenhum'}
-                    </strong>
-                  </span>
-                </div>
-
-                {!readOnly && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleOpenAcquisitionDialog(2)}
-                    disabled={acquiring}
-                    className="text-xs font-mono font-bold border-amber-500/40 text-amber-300 hover:bg-amber-500/10 hover:text-amber-200 shadow-sm"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5 mr-1.5 text-amber-400" />
-                    Solicitar Nova Unidade de Potência (PU #{nextUnitCar2})
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {/* Grade de Unidades Físicas do Piloto 2 */}
-            {enginesCar2.length === 0 ? (
-              <div className="p-8 text-center text-xs font-mono text-muted-foreground border border-dashed rounded-xl">
-                {readOnly
-                  ? 'Inventário indisponível para o Carro #2 desta equipe.'
-                  : `Nenhuma unidade de potência registrada para o Carro #2 na temporada ${seasonYear}.`}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {enginesCar2.map((comp) => renderEngineUnitCard(comp, 2))}
-              </div>
-            )}
-          </div>
-        )}
+        {/* 04-B1.1 — BLOCO 2: PILOTO 2 (três blocos da prancha 04.02) */}
+        {(!carFocus || carFocus === 2) && renderCockpitSection(2)}
 
         {/* Dialog Canônico de Solicitação de Nova Unidade de Potência Extra */}
         <Dialog
