@@ -1,0 +1,1009 @@
+/* ============================================================
+   PILOTOS E CONTRATOS — Prancha "Proposta visual 03.01"
+   Escopo: .apx2pc-* (não vaza para Central da Equipe nem fichas)
+   Regras APEX201-UX (lição v0.0.132):
+   - grid com áreas nomeadas RETANGULARES; todos os filhos com
+     grid-area explícito; sem :has; sem áreas órfãs.
+   ============================================================ */
+
+.apx2pc-page {
+  --pc-bg: #081120;
+  --pc-surface: #0d1b2e;
+  --pc-surface-2: #10233c;
+  --pc-border: rgba(122, 170, 255, 0.16);
+  --pc-border-strong: rgba(122, 170, 255, 0.28);
+  --pc-cyan: #22d3ee;
+  --pc-cyan-ink: #062a33;
+  --pc-yellow: #ffd400;
+  --pc-red: #ff183b;
+  --pc-green: #34d399;
+  --pc-text: #e8effc;
+  --pc-muted: #93a7c7;
+  color: var(--pc-text);
+  background:
+    radial-gradient(1200px 480px at 85% -10%, rgba(34, 211, 238, 0.07), transparent 60%),
+    radial-gradient(900px 420px at -10% 110%, rgba(255, 24, 59, 0.05), transparent 55%),
+    var(--pc-bg);
+  min-height: 100dvh;
+  padding: 20px clamp(12px, 3vw, 32px) 56px;
+  color-scheme: dark;
+}
+
+/* ---------- Shell (grid de áreas retangulares) ---------- */
+
+.apx2pc-shell {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'sidebar header'
+    'sidebar content';
+  gap: 20px;
+  align-items: start;
+}
+
+.apx2pc-sidebar {
+  grid-area: sidebar;
+}
+.apx2pc-header {
+  grid-area: header;
+}
+.apx2pc-content {
+  grid-area: content;
+  min-width: 0;
+}
+
+/* ---------- Sidebar ---------- */
+
+.apx2pc-sidebar-card {
+  background: linear-gradient(180deg, var(--pc-surface) 0%, #0a1526 100%);
+  border: 1px solid var(--pc-border);
+  border-radius: 14px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: sticky;
+  top: 16px;
+}
+
+.apx2pc-teamline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--pc-border);
+}
+
+.apx2pc-emblem {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: #060d19;
+  border: 1px solid var(--pc-border);
+  padding: 4px;
+  flex-shrink: 0;
+}
+
+.apx2pc-emblem-fallback {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 22px;
+  color: #fff;
+  background: var(--pc-surface-2);
+  border: 1px solid var(--pc-border-strong);
+  flex-shrink: 0;
+}
+
+.apx2pc-team-name {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.apx2pc-team-season {
+  font-size: 12px;
+  color: var(--pc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.apx2pc-side-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--pc-yellow);
+  text-transform: uppercase;
+}
+
+.apx2pc-side-value {
+  font-size: 19px;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+.apx2pc-side-note {
+  font-size: 12px;
+  color: var(--pc-muted);
+  margin-top: 2px;
+  line-height: 1.45;
+}
+
+.apx2pc-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(147, 167, 199, 0.18);
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.apx2pc-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--pc-cyan), #67e8f9);
+}
+
+.apx2pc-side-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--pc-border);
+  border-bottom: 1px solid var(--pc-border);
+}
+
+.apx2pc-side-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.apx2pc-side-row dt {
+  color: var(--pc-muted);
+}
+.apx2pc-side-row dd {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.apx2pc-payroll {
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--pc-yellow);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+/* ---------- Cabeçalho ---------- */
+
+.apx2pc-header {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.apx2pc-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.apx2pc-title-block {
+  border-left: 4px solid var(--pc-red);
+  padding-left: 14px;
+  min-width: 0;
+}
+
+.apx2pc-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--pc-muted);
+  text-transform: uppercase;
+}
+
+.apx2pc-breadcrumb a {
+  color: var(--pc-muted);
+  text-decoration: none;
+}
+
+.apx2pc-breadcrumb a:hover,
+.apx2pc-breadcrumb a:focus-visible {
+  color: var(--pc-cyan);
+  text-decoration: underline;
+}
+
+.apx2pc-breadcrumb .apx2pc-bc-current {
+  color: var(--pc-text);
+}
+
+.apx2pc-title {
+  font-size: clamp(24px, 3vw, 34px);
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+  margin-top: 4px;
+  color: #fff;
+}
+
+.apx2pc-subtitle {
+  font-size: 14px;
+  color: var(--pc-muted);
+  margin-top: 4px;
+}
+
+.apx2pc-head-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Botão ciano (ação principal) sobre o Button do shadcn */
+.apx2pc-btn-cyan {
+  background: var(--pc-cyan);
+  color: var(--pc-cyan-ink);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--pc-cyan);
+  border-radius: 10px;
+  height: 44px;
+  padding: 0 20px;
+}
+
+.apx2pc-btn-cyan:hover {
+  background: #67e8f9;
+  border-color: #67e8f9;
+  color: var(--pc-cyan-ink);
+}
+
+.apx2pc-btn-ghost {
+  background: transparent;
+  color: var(--pc-text);
+  border: 1px solid var(--pc-border-strong);
+  border-radius: 10px;
+  height: 40px;
+  padding: 0 16px;
+  font-weight: 700;
+}
+
+.apx2pc-btn-ghost:hover {
+  border-color: var(--pc-cyan);
+  color: var(--pc-cyan);
+  background: rgba(34, 211, 238, 0.08);
+}
+
+/* ---------- Abas ---------- */
+
+.apx2pc-tabsbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--pc-border);
+}
+
+.apx2pc-tabsbar [role='tablist'] {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  gap: 4px;
+}
+
+.apx2pc-tabsbar [role='tab'] {
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  color: var(--pc-muted);
+  font-weight: 700;
+  font-size: 14px;
+  padding: 10px 16px;
+}
+
+.apx2pc-tabsbar [role='tab']:hover {
+  color: var(--pc-text);
+}
+
+.apx2pc-tabsbar [role='tab'][data-state='active'] {
+  color: var(--pc-cyan);
+  border-bottom-color: var(--pc-cyan);
+}
+
+.apx2pc-tabsbar [role='tab']:focus-visible {
+  outline: 2px solid var(--pc-cyan);
+  outline-offset: -2px;
+}
+
+/* ---------- Seções ---------- */
+
+.apx2pc-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+
+.apx2pc-section-title {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--pc-yellow);
+  letter-spacing: 0.02em;
+}
+
+.apx2pc-section-link {
+  color: var(--pc-cyan);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.apx2pc-section-link:hover,
+.apx2pc-section-link:focus-visible {
+  text-decoration: underline;
+}
+
+/* ---------- Cartões da escalação ---------- */
+
+.apx2pc-cards-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.apx2pc-card {
+  background: linear-gradient(180deg, var(--pc-surface) 0%, #0a1626 100%);
+  border: 1px solid var(--pc-border);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.apx2pc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.apx2pc-card-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--pc-text);
+  text-transform: uppercase;
+}
+
+.apx2pc-badge-titular {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--pc-green);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  background: rgba(52, 211, 153, 0.1);
+  text-transform: uppercase;
+}
+
+.apx2pc-badge-reserva {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--pc-yellow);
+  border: 1px solid rgba(255, 212, 0, 0.5);
+  background: rgba(255, 212, 0, 0.08);
+  text-transform: uppercase;
+}
+
+.apx2pc-driver-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+}
+
+/* APEX-PORTRAIT-01: retrato cover/center top; sem distorção */
+.apx2pc-portrait {
+  width: 96px;
+  height: 120px;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 10px;
+  border: 1px solid var(--pc-border);
+  background: #060d19;
+  cursor: pointer;
+}
+
+.apx2pc-portrait--square {
+  height: 96px;
+}
+
+.apx2pc-driver-name {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.apx2pc-driver-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--pc-muted);
+  flex-wrap: wrap;
+}
+
+.apx2pc-driver-number {
+  font-size: 34px;
+  font-weight: 900;
+  color: #fff;
+  line-height: 1;
+  border-left: 1px solid var(--pc-border-strong);
+  padding-left: 12px;
+  align-self: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.apx2pc-indicators {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--pc-border);
+  border-radius: 10px;
+  background: rgba(6, 13, 25, 0.55);
+  overflow: hidden;
+}
+
+.apx2pc-indicator {
+  padding: 8px 10px;
+  text-align: center;
+  border-left: 1px solid var(--pc-border);
+}
+
+.apx2pc-indicator:first-child {
+  border-left: none;
+}
+
+.apx2pc-indicator dt {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--pc-muted);
+  text-transform: uppercase;
+}
+
+.apx2pc-indicator dd {
+  font-size: 20px;
+  font-weight: 900;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.apx2pc-indicator dd.apx2pc-ok {
+  color: var(--pc-green);
+}
+.apx2pc-indicator dd.apx2pc-warn {
+  color: var(--pc-yellow);
+}
+.apx2pc-indicator dd.apx2pc-bad {
+  color: #fb7185;
+}
+
+/* Mensagem de moral/situação — DENTRO do cartão, altura adaptável */
+.apx2pc-morale-msg {
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.08);
+  color: #a7f3d0;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.apx2pc-morale-msg--warn {
+  border-color: rgba(255, 212, 0, 0.5);
+  background: rgba(255, 212, 0, 0.07);
+  color: #fde68a;
+}
+
+.apx2pc-morale-msg--bad {
+  border-color: rgba(251, 113, 133, 0.5);
+  background: rgba(251, 113, 133, 0.08);
+  color: #fecdd3;
+}
+
+.apx2pc-morale-more {
+  font-size: 12px;
+  color: var(--pc-muted);
+}
+
+.apx2pc-morale-more summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--pc-muted);
+  text-align: center;
+}
+
+.apx2pc-morale-more summary:hover {
+  color: var(--pc-cyan);
+}
+
+.apx2pc-morale-more ul {
+  list-style: none;
+  padding: 6px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.apx2pc-morale-more li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.apx2pc-contract-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  border-top: 1px solid var(--pc-border);
+  padding-top: 12px;
+}
+
+.apx2pc-salary-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--pc-muted);
+  text-transform: uppercase;
+}
+
+.apx2pc-salary-value {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--pc-yellow);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.apx2pc-salary-unavailable {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--pc-muted);
+  margin-top: 2px;
+}
+
+.apx2pc-contract-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  text-align: right;
+}
+
+.apx2pc-contract-until {
+  font-size: 13px;
+  color: var(--pc-text);
+  font-weight: 700;
+}
+
+.apx2pc-badge-vigor {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: var(--pc-green);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  background: rgba(52, 211, 153, 0.1);
+}
+
+.apx2pc-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.apx2pc-card-actions .apx2pc-btn-outline {
+  background: transparent;
+  color: var(--pc-text);
+  border: 1px solid var(--pc-border-strong);
+  border-radius: 10px;
+  height: 40px;
+  font-weight: 700;
+}
+
+.apx2pc-card-actions .apx2pc-btn-outline:hover {
+  border-color: var(--pc-cyan);
+  color: var(--pc-cyan);
+}
+
+.apx2pc-card-actions .apx2pc-btn-cyan {
+  height: 40px;
+  padding: 0 14px;
+}
+
+/* Cartão do reserva — vaga disponível */
+.apx2pc-reserve-empty {
+  border: 1px solid var(--pc-border);
+  border-radius: 12px;
+  background: rgba(6, 13, 25, 0.45);
+  padding: 24px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: center;
+}
+
+.apx2pc-reserve-empty svg {
+  color: var(--pc-muted);
+}
+
+.apx2pc-reserve-empty strong {
+  font-size: 20px;
+  font-weight: 900;
+  color: #fff;
+}
+
+.apx2pc-reserve-empty span {
+  font-size: 13px;
+  color: var(--pc-muted);
+}
+
+.apx2pc-reserve-empty small {
+  font-size: 12px;
+  color: var(--pc-muted);
+  max-width: 240px;
+  line-height: 1.5;
+}
+
+/* ---------- Matriz Vínculos por Temporada ---------- */
+
+.apx2pc-matrix-card {
+  background: linear-gradient(180deg, var(--pc-surface) 0%, #0a1626 100%);
+  border: 1px solid var(--pc-border);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.apx2pc-matrix-scroll {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--pc-border);
+  border-radius: 10px;
+}
+
+.apx2pc-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 520px;
+}
+
+.apx2pc-matrix th {
+  position: sticky;
+  top: 0;
+  background: #0c1a2d;
+  color: var(--pc-muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--pc-border);
+  white-space: nowrap;
+}
+
+.apx2pc-matrix td {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(122, 170, 255, 0.08);
+  vertical-align: middle;
+}
+
+.apx2pc-matrix td.apx2pc-matrix-driver {
+  font-weight: 800;
+  color: #fff;
+  border-left: 3px solid var(--pc-red);
+  overflow-wrap: anywhere;
+}
+
+.apx2pc-pill {
+  display: block;
+  width: 100%;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 5px 8px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+.apx2pc-pill--vigente {
+  color: var(--pc-green);
+  border: 1px solid rgba(52, 211, 153, 0.6);
+  background: rgba(52, 211, 153, 0.08);
+}
+
+.apx2pc-pill--renovacao {
+  color: var(--pc-cyan);
+  border: 1px solid rgba(34, 211, 238, 0.6);
+  background: rgba(34, 211, 238, 0.08);
+}
+
+.apx2pc-pill--sem {
+  color: var(--pc-muted);
+  border: 1px solid var(--pc-border-strong);
+  background: transparent;
+}
+
+.apx2pc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--pc-muted);
+}
+
+.apx2pc-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.apx2pc-legend i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+/* ---------- Painéis das abas ---------- */
+
+.apx2pc-panel {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.apx2pc-empty {
+  border: 1px dashed var(--pc-border-strong);
+  border-radius: 12px;
+  background: rgba(6, 13, 25, 0.35);
+  padding: 32px 20px;
+  text-align: center;
+  color: var(--pc-muted);
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.apx2pc-empty strong {
+  color: var(--pc-text);
+  font-size: 14px;
+}
+
+.apx2pc-subhead {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--pc-text);
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.apx2pc-subhead::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--pc-border);
+}
+
+/* Tabelas (contratos / histórico) */
+.apx2pc-table-scroll {
+  border: 1px solid var(--pc-border);
+  border-radius: 12px;
+  overflow: auto;
+  background: rgba(6, 13, 25, 0.4);
+}
+
+.apx2pc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 640px;
+}
+
+.apx2pc-table th {
+  background: #0c1a2d;
+  color: var(--pc-muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--pc-border);
+  white-space: nowrap;
+}
+
+.apx2pc-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(122, 170, 255, 0.08);
+  vertical-align: middle;
+}
+
+.apx2pc-table tr:last-child td {
+  border-bottom: none;
+}
+
+.apx2pc-table .apx2pc-cell-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+/* ---------- Foco acessível ---------- */
+
+.apx2pc-page a:focus-visible,
+.apx2pc-page button:focus-visible,
+.apx2pc-page [role='tab']:focus-visible,
+.apx2pc-page summary:focus-visible,
+.apx2pc-page input:focus-visible {
+  outline: 2px solid var(--pc-cyan);
+  outline-offset: 2px;
+}
+
+/* ---------- Movimento reduzido ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .apx2pc-page *,
+  .apx2pc-page *::before,
+  .apx2pc-page *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- Responsivo ---------- */
+
+@media (max-width: 1180px) {
+  .apx2pc-cards-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .apx2pc-card--reserva {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 1024px) {
+  .apx2pc-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      'header'
+      'sidebar'
+      'content';
+  }
+
+  .apx2pc-sidebar-card {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .apx2pc-cards-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .apx2pc-head-row {
+    flex-direction: column;
+  }
+
+  .apx2pc-head-actions {
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .apx2pc-head-actions .apx2pc-btn-cyan {
+    width: 100%;
+  }
+
+  .apx2pc-tabsbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .apx2pc-tabsbar [role='tablist'] {
+    overflow-x: auto;
+  }
+
+  .apx2pc-driver-row {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+
+  .apx2pc-portrait {
+    width: 72px;
+    height: 90px;
+  }
+
+  .apx2pc-driver-number {
+    grid-column: 2;
+    border-left: none;
+    padding-left: 0;
+    justify-self: start;
+    font-size: 26px;
+  }
+
+  .apx2pc-salary-value {
+    font-size: 18px;
+  }
+
+  .apx2pc-contract-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .apx2pc-contract-meta {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .apx2pc-card-actions {
+    grid-template-columns: 1fr;
+  }
+}
