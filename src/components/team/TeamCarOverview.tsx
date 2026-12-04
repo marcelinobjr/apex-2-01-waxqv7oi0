@@ -1,10 +1,9 @@
 /* APEX201-UX-04A — Subcomponentes de apresentação da Visão Geral de
  * Carro & Engenharia (TeamCarPage). Somente leitura: nada aqui altera
  * inventário, custos, cota de PU ou parque fechado. */
-import { Link } from 'react-router-dom'
-import { ChevronRight, Gauge, Layers } from 'lucide-react'
-import type { CarComponentRecord } from '@/services/teamManagement'
-import type { components, teams } from '@/data/game'
+import { ChevronRight } from 'lucide-react'
+import type { CarComponentRecord, ComponentType } from '@/services/teamManagement'
+import type { teams } from '@/data/game'
 
 export type OverviewTab = 'visao_geral' | 'power_units' | 'chassis'
 
@@ -50,7 +49,7 @@ export interface TeamCarOverviewProps {
   floorSpare: CarComponentRecord | null
   driverInfo: OverviewDriverInfo | null
   teamsCatalog: typeof teams
-  componentsCatalog: typeof components
+  componentsCatalog: Partial<Record<ComponentType, string>>
   driverPortraitSrc: string
   onOpenTab: (tab: OverviewTab) => void
 }
@@ -215,9 +214,7 @@ export function TeamCarOverview(props: TeamCarOverviewProps) {
             </div>
             {chassisComponents.map((comp) => {
               const pct = Math.round(comp.condition_pct)
-              const label =
-                componentsCatalog.find((cc) => cc.id === comp.component_type)?.name ??
-                comp.component_name
+              const label = componentsCatalog[comp.component_type] ?? comp.component_name
               return (
                 <div className="apx2car-bar-row" key={comp.id}>
                   <span className="apx2car-bar-name">{label}</span>
@@ -250,9 +247,7 @@ export function TeamCarOverview(props: TeamCarOverviewProps) {
           const pendings: OverviewPendingItem[] = []
           for (const comp of chassisComponents) {
             if (comp.condition_pct < 30) {
-              const label =
-                componentsCatalog.find((cc) => cc.id === comp.component_type)?.name ??
-                comp.component_name
+              const label = componentsCatalog[comp.component_type] ?? comp.component_name
               pendings.push({
                 key: comp.id,
                 label: `${label} · ${Math.round(comp.condition_pct)}%`,
@@ -260,9 +255,7 @@ export function TeamCarOverview(props: TeamCarOverviewProps) {
                 critical: true,
               })
             } else if (comp.condition_pct < 60) {
-              const label =
-                componentsCatalog.find((cc) => cc.id === comp.component_type)?.name ??
-                comp.component_name
+              const label = componentsCatalog[comp.component_type] ?? comp.component_name
               pendings.push({
                 key: comp.id,
                 label: `${label} · ${Math.round(comp.condition_pct)}%`,
