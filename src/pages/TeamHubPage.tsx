@@ -774,7 +774,7 @@ export function TeamHubPage() {
                 e.currentTarget.src = TEAM_PLACEHOLDER
               }}
             />
-            <span className="apx2ce-stage-caption">Monoposto {currentYear}</span>
+            <span className="apx2ce-stage-caption">Carro da Temporada</span>
           </div>
 
           <div className="apx2ce-indicators">
@@ -936,7 +936,10 @@ export function TeamHubPage() {
                 </span>
                 <span className="apx2ce-cockpit-ovr">
                   {cockpit.drv?.overall ?? '—'}
-                  <small>salário {fmtMoney(cockpit.salario)}</small>
+                  <small className="apx2ce-cockpit-salary">
+                    <span className="apx2ce-cockpit-salary-label">salário</span>{' '}
+                    {fmtMoney(cockpit.salario)}
+                  </small>
                 </span>
                 {(moral || condCarro !== undefined) && (
                   <span className="apx2ce-cockpit-state">
