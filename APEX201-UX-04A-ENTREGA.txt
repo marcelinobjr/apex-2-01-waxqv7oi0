@@ -1,0 +1,84 @@
+APEX 2.01 — RELATÓRIO DE ENTREGAS UX — CENTRAL DO CARRO
+========================================================
+
+Nota: a entrega 04-A (estrutura + Visão Geral, v0.0.144) não chegou a gravar este
+arquivo — a rodada foi encerrada sem escrita. Este registro começa pela 04-B2.1.
+
+--------------------------------------------------------
+04-B2.1 — MODAL DE INSTALAÇÃO DE UNIDADE DE POTÊNCIA
+--------------------------------------------------------
+Data: 2026-12-05
+Versão de referência: v0.0.147 (commit 0457688)
+Referência visual: PDF "APEX_04_Carro_e_Engenharia_Desktop_v01", página 5,
+prancha 04.02.M01 (modal de instalação de PU).
+
+Arquivos alterados
+------------------
+- src/components/team/PowerUnitsPanel.tsx
+  * Removido o corpo inline do Dialog antigo (JSX utilitário misturado).
+  * Novos helpers escopados no topo do arquivo: USAGE_SESSION_LABEL,
+    conditionTone (verde >70% / âmbar >40% / vermelho), summarizeUsage
+    (sessões, fins de semana distintos, km acumulados), PuInstallUnitCard
+    e PuInstallContent (corpo completo do modal).
+  * Dialog de instalação agora renderiza <PuInstallContent> com classes
+    apx2car-pu-*; DialogContent recebe a classe "apx2car-pu-modal".
+  * Novos valores derivados no corpo do painel: effectiveQuota
+    (career.rules_frozen?.engineAllocationPerDriver ?? 4) e poolSize
+    (unidades ativas do carro em foco).
+- src/design-system/car-engineering.css
+  * Nova seção "APEX201-UX-04-B2.1 — MODAL DE INSTALAÇÃO DE PU" (~430
+    linhas, classes apx2car-pu-*), incluindo estilos do modal, cartões,
+    barra de integridade, histórico, enquadramento, botões e media queries.
+  * Ajuste: .apx2car-pu-none deixou de ter grid-column (o aviso agora vive
+    dentro do cartão vazio .apx2car-pu-card.empty, com borda tracejada).
+
+Design (prancha 04.02.M01)
+--------------------------
+- Fundo grafite/azul-marinho (gradiente #101a24 → #0b1118), borda #22354a.
+- Unidade instalada × unidade selecionada LADO A LADO em grid 2 colunas no
+  desktop; empilhadas em 1 coluna ≤560px (360–430px = cartões verticais,
+  uma única rolagem, sem overflow horizontal — todos os blocos com
+  min-width:0 e ellipsis).
+- Cada cartão: id (PU #n, "Extra" quando n≥5), nome/fabricante, serial,
+  barra de integridade condicional (verde/âmbar/vermelho com rótulo
+  textual "Integridade n%", role="img" com aria-label) e rodagem em km.
+- Histórico de utilização em pista da unidade selecionada: stats
+  (sessões / fins de semana / distância), últimos 3 eventos (sessão,
+  pista/rodada, km e desgaste) e nota de registros anteriores; vazio
+  amigável quando a unidade nunca correu.
+- Enquadramento regulamentar conforme a COTA EFETIVA da carreira
+  (rules_frozen.engineAllocationPerDriver, NÃO fixada em 4): dentro da
+  cota = caixa verde; excedente = caixa âmbar com a sanção de grid
+  (10 posições na 5ª PU, 5 nas subsequentes, dos parâmetros vigentes).
+  Exibe cota efetiva e pool físico do carro.
+- Botões: Cancelar (ghost) e Confirmar instalação (ciano #35d6f5), com
+  estado "Instalando…" durante a submissão e foco visível.
+- prefers-reduced-motion: transições desativadas.
+
+Handlers e validações preservados
+---------------------------------
+- Abertura: handleOpenInstallDialogForTarget → setPendingInstall (somente
+  leitura; NENHUMA escrita no inventário ao abrir).
+- Confirmação: handleConfirmInstallation (persistência idêntica à anterior,
+  incluindo geração de sanção no ledger da FIA para unidade excedente).
+- Cancelamento: setPendingInstall(null); fechamento via overlay/Escape
+  bloqueado enquanto submitting (comportamento do Dialog original mantido).
+- Ref imperativa openInstallDialog intacta (TeamCarPage/TeamCarOverview).
+- Nenhum serviço, custo, penalidade ou persistência alterado; nenhum banco
+  ou migração tocado; outros modais (aquisição, parecer, histórico) intactos.
+
+QA
+--
+- run_qa: setup, lint (oxlint), typecheck (tsc) e build — todos limpos.
+- Testes: a plataforma não executa a suíte do projeto nesta rodada.
+
+Divergências em relação à prancha
+---------------------------------
+- Nenhuma divergência estrutural conhecida. A prancha não especifica
+  comportamento de carro sem unidade instalada — adotado cartão vazio com
+  aviso (borda tracejada) mantendo o grid de 2 colunas.
+- O histórico mostra os 3 eventos mais recentes com rolagem interna
+  (máx. ~108px) para o modal caber em 430px de altura sem rolagem dupla —
+  densidade da prancha preservada.
+- Homologação visual (desktop e 360–430px) é do usuário: a plataforma não
+  executa o app.

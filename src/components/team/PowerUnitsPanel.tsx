@@ -165,6 +165,243 @@ function computeLifespanEstimate(conditionPct: number): string {
   return `~${remainingKm.toLocaleString('pt-BR')} km (~${remainingGps} GPs)`
 }
 
+/* 04-B2.1 — Modal de instalação de PU (prancha 04.02.M01) */
+
+const USAGE_SESSION_LABEL: Record<ComponentUsageEvent['sessionType'], string> = {
+  FP: 'Treino Livre',
+  QUALIFYING: 'Classificação',
+  SPRINT: 'Sprint',
+  RACE: 'Corrida',
+  TEST: 'Teste',
+}
+
+type ConditionTone = 'green' | 'amber' | 'red'
+
+/** Tom condicional da barra de integridade (verde/âmbar/vermelho). */
+function conditionTone(conditionPct: number): ConditionTone {
+  if (conditionPct > 70) return 'green'
+  if (conditionPct > 40) return 'amber'
+  return 'red'
+}
+
+/** Resumo do histórico de utilização em pista (sessões, fins de semana e km acumulados). */
+function summarizeUsage(history: ComponentUsageEvent[]): {
+  sessions: number
+  weekends: number
+  distanceKm: number
+} {
+  const weekendSet = new Set<string | number>()
+  let distanceKm = 0
+  history.forEach((evt) => {
+    if (evt.round !== undefined && evt.round !== null) {
+      weekendSet.add(`r_${evt.round}`)
+    } else if (evt.circuitId) {
+      weekendSet.add(`c_${evt.circuitId}`)
+    } else if (evt.eventId) {
+      weekendSet.add(`e_${evt.eventId}`)
+    }
+    distanceKm += evt.distanceKm || 0
+  })
+  return { sessions: history.length, weekends: weekendSet.size, distanceKm }
+}
+
+function PuInstallUnitCard(props: { label: string; selected: boolean; comp: CarComponentRecord }) {
+  const { label, selected, comp } = props
+  const unitNumber = comp.engine_unit_number || 1
+  const condition = comp.condition_pct ?? 100
+  const tone = conditionTone(condition)
+  const mileageKm = comp.mileage_km || 0
+
+  return (
+    <div className={`apx2car-pu-card${selected ? ' selected' : ''}`}>
+      <span className={`apx2car-pu-card-label${selected ? ' selected' : ''}`}>{label}</span>
+      <div className="apx2car-pu-card-head">
+        <span className="apx2car-pu-id">
+          PU #{unitNumber}
+          {unitNumber >= 5 && ' (Extra)'}
+        </span>
+        <span className={`apx2car-pu-cond ${tone}`}>{condition}%</span>
+      </div>
+      <p className="apx2car-pu-name">{comp.component_name}</p>
+      <p className="apx2car-pu-serial">Serial: {comp.physical_serial || '—'}</p>
+      <div className="apx2car-pu-meter" role="img" aria-label={`Integridade: ${condition}%`}>
+        <span className="apx2car-pu-meter-track">
+          <span
+            className={`apx2car-pu-meter-fill ${tone}`}
+            style={{ width: `${Math.max(0, Math.min(100, condition))}%` }}
+          />
+        </span>
+        <span className="apx2car-pu-meter-text">Integridade {condition}%</span>
+      </div>
+      <p className="apx2car-pu-km">
+        Rodagem: <strong>{mileageKm.toLocaleString('pt-BR')}</strong> km
+      </p>
+    </div>
+  )
+}
+
+/**
+ * 04-B2.1 — Corpo do modal de instalação de PU (prancha 04.02.M01):
+ * unidade instalada × selecionada lado a lado, integridade condicional,
+ * quilometragem, histórico de pista da selecionada e enquadramento
+ * regulamentar conforme a cota EFETIVA da carreira (rules_frozen).
+ * Somente leitura: nenhum handler aqui altera o inventário.
+ */
+function PuInstallContent(props: {
+  carNumber: 1 | 2
+  driverName: string
+  seasonYear: number
+  targetComp: CarComponentRecord
+  currentInstalled: CarComponentRecord | null
+  poolSize: number
+  effectiveQuota: number
+  fifthPenalty: number
+  subsequentPenalty: number
+  submitting: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const {
+    carNumber,
+    driverName,
+    seasonYear,
+    targetComp,
+    currentInstalled,
+    poolSize,
+    effectiveQuota,
+    fifthPenalty,
+    subsequentPenalty,
+    submitting,
+    onCancel,
+    onConfirm,
+  } = props
+
+  const targetUnitNumber = targetComp.engine_unit_number || 1
+  const withinQuota = targetUnitNumber <= effectiveQuota
+  const penaltyPositions = targetUnitNumber === 5 ? fifthPenalty : subsequentPenalty
+  const history = parseUsageHistory(targetComp)
+  const usageSummary = summarizeUsage(history)
+  const hasHistory = history.length > 0
+  const lastEvents = [...history].slice(-3).reverse()
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="apx2car-pu-title">Instalação de Unidade de Potência</DialogTitle>
+        <DialogDescription className="apx2car-pu-sub">
+          Carro #{carNumber} · {driverName} · Temporada {seasonYear}
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="apx2car-pu-body">
+        {/* Comparativo lado a lado (empilhado no mobile via CSS) */}
+        <div className="apx2car-pu-grid">
+          {currentInstalled ? (
+            <PuInstallUnitCard label="Unidade Instalada" selected={false} comp={currentInstalled} />
+          ) : (
+            <div className="apx2car-pu-card empty">
+              <span className="apx2car-pu-card-label">Unidade Instalada</span>
+              <p className="apx2car-pu-none">
+                Nenhuma unidade de potência instalada neste carro no momento.
+              </p>
+            </div>
+          )}
+          <PuInstallUnitCard label="Unidade Selecionada" selected comp={targetComp} />
+        </div>
+
+        {/* Histórico de utilização em pista da unidade selecionada */}
+        <div className="apx2car-pu-history">
+          <span className="apx2car-pu-history-title">
+            Utilização em pista (PU #{targetUnitNumber})
+          </span>
+          {hasHistory ? (
+            <>
+              <dl className="apx2car-pu-stats">
+                <div className="apx2car-pu-stat">
+                  <dt>Sessões</dt>
+                  <dd>{usageSummary.sessions}</dd>
+                </div>
+                <div className="apx2car-pu-stat">
+                  <dt>Fins de semana</dt>
+                  <dd>{usageSummary.weekends}</dd>
+                </div>
+                <div className="apx2car-pu-stat">
+                  <dt>Distância</dt>
+                  <dd>{Math.round(usageSummary.distanceKm).toLocaleString('pt-BR')} km</dd>
+                </div>
+              </dl>
+              <ul className="apx2car-pu-events">
+                {lastEvents.map((evt, idx) => (
+                  <li key={evt.idempotencyKey || `${evt.timestamp}-${idx}`}>
+                    <span className="apx2car-pu-event-session">
+                      {USAGE_SESSION_LABEL[evt.sessionType]}
+                    </span>
+                    <span className="apx2car-pu-event-track">
+                      {evt.trackName || `Rodada ${evt.round ?? '—'}`}
+                    </span>
+                    <span className="apx2car-pu-event-km">
+                      {(evt.distanceKm || 0).toLocaleString('pt-BR')} km ·{' '}
+                      {evt.wearDeltaPct > 0 ? `-${evt.wearDeltaPct}` : evt.wearDeltaPct}% desgaste
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {history.length > lastEvents.length && (
+                <p className="apx2car-pu-events-more">
+                  + {history.length - lastEvents.length} registro(s) anterior(es) na telemetria
+                  completa.
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="apx2car-pu-history-empty">
+              Sem registros de utilização em pista — unidade ainda não introduzida em um evento
+              oficial nesta carreira.
+            </p>
+          )}
+        </div>
+
+        {/* Enquadramento regulamentar conforme a cota efetiva da carreira */}
+        <div className={`apx2car-pu-frame ${withinQuota ? 'ok' : 'warn'}`}>
+          <span className="apx2car-pu-frame-head">
+            {withinQuota
+              ? 'Enquadramento regulamentar: dentro da cota homologada'
+              : 'Enquadramento regulamentar: unidade excedente'}
+          </span>
+          <p className="apx2car-pu-frame-text">
+            {withinQuota
+              ? `A substituição ocorre dentro da cota regulamentar desta carreira (${effectiveQuota} unidade(s) de potência por piloto). Nenhuma penalidade desportiva será gerada pela introdução da PU #${targetUnitNumber}.`
+              : `A PU #${targetUnitNumber} excede a cota regulamentar desta carreira (${effectiveQuota} unidade(s) por piloto). A introdução em evento oficial gera sanção de ${penaltyPositions} posição(ões) no grid, registrada no ledger da FIA.`}
+          </p>
+          <p className="apx2car-pu-frame-meta">
+            Cota efetiva da carreira: {effectiveQuota} PU/piloto · Pool físico atual: {poolSize}{' '}
+            unidade(s)
+          </p>
+        </div>
+      </div>
+
+      <DialogFooter className="apx2car-pu-footer">
+        <button
+          type="button"
+          className="apx2car-pu-btn ghost"
+          disabled={submitting}
+          onClick={onCancel}
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          className="apx2car-pu-btn primary"
+          disabled={submitting}
+          onClick={onConfirm}
+        >
+          {submitting ? 'Instalando…' : 'Confirmar instalação'}
+        </button>
+      </DialogFooter>
+    </>
+  )
+}
+
 export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPanelProps>(
   function PowerUnitsPanel(
     {
@@ -244,6 +481,13 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
       rules?.engineExtraUnitCostUsd ?? (career.rules_frozen?.engineExtraUnitCostUsd || 4_500_000)
     const fifthPenalty = rules?.fifthEngineGridPenalty ?? 10
     const subsequentPenalty = rules?.subsequentEngineGridPenalty ?? 5
+
+    // 04-B2.1 — Cota EFETIVA de PU da carreira (não fixa em 4; cada carreira congela
+    // a própria alocação em rules_frozen). Pool físico = unidades ativas do carro em foco.
+    const effectiveQuota = rules?.engineAllocationPerDriver ?? 4
+    const poolSize =
+      (pendingInstall?.carNumber === 1 ? enginesCar1 : enginesCar2).length ||
+      activeEngines.filter((c) => c.car_index === (pendingInstall?.carNumber ?? 1)).length
 
     const nextUnitCar1 =
       (enginesCar1.reduce((max, u) => Math.max(max, u.engine_unit_number || 0), 4) || 4) + 1
@@ -946,144 +1190,30 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
           </DialogContent>
         </Dialog>
 
-        {/* Dialog Canônico de Confirmação de Instalação e Parecer Regulamentar FIA */}
+        {/* 04-B2.1 — Modal de instalação de PU (prancha 04.02.M01).
+            Abertura somente leitura: setPendingInstall não altera o inventário;
+            a persistência continua exclusivamente em handleConfirmInstallation. */}
         <Dialog
           open={!!pendingInstall}
           onOpenChange={(open) => !open && !submitting && setPendingInstall(null)}
         >
-          <DialogContent className="max-w-lg border-border/60 bg-card/95 backdrop-blur-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-lg font-bold">
-                <Zap className="w-5 h-5 text-amber-400" /> Confirmar Instalação de Unidade de
-                Potência
-              </DialogTitle>
-              <DialogDescription className="text-xs font-mono">
-                Cockpit do Carro #{pendingInstall?.carNumber} · {pendingInstall?.driverName} ·
-                Temporada {seasonYear}
-              </DialogDescription>
-            </DialogHeader>
-
+          <DialogContent className="apx2car-pu-modal">
             {pendingInstall && (
-              <div className="space-y-4 py-2 text-xs font-mono">
-                {/* Comparativo: Motor Atual vs Novo Motor Selecionado */}
-                <div className="grid grid-cols-2 gap-3">
-                  {/* Motor Atual */}
-                  <div className="rounded-xl border border-border/40 bg-background/50 p-3 space-y-2">
-                    <span className="text-[10px] uppercase font-bold text-muted-foreground block">
-                      Motor Atual Instalado
-                    </span>
-                    {pendingInstall.currentInstalled ? (
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <span className="font-extrabold text-foreground">
-                            PU #{pendingInstall.currentInstalled.engine_unit_number}
-                          </span>
-                          <span
-                            className={`font-bold ${
-                              pendingInstall.currentInstalled.condition_pct > 70
-                                ? 'text-emerald-400'
-                                : pendingInstall.currentInstalled.condition_pct > 40
-                                  ? 'text-amber-400'
-                                  : 'text-rose-400'
-                            }`}
-                          >
-                            {pendingInstall.currentInstalled.condition_pct}%
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-muted-foreground truncate mt-1">
-                          {pendingInstall.currentInstalled.component_name}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground mt-0.5">
-                          Rodagem:{' '}
-                          {pendingInstall.currentInstalled.mileage_km.toLocaleString('pt-BR')} km
-                        </p>
-                      </div>
-                    ) : (
-                      <p className="text-muted-foreground italic text-[11px] py-2">
-                        Nenhum motor instalado no momento.
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Novo Motor Selecionado */}
-                  <div className="rounded-xl border border-primary/50 bg-primary/10 p-3 space-y-2">
-                    <span className="text-[10px] uppercase font-bold text-primary block">
-                      Novo Motor Selecionado
-                    </span>
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="font-extrabold text-foreground">
-                          PU #{pendingInstall.targetComp.engine_unit_number}
-                          {(pendingInstall.targetComp.engine_unit_number || 1) >= 5 && ' (Extra)'}
-                        </span>
-                        <span
-                          className={`font-bold ${
-                            pendingInstall.targetComp.condition_pct > 70
-                              ? 'text-emerald-400'
-                              : pendingInstall.targetComp.condition_pct > 40
-                                ? 'text-amber-400'
-                                : 'text-rose-400'
-                          }`}
-                        >
-                          {pendingInstall.targetComp.condition_pct}%
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground truncate mt-1">
-                        {pendingInstall.targetComp.component_name}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground mt-0.5">
-                        Rodagem: {pendingInstall.targetComp.mileage_km.toLocaleString('pt-BR')} km
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Parecer Regulamentar FIA */}
-                {(pendingInstall.targetComp.engine_unit_number || 1) <= 4 ? (
-                  <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-emerald-300 space-y-1">
-                    <div className="flex items-center gap-1.5 font-bold text-xs">
-                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>Conformidade FIA: Dentro da Cota Homologada</span>
-                    </div>
-                    <p className="text-[11px] leading-relaxed text-emerald-300/90">
-                      A substituição ocorre dentro do pool regulamentar de 4 unidades alocadas ao
-                      piloto. Nenhuma penalidade desportiva ou financeira será gerada.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-amber-300 space-y-1">
-                    <div className="flex items-center gap-1.5 font-bold text-xs">
-                      <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span>Alerta FIA: Unidade Excedente (&gt;4ª PU Físico)</span>
-                    </div>
-                    <p className="text-[11px] leading-relaxed text-amber-300/90">
-                      Esta unidade é a #{pendingInstall.targetComp.engine_unit_number} do piloto na
-                      temporada e excede o pool homologado de 4 motores. Caso ainda não tenha sido
-                      instalada em evento oficial, a introdução gera sanção regulamentar prevista no
-                      ledger da FIA.
-                    </p>
-                  </div>
-                )}
-              </div>
+              <PuInstallContent
+                carNumber={pendingInstall.carNumber}
+                driverName={pendingInstall.driverName}
+                seasonYear={seasonYear}
+                targetComp={pendingInstall.targetComp}
+                currentInstalled={pendingInstall.currentInstalled}
+                poolSize={poolSize}
+                effectiveQuota={effectiveQuota}
+                fifthPenalty={fifthPenalty}
+                subsequentPenalty={subsequentPenalty}
+                submitting={submitting}
+                onCancel={() => setPendingInstall(null)}
+                onConfirm={handleConfirmInstallation}
+              />
             )}
-
-            <DialogFooter className="gap-2 sm:gap-0">
-              <Button
-                variant="outline"
-                disabled={submitting}
-                onClick={() => setPendingInstall(null)}
-                className="text-xs font-mono"
-              >
-                Cancelar
-              </Button>
-              <Button
-                disabled={submitting}
-                onClick={handleConfirmInstallation}
-                className="text-xs font-mono font-bold bg-primary hover:bg-primary/90 text-primary-foreground"
-              >
-                {submitting ? 'Instalando...' : 'Confirmar Instalação'}
-              </Button>
-            </DialogFooter>
           </DialogContent>
         </Dialog>
       </div>

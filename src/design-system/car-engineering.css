@@ -795,3 +795,459 @@
     gap: 8px;
   }
 }
+
+/* ============================================================
+   APEX201-UX-04-B2.1 — MODAL DE INSTALAÇÃO DE PU
+   (Prancha 04.02.M01 — Carro & Engenharia)
+   Escopo exclusivo: .apx2car-pu-modal (DialogContent do modal de
+   instalação). Não afeta outros modais (parecer regulamentar e
+   histórico ficam para 04-B2.2 e 04-B2.3).
+   ============================================================ */
+
+.apx2car-pu-modal {
+  background: linear-gradient(180deg, #101a24 0%, #0b1118 100%);
+  border: 1px solid var(--apx2car-border, #22354a);
+  border-radius: 16px;
+  color: var(--apx2car-text, #e8eef5);
+  max-width: 560px;
+  gap: 0;
+  overflow-x: hidden;
+}
+
+/* ---------- Cabeçalho ---------- */
+.apx2car-pu-title {
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--apx2car-yellow, #f2c94c);
+}
+
+.apx2car-pu-sub {
+  font-size: 0.72rem;
+  color: var(--apx2car-muted, #8ba3b8);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Corpo ---------- */
+.apx2car-pu-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 0 4px;
+  font-size: 0.76rem;
+  min-width: 0;
+}
+
+/* Cartões lado a lado no desktop, empilhados no mobile */
+.apx2car-pu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+/* ---------- Cartão de unidade ---------- */
+.apx2car-pu-card {
+  background: var(--apx2car-panel-2, #0e1620);
+  border: 1px solid var(--apx2car-border, #22354a);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.apx2car-pu-card.selected {
+  border-color: var(--apx2car-cyan, #35d6f5);
+  box-shadow: 0 0 0 1px rgba(53, 214, 245, 0.35);
+}
+
+.apx2car-pu-card-label {
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--apx2car-muted, #8ba3b8);
+}
+
+.apx2car-pu-card-label.selected {
+  color: var(--apx2car-cyan, #35d6f5);
+}
+
+.apx2car-pu-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.apx2car-pu-id {
+  font-family: var(--ds-font-mono, ui-monospace, monospace);
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--apx2car-text, #e8eef5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.apx2car-pu-cond {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.apx2car-pu-cond.green {
+  color: var(--apx2car-green, #3ddc84);
+}
+.apx2car-pu-cond.amber {
+  color: var(--apx2car-amber, #f5a623);
+}
+.apx2car-pu-cond.red {
+  color: var(--apx2car-red, #ff5c6c);
+}
+
+.apx2car-pu-name {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--apx2car-text, #e8eef5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apx2car-pu-serial {
+  margin: 0;
+  font-size: 0.64rem;
+  font-family: var(--ds-font-mono, ui-monospace, monospace);
+  color: var(--apx2car-muted, #8ba3b8);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Barra de integridade condicional ---------- */
+.apx2car-pu-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.apx2car-pu-meter-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: #06090d;
+  border: 1px solid var(--apx2car-border, #22354a);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.apx2car-pu-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.apx2car-pu-meter-fill.green {
+  background: var(--apx2car-green, #3ddc84);
+}
+.apx2car-pu-meter-fill.amber {
+  background: var(--apx2car-amber, #f5a623);
+}
+.apx2car-pu-meter-fill.red {
+  background: var(--apx2car-red, #ff5c6c);
+}
+
+.apx2car-pu-meter-text {
+  flex: none;
+  font-size: 0.6rem;
+  color: var(--apx2car-muted, #8ba3b8);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.apx2car-pu-km {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--apx2car-muted, #8ba3b8);
+  font-variant-numeric: tabular-nums;
+}
+
+.apx2car-pu-km strong {
+  color: var(--apx2car-text, #e8eef5);
+  font-weight: 800;
+}
+
+/* Carro sem unidade instalada: aviso ocupa toda a largura da linha */
+.apx2car-pu-none {
+  margin: 0;
+  font-size: 0.72rem;
+  font-style: italic;
+  color: var(--apx2car-muted, #8ba3b8);
+}
+
+/* Cartão de unidade instalada vazia (carro sem motor montado) */
+.apx2car-pu-card.empty {
+  justify-content: center;
+  gap: 4px;
+  border-style: dashed;
+}
+
+/* ---------- Histórico de utilização em pista ---------- */
+.apx2car-pu-history {
+  background: var(--apx2car-panel-2, #0e1620);
+  border: 1px solid var(--apx2car-border, #22354a);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.apx2car-pu-history-title {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--apx2car-yellow, #f2c94c);
+}
+
+.apx2car-pu-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.apx2car-pu-stat {
+  background: rgba(6, 9, 13, 0.5);
+  border: 1px solid rgba(34, 53, 74, 0.6);
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.apx2car-pu-stat dt {
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--apx2car-muted, #8ba3b8);
+}
+
+.apx2car-pu-stat dd {
+  margin: 2px 0 0;
+  font-size: 0.86rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--apx2car-text, #e8eef5);
+}
+
+.apx2car-pu-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 108px;
+  overflow-y: auto;
+}
+
+.apx2car-pu-events li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(34, 53, 74, 0.25);
+  font-size: 0.68rem;
+}
+
+.apx2car-pu-event-session {
+  font-weight: 800;
+  color: var(--apx2car-cyan, #35d6f5);
+  flex: none;
+}
+
+.apx2car-pu-event-track {
+  color: var(--apx2car-text, #e8eef5);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.apx2car-pu-event-km {
+  flex: none;
+  color: var(--apx2car-muted, #8ba3b8);
+  font-variant-numeric: tabular-nums;
+}
+
+.apx2car-pu-events-more {
+  margin: 0;
+  font-size: 0.64rem;
+  color: var(--apx2car-muted, #8ba3b8);
+}
+
+.apx2car-pu-history-empty {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--apx2car-muted, #8ba3b8);
+  font-style: italic;
+}
+
+/* ---------- Enquadramento regulamentar ---------- */
+.apx2car-pu-frame {
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.apx2car-pu-frame.ok {
+  border: 1px solid rgba(61, 220, 132, 0.4);
+  background: rgba(61, 220, 132, 0.07);
+}
+
+.apx2car-pu-frame.warn {
+  border: 1px solid rgba(245, 166, 35, 0.45);
+  background: rgba(245, 166, 35, 0.08);
+}
+
+.apx2car-pu-frame-head {
+  font-weight: 800;
+  font-size: 0.74rem;
+}
+
+.apx2car-pu-frame.ok .apx2car-pu-frame-head {
+  color: var(--apx2car-green, #3ddc84);
+}
+
+.apx2car-pu-frame.warn .apx2car-pu-frame-head {
+  color: var(--apx2car-amber, #f5a623);
+}
+
+.apx2car-pu-frame-text {
+  margin: 0;
+  color: var(--apx2car-text, #e8eef5);
+}
+
+.apx2car-pu-frame-meta {
+  margin: 0;
+  font-size: 0.64rem;
+  color: var(--apx2car-muted, #8ba3b8);
+}
+
+/* ---------- Rodapé / ações (ciano) ---------- */
+.apx2car-pu-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.apx2car-pu-btn {
+  border-radius: 10px;
+  padding: 9px 16px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.apx2car-pu-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.apx2car-pu-btn.ghost {
+  background: transparent;
+  border-color: var(--apx2car-border, #22354a);
+  color: var(--apx2car-muted, #8ba3b8);
+}
+
+.apx2car-pu-btn.ghost:hover:not(:disabled),
+.apx2car-pu-btn.ghost:focus-visible {
+  border-color: var(--apx2car-cyan, #35d6f5);
+  color: var(--apx2car-cyan, #35d6f5);
+  outline: none;
+}
+
+.apx2car-pu-btn.primary {
+  background: var(--apx2car-cyan, #35d6f5);
+  color: #062030;
+}
+
+.apx2car-pu-btn.primary:hover:not(:disabled),
+.apx2car-pu-btn.primary:focus-visible {
+  background: rgba(53, 214, 245, 0.85);
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apx2car-pu-meter-fill,
+  .apx2car-pu-btn {
+    transition: none;
+  }
+}
+
+/* ---------- Responsivo do modal (360–430px) ---------- */
+@media (max-width: 560px) {
+  .apx2car-pu-modal {
+    max-width: none;
+    width: calc(100vw - 24px);
+  }
+
+  .apx2car-pu-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .apx2car-pu-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .apx2car-pu-footer {
+    flex-direction: column-reverse;
+  }
+
+  .apx2car-pu-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 430px) {
+  .apx2car-pu-modal {
+    width: calc(100vw - 16px);
+  }
+
+  .apx2car-pu-body {
+    gap: 10px;
+    padding-top: 8px;
+  }
+
+  .apx2car-pu-events li {
+    flex-wrap: wrap;
+  }
+
+  .apx2car-pu-stats {
+    gap: 6px;
+  }
+}
