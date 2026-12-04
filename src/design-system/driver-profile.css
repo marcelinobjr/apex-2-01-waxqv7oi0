@@ -14,6 +14,9 @@
   padding: 16px;
   background: rgba(2, 10, 14, 0.82);
   backdrop-filter: blur(4px);
+  /* A ficha é a única área de rolagem: o overlay nunca rola nem repassa o gesto. */
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 .apxfp-sheet {
@@ -712,12 +715,20 @@
     height: 100dvh;
     border: none;
     border-radius: 0;
+    overflow: hidden; /* a única rolagem é a do .apxfp-body */
   }
 
+  /* UMA única área de rolagem vertical: o .apxfp-body inteiro.
+     Sem grid de áreas e sem rolagens aninhadas — identidade, faixa de
+     moral e painel fluem em sequência, nada se sobrepõe. */
   .apxfp-body {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
     overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
   .apxfp-identity {
@@ -730,17 +741,87 @@
     max-width: 190px;
   }
 
+  /* Faixa de moral integrada ao fluxo: nunca absoluta nem flutuante. */
+  .apxfp-morale-band {
+    position: static;
+    flex-wrap: wrap;
+    margin: 12px 12px 0;
+  }
+
+  .apxfp-morale-score {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .apxfp-morale-score strong {
+    font-size: 24px;
+  }
+
   .apxfp-content {
-    overflow: visible;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .apxfp-panel,
   .apxfp-tabs {
-    overflow-x: hidden;
+    overflow: visible;
+  }
+
+  .apxfp-panel {
+    flex: 0 0 auto; /* painel cresce com o conteúdo; quem rola é o .apxfp-body */
+  }
+
+  .apxfp-tabs {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+
+  /* Abas em 2×2 navegáveis, sem rolagem horizontal. */
+  .apxfp-tab {
+    flex: 1 1 40%;
+    padding: 9px 8px;
+    font-size: 12.5px;
+    text-align: center;
   }
 
   .apxfp-attr-grid {
     grid-template-columns: 1fr;
+  }
+
+  /* Cabeçalho compacto: título + X numa faixa baixa. */
+  .apxfp-header {
+    align-items: center;
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .apxfp-eyebrow {
+    display: none;
+  }
+
+  .apxfp-title {
+    font-size: 17px;
+  }
+
+  .apxfp-subtitle {
+    display: none;
+  }
+
+  .apxfp-close {
+    width: 36px;
+    height: 36px;
+  }
+
+  /* Rodapé compacto, sem ocultar conteúdo. */
+  .apxfp-footer {
+    padding: 8px 14px;
+    gap: 10px;
+  }
+
+  .apxfp-close-btn {
+    padding: 8px 16px;
+    white-space: nowrap;
   }
 }
 

@@ -129,6 +129,21 @@ export function DriverProfileDialog(props: SharedDriverProfileProps) {
     }
   }, [open, driver?.id])
 
+  // Tranca a rolagem da página por baixo enquanto a ficha está aberta,
+  // compensando a largura da barra de rolagem para não deslocar o layout.
+  useEffect(() => {
+    if (!open) return
+    const previousOverflow = document.body.style.overflow
+    const previousPaddingRight = document.body.style.paddingRight
+    const scrollbar = window.innerWidth - document.documentElement.clientWidth
+    document.body.style.overflow = 'hidden'
+    if (scrollbar > 0) document.body.style.paddingRight = `${scrollbar}px`
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.body.style.paddingRight = previousPaddingRight
+    }
+  }, [open])
+
   const data = useMemo(() => {
     if (!driver || !open) return null
     const ovrInfo = resolveDisplayOvr(driver, props.careerState)
