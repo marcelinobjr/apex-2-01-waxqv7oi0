@@ -339,6 +339,15 @@ export function TeamHubPage() {
   const temporadaIniciada =
     (season.constructors_standings?.length ?? 0) > 0 || driversStandings.length > 0
 
+  // Homologação de resultados: um evento conta como corrido apenas quando o
+  // payload `results` traz `homologatedResult`/`raceResults` (mesmo critério do
+  // seasonEventResultsService) — pontos zerados NÃO significam ausência de
+  // resultado oficial.
+  const temporadaComResultados = events.some((ev) => {
+    const r = (ev.results || {}) as Record<string, unknown>
+    return Boolean(r.homologatedResult || r.raceResults)
+  })
+
   const classificacaoPiloto = (driverId: string) => {
     const idx = driversStandings.findIndex((s) => (s.driverId ?? s.driver_id) === driverId)
     if (idx < 0) return undefined
@@ -681,8 +690,8 @@ export function TeamHubPage() {
           </div>
           <div className="apx2ce-header-actions">
             {planoPremium && <span className="apx2ce-plan">Premium</span>}
-            <Link className="apx2ce-header-link" to="/meu-plano">
-              <UserRound size={14} aria-hidden="true" /> Minha Conta
+            <Link className="apx2ce-header-link" to="/minha-conta/plano">
+              <UserRound size={14} aria-hidden="true" /> Meu Plano
             </Link>
             <span className="apx2ce-user">{user?.email ?? ''}</span>
           </div>
@@ -934,9 +943,9 @@ export function TeamHubPage() {
                     {moral && (
                       <span
                         className={`apx2ce-cockpit-state--item apx2ce-moral-${moral.intent.toLowerCase()}`}
-                        title={`Moral: ${moral.morale} — ${moral.headline} (intenção: ${intentLabel(moral.intent)})`}
+                        title={`Moral: ${moral.morale}/100 — ${moral.headline} (intenção: ${intentLabel(moral.intent)})`}
                       >
-                        {moral.headline}
+                        Moral: {moral.morale}/100 — {moral.headline}
                       </span>
                     )}
                     {condCarro !== undefined && (
@@ -956,71 +965,60 @@ export function TeamHubPage() {
 
         {/* ============ (C) Campeonatos ============ */}
         <section className="apx2ce-panel apx2ce-champs" aria-labelledby="apx2ce-champs-title">
-          <h2 id="apx2ce-champs-title" className="apx2ce-panel-title">
-            Campeonatos
-          </h2>
-          <h3 className="apx2ce-champ-heading">Mundial de Construtores</h3>
-          {(season.constructors_standings?.length ?? 0) > 0 ? (
-            <div className="apx2ce-champ">
-              {season.constructors_standings.map((cs, i) => {
-                const ehMinha = cs.teamId === career.managed_team_id
-                return (
-                  <div
-                    key={cs.teamId}
-                    className="apx2ce-champ-row"
-                    style={ehMinha ? { borderColor: 'var(--apx2ce-cyan)' } : undefined}
-                  >
-                    <img
-                      src={assetsResolver.teamEmblem(cs.teamId)}
-                      alt=""
-                      width={26}
-                      height={26}
-                      loading="lazy"
-                    />
-                    <span className="apx2ce-champ-pos">{i + 1}º</span>
-                    <span
-                      className="apx2ce-champ-name"
-                      style={ehMinha ? { color: 'var(--apx2ce-cyan)', fontWeight: 700 } : undefined}
-                    >
-                      {teams.find((t) => t.id === cs.teamId)?.nome ?? cs.teamId}
-                    </span>
-                    <span className="apx2ce-champ-pts">{cs.points ?? 0} pts</span>
-                  </div>
-                )
-              })}
-            </div>
-          ) : (
-            <p className="apx2ce-empty">
-              Temporada ainda não iniciada — a classificação oficial aparece após a primeira sessão
-              oficializada.
-            </p>
-          )}
+          <div className="apx2ce-panel-head">
+            <h2 id="apx2ce-champs-title" className="apx2ce-panel-title">
+              Campeonatos
+            </h2>
+            <Link className="apx2ce-btn apx2ce-btn--ghost" to="/temporada">
+              Ver classificação completa
+            </Link>
+          </div>
 
-          <h3 className="apx2ce-champ-heading">Mundial de Pilotos</h3>
-          {driversStandings.length > 0 ? (
-            <div className="apx2ce-champ">
-              {driversStandings.map((s, i) => {
-                const driverId = s.driverId ?? s.driver_id ?? ''
-                const drv = findCanonicalDriver(driverId)
-                const ehMeu = pilotosCatalogo.some((p) => p.drv?.id === driverId)
-                return (
-                  <div
-                    key={driverId || i}
-                    className="apx2ce-champ-row"
-                    style={ehMeu ? { borderColor: 'var(--apx2ce-cyan)' } : undefined}
-                  >
-                    <span className="apx2ce-champ-pos">{i + 1}º</span>
-                    <span className="apx2ce-champ-name">{drv?.nome ?? (driverId || 'Piloto')}</span>
-                    <span className="apx2ce-champ-pts">{s.points ?? 0} pts</span>
-                  </div>
-                )
-              })}
-            </div>
-          ) : (
+          {/* Resumo — nunca a tabela integral: classificação completa fica na
+           * Central da Temporada (/temporada). Leitura direta das standings
+           * oficiais da temporada, sem recálculo. */}
+          {!temporadaComResultados ? (
             <p className="apx2ce-empty">
-              Temporada ainda não iniciada — a classificação oficial aparece após a primeira sessão
-              oficializada.
+              Temporada ainda sem resultados homologados — a classificação oficial aparece após a
+              primeira corrida oficializada.
             </p>
+          ) : (
+            <>
+              {/* Equipe gerenciada — posição oficial e pontos lidos direto da
+               * classificação de construtores da temporada (sem recálculo). */}
+              <div className="apx2ce-champ-block">
+                <dl className="apx2ce-champ-summary">
+                  <div className="apx2ce-champ-destaque">
+                    <dt>Equipe</dt>
+                    <dd>{managedTeam?.nome || 'Minha Equipe'}</dd>
+                  </div>
+                  <div>
+                    <dt>Construtores</dt>
+                    <dd>
+                      {teamPosition > 0
+                        ? `${teamPosition}º · ${teamStanding?.points ?? 0} pts`
+                        : '—'}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <h3 className="apx2ce-champ-heading">Pilotos da equipe</h3>
+              <div className="apx2ce-champ-block">
+                <dl className="apx2ce-champ-summary">
+                  {[d1, d2].map((drv, idx) => {
+                    if (!drv) return null
+                    const cls = classificacaoPiloto(drv.id)
+                    return (
+                      <div className="apx2ce-champ-destaque" key={drv.id}>
+                        <dt>{`Carro ${idx + 1} — ${drv.nome}`}</dt>
+                        <dd>{cls ? `${cls.posicao}º · ${cls.pontos} pts` : '—'}</dd>
+                      </div>
+                    )
+                  })}
+                </dl>
+              </div>
+            </>
           )}
         </section>
 
@@ -1041,11 +1039,11 @@ export function TeamHubPage() {
                   <div
                     key={m.driverId}
                     className={`apx2ce-morale apx2ce-moral-${m.intent.toLowerCase()}`}
-                    title={`Moral: ${m.morale} — intenção: ${intentLabel(m.intent)}`}
+                    title={`Moral: ${m.morale}/100 — intenção: ${intentLabel(m.intent)}`}
                   >
                     <span className="apx2ce-morale-nome">{nome}</span>
                     <span className="apx2ce-morale-estado">{m.headline}</span>
-                    <span className="apx2ce-morale-score">{m.morale}</span>
+                    <span className="apx2ce-morale-score">Moral: {m.morale}/100</span>
                   </div>
                 )
               })}

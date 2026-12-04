@@ -107,3 +107,101 @@ RESTRIÇÕES RESPEITADAS
 - Nenhuma alteração em motor de simulação, catálogos, regulamento, contratos, banco de
   dados ou outras etapas; sem migrações; nada publicado; mensagens ao usuário em pt-BR
   (APEX-I18N-ERRORS).
+
+============================================================
+CORREÇÃO ESTRUTURAL — v0.0.132
+============================================================
+
+SITUAÇÃO ENCONTRADA
+- O commit v0.0.131 (da6d9e9) foi lacrado com src/design-system/team-hub.css
+  CORROMPIDO: marcadores de conflito "=======" (linhas ~341 e ~775), blocos
+  duplicados e chave não fechada. O build falhava com
+  CssSyntaxError: Unknown word ======= (341:1) e o preview ficou fora do ar.
+- A última versão com tudo verde era a v0.0.130 (82ffadb).
+
+1. CSS RESTAURADO
+- src/design-system/team-hub.css reconstruído a partir do estado de 82ffadb
+  (v0.0.130), sem os marcadores de conflito, blocos duplicados ou chaves soltas.
+  O arquivo corrompido não foi editado por cima; a versão válida da prancha
+  02.01/02.02/02.03 foi restabelecida integralmente.
+
+2. GRID VÁLIDO (causa visual das capturas da rodada anterior)
+- Causa: no @media (min-width: 1081px), a regra .apx2ce-shell:has(.apx2ce-next)
+  usava grid-template-areas com a área "next" em forma de L
+  ("next next" / "next cockpits" / "next champs" / "next alerts" / "depts depts").
+  CSS Grid exige áreas RETANGULARES: o navegador descartava a declaração inteira
+  (display:grid e todos os grid-area juntos) e os blocos caíam em trilhas
+  implícitas — colunas espremidas, textos cortados.
+- Correção: template retangular estável e ÚNICO, sem :has (a estrutura NÃO
+  depende da existência de próximo evento; sem evento, o painel "next" mostra
+  estado vazio dentro da mesma área):
+    grid-template-areas:
+      'header header'
+      'main   main'
+      'depts  depts'
+      'next   cockpits'
+      'champs alerts';
+- grid-area explícito em TODOS os filhos diretos do shell (.apx2ce-header,
+  .apx2ce-admin-note, .apx2ce-main, .apx2ce-depts, .apx2ce-next,
+  .apx2ce-cockpits, .apx2ce-champs, .apx2ce-alerts), removendo os
+  grid-column: 1 / -1 do fluxo principal.
+- Breakpoints < 1081px: o shell volta a display:flex com grid-template-areas:
+  none e grid-area: auto em cada filho — nenhuma área órfã. Nenhuma outra regra
+  sobrescreve grid-template-areas/grid-area desses seletores.
+
+3. COLUNAS DO PAINEL PRINCIPAL
+- .apx2ce-main: grid-template-columns minmax(0, 280px) minmax(0, 1.2fr)
+  minmax(0, 280px) (antes 300px fixos) e min-width: 0 em todos os filhos
+  (.apx2ce-main > *). Valores longos (nome de equipe, motor, base) quebram via
+  overflow-wrap: anywhere ou recebem ellipsis — nunca são cortados pelo
+  overflow: hidden do contêiner arredondado.
+- Cabeçalho .apx2ce-header: apenas padding/espaçamento dentro da página; sem
+  segunda navegação global nem sobreposição com a navbar do Layout.
+
+4. CAMPEONATOS — RESUMO (em vez da tabela integral)
+- Bloco da equipe gerenciada (nome, posição oficial, pontos) + pilotos titulares
+  carro 1 e carro 2 (posição e pontos), lidos de season.constructors_standings e
+  season.drivers_standings — NUNCA recalculados. Realce dos pilotos da equipe
+  preservado (.apx2ce-champ-destaque). Sem quantidades fixas de equipes/pilotos.
+- Estado "Temporada ainda sem resultados homologados" quando NENHUM evento da
+  temporada tem results com homologatedResult/raceResults (mesmo critério do
+  seasonEventResultsService) — determinado pela existência de resultados
+  oficiais, NÃO por pontos zerados (pontos reais continuam sendo exibidos
+  quando existem).
+- Link claro "Ver classificação completa" no cabeçalho do painel → /temporada.
+
+5. LINK "MINHA CONTA"
+- O link do cabeçalho apontava para /meu-plano (rota inexistente). Agora aponta
+  para /minha-conta/plano (MyPlanPage), com rótulo "Meu Plano" coerente com a
+  função (plano da assinatura).
+
+6. RÓTULO DA MORAL
+- Cockpits e lista de moral exibem "Moral: NN/100" com o valor real m.morale do
+  driverMoraleService (0–100, arredondado no serviço), preservando a mensagem
+  dinâmica m.headline ("Quer renovar", "Quer renovar, mas vai pedir mais", etc.)
+  e o tooltip com a intenção (intentLabel) — textos em pt-BR.
+
+PRESERVADO SEM ALTERAÇÃO
+- Contratos como fonte da escalação (driverMarketService.listContracts, filtro
+  team_id + contract_status='ACTIVE' + janela de temporada), fluxo RACE-LIVE-01
+  e detectRecoverableSession (rótulo Iniciar/Continuar), leitura das standings
+  sem recálculo, 5 departamentos clicáveis, fichas TeamDossier/DriverDossier,
+  regras de alertas, foto do circuito via circuitPhotoUrl (associação dinâmica
+  por rodada atual), OVR da equipe como "—", carro com asset original e
+  proporções preservadas, retratos object-fit cover/center top
+  (APEX-PORTRAIT-01).
+
+VALIDAÇÃO
+- run_qa (setup + lint oxlint + typecheck tsc + build): a validar nesta rodada.
+- A suíte de testes do projeto não roda nesta plataforma (limitação conhecida);
+  os testes isolados em src/data/ não são executados aqui.
+- HOMOLOGAÇÃO VISUAL PENDENTE no preview: 1440×900, ~1081px e 390px. Build
+  aprovado NÃO equivale a homologação visual — as capturas da rodada anterior
+  mostravam exatamente o que um build verde não captura (grid descartado pelo
+  navegador em runtime).
+
+DIVERGÊNCIAS QUE PERMANECEM (em relação ao PDF APEX_02 v01)
+- OVR da equipe segue "—" (sem definição canônica).
+- Vista lateral do carro pode divergir do mock quando falta o asset da equipe.
+- Foto do circuito: "Foto indisponível" quando o repo canônico não tem o arquivo
+  da etapa (comportamento tratado, não é erro).

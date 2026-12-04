@@ -29,16 +29,9 @@
 .apx2ce-shell {
   max-width: 1280px;
   margin: 0 auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas:
-    "header header"
-    "main main"
-    "depts depts"
-    "next cockpits"
-    "champs alerts";
-  gap: 18px;
-  padding: 20px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
 .apx2ce-panel {
@@ -49,311 +42,24 @@
   min-width: 0;
 }
 
-/* ---------- Cabeçalho ---------- */
-.apx2ce-header {
-  grid-area: header;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 18px;
-  background: var(--apx2ce-panel);
-  border: 1px solid var(--apx2ce-border);
-  border-radius: 14px;
-}
-
-.apx2ce-header-brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
-.apx2ce-header-title {
-  font-size: 1.05rem;
-  font-weight: 800;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-}
-
-.apx2ce-plan {
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  padding: 3px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--apx2ce-cyan);
-  color: var(--apx2ce-cyan);
-}
-
-.apx2ce-plan--free {
-  border-color: var(--apx2ce-border);
-  color: var(--apx2ce-muted);
-}
-
-.apx2ce-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.apx2ce-header-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--apx2ce-cyan);
-  font-size: 0.82rem;
-  font-weight: 600;
-  text-decoration: none;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 6px 10px;
-}
-
-
-
-.apx2ce-user {
+.apx2ce-panel-title {
   font-size: 0.78rem;
-  color: var(--apx2ce-muted);
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---------- Main ---------- */
-
-.apx2ce-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: 14px;
-  align-items: stretch;
-}
-
-/* ---------- Identidade ---------- */
-.apx2ce-identity {
-  display: grid;
-  grid-template-columns: minmax(56px, auto) minmax(0, 1fr);
-
-/* ---------- Monoposto ---------- */
-.apx2ce-car {
-  display: grid;
-  gap: 10px;
-}
-.apx2ce-car-media {
-  border: 1px solid var(--apx2ce-border);
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--apx2ce-bg);
-}
-.apx2ce-car-img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  object-position: center;
-}
-.apx2ce-car-placeholder {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 9;
-  color: var(--apx2ce-muted);
-  font-size: 0.8rem;
-}
-.apx2ce-car-caption {
-  font-size: 0.72rem;
-  color: var(--apx2ce-muted);
-}
-
-/* ---------- Indicadores ---------- */
-.apx2ce-indicators {
-  display: grid;
-  gap: 8px;
-}
-.apx2ce-indicator {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 0.82rem;
-  color: var(--apx2ce-muted);
-}
-.apx2ce-indicator dt {
-  color: var(--apx2ce-muted);
-  font-weight: 600;
-}
-
-/* ---------- Identidade ---------- */
-.apx2ce-identity {
-  display: grid;
-  grid-template-columns: minmax(56px, auto) minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-}
-
-/* ---------- Monoposto ---------- */
-.apx2ce-car {
-  display: grid;
-  gap: 10px;
-}
-
-.apx2ce-car-media {
-  border: 1px solid var(--apx2ce-border);
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--apx2ce-bg);
-}
-
-.apx2ce-car-img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  object-position: center;
-}
-
-.apx2ce-car-placeholder {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 9;
-  color: var(--apx2ce-muted);
-  font-size: 0.8rem;
-}
-
-.apx2ce-car-caption {
-  font-size: 0.72rem;
-  color: var(--apx2ce-muted);
-}
-
-/* ---------- Indicadores ---------- */
-.apx2ce-indicators {
-  display: grid;
-  gap: 8px;
-}
-
-.apx2ce-indicator {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 0.82rem;
-}
-
-.apx2ce-indicator dt {
-  color: var(--apx2ce-muted);
-  font-weight: 600;
-  min-width: 0;
-}
-
-
-.apx2ce-panel {
-  background: var(--apx2ce-panel);
-  border: 1px solid var(--apx2ce-border);
-  border-radius: 14px;
-  padding: 18px;
-  min-width: 0;
-}
-
-.apx2ce-shell {
-  max-width: 1280px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-/* ---------- Cabeçalho ---------- */
-.apx2ce-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 18px;
-  background: var(--apx2ce-panel);
-  border: 1px solid var(--apx2ce-border);
-  border-radius: 14px;
-}
-
-.apx2ce-header-brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
-.apx2ce-logo {
-  height: 34px;
-  width: auto;
-  object-fit: contain;
-}
-
-.apx2ce-header-title {
-  font-size: 1.05rem;
   font-weight: 800;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-}
-
-.apx2ce-plan {
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  padding: 3px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--apx2ce-cyan);
-  color: var(--apx2ce-cyan);
-}
-
-.apx2ce-plan--free {
-  border-color: var(--apx2ce-border);
-  color: var(--apx2ce-muted);
-}
-
-.apx2ce-header-actions {
+  color: var(--apx2ce-yellow);
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
+}
+
+.apx2ce-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   flex-wrap: wrap;
-}
-
-.apx2ce-header-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--apx2ce-cyan);
-  font-size: 0.82rem;
-  font-weight: 600;
-  text-decoration: none;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 6px 10px;
-}
-
-
-.apx2ce-header-link:hover,
-.apx2ce-header-link:focus-visible {
-  border-color: var(--apx2ce-cyan);
-  outline: none;
-}
-=======
-}
-.apx2ce-panel {
-  background: var(--apx2ce-panel);
-  border: 1px solid var(--apx2ce-border);
-  border-radius: 14px;
-  padding: 18px;
-  min-width: 0;
-}
-
-.apx2ce-shell {
-  max-width: 1280px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+  margin-bottom: 14px;
 }
 
 /* ---------- Cabeçalho ---------- */
@@ -443,12 +149,19 @@
 .apx2ce-main {
   position: relative;
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr) 300px;
+  /* Colunas flexíveis: laterais têm piso 0 (valores longos quebram com
+   * ellipsis nos dd) e o centro cresce — nada é cortado pelo overflow
+   * do contêiner em larguras intermediárias (~1081px–1200px). */
+  grid-template-columns: minmax(0, 280px) minmax(0, 1.2fr) minmax(0, 280px);
   gap: 0;
   background: var(--apx2ce-panel);
   border: 1px solid var(--apx2ce-border);
   border-radius: 16px;
   overflow: hidden;
+}
+
+.apx2ce-main > * {
+  min-width: 0;
 }
 
 .apx2ce-main::before {
@@ -511,6 +224,8 @@
   text-align: left;
   line-height: 1.1;
   cursor: pointer;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .apx2ce-team-name:hover,
@@ -535,12 +250,15 @@
 
 .apx2ce-row dt {
   color: var(--apx2ce-muted);
+  flex: none;
 }
 
 .apx2ce-row dd {
   margin: 0;
   font-weight: 600;
   text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .apx2ce-identity-link {
@@ -726,7 +444,7 @@
   /* Desktop: Próximo Desafio (A) em coluna alta à esquerda; Cockpits/Campeonatos/
    * Alertas (B/C/D) à direita. Grade ÚNICA e ESTÁVEL, sem seletor :has.
    *
-   * CORREÇÃO ESTRUTURAL (APEX201-UX-02 v0.0.131): a regra anterior usava a área
+   * CORREÇÃO ESTRUTURAL (APEX201-UX-02 v0.0.132): a regra anterior usava a área
    * "next" em formato de L ("next next / next cockpits / next champs / ...").
    * CSS Grid exige áreas retangulares — o navegador descartava a declaração
    * INTEIRA (display:grid e todos os grid-area dos filhos juntos) e os blocos
@@ -751,7 +469,7 @@
     grid-area: header;
   }
   .apx2ce-shell > .apx2ce-admin-note {
-    grid-column: 1 / -1;
+    grid-area: header;
   }
   .apx2ce-shell > .apx2ce-main {
     grid-area: main;
@@ -771,35 +489,6 @@
   .apx2ce-shell > .apx2ce-alerts {
     grid-area: alerts;
   }
-}
-=======
-
-.apx2ce-panel {
-  background: var(--apx2ce-panel);
-  border: 1px solid var(--apx2ce-border);
-  border-radius: 14px;
-  padding: 18px;
-  min-width: 0;
-}
-
-.apx2ce-panel-title {
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--apx2ce-yellow);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.apx2ce-panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
 }
 
 /* Próximo Desafio */
@@ -969,6 +658,13 @@
   background: #06090d;
 }
 
+.apx2ce-cockpit-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .apx2ce-cockpit-role {
   font-size: 0.64rem;
   font-weight: 700;
@@ -981,6 +677,9 @@
   font-weight: 700;
   font-size: 0.95rem;
   line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .apx2ce-cockpit-nat {
@@ -1002,54 +701,11 @@
   font-weight: 600;
 }
 
-/* Campeonatos */
-.apx2ce-champ {
+/* Campeonatos (resumo v0.0.132) */
+.apx2ce-champs {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.apx2ce-champ:last-child {
-  margin-bottom: 0;
-}
-
-.apx2ce-champ-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--apx2ce-border);
-  border-radius: 10px;
-  background: var(--apx2ce-panel-2);
-}
-
-.apx2ce-champ-row img {
-  width: 26px;
-  height: 26px;
-  object-fit: contain;
-  flex: none;
-}
-
-.apx2ce-champ-pos {
-  font-weight: 800;
-  color: var(--apx2ce-yellow);
-  min-width: 34px;
-}
-
-.apx2ce-champ-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.85rem;
-}
-
-.apx2ce-champ-pts {
-  font-weight: 700;
-  font-size: 0.8rem;
-  color: var(--apx2ce-cyan);
+  gap: 14px;
 }
 
 .apx2ce-champ-heading {
@@ -1058,7 +714,80 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--apx2ce-muted);
-  margin: 0 0 8px;
+  margin: 0;
+}
+
+.apx2ce-champ-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--apx2ce-border);
+  border-radius: 12px;
+  background: var(--apx2ce-panel-2);
+}
+
+.apx2ce-champ-summary {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.apx2ce-champ-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.82rem;
+  min-width: 0;
+}
+
+.apx2ce-champ-summary dt {
+  color: var(--apx2ce-muted);
+  flex: none;
+}
+
+.apx2ce-champ-summary dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apx2ce-champ-summary .apx2ce-champ-destaque dd {
+  color: var(--apx2ce-cyan);
+}
+
+.apx2ce-champ-divider {
+  border: 0;
+  border-top: 1px solid var(--apx2ce-border);
+  margin: 2px 0;
+}
+
+.apx2ce-champ-cta {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid var(--apx2ce-cyan);
+  background: transparent;
+  color: var(--apx2ce-cyan);
+  text-decoration: none;
+  text-align: center;
+}
+
+.apx2ce-champ-cta:hover,
+.apx2ce-champ-cta:focus-visible {
+  background: rgba(53, 214, 245, 0.08);
+  outline: none;
 }
 
 /* Foto do circuito indisponível (falha de rede ou asset ausente) */
@@ -1177,13 +906,21 @@
 .apx2ce-morale-estado {
   color: var(--apx2ce-muted);
   font-size: 0.72rem;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
 }
 
 .apx2ce-morale-score {
   font-weight: 800;
   color: var(--apx2ce-yellow);
-  min-width: 30px;
+  min-width: 74px;
   text-align: right;
+  flex: none;
+  font-size: 0.72rem;
 }
 
 /* Estados de moral/condição nos cockpits e na lista de moral.
@@ -1216,6 +953,9 @@
   border: 1px solid var(--apx2ce-border);
   color: var(--apx2ce-muted);
   white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .apx2ce-cond-critica {
@@ -1236,27 +976,35 @@
   /* Prancha 02.01 — sequência mobile: identidade+carro → indicadores →
    * Próximo Desafio → Alertas → departamentos → Cockpits → Campeonatos.
    * (o cabeçalho permanece primeiro; ordem via flex, sem duplicar DOM) */
-  /* A grade de áreas do desktop NÃO vale no mobile */
+  /* A grade de áreas do desktop NÃO vale no mobile: display:flex ignora
+   * grid-template-areas/grid-area, então nenhuma área fica órfã. */
   .apx2ce-shell {
     display: flex;
+    grid-template-areas: none;
   }
   .apx2ce-shell > .apx2ce-main {
     order: 0;
+    grid-area: auto;
   }
   .apx2ce-shell > .apx2ce-next {
     order: 1;
+    grid-area: auto;
   }
   .apx2ce-shell > .apx2ce-alerts {
     order: 2;
+    grid-area: auto;
   }
   .apx2ce-shell > .apx2ce-depts {
     order: 3;
+    grid-area: auto;
   }
   .apx2ce-shell > .apx2ce-cockpits {
     order: 4;
+    grid-area: auto;
   }
   .apx2ce-shell > .apx2ce-champs {
     order: 5;
+    grid-area: auto;
   }
 
   .apx2ce-main {
@@ -1276,10 +1024,6 @@
 
   .apx2ce-depts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .apx2ce-lower {
-    grid-template-columns: 1fr;
   }
 }
 
