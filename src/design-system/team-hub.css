@@ -23,9 +23,329 @@
   min-height: 100dvh;
   background:
     radial-gradient(1200px 500px at 80% -10%, #12202e 0%, transparent 60%), var(--apx2ce-bg);
-  color: var(--apx2ce-text);
-  padding: 16px 16px 48px;
-  font-family: inherit;
+}
+
+/* ---------- Shell ---------- */
+.apx2ce-shell {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "header header"
+    "main main"
+    "depts depts"
+    "next cockpits"
+    "champs alerts";
+  gap: 18px;
+  padding: 20px 16px 40px;
+}
+
+.apx2ce-panel {
+  background: var(--apx2ce-panel);
+  border: 1px solid var(--apx2ce-border);
+  border-radius: 14px;
+  padding: 18px;
+  min-width: 0;
+}
+
+/* ---------- Cabeçalho ---------- */
+.apx2ce-header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 18px;
+  background: var(--apx2ce-panel);
+  border: 1px solid var(--apx2ce-border);
+  border-radius: 14px;
+}
+
+.apx2ce-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.apx2ce-header-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.apx2ce-plan {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--apx2ce-cyan);
+  color: var(--apx2ce-cyan);
+}
+
+.apx2ce-plan--free {
+  border-color: var(--apx2ce-border);
+  color: var(--apx2ce-muted);
+}
+
+.apx2ce-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.apx2ce-header-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--apx2ce-cyan);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+
+
+.apx2ce-user {
+  font-size: 0.78rem;
+  color: var(--apx2ce-muted);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Main ---------- */
+
+.apx2ce-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
+/* ---------- Identidade ---------- */
+.apx2ce-identity {
+  display: grid;
+  grid-template-columns: minmax(56px, auto) minmax(0, 1fr);
+
+/* ---------- Monoposto ---------- */
+.apx2ce-car {
+  display: grid;
+  gap: 10px;
+}
+.apx2ce-car-media {
+  border: 1px solid var(--apx2ce-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--apx2ce-bg);
+}
+.apx2ce-car-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center;
+}
+.apx2ce-car-placeholder {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  color: var(--apx2ce-muted);
+  font-size: 0.8rem;
+}
+.apx2ce-car-caption {
+  font-size: 0.72rem;
+  color: var(--apx2ce-muted);
+}
+
+/* ---------- Indicadores ---------- */
+.apx2ce-indicators {
+  display: grid;
+  gap: 8px;
+}
+.apx2ce-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--apx2ce-muted);
+}
+.apx2ce-indicator dt {
+  color: var(--apx2ce-muted);
+  font-weight: 600;
+}
+
+/* ---------- Identidade ---------- */
+.apx2ce-identity {
+  display: grid;
+  grid-template-columns: minmax(56px, auto) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+/* ---------- Monoposto ---------- */
+.apx2ce-car {
+  display: grid;
+  gap: 10px;
+}
+
+.apx2ce-car-media {
+  border: 1px solid var(--apx2ce-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--apx2ce-bg);
+}
+
+.apx2ce-car-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center;
+}
+
+.apx2ce-car-placeholder {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  color: var(--apx2ce-muted);
+  font-size: 0.8rem;
+}
+
+.apx2ce-car-caption {
+  font-size: 0.72rem;
+  color: var(--apx2ce-muted);
+}
+
+/* ---------- Indicadores ---------- */
+.apx2ce-indicators {
+  display: grid;
+  gap: 8px;
+}
+
+.apx2ce-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.apx2ce-indicator dt {
+  color: var(--apx2ce-muted);
+  font-weight: 600;
+  min-width: 0;
+}
+
+
+.apx2ce-panel {
+  background: var(--apx2ce-panel);
+  border: 1px solid var(--apx2ce-border);
+  border-radius: 14px;
+  padding: 18px;
+  min-width: 0;
+}
+
+.apx2ce-shell {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ---------- Cabeçalho ---------- */
+.apx2ce-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 18px;
+  background: var(--apx2ce-panel);
+  border: 1px solid var(--apx2ce-border);
+  border-radius: 14px;
+}
+
+.apx2ce-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.apx2ce-logo {
+  height: 34px;
+  width: auto;
+  object-fit: contain;
+}
+
+.apx2ce-header-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.apx2ce-plan {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--apx2ce-cyan);
+  color: var(--apx2ce-cyan);
+}
+
+.apx2ce-plan--free {
+  border-color: var(--apx2ce-border);
+  color: var(--apx2ce-muted);
+}
+
+.apx2ce-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.apx2ce-header-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--apx2ce-cyan);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+
+.apx2ce-header-link:hover,
+.apx2ce-header-link:focus-visible {
+  border-color: var(--apx2ce-cyan);
+  outline: none;
+}
+=======
+}
+.apx2ce-panel {
+  background: var(--apx2ce-panel);
+  border: 1px solid var(--apx2ce-border);
+  border-radius: 14px;
+  padding: 18px;
+  min-width: 0;
 }
 
 .apx2ce-shell {
@@ -403,41 +723,56 @@
 
 /* ---------- Painéis inferiores (A–D) ---------- */
 @media (min-width: 1081px) {
-  /* Desktop: A (Próximo Desafio) à esquerda em coluna alta; B/C/D à direita.
-   * Implementado como uma grade única de fundo: cada painel ocupa sua
-   * grid-area, mantendo os 4 irmãos diretos no .apx2ce-shell (sem DOM extra). */
-  .apx2ce-shell:has(.apx2ce-next) {
+  /* Desktop: Próximo Desafio (A) em coluna alta à esquerda; Cockpits/Campeonatos/
+   * Alertas (B/C/D) à direita. Grade ÚNICA e ESTÁVEL, sem seletor :has.
+   *
+   * CORREÇÃO ESTRUTURAL (APEX201-UX-02 v0.0.131): a regra anterior usava a área
+   * "next" em formato de L ("next next / next cockpits / next champs / ...").
+   * CSS Grid exige áreas retangulares — o navegador descartava a declaração
+   * INTEIRA (display:grid e todos os grid-area dos filhos juntos) e os blocos
+   * caíam em trilhas implícitas espremidas (colunas estreitas, textos cortados).
+   * Template fixo, TODAS as áreas retangulares e TODOS os filhos diretos com
+   * grid-area explícito (header/main/depts/next/cockpits/champs/alerts) —
+   * nada depende de grid-column: 1 / -1 para o fluxo principal.
+   * A ausência de próximo evento (temporada encerrada) NÃO reorganiza a página:
+   * o template é estável e o painel "next" recebe estado vazio no componente. */
+  .apx2ce-shell {
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     grid-template-areas:
-      'next  next'
-      'next  cockpits'
-      'next  champs'
-      'next  alerts'
-      'depts depts';
+      'header header'
+      'main   main'
+      'depts  depts'
+      'next   cockpits'
+      'champs alerts';
     align-items: start;
   }
-  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-header,
-  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-main,
-  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-admin-note {
+  .apx2ce-shell > .apx2ce-header {
+    grid-area: header;
+  }
+  .apx2ce-shell > .apx2ce-admin-note {
     grid-column: 1 / -1;
   }
-  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-next {
-    grid-area: next;
+  .apx2ce-shell > .apx2ce-main {
+    grid-area: main;
   }
-  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-cockpits {
-    grid-area: cockpits;
-  }
-  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-champs {
-    grid-area: champs;
-  }
-  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-alerts {
-    grid-area: alerts;
-  }
-  .apx2ce-shell:has(.apx2ce-next) > .apx2ce-depts {
+  .apx2ce-shell > .apx2ce-depts {
     grid-area: depts;
   }
+  .apx2ce-shell > .apx2ce-next {
+    grid-area: next;
+  }
+  .apx2ce-shell > .apx2ce-cockpits {
+    grid-area: cockpits;
+  }
+  .apx2ce-shell > .apx2ce-champs {
+    grid-area: champs;
+  }
+  .apx2ce-shell > .apx2ce-alerts {
+    grid-area: alerts;
+  }
 }
+=======
 
 .apx2ce-panel {
   background: var(--apx2ce-panel);
