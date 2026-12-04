@@ -26,12 +26,15 @@ import type { DriverMorale } from '@/services/driverMoraleService'
 import { detectRecoverableSession } from '@/services/seasonEventResultsService'
 import { canonicalDriversRawData } from '@/data/driversData'
 import pb from '@/lib/pocketbase/client'
-import { teams, engines, circuits, findCanonicalDriver } from '@/data/game'
+import { teams, engines, circuits, findCanonicalDriver, type Driver } from '@/data/game'
 import { assets, DRIVER_PORTRAIT_PLACEHOLDER } from '@/lib/assets'
 import { assetsResolver, TEAM_PLACEHOLDER } from '@/services/assetsResolver'
 import { circuitPhotoUrl } from '@/data/circuitCalendarData'
 import TeamDossier from '@/components/team/TeamDossier'
-import DriverDossier from '@/components/team/DriverDossier'
+// APEX201-FICHA-PILOTO-01 (WIRE-UP): a Central da Equipe abre a ficha
+// consolidada (DriverProfileDialog) em vez do DriverDossier antigo — o
+// componente antigo permanece no código, apenas deixa de ser aberto aqui.
+import { DriverProfileDialog } from '@/components/team/DriverProfileDialog'
 import type {
   DossierTeamData,
   DossierDriverData,
@@ -120,6 +123,7 @@ export function TeamHubPage() {
   const [loading, setLoading] = useState(true)
   const [dossierEquipeAberta, setDossierEquipeAberta] = useState(false)
   const [dossierPilotoId, setDossierPilotoId] = useState<string | null>(null)
+  const [fichaPiloto, setFichaPiloto] = useState<Driver | null>(null)
 
   const loadData = async () => {
     try {
@@ -483,72 +487,15 @@ export function TeamHubPage() {
       }
     : null
 
-  const driverDossierDados: DossierDriverData | null = (() => {
-    if (!dossierPilotoId || !managedTeam) return null
-    const item = pilotosCatalogo.find((p) => p.drv?.id === dossierPilotoId)
-    if (!item?.drv) return null
-    const drv = item.drv
-    const futuro = managedTeamContracts
-      .filter((c) => c.driver_id === drv.id && c.start_season > currentYear)
-      .sort((a, b) => a.start_season - b.start_season)[0]
-    return {
-      id: drv.id,
-      nome: drv.nome,
-      sigla: siglaDe(drv.nome),
-      nacionalidade: drv.pais ?? '—',
-      retrato: assetsResolver.driver(drv.id),
-      funcao: item.funcao,
-      ovr: drv.overall,
-      campeonato: classificacaoPiloto(drv.id),
-      campeonatoIndisponivel: temporadaIniciada ? undefined : 'Temporada ainda não iniciada',
-      nomeEquipe: managedTeam.nome,
-      emblemaEquipe: assetsResolver.teamEmblem(managedTeam.id),
-      corEquipe,
-      // FICHA-ATRIBUTOS-01 (04/12/2026) — OS ATRIBUTOS EXISTEM, SÓ NÃO ERAM LIDOS.
-      //
-      // Antes: os quatro campos abaixo eram `null` fixo, então a ficha mostrava
-      // "Indisponível (regras de visibilidade)" mesmo havendo dado real. O dono
-      // viu e cobrou: "não estão aparecendo as características dos pilotos".
-      //
-      // Fonte: `Driver.atributos`, o catálogo canônico do CSV
-      // (driver_attributes.csv → qualifyingPace, racePace, consistency,
-      // tyreManagement, technicalFeedback). São os MESMOS valores que a ficha
-      // completa já exibe (DriverTechnicalCard), então não há divergência entre
-      // telas nem valor inventado.
-      //
-      // Mapeamento dos 4 rótulos desta ficha:
-      //   Ritmo            → racePace (ritmo de corrida; é o que sustenta stint)
-      //   Consistência     → consistency
-      //   Gestão de pneus  → tyreManagement
-      //   Feedback técnico → technicalFeedback
-      //
-      // potentialMax e developmentRate continuam FORA: regra canônica de
-      // ocultação ao jogador, e esta ficha não os mostra.
-      atributos: {
-        ritmo: drv.atributos?.racePace ?? null,
-        consistencia: drv.atributos?.consistency ?? null,
-        gestaoPneus: drv.atributos?.tyreManagement ?? null,
-        feedbackTecnico: drv.atributos?.technicalFeedback ?? null,
-      },
-      vinculo: item.contrato
-        ? {
-            funcao: item.funcao,
-            salarioAnual: fmtMoney(item.contrato.salary_annual ?? 0),
-            vigencia: `${item.contrato.start_season}–${item.contrato.end_season}`,
-            status:
-              item.contrato.contract_status === 'ACTIVE' ? 'Ativo' : item.contrato.contract_status,
-          }
-        : undefined,
-      contratoFuturo: futuro
-        ? {
-            equipe: teams.find((t) => t.id === futuro.team_id)?.nome ?? '—',
-            temporadaInicio: String(futuro.start_season),
-            duracao: `${futuro.end_season - futuro.start_season + 1} temporada(s)`,
-            salarioAnual: futuro.salary_annual != null ? fmtMoney(futuro.salary_annual) : undefined,
-            status: futuro.contract_status === 'ACTIVE' ? 'Assinado' : futuro.contract_status,
-          }
-        : null,
-    }
+  // WIRE-UP FICHA-PILOTO-01: o driverDossierDados antigo (alimentava o
+  // DriverDossier) foi removido — a ficha consolidada resolve atributos,
+  // moral e contratos a partir de driver + career + careerState + contracts.
+  // O driver da ficha é resolvido do MESMO catálogo canônico que alimentava
+  // o DriverDossier (findCanonicalDriver), por todos os pontos que
+  // setDossierPilotoId (cockpits 942, TeamDossier 482).
+  const fichaPilotoDados: Driver | null = (() => {
+    if (!dossierPilotoId) return null
+    return findCanonicalDriver(dossierPilotoId)
   })()
 
   // ---------- Alertas reais (sem situações fictícias) ----------
@@ -1104,8 +1051,24 @@ export function TeamHubPage() {
       {dossierEquipeAberta && teamDossierDados && (
         <TeamDossier dados={teamDossierDados} onClose={() => setDossierEquipeAberta(false)} />
       )}
-      {driverDossierDados && (
-        <DriverDossier dados={driverDossierDados} onClose={() => setDossierPilotoId(null)} />
+      {/* WIRE-UP FICHA-PILOTO-01: ficha consolidada no lugar do DriverDossier.
+          Esc fecha (stopPropagation evita que feche também o TeamDossier
+          por baixo, quando aberto), X/overlay/Fechar fecham normalmente. */}
+      {fichaPilotoDados && (
+        <DriverProfileDialog
+          open
+          driver={fichaPilotoDados}
+          career={career}
+          careerState={state}
+          contracts={contracts}
+          standings={driversStandings.map((s) => ({
+            driverId: String(s.driverId ?? s.driver_id ?? ''),
+            driverName: (s as unknown as { driverName?: string }).driverName,
+            teamId: String(s.teamId ?? s.team_id ?? ''),
+            points: Number(s.points ?? 0),
+          }))}
+          onClose={() => setDossierPilotoId(null)}
+        />
       )}
     </div>
   )

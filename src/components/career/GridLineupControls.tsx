@@ -22,8 +22,11 @@ import {
   CommandList,
 } from '@/components/ui/command'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { DriverTechnicalCard } from './DriverTechnicalCard'
 import { TeamTechnicalCard } from './TeamTechnicalCard'
+// APEX201-FICHA-PILOTO-01 (WIRE-UP): o grid da carreira abre a ficha
+// consolidada (DriverProfileDialog de components/team) em vez do
+// DriverTechnicalCard antigo — o componente antigo permanece no código.
+import { DriverProfileDialog as FichaCompartilhadaDialog } from '@/components/team/DriverProfileDialog'
 import type { CareerRecord, CareerStateRecord } from '@/services/career'
 import type { DriverContractRecord } from '@/services/driverMarketService'
 
@@ -105,7 +108,6 @@ export function DriverProfileDialog({
   careerState,
   open,
   onOpenChange,
-  onContractSigned,
 }: {
   driverId?: string
   driver?: Driver | null
@@ -123,18 +125,14 @@ export function DriverProfileDialog({
   if (!driver) return null
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl w-[95vw] sm:w-full bg-neutral-950 border border-neutral-800 p-4 sm:p-6 max-h-[92vh] overflow-y-auto shadow-2xl">
-        <DriverTechnicalCard
-          driver={driver}
-          career={career}
-          contracts={contracts}
-          careerState={careerState}
-          onClose={() => onOpenChange(false)}
-          onContractSigned={onContractSigned}
-        />
-      </DialogContent>
-    </Dialog>
+    <FichaCompartilhadaDialog
+      open={open}
+      onClose={() => onOpenChange(false)}
+      driver={driver}
+      career={career}
+      contracts={contracts}
+      careerState={careerState}
+    />
   )
 }
 
