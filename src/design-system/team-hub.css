@@ -641,7 +641,6 @@
   color: var(--apx2ce-text);
   width: 100%;
 }
-
 .apx2ce-cockpit:hover,
 .apx2ce-cockpit:focus-visible {
   border-color: var(--apx2ce-cyan);
@@ -938,11 +937,29 @@
   border-left-color: var(--apx2ce-red);
 }
 
+/*
+ * FIX ESTADO-COCKPIT-01 (04/12/2026) — "o texto 'renova, mas vai querer mais'
+ * está fora do box", reportado pelo dono.
+ *
+ * CAUSA MEDIDA: o card é um grid de TRÊS colunas (retrato 56px, info, ovr), mas
+ * a marcação tem QUATRO filhos — o quarto é este bloco de estado (moral e
+ * condição do carro). O quarto item caía na linha 2, preso na coluna de 56px do
+ * retrato, e o balão com `white-space: nowrap` + `max-width: 220px` transbordava
+ * para fora do card. Não era largura: era posição.
+ *
+ * CORREÇÃO: o bloco ocupa a linha 2 inteira, da coluna 2 até o fim, com largura
+ * real disponível. O conteúdo alinha à esquerda e pode quebrar em duas linhas
+ * quando o texto é longo, em vez de vazar.
+ */
 .apx2ce-cockpit-state {
+  grid-column: 2 / -1;
+  grid-row: 2;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
   gap: 4px;
+  min-width: 0;
 }
 
 .apx2ce-cockpit-state--item {
@@ -952,10 +969,15 @@
   border-radius: 999px;
   border: 1px solid var(--apx2ce-border);
   color: var(--apx2ce-muted);
-  white-space: nowrap;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Antes: 220px fixos. Num card estreito o texto longo ("Moral: 58/100 —
+     Quer renovar, mas vai pedir mais") passava do limite. Agora o balão ocupa
+     a largura da linha e quebra em duas linhas quando precisa. */
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  text-align: left;
 }
 
 .apx2ce-cond-critica {

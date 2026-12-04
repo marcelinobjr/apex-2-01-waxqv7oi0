@@ -504,7 +504,32 @@ export function TeamHubPage() {
       nomeEquipe: managedTeam.nome,
       emblemaEquipe: assetsResolver.teamEmblem(managedTeam.id),
       corEquipe,
-      atributos: { ritmo: null, consistencia: null, gestaoPneus: null, feedbackTecnico: null },
+      // FICHA-ATRIBUTOS-01 (04/12/2026) — OS ATRIBUTOS EXISTEM, SÓ NÃO ERAM LIDOS.
+      //
+      // Antes: os quatro campos abaixo eram `null` fixo, então a ficha mostrava
+      // "Indisponível (regras de visibilidade)" mesmo havendo dado real. O dono
+      // viu e cobrou: "não estão aparecendo as características dos pilotos".
+      //
+      // Fonte: `Driver.atributos`, o catálogo canônico do CSV
+      // (driver_attributes.csv → qualifyingPace, racePace, consistency,
+      // tyreManagement, technicalFeedback). São os MESMOS valores que a ficha
+      // completa já exibe (DriverTechnicalCard), então não há divergência entre
+      // telas nem valor inventado.
+      //
+      // Mapeamento dos 4 rótulos desta ficha:
+      //   Ritmo            → racePace (ritmo de corrida; é o que sustenta stint)
+      //   Consistência     → consistency
+      //   Gestão de pneus  → tyreManagement
+      //   Feedback técnico → technicalFeedback
+      //
+      // potentialMax e developmentRate continuam FORA: regra canônica de
+      // ocultação ao jogador, e esta ficha não os mostra.
+      atributos: {
+        ritmo: drv.atributos?.racePace ?? null,
+        consistencia: drv.atributos?.consistency ?? null,
+        gestaoPneus: drv.atributos?.tyreManagement ?? null,
+        feedbackTecnico: drv.atributos?.technicalFeedback ?? null,
+      },
       vinculo: item.contrato
         ? {
             funcao: item.funcao,
