@@ -1251,3 +1251,225 @@
     gap: 6px;
   }
 }
+
+/* ============================================================
+   APEX201-UX-04-B1.2 — ACABAMENTO VISUAL DA ABA UNIDADES DE
+   POTÊNCIA (Prancha 04.02 — Carro & Engenharia)
+   Escopo exclusivo: section.apx2car-panel[aria-labelledby^=
+   "apx2car-pu-cockpit-"] — os três blocos por cockpit do
+   PowerUnitsPanel (instalada em destaque → controle
+   regulamentar → banco de unidades disponíveis).
+   NÃO afeta a Visão Geral (apx2car-overview-*), a sidebar
+   (apx2car-identity/-driver/-ops), breadcrumb, abas/título da
+   página nem o modal de instalação (apx2car-pu-modal).
+   O JSX é utilitário Tailwind: aqui entram APENAS acabamentos
+   de identidade (painéis opacos, bordas finas azuladas, ciano
+   de ações, amarelo de títulos, verde/âmbar/vermelho de
+   condição) — sem alterar a estrutura do layout.
+   ============================================================ */
+
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] {
+  min-width: 0;
+}
+
+/* ---------- Títulos (amarelo = títulos) ---------- */
+/* Cabeçalho do painel "Unidades de Potência" (h2 utilitário
+   text-2xl; a Visão Geral usa apx2car-section-title/panel-title
+   e não é atingida). */
+.apx2car-panel h2.text-2xl {
+  color: var(--apx2car-yellow);
+  letter-spacing: 0.03em;
+}
+
+/* Títulos dos blocos */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-section-title {
+  color: var(--apx2car-yellow);
+}
+
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-card-sub {
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--apx2car-muted);
+}
+
+/* ---------- Cabeçalho do cockpit (piloto + ação de aquisição) ---------- */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] h3 {
+  color: var(--apx2car-text);
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Cartões de unidade (instalada e banco) ---------- */
+/* O cartão do JSX é utilitário (rounded-2xl border p-5): os
+   acabamentos abaixo fixam a identidade da prancha (painel
+   opaco, borda fina azulada, sem vidro translúcido) sem
+   alterar a estrutura. */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl {
+  background-color: var(--apx2car-panel-2);
+  background-image: none;
+  border-color: var(--apx2car-border);
+  border-radius: 12px;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* Hover do banco em ciano (ciano = navegação/ações) */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl:not(.bg-gradient-to-b):hover {
+  border-color: rgba(53, 214, 245, 0.45);
+}
+
+/* Unidade instalada em destaque: borda e anel verdes mantidos
+   (estado operacional) sobre o painel opaco da prancha. */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl.bg-gradient-to-b {
+  border-color: rgba(61, 220, 132, 0.5);
+  box-shadow:
+    0 0 0 1px rgba(61, 220, 132, 0.16),
+    0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+/* Cartões compactos (prancha 04.02: sem cartões gigantes) */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl.p-5 {
+  padding: 14px;
+}
+
+/* ---------- Estado "INSTALADO" em amarelo (prancha 04.02) ---------- */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-emerald-500\/25,
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-emerald-500\/20 {
+  background: rgba(242, 196, 76, 0.14);
+  border-color: rgba(242, 196, 76, 0.55);
+  color: var(--apx2car-yellow);
+}
+
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-emerald-500\/25 svg {
+  color: var(--apx2car-yellow);
+}
+
+/* ---------- Estados visuais do banco ---------- */
+/* Disponível (bg-secondary): azul-acinzentado da identidade */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-secondary {
+  background: rgba(34, 53, 74, 0.4);
+  color: var(--apx2car-text);
+}
+
+/* Aposentado (bg-muted/80): discreto, sem destaque */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-muted\/80 {
+  background: rgba(139, 163, 184, 0.12);
+  color: var(--apx2car-muted);
+}
+
+/* ---------- Métricas internas dos cartões ---------- */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-background\/40,
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-background\/50 {
+  background-color: #0a1017;
+  border-color: rgba(34, 53, 74, 0.7);
+}
+
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .grid.grid-cols-2 > div {
+  min-width: 0;
+}
+
+/* Trilha da barra de integridade (o preenchimento verde/âmbar/
+   vermelho vem do JSX conforme a condição) */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-secondary\/80 {
+  background-color: #06090d;
+  border: 1px solid rgba(34, 53, 74, 0.7);
+}
+
+/* Título do cartão sem estourar a largura */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl h4 {
+  color: var(--apx2car-text);
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Indicadores regulamentares (BLOCO 2) ---------- */
+/* O dl do cockpit reutiliza apx2car-indicators (base 4 colunas
+   da Visão Geral): aqui vira 2×2 legível com dt em amarelo,
+   sem tocar na Visão Geral. */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicators {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  background: var(--apx2car-panel-2);
+  border: 1px solid var(--apx2car-border);
+  border-radius: 12px;
+}
+
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicator {
+  padding: 10px 12px;
+  background: #0a1017;
+  border: 1px solid rgba(34, 53, 74, 0.7);
+  border-radius: 10px;
+  min-width: 0;
+}
+
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicator dt {
+  color: var(--apx2car-yellow);
+  letter-spacing: 0.12em;
+}
+
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicator-value {
+  font-family: var(--ds-font-mono, ui-monospace, monospace);
+  color: var(--apx2car-text);
+}
+
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicator-extra {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--apx2car-muted);
+  min-width: 0;
+}
+
+/* Parecer de cota (dentro/excedida) — cores por condição já
+   vindas da base (.apx2car-pending-item / .critico) */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-pending-item {
+  align-items: flex-start;
+}
+
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-pending-text {
+  min-width: 0;
+}
+
+/* ---------- Banco de unidades (BLOCO 3) ---------- */
+/* Grid do JSX: grid-cols-1 sm:2 xl:3 — aqui apenas o gap
+   compacto da prancha. */
+.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .grid.grid-cols-1 {
+  gap: 12px;
+}
+
+/* ---------- Responsivo 360–430px: coluna única ---------- */
+@media (max-width: 430px) {
+  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] {
+    padding: 14px 12px;
+  }
+
+  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicators {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicator-value {
+    font-size: 1.2rem;
+  }
+
+  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl.p-5 {
+    padding: 12px;
+  }
+
+  /* Sem cortes: nomes longos quebram em vez de estourar o cartão */
+  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl h4 {
+    overflow-wrap: anywhere;
+  }
+
+  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl h4,
+  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-card-sub,
+  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-pending-text {
+    min-width: 0;
+  }
+
+  /* Garantia de coluna única do banco e sem rolagem horizontal */
+  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .grid.grid-cols-1 {
+    grid-template-columns: 1fr;
+  }
+}

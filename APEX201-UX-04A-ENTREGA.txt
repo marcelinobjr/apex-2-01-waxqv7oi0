@@ -82,3 +82,60 @@ Divergências em relação à prancha
   densidade da prancha preservada.
 - Homologação visual (desktop e 360–430px) é do usuário: a plataforma não
   executa o app.
+
+--------------------------------------------------------
+04-B1.2 — CSS DO BANCO DE MOTORES (ABA UNIDADES DE POTÊNCIA)
+--------------------------------------------------------
+Data: 2026-12-05
+Versão de referência: v0.0.152 (commit 8de023a)
+Referência visual: PDF "APEX_04_Carro_e_Engenharia_Desktop_v01", página 2,
+prancha 04.02 (três blocos por cockpit).
+
+Arquivos alterados
+------------------
+- src/design-system/car-engineering.css
+  * Nova seção "APEX201-UX-04-B1.2 — ACABAMENTO VISUAL DA ABA UNIDADES
+    DE POTÊNCIA" (~210 linhas), escopada em
+    .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] — os três
+    blocos por cockpit do PowerUnitsPanel (04-B1.1). Nenhum arquivo TSX
+    foi modificado.
+  * Títulos: h2 "Unidades de Potência" e apx2car-section-title dos três
+    blocos em amarelo (--apx2car-yellow); subtítulos apx2car-card-sub
+    normalizados.
+  * Cartões de unidade (instalada e banco): fundo opaco
+    --apx2car-panel-2, sem gradiente/vidro translúcido, borda fina
+    azulada --apx2car-border, raio 12px, padding compacto (14px / 12px
+    no mobile), hover do banco em ciano (navegação/ações).
+  * Unidade instalada: borda e anel verdes mantidos (estado
+    operacional) sobre painel opaco, com sombra de profundidade.
+  * Estados visuais: badge "INSTALADO" (bg-emerald-*) convertido ao
+    amarelo da prancha; Disponível (bg-secondary) em azul-acinzentado;
+    Aposentado (bg-muted) discreto; Extras (n≥5) permanecem em rosa.
+  * Barras de integridade: trilha #06090d com borda azulada — o
+    preenchimento verde/âmbar/vermelho continua vindo do JSX
+    (condição >70% / >40% / ≤40%).
+  * Indicadores regulamentares (BLOCO 2): dl apx2car-indicators do
+    cockpit em grid 2×2 (1 coluna ≤430px), cartões internos opacos
+    #0a1017, dt em amarelo, valores em mono --apx2car-text, extras em
+    --apx2car-muted; parecer de cota reutiliza apx2car-pending-item
+    (âmbar/vermelho pela classe .critico da base).
+  * Responsivo 360–430px: coluna única garantida (indicators e banco),
+    paddings reduzidos, min-width:0 em títulos/serial/textos e
+    overflow-wrap:anywhere em nomes longos — sem sobreposição, cortes
+    nem rolagem horizontal.
+
+Preservações (verificadas por releitura)
+---------------------------------------
+- Visão Geral (apx2car-overview-*), sidebar (apx2car-identity/-driver/
+  -ops), breadcrumb, título/abas da página e modal de instalação
+  (apx2car-pu-modal, 04-B2.1) permanecem intactos — o novo escopo não
+  cruza com esses seletores (Visão Geral e modal não usam o seletor
+  aria-labelledby do cockpit).
+- Estrutura/layout do JSX preservados (grid-cols-1 sm:2 xl:3 do banco,
+  ordem dos três blocos, handlers, estados e regras de negócio).
+
+QA
+--
+- run_qa: setup, lint (oxlint), typecheck (tsc) e build — limpos.
+- Homologação visual (desktop e 360–430px) é do usuário: a plataforma
+  não executa o app.
