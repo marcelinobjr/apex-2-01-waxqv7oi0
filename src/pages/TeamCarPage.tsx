@@ -26,6 +26,8 @@ import {
   checkEngineInstallationEligibility,
 } from '@/components/team/PowerUnitsPanel'
 import { FloorDiffuserPanel } from '@/components/team/FloorDiffuserPanel'
+import { TeamCarOverview } from '@/components/team/TeamCarOverview'
+import { teams } from '@/data/game'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import {
@@ -45,9 +47,9 @@ export function TeamCarPage() {
   const [state, setState] = useState<CareerStateRecord | null>(null)
   const [components, setComponents] = useState<CarComponentRecord[]>([])
   const [activeCarTab, setActiveCarTab] = useState<1 | 2>(1)
-  const [activeInventoryTab, setActiveInventoryTab] = useState<'power_units' | 'chassis'>(
-    'power_units',
-  )
+  const [activeInventoryTab, setActiveInventoryTab] = useState<
+    'visao_geral' | 'power_units' | 'chassis'
+  >('visao_geral')
   const [selectedYear, setSelectedYear] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [repairingId, setRepairingId] = useState<string | null>(null)
@@ -239,6 +241,15 @@ export function TeamCarPage() {
   )
   const hasOtherTeamInventory = otherTeamComponents.length > 0
 
+  // APEX201-UX-04A (recuperação): dados da Visão Geral derivados só do que a página já carrega
+  const managedTeamName =
+    (teams as unknown as Record<string, { nome?: string }>)[career.managed_team_id]?.nome ??
+    career.managed_team_id
+  const overviewFloor =
+    aeroAndChassis.find((c) => String(c.component_type).includes('floor')) ?? null
+  const overviewChassis = aeroAndChassis.filter((c) => !String(c.component_type).includes('floor'))
+  const engineQuotaLimit = career.rules_frozen?.engineAllocationPerDriver ?? 4
+
   const handleRepair = async (comp: CarComponentRecord) => {
     // Custo de revisão/manutenção proporcional ao desgaste (INV-04)
     const baseCost = comp.component_type === 'engine' ? 400_000 : 150_000
@@ -278,14 +289,24 @@ export function TeamCarPage() {
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in">
-      <div>
-        <Link
-          to="/equipe"
-          className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground mb-2"
-        >
+    <div className="apx2car-page space-y-6 animate-in fade-in">
+      <nav className="apx2car-breadcrumb" aria-label="Trilha de navegação">
+        <Link to="/equipe">Central da Equipe</Link>
+        <span aria-hidden="true">/</span>
+        <span className="apx2car-crumb-current" aria-current="page">
+          Carro & Engenharia
+        </span>
+      </nav>
+      <div className="apx2car-identity-head flex flex-wrap items-center gap-3 text-xs font-mono text-muted-foreground">
+        <span className="apx2car-team-name">{managedTeamName}</span>
+        <span>Temporada {activeYear}</span>
+        <span>Carro #{activeCarTab}</span>
+        <span>Fornecedor de PU: {installedEngine?.component_name ?? '—'}</span>
+        <Link to="/equipe" className="inline-flex items-center gap-1.5 hover:text-foreground">
           <ArrowLeft className="w-3.5 h-3.5" /> Voltar à Central da Equipe
         </Link>
+      </div>
+      <div>
         <h1 className="text-3xl font-extrabold tracking-tight">Carro & Inventário Mecânico</h1>
         <p className="text-sm text-muted-foreground">
           Gestão de componentes aerodinâmicos, chassi, suspensão, freios, câmbio e do pool
@@ -321,6 +342,16 @@ export function TeamCarPage() {
         {/* Seletor de Seção e Seletor de Ano da Temporada */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5 bg-card/60 p-1 rounded-xl border border-border/40">
+            <button
+              onClick={() => setActiveInventoryTab('visao_geral')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                activeInventoryTab === 'visao_geral'
+                  ? 'bg-primary text-primary-foreground shadow'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5" /> Visão Geral
+            </button>
             <button
               onClick={() => setActiveInventoryTab('power_units')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
@@ -383,6 +414,25 @@ export function TeamCarPage() {
             Voltar para {career.current_year} (Atual)
           </Button>
         </div>
+      )}
+
+      {activeInventoryTab === 'visao_geral' && (
+        <TeamCarOverview
+          activeCarTab={activeCarTab}
+          installedEngine={installedEngine ?? null}
+          enginesPool={enginesPool}
+          usedEnginesCount={usedEnginesCount}
+          engineQuotaLimit={engineQuotaLimit}
+          availableBenchCount={availableBenchCount}
+          chassisComponents={overviewChassis}
+          floorComponent={overviewFloor}
+          floorSpare={null}
+          driverInfo={null}
+          teamsCatalog={teams}
+          componentsCatalog={{}}
+          driverPortraitSrc=""
+          onOpenTab={(tab) => setActiveInventoryTab(tab)}
+        />
       )}
 
       {activeInventoryTab === 'power_units' && (
