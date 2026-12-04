@@ -55,11 +55,11 @@ export function sameDriverId(a?: string | null, b?: string | null): boolean {
 }
 
 export function contractStatusOf(c: DriverContractRecord): string {
-  return String((c as Record<string, unknown>).contract_status || '').toUpperCase()
+  return String((c as unknown as Record<string, unknown>).contract_status || '').toUpperCase()
 }
 
 export function contractCoversYear(c: DriverContractRecord, year: number): boolean {
-  const rec = c as Record<string, unknown>
+  const rec = c as unknown as Record<string, unknown>
   const s = Number(rec.start_season ?? 0)
   const e = Number(rec.end_season ?? 0)
   if (!s && !e) return false
@@ -82,7 +82,7 @@ export function resolveDriverContracts(
 ): ContractLookup {
   if (contracts == null) return { kind: 'unavailable' }
   const mine = contracts.filter((c) =>
-    sameDriverId((c as Record<string, unknown>).driver_id as string, driverId),
+    sameDriverId((c as unknown as Record<string, unknown>).driver_id as string, driverId),
   )
   return { kind: 'ready', contracts: mine }
 }
@@ -98,7 +98,7 @@ export function pickCurrentContract(
     mine.find(
       (c) =>
         contractStatusOf(c) === 'ACTIVE' &&
-        Number((c as Record<string, unknown>).end_season ?? 0) >= year,
+        Number((c as unknown as Record<string, unknown>).end_season ?? 0) >= year,
     ) ||
     null
   )
@@ -112,7 +112,7 @@ export function pickFutureContracts(
   return mine.filter(
     (c) =>
       contractStatusOf(c) === 'FUTURE' &&
-      Number((c as Record<string, unknown>).start_season ?? year + 1) > year,
+      Number((c as unknown as Record<string, unknown>).start_season ?? year + 1) > year,
   )
 }
 
@@ -133,9 +133,8 @@ export function resolveDisplayOvr(
   driver: Driver,
   careerState?: CareerStateRecord | null,
 ): { ovr: number; source: 'catalog' | 'progression' } {
-  const map = (careerState?.contracts_ledger as Record<string, unknown>)?.driverProgressions as
-    | Record<string, Array<{ overallAfter?: number }>>
-    | undefined
+  const map = (careerState?.contracts_ledger as unknown as Record<string, unknown> | undefined)
+    ?.driverProgressions as Record<string, Array<{ overallAfter?: number }>> | undefined
   if (map && typeof map === 'object') {
     const key = Object.keys(map).find((k) => sameDriverId(k, driver.id))
     const list = key ? map[key] : undefined
@@ -249,8 +248,16 @@ export function buildDriverMorale(params: {
   recentPointsByDriver?: Record<string, number> | null
   lineup: DriverLineupStatus
 }): { morale: DriverMorale | null; notes: string[] } {
-  const { driver, seasonYear, career, careerState, contracts, standings, recentPointsByDriver } =
-    params
+  const {
+    driver,
+    seasonYear,
+    career,
+    careerState,
+    contracts,
+    standings,
+    recentPointsByDriver,
+    lineup,
+  } = params
   const notes: string[] = []
   const lookup = resolveDriverContracts(contracts, driver.id)
   if (lookup.kind === 'unavailable') {
@@ -258,13 +265,15 @@ export function buildDriverMorale(params: {
   }
   const mine = lookup.kind === 'ready' ? lookup.contracts : []
   const current = lookup.kind === 'ready' ? pickCurrentContract(mine, seasonYear) : null
-  const rec = (current || null) as Record<string, unknown> | null
+  const rec = (current || null) as unknown as Record<string, unknown> | null
 
   const teamMorale = Number(
-    (careerState as Record<string, unknown> | null | undefined)?.team_morale ?? 0,
+    (careerState as unknown as Record<string, unknown> | null | undefined)?.team_morale ?? 0,
   )
   const forcaPorEquipe = new Map<string, number>()
-  for (const tc of ((career?.teams_config_frozen || []) as Array<Record<string, unknown>>) || []) {
+  for (const tc of ((career?.teams_config_frozen || []) as unknown as Array<
+    Record<string, unknown>
+  >) || []) {
     const tid = String(tc.teamId || '')
     if (tid) forcaPorEquipe.set(tid, Number(tc.powerFactor) || 75)
   }
@@ -283,12 +292,14 @@ export function buildDriverMorale(params: {
     (c) =>
       contractStatusOf(c) === 'ACTIVE' &&
       (contractCoversYear(c, seasonYear) ||
-        Number((c as Record<string, unknown>).end_season ?? 0) >= seasonYear),
+        Number((c as unknown as Record<string, unknown>).end_season ?? 0) >= seasonYear),
   )
   const gridMedian =
     activeGridContracts.length > 0
       ? salaryMedianOf(
-          activeGridContracts.map((c) => Number((c as Record<string, unknown>).salary_annual) || 0),
+          activeGridContracts.map(
+            (c) => Number((c as unknown as Record<string, unknown>).salary_annual) || 0,
+          ),
         )
       : 0
 

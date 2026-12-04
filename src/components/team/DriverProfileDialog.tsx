@@ -174,8 +174,8 @@ export function DriverProfileDialog(props: SharedDriverProfileProps) {
   const team = data.lineup?.currentTeamId
     ? teams.find((t) => t.id === data.lineup?.currentTeamId)
     : undefined
-  const portrait = assetsResolver.getDriverPortrait(driver)
-  const emblem = team ? assetsResolver.getTeamEmblem(team.id) : null
+  const portrait = assetsResolver.driver(driver.id, driver.imagem)
+  const emblem = team ? assetsResolver.teamEmblem(team.id) : null
   const age = driverAgeAt(driver.dataNascimento, seasonYear)
   const pos = data.meta.positionOf.get(driver.id)
   const pts = data.meta.pointsOf.get(driver.id)
@@ -370,7 +370,6 @@ export function DriverProfileDialog(props: SharedDriverProfileProps) {
                   meta={data.meta}
                   roundResults={props.roundResults}
                   career={props.career}
-                  contracts={props.contracts}
                 />
               )}
             </div>
@@ -482,9 +481,9 @@ function AttributesTab({
           <div key={g.title} className="apxfp-attr-group">
             <h5>{g.title}</h5>
             {g.items.map((it) => {
-              const v = Number((attrs as Record<string, unknown>)[it.key] ?? 0)
+              const v = Number((attrs as unknown as Record<string, unknown>)[it.key] ?? 0)
               const cv = compareAttrs
-                ? Number((compareAttrs as Record<string, unknown>)[it.key] ?? 0)
+                ? Number((compareAttrs as unknown as Record<string, unknown>)[it.key] ?? 0)
                 : null
               return (
                 <div key={it.key} className="apxfp-attr">
@@ -504,12 +503,9 @@ function AttributesTab({
           </div>
         ))}
       </div>
-      {typeof (driver.atributos as Record<string, unknown>).personalidade === 'string'
-        ? null
-        : null}
       <p className="apxfp-note">
         Personalidade:{' '}
-        {String((driver as Record<string, unknown>).personalidade || 'Não registrada')}
+        {String((driver as unknown as Record<string, unknown>).personalidade || 'Não registrada')}
       </p>
       <p className="apxfp-note apxfp-note--muted">
         OVR apresentado: {ovr} — mesma referência usada pela progressão da carreira.
@@ -666,7 +662,7 @@ function ContractCard({
   highlight?: boolean
   muted?: boolean
 }) {
-  const rec = c as Record<string, unknown>
+  const rec = c as unknown as Record<string, unknown>
   const team = teams.find((t) => t.id === rec.team_id)
   const status = String(rec.contract_status || '').toUpperCase()
   return (
