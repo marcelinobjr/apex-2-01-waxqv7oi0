@@ -39,6 +39,9 @@ import './design-system/team-drivers.css'
 /* APEX201-FICHA-PILOTO-01: ficha compartilhada do piloto (.apxfp-*, escopo
  * exclusivo do modal — não afeta páginas). */
 import './design-system/driver-profile.css'
+/* APEX201-UX-04A — Carro & Engenharia (/equipe/carro), escopado em .apx2car-*;
+ * importado por último para valer apenas dentro desse escopo. */
+import './design-system/car-engineering.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador

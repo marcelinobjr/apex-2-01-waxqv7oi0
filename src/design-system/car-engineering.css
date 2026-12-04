@@ -1,0 +1,797 @@
+/* ============================================================
+   APEX201-UX-04A — CARRO & ENGENHARIA (Prancha 04.01)
+   CSS escopado em .apx2car-* (página /equipe/carro).
+   Pranchas são referência de LAYOUT apenas: dados vêm da carreira
+   real (career/season/car_components). Imagens apenas do repo
+   canônico de assets (APEX-ASSET-CANON-01), via assetsResolver.
+   Paleta (mesma linguagem da Central da Equipe):
+   fundo grafite/azul-marinho, painéis opacos, bordas finas
+   azuladas, ciano = navegação/ações, amarelo = títulos,
+   verde/âmbar/vermelho = condições operacionais.
+   ============================================================ */
+
+.apx2car-page {
+  --apx2car-bg: #0b1118;
+  --apx2car-panel: #101a24;
+  --apx2car-panel-2: #0e1620;
+  --apx2car-border: #22354a;
+  --apx2car-text: #e8eef5;
+  --apx2car-muted: #8ba3b8;
+  --apx2car-cyan: #35d6f5;
+  --apx2car-yellow: #f2c94c;
+  --apx2car-green: #3ddc84;
+  --apx2car-amber: #f5a623;
+  --apx2car-red: #ff5c6c;
+  min-height: 100dvh;
+  padding: 20px 22px 48px;
+  background:
+    radial-gradient(1200px 500px at 80% -10%, #12202e 0%, transparent 60%), var(--apx2car-bg);
+  color: var(--apx2car-text);
+}
+
+.apx2car-shell {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+/* ---------- Painel genérico ---------- */
+.apx2car-panel {
+  background: var(--apx2car-panel);
+  border: 1px solid var(--apx2car-border);
+  border-radius: 14px;
+  padding: 16px;
+  min-width: 0;
+}
+
+.apx2car-panel-title {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--apx2car-yellow);
+}
+
+.apx2car-panel-sub {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: var(--apx2car-muted);
+}
+
+/* ---------- Breadcrumb ---------- */
+.apx2car-breadcrumb {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--apx2car-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.apx2car-breadcrumb a {
+  color: var(--apx2car-cyan);
+  text-decoration: none;
+}
+
+.apx2car-breadcrumb a:hover,
+.apx2car-breadcrumb a:focus-visible {
+  text-decoration: underline;
+}
+
+.apx2car-breadcrumb .apx2car-crumb-current {
+  color: var(--apx2car-yellow);
+}
+
+/* ---------- Sidebar de contexto ---------- */
+.apx2car-sidebar {
+  position: sticky;
+  top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.apx2car-identity {
+  position: relative;
+  overflow: hidden;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.apx2car-identity::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: var(--apx2car-cyan);
+  opacity: 0.55;
+}
+
+.apx2car-emblem {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--apx2car-border);
+  background: #06090d;
+  flex: none;
+}
+
+.apx2car-emblem img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 4px;
+}
+
+.apx2car-identity-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.apx2car-team-name {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.apx2car-kicker {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--apx2car-yellow);
+}
+
+.apx2car-identity dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+.apx2car-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.apx2car-row dt {
+  color: var(--apx2car-muted);
+  flex: none;
+}
+
+.apx2car-row dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.apx2car-value-cyan {
+  color: var(--apx2car-cyan);
+}
+
+.apx2car-value-yellow {
+  color: var(--apx2car-yellow);
+}
+
+/* Piloto do cockpit consultado */
+.apx2car-driver {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--apx2car-border);
+  border-radius: 12px;
+  background: var(--apx2car-panel-2);
+  min-width: 0;
+}
+
+.apx2car-portrait {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--apx2car-border);
+  background: #06090d;
+  flex: none;
+}
+
+/* APEX-PORTRAIT-01: cover/center top; contain se cortar o rosto */
+.apx2car-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.apx2car-driver-name {
+  font-size: 0.92rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.apx2car-driver-meta {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--apx2car-muted);
+  margin-top: 2px;
+}
+
+.apx2car-ovr {
+  margin-left: auto;
+  text-align: center;
+  flex: none;
+}
+
+.apx2car-ovr-num {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--apx2car-yellow);
+  font-variant-numeric: tabular-nums;
+}
+
+.apx2car-ovr-label {
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--apx2car-muted);
+}
+
+/* Estado operacional */
+.apx2car-ops {
+  border: 1px solid var(--apx2car-border);
+  border-radius: 12px;
+  background: var(--apx2car-panel-2);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.apx2car-ops-state {
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.apx2car-ops-state.ok {
+  color: var(--apx2car-green);
+}
+.apx2car-ops-state.atencao {
+  color: var(--apx2car-amber);
+}
+.apx2car-ops-state.bloqueado {
+  color: var(--apx2car-red);
+}
+
+.apx2car-ops-note {
+  font-size: 0.7rem;
+  color: var(--apx2car-muted);
+  line-height: 1.45;
+}
+
+/* Botão voltar */
+.apx2car-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--apx2car-border);
+  background: var(--apx2car-panel-2);
+  color: var(--apx2car-cyan);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-decoration: none;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.apx2car-back:hover,
+.apx2car-back:focus-visible {
+  border-color: var(--apx2car-cyan);
+  background: rgba(53, 214, 245, 0.08);
+  outline: none;
+}
+
+/* ---------- Área principal ---------- */
+.apx2car-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.apx2car-title {
+  font-size: 1.7rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--apx2car-yellow);
+  line-height: 1.1;
+}
+
+.apx2car-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Controles: temporada + carros */
+.apx2car-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+}
+
+.apx2car-season {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--apx2car-muted);
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+
+.apx2car-season-btn {
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--apx2car-border);
+  background: var(--apx2car-panel-2);
+  color: var(--apx2car-muted);
+  font-size: 0.74rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.apx2car-season-btn:hover {
+  color: var(--apx2car-text);
+}
+
+.apx2car-season-btn.active {
+  background: var(--apx2car-cyan);
+  border-color: var(--apx2car-cyan);
+  color: #062030;
+}
+
+.apx2car-cars {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--apx2car-border);
+  background: var(--apx2car-panel-2);
+}
+
+.apx2car-car-btn {
+  padding: 8px 16px;
+  border-radius: 9px;
+  border: none;
+  background: none;
+  color: var(--apx2car-muted);
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.apx2car-car-btn:hover {
+  color: var(--apx2car-text);
+}
+
+.apx2car-car-btn.active {
+  background: var(--apx2car-cyan);
+  color: #062030;
+}
+
+/* Abas internas */
+.apx2car-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--apx2car-border);
+  background: var(--apx2car-panel-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.apx2car-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.apx2car-tab {
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: none;
+  background: none;
+  color: var(--apx2car-muted);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.apx2car-tab:hover {
+  color: var(--apx2car-text);
+}
+
+.apx2car-tab.active {
+  background: var(--apx2car-cyan);
+  color: #062030;
+}
+
+/* Aviso de temporada histórica */
+.apx2car-historic-note {
+  border: 1px solid rgba(245, 166, 35, 0.4);
+  background: rgba(245, 166, 35, 0.08);
+  color: var(--apx2car-amber);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+
+.apx2car-historic-note strong {
+  font-weight: 800;
+}
+
+/* ---------- Indicadores 2×2 (Visão Geral) ---------- */
+.apx2car-indicators {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.apx2car-indicator {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.apx2car-indicator dt {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--apx2car-muted);
+}
+
+.apx2car-indicator dd {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.apx2car-indicator-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.apx2car-indicator-extra {
+  font-size: 0.72rem;
+  color: var(--apx2car-muted);
+  font-weight: 600;
+}
+
+.apx2car-value-green {
+  color: var(--apx2car-green);
+}
+.apx2car-value-amber {
+  color: var(--apx2car-amber);
+}
+.apx2car-value-red {
+  color: var(--apx2car-red);
+}
+
+/* ---------- Visão técnica / painéis clicáveis ---------- */
+.apx2car-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.apx2car-section-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--apx2car-text);
+}
+
+.apx2car-open-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--apx2car-border);
+  background: var(--apx2car-panel-2);
+  color: var(--apx2car-cyan);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.apx2car-open-link:hover,
+.apx2car-open-link:focus-visible {
+  border-color: var(--apx2car-cyan);
+  background: rgba(53, 214, 245, 0.08);
+  outline: none;
+}
+
+/* Cartões das seções da visão geral */
+.apx2car-overview-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.apx2car-overview-card {
+  text-align: left;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+  color: inherit;
+  font: inherit;
+}
+
+.apx2car-overview-card:hover,
+.apx2car-overview-card:focus-visible {
+  border-color: var(--apx2car-cyan);
+  outline: none;
+}
+
+.apx2car-card-kicker {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--apx2car-muted);
+}
+
+.apx2car-card-title {
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--apx2car-yellow);
+}
+
+.apx2car-card-sub {
+  font-size: 0.72rem;
+  color: var(--apx2car-muted);
+}
+
+/* ---------- Barras de integridade ---------- */
+.apx2car-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.apx2car-bar-row {
+  display: grid;
+  grid-template-columns: minmax(96px, 172px) minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.76rem;
+}
+
+.apx2car-bar-name {
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apx2car-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #06090d;
+  border: 1px solid var(--apx2car-border);
+  overflow: hidden;
+}
+
+.apx2car-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.apx2car-bar-value {
+  text-align: right;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apx2car-bar-fill,
+  .apx2car-back,
+  .apx2car-open-link,
+  .apx2car-overview-card {
+    transition: none;
+  }
+}
+
+/* ---------- Pendências ---------- */
+.apx2car-pendings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.apx2car-pending-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 166, 35, 0.4);
+  background: rgba(245, 166, 35, 0.07);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.apx2car-pending-item.critico {
+  border-color: rgba(255, 92, 108, 0.5);
+  background: rgba(255, 92, 108, 0.07);
+}
+
+.apx2car-pending-label {
+  font-weight: 800;
+  flex: none;
+}
+
+.apx2car-pending-item.critico .apx2car-pending-label {
+  color: var(--apx2car-red);
+}
+
+.apx2car-pending-item:not(.critico) .apx2car-pending-label {
+  color: var(--apx2car-amber);
+}
+
+.apx2car-pending-text {
+  color: var(--apx2car-muted);
+}
+
+/* Vazio */
+.apx2car-empty {
+  border: 1px dashed var(--apx2car-border);
+  border-radius: 12px;
+  padding: 16px;
+  font-size: 0.76rem;
+  color: var(--apx2car-muted);
+  text-align: center;
+}
+
+/* ---------- Responsivo ---------- */
+@media (max-width: 1080px) {
+  .apx2car-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .apx2car-sidebar {
+    position: static;
+  }
+
+  .apx2car-indicators {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .apx2car-page {
+    padding: 14px 12px 40px;
+  }
+
+  .apx2car-title {
+    font-size: 1.3rem;
+  }
+
+  .apx2car-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .apx2car-season {
+    justify-content: flex-start;
+  }
+
+  .apx2car-cars {
+    justify-content: stretch;
+  }
+
+  .apx2car-car-btn {
+    flex: 1;
+  }
+
+  .apx2car-tabs {
+    flex-wrap: nowrap;
+  }
+
+  .apx2car-overview-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .apx2car-indicator-value {
+    font-size: 1.25rem;
+  }
+}
+
+@media (max-width: 430px) {
+  .apx2car-page {
+    padding: 12px 10px 36px;
+  }
+
+  .apx2car-identity-head {
+    align-items: flex-start;
+  }
+
+  .apx2car-bar-row {
+    grid-template-columns: minmax(84px, 1fr) minmax(0, 2fr) 40px;
+    gap: 8px;
+  }
+
+  .apx2car-indicators {
+    gap: 8px;
+  }
+}
