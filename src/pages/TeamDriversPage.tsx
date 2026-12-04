@@ -1,25 +1,21 @@
 import React, { useEffect, useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Users,
   FileSignature,
   ShieldAlert,
-  Award,
   ArrowLeft,
   RefreshCw,
   CheckCircle2,
   Calendar,
-  DollarSign,
   TrendingUp,
   AlertTriangle,
   Search,
   Filter,
-  Sparkles,
-  ArrowRightLeft,
-  XCircle,
   Clock,
   Briefcase,
   MessageSquare,
+  ChevronRight,
+  Settings2,
 } from 'lucide-react'
 import { careerService, CareerRecord, CareerStateRecord } from '@/services/career'
 import pb from '@/lib/pocketbase/client'
@@ -39,23 +35,20 @@ import {
   NegotiationStatus,
   NegotiationRoundHistory,
 } from '@/services/driverMarketService'
-import { drivers, teams, Driver, findCanonicalDriver } from '@/data/game'
+import { teams, Driver, findCanonicalDriver } from '@/data/game'
 import {
   resolveGeneratedDriver,
   readGeneratedDriverCandidates,
 } from '@/services/generatedDriverView'
 import { neutralDriverAttributes } from '@/services/driverViewSafety'
-import { assets, getDriverPortrait, DRIVER_PORTRAIT_PLACEHOLDER } from '@/lib/assets'
+import { getDriverPortrait, DRIVER_PORTRAIT_PLACEHOLDER } from '@/lib/assets'
 import { assetsResolver } from '@/services/assetsResolver'
 import { DriverProfileDialog } from '@/components/career/GridLineupControls'
+import { TeamDriversOverview, type TeamDriverSeat } from '@/components/career/TeamDriversOverview'
 import { NegotiationBox } from '@/components/career/NegotiationBox'
 import { CommissionerSwapDialog } from '@/components/career/CommissionerSwapDialog'
 import { CommissionerSwapErrorBoundary } from '@/components/career/CommissionerSwapErrorBoundary'
-import {
-  listEligibleReserves,
-  resolveCommissionerRole,
-  type CommissionerRole,
-} from '@/services/commissionerSwapService'
+import { resolveCommissionerRole, type CommissionerRole } from '@/services/commissionerSwapService'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -74,9 +67,9 @@ export function TeamDriversPage() {
   const [career, setCareer] = useState<CareerRecord | null>(null)
   const [state, setState] = useState<CareerStateRecord | null>(null)
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<'cockpits' | 'mercado' | 'historico' | 'futuros'>(
-    'cockpits',
-  )
+  const [activeTab, setActiveTab] = useState<
+    'cockpits' | 'mercado' | 'historico' | 'futuros' | 'mercado_ia'
+  >('cockpits')
 
   // Dados do Mercado
   const [marketItems, setMarketItems] = useState<DriverMarketViewItem[]>([])
@@ -86,6 +79,7 @@ export function TeamDriversPage() {
     ReturnType<typeof driverMoraleService.computeMoraleBoard>
   >([])
   const [searchQuery, setSearchQuery] = useState('')
+  const [futureScope, setFutureScope] = useState<'team' | 'all'>('team')
   const [statusFilter, setStatusFilter] = useState<
     'ALL' | 'FREE_AGENT' | 'EXPIRING' | 'CONTRACTED'
   >('ALL')
@@ -122,13 +116,23 @@ export function TeamDriversPage() {
   // Dialog da Ficha Completa do Piloto (DriverProfileDialog)
   const [profileModalDriver, setProfileModalDriver] = useState<Driver | null>(null)
 
+  const [manageSeat, setManageSeat] = useState<TeamDriverSeat | null>(null)
+  const [moraleOpen, setMoraleOpen] = useState(false)
+  const [comparisonOpen, setComparisonOpen] = useState(false)
+  const [seasonProgress, setSeasonProgress] = useState<{
+    round: number
+    total: number
+    completed: boolean
+  } | null>(null)
+
   // COMMISSIONER-01 (FASE 1): inversão titular/reserva.
   const [swapOpen, setSwapOpen] = useState(false)
-  const [commissionerRole, setCommissionerRole] = useState<CommissionerRole>('PLAYER')
+  const [_commissionerRole, setCommissionerRole] = useState<CommissionerRole>('PLAYER')
 
   const loadData = async () => {
     try {
       setLoading(true)
+      setSeasonProgress(null)
       const activeCareer = await careerService.getActiveCareer()
       if (activeCareer) {
         const c = activeCareer
@@ -168,11 +172,16 @@ export function TeamDriversPage() {
             teamId?: string
           }> = []
           try {
-            const seasonRec = await pb
-              .collection('seasons')
-              .getFirstListItem<{ drivers_standings?: unknown[] }>(
-                `career_id = "${c.id}" && year = ${seasonYear}`,
-              )
+            const seasonRec = await pb.collection('seasons').getFirstListItem<{
+              drivers_standings?: unknown[]
+              current_round?: number
+              total_rounds?: number
+              status?: string
+            }>(`career_id = "${c.id}" && year = ${seasonYear}`)
+            const round = Number(seasonRec.current_round)
+            const total = Number(seasonRec.total_rounds) || c.calendar_frozen?.rounds?.length || 0
+            if (round > 0 && total > 0)
+              setSeasonProgress({ round, total, completed: seasonRec.status === 'COMPLETED' })
             standings = (
               (seasonRec?.drivers_standings || []) as Array<{
                 driverId?: string
@@ -340,8 +349,12 @@ export function TeamDriversPage() {
   }, [allContracts, career])
 
   const futureContracts = useMemo(() => {
-    return allContracts.filter((c) => c.contract_status === 'FUTURE')
-  }, [allContracts])
+    return allContracts.filter(
+      (c) =>
+        c.contract_status === 'FUTURE' &&
+        (futureScope === 'all' || c.team_id === career?.managed_team_id),
+    )
+  }, [allContracts, futureScope, career?.managed_team_id])
 
   // LINEUP-REPAIR-01: Detecção de anomalia de escalação na equipe do usuário
   // INJURY-LINEUP-01: qual substituto está sendo gravado (evita duplo clique).
@@ -494,25 +507,44 @@ export function TeamDriversPage() {
       c.end_season >= (career.current_year || 2026),
   )
 
-  const temContratosDaEquipe = managedTeamContracts.length > 0
+  // A signed/current or ended canonical lineup supersedes legacy mirrors.
+  // Unaccepted proposals and future-only signings do not erase a legacy current lineup.
+  const temContratosDaEquipe = allContracts.some(
+    (ct) =>
+      ct.team_id === career.managed_team_id &&
+      ['ACTIVE', 'EXPIRED', 'TERMINATED'].includes(ct.contract_status) &&
+      Number(ct.start_season) <= (career.current_year || 2026),
+  )
 
   const d1RawId =
     activeDriver1Contract?.driver_id ||
-    (temContratosDaEquipe ? undefined : state.contracts_ledger?.driver1?.driverId) ||
-    managedTeamConfig?.driver1Id
+    (temContratosDaEquipe
+      ? undefined
+      : state.contracts_ledger?.driver1?.driverId || managedTeamConfig?.driver1Id)
 
   const d2RawId =
     activeDriver2Contract?.driver_id ||
-    (temContratosDaEquipe ? undefined : state.contracts_ledger?.driver2?.driverId) ||
-    managedTeamConfig?.driver2Id
+    (temContratosDaEquipe
+      ? undefined
+      : state.contracts_ledger?.driver2?.driverId || managedTeamConfig?.driver2Id)
 
   const dResRawId =
     activeReserveDriverContract?.driver_id ||
     (temContratosDaEquipe ? undefined : state.contracts_ledger?.reserveDriver?.driverId)
 
-  const d1 = findCanonicalDriver(d1RawId)
-  const d2 = findCanonicalDriver(d2RawId)
-  const dRes = dResRawId ? findCanonicalDriver(dResRawId) : null
+  const resolveTeamDriver = (id?: string): Driver | undefined => {
+    if (!id) return undefined
+    if (id.startsWith('gen_')) {
+      const driver =
+        marketItems.find((item) => item.driver.id === id)?.driver ||
+        resolveGeneratedDriver(id, readGeneratedDriverCandidates(state.contracts_ledger))
+      return driver.nome && driver.nome !== '—' ? driver : undefined
+    }
+    return findCanonicalDriver(id)
+  }
+  const d1 = resolveTeamDriver(d1RawId)
+  const d2 = resolveTeamDriver(d2RawId)
+  const dRes = resolveTeamDriver(dResRawId)
 
   // INJURY-SYSTEM-01: avisos de lesão dos pilotos da equipe do jogador.
   const avisosLesao = [
@@ -520,44 +552,6 @@ export function TeamDriversPage() {
     d2RawId ? lesaoDe(d2RawId) : null,
     dResRawId ? lesaoDe(dResRawId) : null,
   ].filter(Boolean) as ReturnType<typeof listActiveInjuries>
-
-  const c1 = {
-    salaryAnnual:
-      state.contracts_ledger?.driver1?.salaryAnnual ??
-      activeDriver1Contract?.salary_annual ??
-      (d1 ? Math.round(d1.overall * 160_000) : 12_000_000),
-    durationYears:
-      state.contracts_ledger?.driver1?.durationYears ??
-      (activeDriver1Contract
-        ? activeDriver1Contract.end_season - activeDriver1Contract.start_season + 1
-        : 2),
-  }
-
-  const c2 = {
-    salaryAnnual:
-      state.contracts_ledger?.driver2?.salaryAnnual ??
-      activeDriver2Contract?.salary_annual ??
-      (d2 ? Math.round(d2.overall * 140_000) : 8_000_000),
-    durationYears:
-      state.contracts_ledger?.driver2?.durationYears ??
-      (activeDriver2Contract
-        ? activeDriver2Contract.end_season - activeDriver2Contract.start_season + 1
-        : 1),
-  }
-
-  const cRes = dRes
-    ? {
-        salaryAnnual:
-          state.contracts_ledger?.reserveDriver?.salaryAnnual ??
-          activeReserveDriverContract?.salary_annual ??
-          Math.round(dRes.overall * 64_000),
-        durationYears:
-          state.contracts_ledger?.reserveDriver?.durationYears ??
-          (activeReserveDriverContract
-            ? activeReserveDriverContract.end_season - activeReserveDriverContract.start_season + 1
-            : 1),
-      }
-    : null
 
   const openNegotiationModal = (item: DriverMarketViewItem, slotOverride?: ContractRole) => {
     // GEN-MARKET-01 (GRUPO A, 29/11/2026): pilotos gerados (gen_*) podem não ter
@@ -853,18 +847,78 @@ export function TeamDriversPage() {
     }
   }
 
-  // PILOTOS-03.01 — Cabeçalho + barra lateral da prancha "Proposta visual 03.01".
-  // Dados já resolvidos acima: managedTeam (nome/emblema), career.current_year
-  // (temporada) e d1/d2 (presença de escalação). Nenhum novo fetch.
   const managedTeam = teams.find((t) => t.id === career.managed_team_id) || null
   const emblemaUrl = assetsResolver.teamEmblem(career.managed_team_id)
   const temporadaAtual = career.current_year || 2026
-  const cargaSemana = managedTeamContracts
-    .filter((ct) => ct.contract_status === 'ACTIVE')
-    .reduce((acc, ct) => acc + (Number(ct.salary_annual) || 0), 0)
+  const seats: TeamDriverSeat[] = [
+    {
+      role: 'PRIMARY_1',
+      driver: d1 || null,
+      driverId: d1RawId,
+      contract: activeDriver1Contract,
+      salaryAnnual:
+        activeDriver1Contract?.salary_annual ??
+        (!temContratosDaEquipe && d1RawId ? state.contracts_ledger?.driver1?.salaryAnnual : null) ??
+        null,
+      morale: moraleBoard.find((m) => m?.driverId === d1RawId),
+      injured: !!lesaoDe(d1RawId),
+    },
+    {
+      role: 'PRIMARY_2',
+      driver: d2 || null,
+      driverId: d2RawId,
+      contract: activeDriver2Contract,
+      salaryAnnual:
+        activeDriver2Contract?.salary_annual ??
+        (!temContratosDaEquipe && d2RawId ? state.contracts_ledger?.driver2?.salaryAnnual : null) ??
+        null,
+      morale: moraleBoard.find((m) => m?.driverId === d2RawId),
+      injured: !!lesaoDe(d2RawId),
+    },
+    {
+      role: 'RESERVE',
+      driver: dRes || null,
+      driverId: dResRawId,
+      contract: activeReserveDriverContract,
+      salaryAnnual:
+        activeReserveDriverContract?.salary_annual ??
+        (!temContratosDaEquipe && dResRawId
+          ? state.contracts_ledger?.reserveDriver?.salaryAnnual
+          : null) ??
+        null,
+      morale: moraleBoard.find((m) => m?.driverId === dResRawId),
+      injured: !!lesaoDe(dResRawId),
+    },
+  ]
+  const teamTimelineContracts = allContracts.filter(
+    (ct) =>
+      ct.team_id === career.managed_team_id &&
+      (ct.contract_status === 'ACTIVE' || ct.contract_status === 'FUTURE'),
+  )
+  const annualPayroll = temContratosDaEquipe
+    ? managedTeamContracts.reduce((sum, ct) => sum + Number(ct.salary_annual || 0), 0)
+    : seats.reduce((sum, seat) => sum + Number(seat.salaryAnnual || 0), 0)
+  const currentRound =
+    career.calendar_frozen?.year === temporadaAtual
+      ? career.calendar_frozen.rounds?.find((round) => round.round === seasonProgress?.round)
+      : undefined
+  const fmtAnnual = (value: number | null) =>
+    value === null
+      ? 'Não informado'
+      : `US$ ${(value / 1_000_000).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} M`
+  const openMarketFor = (role: ContractRole) => {
+    setTargetSlot(role)
+    setActiveTab('mercado')
+    setManageSeat(null)
+  }
 
   return (
-    <div className="apx2pc-page">
+    <div
+      className="apx2pc-page"
+      style={
+        { '--apx2pc-team-accent': managedTeam?.corPrimaria || '#ff1739' } as React.CSSProperties
+      }
+    >
       <div className="apx2pc-shell">
         <aside className="apx2pc-sidebar" aria-label="Equipe da carreira ativa">
           <div className="apx2pc-sidebar-card">
@@ -887,25 +941,45 @@ export function TeamDriversPage() {
                 <p className="apx2pc-team-season">Temporada {temporadaAtual}</p>
               </div>
             </div>
-            <dl className="apx2pc-side-rows">
-              <div className="apx2pc-side-row">
-                <dt>Folha salarial</dt>
-                <dd>
-                  <span className="apx2pc-payroll">US$ {cargaSemana.toLocaleString('pt-BR')}</span>
-                </dd>
-              </div>
-              <div className="apx2pc-side-row">
-                <dt>Pilotos sob contrato</dt>
-                <dd>{managedTeamContracts.length}</dd>
-              </div>
-              <div className="apx2pc-side-row">
-                <dt>Temporada em curso</dt>
-                <dd>{temporadaAtual}</dd>
-              </div>
-            </dl>
-            <p className="apx2pc-side-note">
-              Valores de folha e vínculos refletem os contratos ACTIVE da temporada corrente.
-            </p>
+            {seasonProgress && (
+              <section className="apx2pc-side-section" aria-label="Calendário da temporada">
+                <h2 className="apx2pc-side-heading">
+                  {seasonProgress.completed ? 'TEMPORADA CONCLUÍDA' : 'ETAPA ATUAL'}
+                </h2>
+                <p className="text-xl font-bold mt-2">
+                  {currentRound?.track_name || `Temporada ${temporadaAtual}`}
+                </p>
+                <p className="text-sm mt-2">
+                  Etapa {Math.min(seasonProgress.round, seasonProgress.total)} de{' '}
+                  {seasonProgress.total}
+                </p>
+                <progress
+                  className="apx2pc-side-progress"
+                  value={Math.min(seasonProgress.round, seasonProgress.total)}
+                  max={seasonProgress.total}
+                  aria-label="Progresso da temporada"
+                />
+              </section>
+            )}
+            <section className="apx2pc-side-section">
+              <h2 className="apx2pc-side-heading">RESUMO DA ESCALAÇÃO</h2>
+              <dl className="apx2pc-side-rows">
+                <div className="apx2pc-side-row">
+                  <dt>Titulares</dt>
+                  <dd>
+                    {seats.filter((seat) => seat.role !== 'RESERVE' && seat.driverId).length} / 2
+                  </dd>
+                </div>
+                <div className="apx2pc-side-row">
+                  <dt>Reserva</dt>
+                  <dd>{dResRawId ? 'Contratado' : 'Não contratado'}</dd>
+                </div>
+              </dl>
+              <p className="text-sm mt-4">Folha anual</p>
+              <p className="apx2pc-payroll" title={`US$ ${annualPayroll.toLocaleString('pt-BR')}`}>
+                {fmtAnnual(annualPayroll)}
+              </p>
+            </section>
             <Button variant="ghost" className="apx2pc-btn-ghost w-full justify-center" asChild>
               <Link to="/equipe">
                 <ArrowLeft className="w-4 h-4 mr-2" aria-hidden="true" />
@@ -926,145 +1000,19 @@ export function TeamDriversPage() {
                 </span>
               </nav>
               <h1 className="apx2pc-title">PILOTOS E CONTRATOS</h1>
-              <p className="apx2pc-subtitle">Escalação atual e planejamento da próxima temporada</p>
+              <p className="apx2pc-subtitle">
+                Escalação atual e planejamento da próxima temporada.
+              </p>
+            </div>
+            <div className="apx2pc-head-actions">
+              <Button className="apx2pc-btn-cyan" onClick={() => setActiveTab('mercado')}>
+                MERCADO DE PILOTOS <ChevronRight className="w-4 h-4 ml-2" aria-hidden="true" />
+              </Button>
             </div>
           </div>
         </header>
 
         <div className="apx2pc-content space-y-6">
-          {/* MORALE-UI-01: painel da moral dos pilotos da equipe.
-          O dono perguntou "onde vejo a moral de cada piloto?" — antes, em lugar
-          nenhum: o serviço existia desde 15/11 sem nenhuma tela usando. */}
-          {moraleBoard.length > 0 && (
-            <div className="rounded-xl border border-border/70 bg-card/60 p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <h2 className="text-sm font-bold tracking-wide">Moral dos Pilotos</h2>
-                <Badge variant="outline" className="text-[10px] font-mono">
-                  {moraleBoard.length} na equipe
-                </Badge>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {moraleBoard.map((m) => {
-                  // Defensivo: item undefined/incompleto no board não pode derrubar a
-                  // página (mesma família do crash 'reading morale' já corrigido no
-                  // serviço — aqui o item é pulado em vez de quebrar o render).
-                  if (!m || typeof m.morale !== 'number') return null
-                  const cor =
-                    m.morale >= 70
-                      ? 'text-emerald-400 border-emerald-500/40'
-                      : m.morale >= 50
-                        ? 'text-amber-400 border-amber-500/40'
-                        : m.morale >= 30
-                          ? 'text-orange-400 border-orange-500/40'
-                          : 'text-rose-400 border-rose-500/40'
-                  return (
-                    <div key={m.driverId} className={`rounded-lg border p-3 ${cor}`}>
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="font-bold text-sm text-foreground truncate">
-                            {findCanonicalDriver(m.driverId)?.nome || m.driverName}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground">{m.headline}</div>
-                          {/* CONTRACT-EXPIRY-UI-01: mostra o último ano do contrato.
-                          Sem isso o dono não sabia distinguir "quer sair" de
-                          "contrato acabando". */}
-                          {(() => {
-                            const ct = managedTeamContracts.find((x) => x.driver_id === m.driverId)
-                            if (!ct) return null
-                            const anoAtual = career.current_year || 2026
-                            const ultimoAno = Number(ct.end_season) === anoAtual
-                            return (
-                              <div
-                                className={`text-[10px] font-mono mt-0.5 ${
-                                  ultimoAno ? 'text-amber-400 font-bold' : 'text-muted-foreground'
-                                }`}
-                              >
-                                Contrato até {ct.end_season}
-                                {ultimoAno ? ' · ÚLTIMO ANO' : ''}
-                              </div>
-                            )
-                          })()}
-                        </div>
-                        <div className="text-right shrink-0">
-                          <div className="text-2xl font-black">{m.morale}</div>
-                          <div className="text-[10px] text-muted-foreground">de 100</div>
-                        </div>
-                      </div>
-                      {/* Decomposição: o dono precisa saber POR QUE, não só quanto. */}
-                      <div className="mt-2 space-y-0.5">
-                        {(m.factors || [])
-                          .filter((f) => f.delta !== 0)
-                          .map((f) => (
-                            <div
-                              key={f.key + f.label}
-                              className="flex items-start justify-between gap-2 text-[10px]"
-                            >
-                              <span className="text-muted-foreground truncate" title={f.detail}>
-                                {f.label}
-                              </span>
-                              <span
-                                className={`font-mono font-bold shrink-0 ${
-                                  f.delta > 0 ? 'text-emerald-400' : 'text-rose-400'
-                                }`}
-                              >
-                                {f.delta > 0 ? '+' : ''}
-                                {f.delta}
-                              </span>
-                            </div>
-                          ))}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Header */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <Link
-                to="/equipe"
-                className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground mb-2"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" /> Voltar à Central da Equipe
-              </Link>
-              <div className="flex items-center gap-3">
-                <h1 className="text-3xl font-extrabold tracking-tight">
-                  Pilotos & Mercado de Transferências
-                </h1>
-                <Badge
-                  variant="outline"
-                  className="font-mono text-xs border-primary/40 text-primary"
-                >
-                  Módulo 4.2 · QA-05C4
-                </Badge>
-              </div>
-              <p className="text-sm text-muted-foreground mt-1">
-                Gestão de cockpits, contratos vigentes e futuros, negociações persistentes e
-                histórico esportivo.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={loadData}>
-                <RefreshCw className="w-4 h-4 mr-1.5" /> Atualizar Mercado
-              </Button>
-              {/* COMMISSIONER-01 (FASE 1): Inverter titular/reserva — Cockpits Vigentes.
-              A execução é EXCLUSIVAMENTE pela rota autenticada do servidor
-              (POST /backend/v1/commissioner/swap); a UI só prepara a prévia e
-              confirma. Sucesso só é anunciado APÓS a persistência efetiva. */}
-              <Button
-                variant="default"
-                size="sm"
-                className="font-mono text-xs"
-                onClick={() => setSwapOpen(true)}
-              >
-                <ArrowRightLeft className="w-4 h-4 mr-1.5" /> Inverter titular/reserva
-              </Button>
-            </div>
-          </div>
-
           {/* INJURY-SYSTEM-01: pilotos lesionados da sua equipe, com previsão de retorno */}
           {avisosLesao.length > 0 && (
             <div className="rounded-xl border border-rose-500/50 bg-rose-500/10 p-4 backdrop-blur space-y-2 animate-in fade-in">
@@ -1212,353 +1160,50 @@ export function TeamDriversPage() {
 
           {/* Tabs */}
           <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)}>
-            <TabsList className="bg-card/70 border border-border/50">
-              <TabsTrigger value="cockpits" className="gap-2">
-                <Users className="w-4 h-4" /> Cockpits Vigentes
-              </TabsTrigger>
-              <TabsTrigger value="mercado" className="gap-2">
-                <Briefcase className="w-4 h-4" /> Mercado de Pilotos ({marketItems.length})
-              </TabsTrigger>
-              <TabsTrigger value="futuros" className="gap-2">
-                <Calendar className="w-4 h-4" /> Contratos Futuros ({futureContracts.length})
-              </TabsTrigger>
-              <TabsTrigger value="historico" className="gap-2">
-                <Clock className="w-4 h-4" /> Registro de Contratos
-              </TabsTrigger>
-              <TabsTrigger value="mercado_ia" className="gap-2">
-                <TrendingUp className="w-4 h-4" /> Movimentações da IA
-              </TabsTrigger>
-            </TabsList>
+            <div className="apx2pc-tabsbar">
+              <TabsList aria-label="Gestão de pilotos">
+                <TabsTrigger value="cockpits">Visão geral</TabsTrigger>
+                <TabsTrigger value="historico">Contratos</TabsTrigger>
+                <TabsTrigger value="futuros">Contratos futuros</TabsTrigger>
+                <TabsTrigger value="mercado">Mercado</TabsTrigger>
+                <TabsTrigger value="mercado_ia">Movimentações</TabsTrigger>
+              </TabsList>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Atualizar dados dos pilotos"
+                  title="Atualizar dados"
+                  onClick={loadData}
+                >
+                  <RefreshCw className="w-4 h-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  className="apx2pc-btn-ghost"
+                  onClick={() => setSwapOpen(true)}
+                >
+                  <Settings2 className="w-4 h-4 mr-2" aria-hidden="true" />
+                  Commissioner
+                </Button>
+              </div>
+            </div>
 
             {/* ABA 1: COCKPITS VIGENTES E PILOTO RESERVA */}
-            <TabsContent value="cockpits" className="space-y-6 mt-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {/* Cockpit 1 */}
-                <div className="rounded-2xl border border-border/50 bg-card/60 p-6 backdrop-blur space-y-6 relative overflow-hidden">
-                  <div className="flex items-center justify-between pb-4 border-b border-border/40">
-                    <span className="text-xs font-mono uppercase px-2.5 py-1 rounded bg-primary/20 text-primary font-bold">
-                      Cockpit Titular #1 · Carro 1
-                    </span>
-                    <span className="text-xs font-mono text-muted-foreground">
-                      Temporada Atual: {career.current_year}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-5">
-                    <img
-                      src={d1 ? assetsResolver.driver(d1.id) : assetsResolver.driver(d1RawId)}
-                      alt={d1?.nome || 'Cockpit 1'}
-                      className="w-20 h-20 rounded-xl object-cover border border-border/50 bg-black/40 cursor-pointer hover:ring-2 hover:ring-primary hover:opacity-90 transition-all shadow-md"
-                      onError={(e) => {
-                        e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
-                      }}
-                      title="Clique para ver a ficha completa com características"
-                      onClick={() => d1 && setProfileModalDriver(d1)}
-                    />
-                    <div className="space-y-1">
-                      <span className="text-xs font-mono text-primary">{d1?.pais || 'FIA'}</span>
-                      <h2 className="text-xl font-bold">{d1?.nome || 'Piloto Titular'}</h2>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-mono px-2 py-0.5 rounded bg-secondary text-secondary-foreground font-bold">
-                          OV {d1?.overall ?? '--'}
-                        </span>
-                        <span className="text-xs font-mono text-muted-foreground">
-                          Ritmo: {d1?.ritmo ?? '--'} · Consistência: {d1?.consistencia ?? '--'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 pt-2">
-                    <div className="p-3 rounded-xl bg-black/40 border border-border/30">
-                      <span className="text-[11px] font-mono uppercase text-muted-foreground block">
-                        Salário Anual
-                      </span>
-                      <span className="text-lg font-bold text-foreground">
-                        ${((c1?.salaryAnnual || 10_000_000) / 1_000_000).toFixed(1)}M
-                      </span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-black/40 border border-border/30">
-                      <span className="text-[11px] font-mono uppercase text-muted-foreground block">
-                        Vigência Contratual
-                      </span>
-                      <span className="text-lg font-bold text-emerald-400">
-                        {c1?.durationYears || 1} ano(s)
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      className="flex-1"
-                      onClick={() => {
-                        setActiveTab('mercado')
-                        setTargetSlot('PRIMARY_1')
-                      }}
-                    >
-                      <ArrowRightLeft className="w-4 h-4 mr-2" /> Substituir Titular 1
-                    </Button>
-                    {d1 && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="Histórico de Contratos"
-                        onClick={() => openDriverHistoryModal(d1.id)}
-                      >
-                        <Clock className="w-4 h-4" />
-                      </Button>
-                    )}
-                  </div>
-
-                  {/* CONTRACT-RENEW-UI-02 (16/11/2026): o botão Renovar AQUI.
-                  Antes ele só aparecia na aba Histórico, e o dono abria
-                  "Cockpits Vigentes" — via "não tem botão para renovação".
-                  Aparece quando o contrato está no ÚLTIMO ANO, que é a hora. */}
-                  {activeDriver1Contract &&
-                    Number(activeDriver1Contract.end_season) === (career.current_year || 2026) && (
-                      <div className="flex gap-2 pt-1">
-                        <Button
-                          size="sm"
-                          className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-xs font-bold"
-                          disabled={renovandoId !== null}
-                          onClick={() =>
-                            handleRenewContract(
-                              activeDriver1Contract as unknown as {
-                                id: string
-                                driver_id: string
-                                salary_annual?: number
-                                end_season?: number
-                              },
-                            )
-                          }
-                        >
-                          {renovandoId === activeDriver1Contract.id
-                            ? 'Renovando...'
-                            : 'Renovar Contrato'}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-xs"
-                          disabled={renovandoId !== null}
-                          onClick={() => handleReleaseContract(activeDriver1Contract)}
-                        >
-                          Liberar
-                        </Button>
-                      </div>
-                    )}
-                </div>
-
-                {/* Cockpit 2 */}
-                <div className="rounded-2xl border border-border/50 bg-card/60 p-6 backdrop-blur space-y-6 relative overflow-hidden">
-                  <div className="flex items-center justify-between pb-4 border-b border-border/40">
-                    <span className="text-xs font-mono uppercase px-2.5 py-1 rounded bg-primary/20 text-primary font-bold">
-                      Cockpit Titular #2 · Carro 2
-                    </span>
-                    <span className="text-xs font-mono text-muted-foreground">
-                      Temporada Atual: {career.current_year}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-5">
-                    <img
-                      src={d2 ? assetsResolver.driver(d2.id) : assetsResolver.driver(d2RawId)}
-                      alt={d2?.nome || 'Cockpit 2'}
-                      className="w-20 h-20 rounded-xl object-cover border border-border/50 bg-black/40 cursor-pointer hover:ring-2 hover:ring-primary hover:opacity-90 transition-all shadow-md"
-                      onError={(e) => {
-                        e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
-                      }}
-                      title="Clique para ver a ficha completa com características"
-                      onClick={() => d2 && setProfileModalDriver(d2)}
-                    />
-                    <div className="space-y-1">
-                      <span className="text-xs font-mono text-primary">{d2?.pais || 'FIA'}</span>
-                      <h2 className="text-xl font-bold">{d2?.nome || 'Segundo Piloto'}</h2>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-mono px-2 py-0.5 rounded bg-secondary text-secondary-foreground font-bold">
-                          OV {d2?.overall ?? '--'}
-                        </span>
-                        <span className="text-xs font-mono text-muted-foreground">
-                          Ritmo: {d2?.ritmo ?? '--'} · Consistência: {d2?.consistencia ?? '--'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 pt-2">
-                    <div className="p-3 rounded-xl bg-black/40 border border-border/30">
-                      <span className="text-[11px] font-mono uppercase text-muted-foreground block">
-                        Salário Anual
-                      </span>
-                      <span className="text-lg font-bold text-foreground">
-                        ${((c2?.salaryAnnual || 8_000_000) / 1_000_000).toFixed(1)}M
-                      </span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-black/40 border border-border/30">
-                      <span className="text-[11px] font-mono uppercase text-muted-foreground block">
-                        Vigência Contratual
-                      </span>
-                      <span className="text-lg font-bold text-emerald-400">
-                        {c2?.durationYears || 1} ano(s)
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      className="flex-1"
-                      onClick={() => {
-                        setActiveTab('mercado')
-                        setTargetSlot('PRIMARY_2')
-                      }}
-                    >
-                      <ArrowRightLeft className="w-4 h-4 mr-2" /> Substituir Titular 2
-                    </Button>
-                    {d2 && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="Histórico de Contratos"
-                        onClick={() => openDriverHistoryModal(d2.id)}
-                      >
-                        <Clock className="w-4 h-4" />
-                      </Button>
-                    )}
-                  </div>
-
-                  {/* CONTRACT-RENEW-UI-02: renovação do Titular 2, no lugar visível. */}
-                  {activeDriver2Contract &&
-                    Number(activeDriver2Contract.end_season) === (career.current_year || 2026) && (
-                      <div className="flex gap-2 pt-1">
-                        <Button
-                          size="sm"
-                          className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-xs font-bold"
-                          disabled={renovandoId !== null}
-                          onClick={() =>
-                            handleRenewContract(
-                              activeDriver2Contract as unknown as {
-                                id: string
-                                driver_id: string
-                                salary_annual?: number
-                                end_season?: number
-                              },
-                            )
-                          }
-                        >
-                          {renovandoId === activeDriver2Contract.id
-                            ? 'Renovando...'
-                            : 'Renovar Contrato'}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-xs"
-                          disabled={renovandoId !== null}
-                          onClick={() => handleReleaseContract(activeDriver2Contract)}
-                        >
-                          Liberar
-                        </Button>
-                      </div>
-                    )}
-                </div>
-
-                {/* Cockpit Reserva */}
-                <div className="rounded-2xl border border-amber-500/40 bg-card/60 p-6 backdrop-blur space-y-6 relative overflow-hidden flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between pb-4 border-b border-border/40">
-                      <span className="text-xs font-mono uppercase px-2.5 py-1 rounded bg-amber-500/20 text-amber-400 font-bold">
-                        Piloto Reserva Canônico
-                      </span>
-                      <span className="text-xs font-mono text-muted-foreground">
-                        Vínculo Regulamentar
-                      </span>
-                    </div>
-
-                    {dRes ? (
-                      <div className="flex items-center gap-5 mt-6">
-                        <img
-                          src={assetsResolver.driver(dRes.id)}
-                          alt={dRes.nome}
-                          className="w-20 h-20 rounded-xl object-cover border border-amber-500/40 bg-black/40 cursor-pointer hover:ring-2 hover:ring-amber-400 hover:opacity-90 transition-all shadow-md"
-                          onError={(e) => {
-                            e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
-                          }}
-                          title="Clique para ver a ficha completa com características"
-                          onClick={() => setProfileModalDriver(dRes)}
-                        />
-                        <div className="space-y-1">
-                          <span className="text-xs font-mono text-amber-400">{dRes.pais}</span>
-                          <h2 className="text-xl font-bold">{dRes.nome}</h2>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-mono px-2 py-0.5 rounded bg-secondary text-secondary-foreground font-bold">
-                              OV {dRes.overall}
-                            </span>
-                            <span className="text-xs font-mono text-muted-foreground">
-                              Ritmo: {dRes.ritmo} · Consistência: {dRes.consistencia}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="py-8 text-center space-y-2 mt-4">
-                        <Users className="w-10 h-10 text-muted-foreground/50 mx-auto" />
-                        <p className="font-semibold text-sm text-foreground">Sem Piloto Reserva</p>
-                        <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-                          Sua equipe não possui um piloto reserva vinculado. Você pode contratar um
-                          piloto livre no mercado.
-                        </p>
-                      </div>
-                    )}
-
-                    {dRes && cRes && (
-                      <div className="grid grid-cols-2 gap-3 pt-4">
-                        <div className="p-3 rounded-xl bg-black/40 border border-border/30">
-                          <span className="text-[11px] font-mono uppercase text-muted-foreground block">
-                            Salário Anual
-                          </span>
-                          <span className="text-lg font-bold text-foreground">
-                            ${(cRes.salaryAnnual / 1_000_000).toFixed(1)}M
-                          </span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-black/40 border border-border/30">
-                          <span className="text-[11px] font-mono uppercase text-muted-foreground block">
-                            Vigência Contratual
-                          </span>
-                          <span className="text-lg font-bold text-emerald-400">
-                            {cRes.durationYears} ano(s)
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex gap-2 pt-2">
-                    <Button
-                      variant={dRes ? 'outline' : 'default'}
-                      className="flex-1"
-                      onClick={() => {
-                        setActiveTab('mercado')
-                        setTargetSlot('RESERVE')
-                      }}
-                    >
-                      <ArrowRightLeft className="w-4 h-4 mr-2" />
-                      {dRes ? 'Substituir Reserva' : 'Escolher Piloto Reserva'}
-                    </Button>
-                    {dRes && (
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        title="Desvincular Piloto Reserva"
-                        onClick={handleReleaseReserve}
-                      >
-                        Desvincular
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </div>
+            <TabsContent value="cockpits" className="space-y-4 mt-4">
+              <TeamDriversOverview
+                seats={seats}
+                currentYear={temporadaAtual}
+                contracts={teamTimelineContracts}
+                resolveDriver={resolveTeamDriver}
+                onProfile={setProfileModalDriver}
+                onManage={setManageSeat}
+                onReplace={openMarketFor}
+                onHistory={openDriverHistoryModal}
+                onViewContracts={() => setActiveTab('historico')}
+                onViewMorale={() => setMoraleOpen(true)}
+                onCompare={() => setComparisonOpen(true)}
+              />
             </TabsContent>
 
             {/* ABA 1 (extra): COMMISSIONER-01 — diálogo de inversão titular/reserva.
@@ -1787,7 +1432,7 @@ export function TeamDriversPage() {
                           variant="outline"
                           size="sm"
                           className="flex-1 text-xs"
-                          onClick={() => openNegotiationModal(item)}
+                          onClick={() => openNegotiationModal(item, targetSlot)}
                         >
                           <FileSignature className="w-3.5 h-3.5 mr-1" /> Negociar
                         </Button>
@@ -1808,6 +1453,28 @@ export function TeamDriversPage() {
 
             {/* ABA 3: CONTRATOS FUTUROS */}
             <TabsContent value="futuros" className="space-y-4 mt-4">
+              <div
+                className="flex flex-wrap gap-2"
+                role="group"
+                aria-label="Equipe dos contratos futuros"
+              >
+                <Button
+                  size="sm"
+                  variant={futureScope === 'team' ? 'default' : 'outline'}
+                  aria-pressed={futureScope === 'team'}
+                  onClick={() => setFutureScope('team')}
+                >
+                  Minha equipe
+                </Button>
+                <Button
+                  size="sm"
+                  variant={futureScope === 'all' ? 'default' : 'outline'}
+                  aria-pressed={futureScope === 'all'}
+                  onClick={() => setFutureScope('all')}
+                >
+                  Todas as equipes
+                </Button>
+              </div>
               <div className="p-4 rounded-xl border border-blue-500/30 bg-blue-500/10 flex items-start gap-3">
                 <Calendar className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
                 <div className="text-xs text-muted-foreground space-y-1">
@@ -2519,6 +2186,279 @@ export function TeamDriversPage() {
                   )}
                 </Button>
               </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          <Dialog open={moraleOpen} onOpenChange={setMoraleOpen}>
+            <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Moral dos pilotos</DialogTitle>
+                <DialogDescription>
+                  Entenda os fatores que influenciam cada piloto da equipe.
+                </DialogDescription>
+              </DialogHeader>
+              {/* MORALE-UI-01: painel da moral dos pilotos da equipe.
+          O dono perguntou "onde vejo a moral de cada piloto?" — antes, em lugar
+          nenhum: o serviço existia desde 15/11 sem nenhuma tela usando. */}
+              {moraleBoard.length > 0 && (
+                <div className="rounded-xl border border-border/70 bg-card/60 p-4">
+                  <div className="flex items-center gap-2 mb-3">
+                    <h2 className="text-sm font-bold tracking-wide">Moral dos Pilotos</h2>
+                    <Badge variant="outline" className="text-[10px] font-mono">
+                      {moraleBoard.length} na equipe
+                    </Badge>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {moraleBoard.map((m) => {
+                      // Defensivo: item undefined/incompleto no board não pode derrubar a
+                      // página (mesma família do crash 'reading morale' já corrigido no
+                      // serviço — aqui o item é pulado em vez de quebrar o render).
+                      if (!m || typeof m.morale !== 'number') return null
+                      const cor =
+                        m.morale >= 70
+                          ? 'text-emerald-400 border-emerald-500/40'
+                          : m.morale >= 50
+                            ? 'text-amber-400 border-amber-500/40'
+                            : m.morale >= 30
+                              ? 'text-orange-400 border-orange-500/40'
+                              : 'text-rose-400 border-rose-500/40'
+                      return (
+                        <div key={m.driverId} className={`rounded-lg border p-3 ${cor}`}>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-bold text-sm text-foreground truncate">
+                                {findCanonicalDriver(m.driverId)?.nome || m.driverName}
+                              </div>
+                              <div className="text-[11px] text-muted-foreground">{m.headline}</div>
+                              {/* CONTRACT-EXPIRY-UI-01: mostra o último ano do contrato.
+                          Sem isso o dono não sabia distinguir "quer sair" de
+                          "contrato acabando". */}
+                              {(() => {
+                                const ct = managedTeamContracts.find(
+                                  (x) => x.driver_id === m.driverId,
+                                )
+                                if (!ct) return null
+                                const anoAtual = career.current_year || 2026
+                                const ultimoAno = Number(ct.end_season) === anoAtual
+                                return (
+                                  <div
+                                    className={`text-[10px] font-mono mt-0.5 ${
+                                      ultimoAno
+                                        ? 'text-amber-400 font-bold'
+                                        : 'text-muted-foreground'
+                                    }`}
+                                  >
+                                    Contrato até {ct.end_season}
+                                    {ultimoAno ? ' · ÚLTIMO ANO' : ''}
+                                  </div>
+                                )
+                              })()}
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div className="text-2xl font-black">{m.morale}</div>
+                              <div className="text-[10px] text-muted-foreground">de 100</div>
+                            </div>
+                          </div>
+                          {/* Decomposição: o dono precisa saber POR QUE, não só quanto. */}
+                          <div className="mt-2 space-y-0.5">
+                            {(m.factors || [])
+                              .filter((f) => f.delta !== 0)
+                              .map((f) => (
+                                <div
+                                  key={f.key + f.label}
+                                  className="flex items-start justify-between gap-2 text-[10px]"
+                                >
+                                  <span className="text-muted-foreground truncate" title={f.detail}>
+                                    {f.label}
+                                  </span>
+                                  <span
+                                    className={`font-mono font-bold shrink-0 ${
+                                      f.delta > 0 ? 'text-emerald-400' : 'text-rose-400'
+                                    }`}
+                                  >
+                                    {f.delta > 0 ? '+' : ''}
+                                    {f.delta}
+                                  </span>
+                                </div>
+                              ))}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {moraleBoard.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Moral ainda não disponível para esta escalação.
+                </p>
+              )}
+            </DialogContent>
+          </Dialog>
+
+          <Dialog
+            open={!!manageSeat}
+            onOpenChange={(open) => {
+              if (!open) setManageSeat(null)
+            }}
+          >
+            <DialogContent className="max-w-lg">
+              <DialogHeader>
+                <DialogTitle>
+                  Contrato · {manageSeat?.driver?.nome || 'Piloto da equipe'}
+                </DialogTitle>
+                <DialogDescription>
+                  Consulte o vínculo e escolha uma ação para este piloto.
+                </DialogDescription>
+              </DialogHeader>
+              {manageSeat && (
+                <>
+                  <dl className="grid grid-cols-2 gap-4 py-4 text-sm">
+                    <div>
+                      <dt className="text-muted-foreground">Salário anual</dt>
+                      <dd className="text-xl font-bold text-yellow-400">
+                        {fmtAnnual(manageSeat.salaryAnnual)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Vigência</dt>
+                      <dd className="font-bold">
+                        {manageSeat.contract
+                          ? `${manageSeat.contract.start_season} – ${manageSeat.contract.end_season}`
+                          : 'Período não informado'}
+                      </dd>
+                    </div>
+                  </dl>
+                  {manageSeat.contract &&
+                  Number(manageSeat.contract.end_season) === temporadaAtual ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        disabled={renovandoId !== null}
+                        onClick={() => {
+                          const contract = manageSeat.contract!
+                          setManageSeat(null)
+                          void handleRenewContract(contract)
+                        }}
+                      >
+                        Renovar contrato
+                      </Button>
+                      <Button
+                        variant="outline"
+                        disabled={renovandoId !== null}
+                        onClick={() => {
+                          const contract = manageSeat.contract!
+                          setManageSeat(null)
+                          void handleReleaseContract(contract)
+                        }}
+                      >
+                        Liberar piloto
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      A renovação fica disponível no último ano do contrato.
+                    </p>
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button variant="outline" onClick={() => openMarketFor(manageSeat.role)}>
+                      Buscar substituto
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={!manageSeat.driverId}
+                      onClick={() => {
+                        const id = manageSeat.driverId!
+                        setManageSeat(null)
+                        void openDriverHistoryModal(id)
+                      }}
+                    >
+                      Histórico
+                    </Button>
+                  </div>
+                  {manageSeat.role === 'RESERVE' ? (
+                    <Button
+                      variant="destructive"
+                      disabled={actionLoading}
+                      onClick={() => {
+                        setManageSeat(null)
+                        void handleReleaseReserve()
+                      }}
+                    >
+                      Desvincular reserva
+                    </Button>
+                  ) : (
+                    manageSeat.contract && (
+                      <Button
+                        variant="destructive"
+                        disabled={actionLoading}
+                        onClick={() => {
+                          const id = manageSeat.contract!.id
+                          setManageSeat(null)
+                          void handleTerminateContract(id)
+                        }}
+                      >
+                        Rescindir contrato
+                      </Button>
+                    )
+                  )}
+                </>
+              )}
+            </DialogContent>
+          </Dialog>
+
+          <Dialog open={comparisonOpen} onOpenChange={setComparisonOpen}>
+            <DialogContent className="max-w-3xl">
+              <DialogHeader>
+                <DialogTitle>Comparar pilotos</DialogTitle>
+                <DialogDescription>
+                  Indicadores dos pilotos da sua escalação atual.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="p-3">Indicador</th>
+                      {seats
+                        .filter((seat) => seat.driverId)
+                        .map((seat) => (
+                          <th className="p-3" key={seat.role}>
+                            {seat.driver?.nome || 'Ficha indisponível'}
+                          </th>
+                        ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[
+                      ['OVR', (seat: TeamDriverSeat) => seat.driver?.overall ?? '—'],
+                      ['Ritmo', (seat: TeamDriverSeat) => seat.driver?.ritmo ?? '—'],
+                      ['Consistência', (seat: TeamDriverSeat) => seat.driver?.consistencia ?? '—'],
+                      [
+                        'Ultrapassagem',
+                        (seat: TeamDriverSeat) => seat.driver?.ultrapassagem ?? '—',
+                      ],
+                      [
+                        'Moral',
+                        (seat: TeamDriverSeat) => (seat.morale ? `${seat.morale.morale}/100` : '—'),
+                      ],
+                      ['Condição', (seat: TeamDriverSeat) => (seat.injured ? 'Lesionado' : 'Apto')],
+                      ['Salário anual', (seat: TeamDriverSeat) => fmtAnnual(seat.salaryAnnual)],
+                    ].map(([label, value]) => (
+                      <tr key={String(label)} className="border-b border-border/40">
+                        <th className="p-3 font-medium">{String(label)}</th>
+                        {seats
+                          .filter((seat) => seat.driverId)
+                          .map((seat) => (
+                            <td key={seat.role} className="p-3">
+                              {(value as (seat: TeamDriverSeat) => React.ReactNode)(seat)}
+                            </td>
+                          ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </DialogContent>
           </Dialog>
 
