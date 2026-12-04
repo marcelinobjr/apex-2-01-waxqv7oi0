@@ -36,6 +36,9 @@ import './design-system/team-hub.css'
 /* PILOTOS-03.01: classes .apx2pc-* da página Pilotos e Contratos (importado
  * APÓS o team-hub para sobrepor apenas nessa tela). */
 import './design-system/team-drivers.css'
+/* APEX201-FICHA-PILOTO-01: ficha compartilhada do piloto (.apxfp-*, escopo
+ * exclusivo do modal — não afeta páginas). */
+import './design-system/driver-profile.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador
