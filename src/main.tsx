@@ -33,6 +33,9 @@ import './design-system/career-wizard-review.css'
  * em .apx2ce- (página), .apx2ds- e .apx-dossier__ (fichas). Importado por
  * último para valer apenas dentro desses escopos. */
 import './design-system/team-hub.css'
+/* PILOTOS-03.01: classes .apx2pc-* da página Pilotos e Contratos (importado
+ * APÓS o team-hub para sobrepor apenas nessa tela). */
+import './design-system/team-drivers.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador
