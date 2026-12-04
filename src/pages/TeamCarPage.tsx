@@ -19,7 +19,11 @@ import {
   Search,
 } from 'lucide-react'
 import { careerService, CareerRecord, CareerStateRecord } from '@/services/career'
-import { teamManagementService, CarComponentRecord } from '@/services/teamManagement'
+import {
+  teamManagementService,
+  CarComponentRecord,
+  type ComponentType,
+} from '@/services/teamManagement'
 import {
   PowerUnitsPanel,
   PowerUnitsPanelRef,
@@ -27,7 +31,13 @@ import {
 } from '@/components/team/PowerUnitsPanel'
 import { FloorDiffuserPanel } from '@/components/team/FloorDiffuserPanel'
 import { TeamCarOverview } from '@/components/team/TeamCarOverview'
-import { teams } from '@/data/game'
+import { teams, findCanonicalDriver, type Driver } from '@/data/game'
+import { driverMarketService, type DriverContractRecord } from '@/services/driverMarketService'
+import {
+  resolveGeneratedDriver,
+  readGeneratedDriverCandidates,
+} from '@/services/generatedDriverView'
+import { assetsResolver } from '@/services/assetsResolver'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import {
@@ -61,6 +71,9 @@ export function TeamCarPage() {
   const [isParcFerme, setIsParcFerme] = useState(false)
   const [isSessionInProgress, setIsSessionInProgress] = useState(false)
   const powerUnitsPanelRef = React.useRef<PowerUnitsPanelRef | null>(null)
+  // RECUPERAÇÃO 04-A: contratos de pilotos (cockpits) e próximo evento do calendário
+  const [driverContracts, setDriverContracts] = useState<DriverContractRecord[]>([])
+  const [nextEvent, setNextEvent] = useState<SeasonEventRecord | null>(null)
 
   // MUDANÇA 2: Estado da seção recolhível "Outras equipes — somente consulta"
   const [otherTeamsOpen, setOtherTeamsOpen] = useState(false)
@@ -111,6 +124,13 @@ export function TeamCarPage() {
         if (selectedYear === null) {
           setSelectedYear(c.current_year)
         }
+        // RECUPERAÇÃO 04-A: contratos reais dos pilotos (fonte: driver_contracts)
+        try {
+          const contracts = await driverMarketService.listContracts(c.id)
+          setDriverContracts(contracts)
+        } catch {
+          setDriverContracts([])
+        }
         // Avaliar estado do fim de semana / parque fechado da rodada corrente
         try {
           const events = await pb.collection('season_events').getFullList<SeasonEventRecord>({
@@ -118,6 +138,7 @@ export function TeamCarPage() {
             sort: 'round',
           })
           const activeEv = events.find((ev) => ev.status !== 'COMPLETED')
+          setNextEvent(activeEv ?? null)
           if (activeEv) {
             const wkState = weekendStateService.getWeekendState(activeEv, c)
             const currentStage = wkState.currentStage
@@ -144,6 +165,7 @@ export function TeamCarPage() {
         } catch {
           setIsParcFerme(false)
           setIsSessionInProgress(false)
+          setNextEvent(null)
         }
       }
     } catch {
@@ -245,10 +267,91 @@ export function TeamCarPage() {
   const managedTeamName =
     (teams as unknown as Record<string, { nome?: string }>)[career.managed_team_id]?.nome ??
     career.managed_team_id
-  const overviewFloor =
-    aeroAndChassis.find((c) => String(c.component_type).includes('floor')) ?? null
+  const floorComponents = aeroAndChassis.filter((c) => String(c.component_type).includes('floor'))
+  const overviewFloor = floorComponents.find((c) => c.is_installed) ?? floorComponents[0] ?? null
+  const overviewFloorSpare = floorComponents.find((c) => !c.is_installed) ?? null
   const overviewChassis = aeroAndChassis.filter((c) => !String(c.component_type).includes('floor'))
   const engineQuotaLimit = career.rules_frozen?.engineAllocationPerDriver ?? 4
+
+  // RECUPERAÇÃO 04-A: piloto real do cockpit consultado. Fonte primária:
+  // driver_contracts ACTIVE; fallback ao ledger/config congelada apenas em
+  // carreiras legadas sem nenhum contrato da equipe.
+  const currentYear = career.current_year || 2026
+  const managedTeamConfig = career.teams_config_frozen?.find(
+    (tc) => tc.teamId === career.managed_team_id,
+  )
+  const activePrimaryContract = (role: 'PRIMARY_1' | 'PRIMARY_2') =>
+    driverContracts.find(
+      (ct) =>
+        ct.team_id === career.managed_team_id &&
+        ct.role === role &&
+        ct.contract_status === 'ACTIVE' &&
+        Number(ct.start_season) <= currentYear &&
+        Number(ct.end_season) >= currentYear,
+    )
+  const hasTeamContracts = driverContracts.some(
+    (ct) =>
+      ct.team_id === career.managed_team_id &&
+      ['ACTIVE', 'EXPIRED', 'TERMINATED'].includes(ct.contract_status) &&
+      Number(ct.start_season) <= currentYear,
+  )
+  const resolveTeamDriver = (id?: string | null): Driver | undefined => {
+    if (!id) return undefined
+    if (id.startsWith('gen_')) {
+      try {
+        const driver = resolveGeneratedDriver(
+          id,
+          readGeneratedDriverCandidates(state.contracts_ledger),
+        )
+        return driver.nome && driver.nome !== '—' ? driver : undefined
+      } catch {
+        return undefined
+      }
+    }
+    return findCanonicalDriver(id)
+  }
+  const cockpitContract = activePrimaryContract(activeCarTab === 1 ? 'PRIMARY_1' : 'PRIMARY_2')
+  const cockpitDriverId =
+    cockpitContract?.driver_id ||
+    (!hasTeamContracts
+      ? activeCarTab === 1
+        ? state.contracts_ledger?.driver1?.driverId || managedTeamConfig?.driver1Id
+        : state.contracts_ledger?.driver2?.driverId || managedTeamConfig?.driver2Id
+      : undefined)
+  const cockpitDriver = resolveTeamDriver(cockpitDriverId) ?? null
+  const cockpitDriverPortrait = cockpitDriver
+    ? assetsResolver.driver(cockpitDriver.id, cockpitDriver.imagem)
+    : ''
+  const managedTeamEmblemUrl = assetsResolver.teamEmblem(career.managed_team_id)
+
+  // Estado operacional: só limiares já homologados (atenção < 60%, crítico < 30%)
+  const lowestCondition = carComponents.length
+    ? Math.min(...carComponents.map((c) => c.condition_pct))
+    : null
+  const opsStateClass =
+    lowestCondition === null
+      ? ''
+      : lowestCondition < 30
+        ? 'bloqueado'
+        : lowestCondition < 60
+          ? 'atencao'
+          : 'ok'
+  const opsStateLabel =
+    lowestCondition === null
+      ? 'Sem inventário'
+      : lowestCondition < 30
+        ? 'Crítico'
+        : lowestCondition < 60
+          ? 'Atenção'
+          : 'Operacional'
+  const opsNote =
+    lowestCondition === null
+      ? 'Nenhum componente físico registrado para este cockpit nesta temporada.'
+      : lowestCondition < 30
+        ? `Integridade mais baixa em ${lowestCondition}% — substitua ou revise os componentes afetados.`
+        : lowestCondition < 60
+          ? `Integridade mais baixa em ${lowestCondition}% — programe revisão na oficina.`
+          : 'Todos os componentes deste cockpit acima de 60% de integridade.'
 
   const handleRepair = async (comp: CarComponentRecord) => {
     // Custo de revisão/manutenção proporcional ao desgaste (INV-04)
