@@ -193,7 +193,7 @@ function LinhaFornecedor({
       <div className="flex items-center gap-2 min-w-0">
         <LogoMotor en={en} h={20} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-xs font-semibold truncate">{en.nome}</span>
             {gravado && (
               <span
@@ -534,39 +534,49 @@ export function EngineMarketPanel({
 
           {/* Comercial em grade compacta */}
           {motorNovo && (
-            <div className="mt-3 grid grid-cols-2 gap-1.5">
-              {[
-                { r: 'Tipo', v: 'A definir' },
-                { r: 'Faixa de custo', v: motorNovo.custo, destaque: true },
-                { r: 'Custo anual', v: 'A definir' },
-                { r: 'Vigência', v: 'A definir' },
-                {
-                  r: 'Equipes atendidas',
-                  v: String(equipesPorMotor[motorNovo.id] || 0),
-                },
-              ].map((c) => (
-                <div
-                  key={c.r}
-                  className="rounded-lg bg-white/[0.035] border border-white/[0.07] px-2 py-1.5 min-w-0"
-                >
-                  <div className="text-[9px] uppercase tracking-wider text-muted-foreground truncate">
-                    {c.r}
-                  </div>
+            <>
+              {/* ERAM 5 CARDS NUM GRID DE 2 COLUNAS: sobrava um card orfao e o
+                rotulo "Equipes atendidas" (92px a 10px) nao cabia no card
+                estreito, vazando fora da borda. Agora 4 cards em 2x2 e a
+                contagem de equipes virou nota de rodape, na largura inteira. */}
+              <div className="mt-3 grid grid-cols-2 gap-1.5">
+                {[
+                  { r: 'Tipo', v: 'A definir' },
+                  { r: 'Faixa de custo', v: motorNovo.custo, destaque: true },
+                  { r: 'Custo anual', v: 'A definir' },
+                  { r: 'Vigência', v: 'A definir' },
+                ].map((c) => (
                   <div
-                    className="text-[11px] font-semibold truncate"
-                    style={{
-                      color: c.destaque
-                        ? motorNovo.custo === 'Alto'
-                          ? DOURADO
-                          : CIANO
-                        : undefined,
-                    }}
+                    key={c.r}
+                    className="rounded-lg bg-white/[0.035] border border-white/[0.07] px-2 py-1.5 min-w-0"
                   >
-                    {c.v}
+                    <div className="text-[9px] uppercase tracking-wider text-muted-foreground leading-tight break-words">
+                      {c.r}
+                    </div>
+                    <div
+                      className="text-[11px] font-semibold truncate"
+                      style={{
+                        color: c.destaque
+                          ? motorNovo.custo === 'Alto'
+                            ? DOURADO
+                            : CIANO
+                          : undefined,
+                      }}
+                    >
+                      {c.v}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+              {/* Equipes atendidas saiu dos cards: o rótulo nao cabia na largura
+                estreita. Aqui cabe inteiro, sem apertar nada. */}
+              <p className="mt-1.5 text-[10px] text-muted-foreground leading-tight">
+                Equipes atendidas:{' '}
+                <span className="font-semibold" style={{ color: CIANO }}>
+                  {equipesPorMotor[motorNovo.id] || 0}
+                </span>
+              </p>
+            </>
           )}
 
           {/* Comandos */}
@@ -687,8 +697,8 @@ export function EngineMarketPanel({
                     >
                       {d.a}
                     </span>
-                    <div className="text-center min-w-[96px]">
-                      <div className="text-[9px] text-muted-foreground leading-none">
+                    <div className="text-center min-w-[96px] max-w-[96px] px-1">
+                      <div className="text-[9px] text-muted-foreground leading-none whitespace-normal break-words">
                         {d.rotulo}
                       </div>
                       <div
@@ -1092,7 +1102,7 @@ export function EngineMarketPanel({
                     <div className="flex items-center gap-2.5">
                       <LogoMotor en={en} h={20} />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           <span className="text-sm font-semibold truncate">{en.nome}</span>
                           {gravado && (
                             <span className="text-[9px] uppercase text-muted-foreground shrink-0">
@@ -1100,7 +1110,7 @@ export function EngineMarketPanel({
                             </span>
                           )}
                         </div>
-                        <div className="text-[10px] text-muted-foreground">{en.pais}</div>
+                        <div className="text-[10px] text-muted-foreground truncate">{en.pais}</div>
                       </div>
                       <span
                         className="text-[9px] uppercase tracking-wider rounded px-1.5 py-0.5 shrink-0 font-medium"
