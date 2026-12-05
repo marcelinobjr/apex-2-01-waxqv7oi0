@@ -1,170 +1,143 @@
-import { useEffect, useMemo, useState } from 'react'
 import pb from '@/lib/pocketbase/client'
-import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { toast } from 'sonner'
-import { cn } from '@/lib/utils'
-import {
-  SPECIFICATION_COMPONENT_TYPES,
-  type ComponentSpecification,
-} from '@/services/componentSpecificationRegistry'
-import {
-  listComponentSpecifications,
+  listSpecifications,
+  translateSpecificationPersistenceError,
   type ComponentSpecificationRecord,
 } from '@/services/componentSpecificationPersistence'
-import { rdTargetComponentLabels } from '@/services/rdTargetComponentPolicy'
+import { technicalImageUrl } from '@/services/assetsResolver'
 import {
   CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS,
   type ChassisComponentCostKey,
 } from '@/config/economyComponentCosts'
-import { technicalImageUrl } from '@/services/assetsResolver'
-import { SPECIFICATION_RELEASE_STATE_LABELS } from '@/services/componentSpecificationRegistry'
 
-/** Chaves de atributos canônicas com rótulo APEX (mesma terminologia do P&D). */
-const ATTRIBUTE_LABELS: Record<string, string> = {
-  aerodynamics: 'Aerodinâmica',
-  aero: 'Aerodinâmica',
-  chassis: 'Chassi',
-  power: 'Potência',
-  reliability: 'Confiabilidade',
-  handling: 'Dirigibilidade',
-  brakes: 'Freios',
-  front_wing: 'Asa dianteira',
-  rear_wing: 'Asa traseira',
-  sidepods: 'Laterais e radiadores',
-  floor: 'Assoalho',
-  diffuser: 'Difusor traseiro',
-  gearbox: 'Transmissão',
-  suspension: 'Suspensão',
+export type { ComponentSpecificationRecord }
+
+export type RdVersionsStatus = 'loading' | 'ready' | 'empty' | 'error'
+
+export interface RdVersionsState {
+  status: RdVersionsStatus
+  specs: ComponentSpecificationRecord[]
+  errorMessage: string
+}
+
+const INITIAL_STATE: RdVersionsState = {
+  status: 'loading',
+  specs: [],
+  errorMessage: '',
+}
+
+export function formatCost(value: number): string {
+  return `Cr$ ${value.toLocaleString('pt-BR')}`
 }
 
 export function attributeLabel(key: string): string {
-  return ATTRIBUTE_LABELS[key] ?? key
-}
-
-/** Estados de carregamento/erro/vazio compartilhados pelos painéis D2-B2. */
-export function RdSpecsLoadingState({ message }: { message: string }) {
   return (
-    <div className="apx2rd-empty" role="status">
-      <span className="apx2rd-empty__pulse" aria-hidden="true" />
-      <p>{message}</p>
-    </div>
+    SPECIFICATION_ATTRIBUTE_LABELS[key] ??
+    rdTargetComponentLabels[key as ChassisComponentCostKey] ??
+    key
   )
 }
 
-export function RdSpecsErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  return (
-    <div className="apx2rd-empty apx2rd-empty--error" role="alert">
-      <p>{message}</p>
-      {onRetry ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="apx2rd-btn-cyan"
-          onClick={onRetry}
-        >
-          Tentar novamente
-        </Button>
-      ) : null}
-    </div>
-  )
+/**
+ * Mapeia o registro bruto (snake_case) da coleção component_specifications
+ * para a forma de apresentação usada nesta interface — sem inferências:
+ * os dados vêm exatamente como o backend os gravou (D2-A).
+ */
+export function toViewSpec(record: ComponentSpecificationRecord) {
+  const costKey = record.component_type as ChassisComponentCostKey
+  const referenceCost = CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS[costKey]
+  return {
+    id: record.id,
+    familyKey: costKey,
+    familyLabel: SPECIFICATION_FAMILY_LABELS[costKey] ?? record.component_label ?? costKey,
+    versionLabel: record.version_label,
+    versionNumber: record.version_number,
+    originProjectId: record.origin_project_id,
+    releaseState: record.release_state,
+    releaseStateLabel:
+      SPECIFICATION_RELEASE_STATE_LABELS[record.release_state] ?? record.release_state,
+    technicalResult: record.technical_result ?? null,
+    technicalResultText: describeTechnicalResult(record.technical_result),
+    fabricationCost:
+      typeof record.unit_fabrication_cost === 'number' && record.unit_fabrication_cost > 0
+        ? record.unit_fabrication_cost
+        : referenceCost,
+    fabricationCostSource:
+      typeof record.unit_fabrication_cost === 'number' && record.unit_fabrication_cost > 0
+        ? 'spec'
+        : referenceCost != null
+          ? 'reference'
+          : 'unavailable',
+    imageUrl: technicalImageUrl(costKey),
+    created: record.created,
+  }
 }
 
-export function RdSpecsEmptyState({ title, message }: { title: string; message: string }) {
-  return (
-    <div className="apx2rd-empty" aria-live="polite">
-      <p className="apx2rd-empty__title">{title}</p>
-      <p className="apx2rd-empty__hint">{message}</p>
-    </div>
-  )
+export function describeTechnicalResult(result: Record<string, unknown> | null): string {
+  if (!result || typeof result !== 'object') return ''
+  return Object.entries(result)
+    .map(([key, value]) => {
+      const label = attributeLabel(key)
+      const numeric = typeof value === 'number' ? value : Number(value)
+      const valueText =
+        Number.isFinite(numeric) && typeof value !== 'boolean'
+          ? numeric > 0 && numeric <= 1
+            ? `+${(numeric * 100).toFixed(1).replace('.', ',')}%`
+            : numeric.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
+          : String(value)
+      return `${label}: ${valueText}`
+    })
+    .join(' · ')
 }
 
-/** Chapa compacta de especificação (página 6 do PDF: cartão compacto, versão identificada). */
-export function SpecificationCard({ spec }: { spec: ComponentSpecificationRecord }) {
-  const releaseState = spec.releaseState
-  const cost =
-    CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS[spec.componentType as ChassisComponentCostKey]
-  const imageUrl = technicalImageUrl(spec.componentType as ChassisComponentCostKey)
+const EMPTY_RETRY_STATE: RdVersionsState = {
+  status: 'ready',
+  specs: [],
+  errorMessage: '',
+}
 
-  return (
-    <article
-      className={cn(
-        'apx2rd-spec-card',
-        releaseState === 'LIBERADA' && 'apx2rd-spec-card--released',
-      )}
-    >
-      <div className="apx2rd-spec-card__media">
-        <img
-          src={imageUrl}
-          alt={`Imagem técnica original — ${spec.componentLabel}`}
-          width={320}
-          height={200}
-          loading="lazy"
-        />
-      </div>
-      <div className="apx2rd-spec-card__body">
-        <header className="apx2rd-spec-card__head">
-          <span className="apx2rd-spec-card__version">{spec.versionLabel}</span>
-          <h4 className="apx2rd-spec-card__name">{spec.componentLabel}</h4>
-        </header>
-        <dl className="apx2rd-spec-card__grid">
-          <div>
-            <dt>Projeto de origem</dt>
-            <dd>{spec.originProjectId ? 'Projeto de P&D concluído' : '—'}</dd>
-          </div>
-          <div>
-            <dt>Especificação predecessora</dt>
-            <dd>{spec.previousSpecificationId ? 'Sim' : '—'}</dd>
-          </div>
-          <div>
-            <dt>Estado de liberação</dt>
-            <dd>{SPECIFICATION_RELEASE_STATE_LABELS[releaseState]}</dd>
-          </div>
-          <div>
-            <dt>Investimento em desenvolvimento</dt>
-            <dd>
-              {spec.developmentInvestment != null
-                ? `Cr$ ${spec.developmentInvestment.toLocaleString('pt-BR')}`
-                : 'Indisponível'}
-            </dd>
-          </div>
-          <div>
-            <dt>Custo nominal de fabricação</dt>
-            <dd>{cost != null ? `Cr$ ${cost.toLocaleString('pt-BR')}` : 'Indisponível'}</dd>
-          </div>
-          <div>
-            <dt>Unidades físicas</dt>
-            <dd>Indisponível (vínculo na etapa E)</dd>
-          </div>
-        </dl>
-        {spec.affectedAttributes.length > 0 ? (
-          <div className="apx2rd-spec-card__attrs">
-            <span className="apx2rd-spec-card__attrs-label">Atributos afetados</span>
-            <ul>
-              {spec.affectedAttributes.map((key) => (
-                <li key={key}>{attributeLabel(key)}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </div>
-    </article>
-  )
+/** Consulta REAL da coleção component_specifications (sem dados fictícios). */
+export async function fetchCareerSpecifications(params: {
+  careerId: string
+  teamId?: string
+  seasonYear?: number
+}): Promise<RdVersionsState> {
+  try {
+    const specs = await listSpecifications({
+      careerId: params.careerId,
+      teamId: params.teamId,
+      seasonYear: params.seasonYear,
+      sort: '-created',
+    })
+    if (specs.length === 0) {
+      return { status: 'empty', specs: [], errorMessage: '' }
+    }
+    return { status: 'ready', specs, errorMessage: '' }
+  } catch (err) {
+    return {
+      status: 'error',
+      specs: [],
+      errorMessage: translateSpecificationPersistenceError(err),
+    }
+  }
+}
+
+/** Flag do ambiente consultada no backend — NUNCA a constante local. */
+export async function fetchSpecificationsActivation(): Promise<{
+  ok: boolean
+  enabled: boolean
+  reason?: string
+}> {
+  try {
+    const res = (await pb.send('/backend/v1/rd/specifications/activation', {
+      method: 'GET',
+    })) as { ok?: boolean; enabled?: boolean; reason?: string }
+    return {
+      ok: res?.ok === true,
+      enabled: res?.enabled === true,
+      reason: typeof res?.reason === 'string' ? res.reason : undefined,
+    }
+  } catch {
+    return { ok: false, enabled: false, reason: 'indisponível' }
+  }
 }
