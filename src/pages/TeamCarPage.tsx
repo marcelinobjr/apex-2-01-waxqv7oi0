@@ -69,6 +69,8 @@ import {
 import { TeamStockPanel } from '@/components/team/TeamStockPanel'
 // APEX 2.01 — Etapa C2 (prancha 04.03.M02-N): ficha técnica e banco do componente
 import { ComponentBankSheet, type ComponentBankSpec } from '@/components/team/ComponentBankSheet'
+import { ComponentSubstitutionDialog } from '@/components/team/ComponentSubstitutionDialog'
+import type { PhysicalInventoryUnit } from '@/services/physicalComponentInventory'
 
 /**
  * Etapa A (prancha 04.03-R): imagens técnicas canônicas e descrições dos 8
@@ -157,6 +159,9 @@ export function TeamCarPage() {
   const [loadingHistory, setLoadingHistory] = useState(false)
   // Etapa C2: ficha técnica/banco do componente aberta (Gerenciar ou Abrir Banco)
   const [bankSheetSpec, setBankSheetSpec] = useState<ComponentBankSpec | null>(null)
+  // Etapa C3: unidade de reserva selecionada para confirmação de substituição.
+  const [substitutionUnit, setSubstitutionUnit] = useState<PhysicalInventoryUnit | null>(null)
+  const [substitutionSpec, setSubstitutionSpec] = useState<ComponentBankSpec | null>(null)
   // Etapa C2: falha real no carregamento do inventário (distinta de "sem reservas")
   const [componentsLoadFailed, setComponentsLoadFailed] = useState(false)
   const [isParcFerme, setIsParcFerme] = useState(false)
@@ -458,6 +463,34 @@ export function TeamCarPage() {
           (c.season_year || career.current_year) === activeYear,
       )
     : []
+
+  // Etapa C3: abre a confirmação de substituição da unidade selecionada no banco.
+  // A ficha FECHA antes (setBankSheetSpec(null)) — mesmo padrão ficha↔histórico,
+  // sem modais sobrepostos. A ficha é reaberta no retorno (criterion 4).
+  const handleRequestSubstitution = (unit: PhysicalInventoryUnit) => {
+    if (!bankSheetSpec || isHistoricYear) return
+    setSubstitutionSpec(bankSheetSpec)
+    setSubstitutionUnit(unit)
+    setBankSheetSpec(null)
+  }
+  const handleCloseSubstitution = () => {
+    // Retorno à ficha técnica: reabre a ficha da família antes de limpar o alvo.
+    const spec = substitutionSpec
+    setSubstitutionUnit(null)
+    setSubstitutionSpec(null)
+    if (spec) setBankSheetSpec(spec)
+  }
+  // Instalada do cockpit de destino (mesma família/temporada) — para o modal C3.
+  const substitutionTargetInstalled =
+    substitutionUnit && substitutionSpec
+      ? (managedTeamComponents.find(
+          (c) =>
+            c.component_type === substitutionSpec.type &&
+            (c.season_year || career.current_year) === activeYear &&
+            c.is_installed &&
+            (c.car_index ?? 0) === (substitutionUnit.carIndex ?? 0),
+        ) ?? null)
+      : null
 
   // Estado operacional: só limiares já homologados (atenção < 60%, crítico < 30%)
   const lowestCondition = carComponents.length
@@ -1325,6 +1358,7 @@ export function TeamCarPage() {
                   loading={loading}
                   loadFailed={componentsLoadFailed}
                   carDriverNames={bankCarDriverNames}
+                  onRequestSubstitution={handleRequestSubstitution}
                   onOpenHistory={(comp) => {
                     // Fecha a ficha antes de abrir o histórico (sem sobreposição).
                     setBankSheetSpec(null)

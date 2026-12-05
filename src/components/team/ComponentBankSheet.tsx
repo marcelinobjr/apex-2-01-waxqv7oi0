@@ -23,7 +23,7 @@
  * evita modais sobrepostos).
  */
 
-import { Boxes, CircleAlert, History, Wrench } from 'lucide-react'
+import { Boxes, CircleAlert, History, Repeat, Wrench } from 'lucide-react'
 import type { CarComponentRecord } from '@/services/teamManagement'
 import {
   organizePhysicalInventory,
@@ -53,6 +53,8 @@ export interface ComponentBankSheetProps {
   carDriverNames: { 1: string | null; 2: string | null }
   /** Abre o histórico individual EXISTENTE (Dialog da página hospedeira). */
   onOpenHistory: (comp: CarComponentRecord) => void
+  /** Etapa C3: abre a confirmação de substituição da unidade selecionada (a ficha FECHA antes — sem modal sobreposto). */
+  onRequestSubstitution: (unit: PhysicalInventoryUnit) => void
 }
 
 /** Verde ≥70, âmbar 40–69, vermelho <40 — mesma régua canônica da página. */
@@ -131,7 +133,7 @@ function UnitCard({
   driverName,
   isInstalled,
   readOnly,
-  onOpenHistory,
+  onRequestSubstitution,
 }: {
   unit: PhysicalInventoryUnit
   /** Map id→registro real — PhysicalInventoryUnit não expõe o registro cru. */
@@ -141,6 +143,8 @@ function UnitCard({
   isInstalled: boolean
   readOnly: boolean
   onOpenHistory: (comp: CarComponentRecord) => void
+  /** Etapa C3: só para unidades de RESERVA — abre a confirmação de substituição (a ficha fecha antes). */
+  onRequestSubstitution?: (unit: PhysicalInventoryUnit) => void
 }) {
   const comp = recordsById.get(unit.id)
   if (!comp) return null
@@ -220,6 +224,17 @@ function UnitCard({
           <History className="apx2car-r-icon" aria-hidden="true" />
           Histórico
         </button>
+        {!isInstalled && !readOnly && onRequestSubstitution && (
+          <button
+            type="button"
+            className="apx2car-r-btn cyan"
+            onClick={() => onRequestSubstitution(unit)}
+            aria-label={`Iniciar confirmação de substituição da unidade ${unit.serial || comp.component_name}`}
+          >
+            <Repeat className="apx2car-r-icon" aria-hidden="true" />
+            Substituir
+          </button>
+        )}
         {readOnly && (
           <span className="apx2car-r-readonly">Temporada arquivada — somente leitura</span>
         )}
@@ -237,7 +252,7 @@ export function ComponentBankSheet({
   loading,
   loadFailed,
   carDriverNames,
-  onOpenHistory,
+  onRequestSubstitution,
 }: ComponentBankSheetProps) {
   // Camada B2 pura: classifica as unidades REAIS — mesma fonte da aba Estoque.
   // Sem seasonYear aqui: a hospedeira já pré-filtrou pela regra da página.
@@ -372,6 +387,7 @@ export function ComponentBankSheet({
                 isInstalled={false}
                 readOnly={activeYearIsHistoric}
                 onOpenHistory={onOpenHistory}
+                onRequestSubstitution={onRequestSubstitution}
               />
             ))}
           </div>
@@ -406,8 +422,9 @@ export function ComponentBankSheet({
 
       <footer className="apx2car-bank-footer">
         <p className="apx2car-bank-footer-note">
-          Banco de consulta — transferências entre cockpits, substituição e fabricação não estão
-          ativas nesta etapa. Histórico individual pelo botão Histórico de cada unidade.
+          Banco de consulta — a confirmação de substituição valida a elegibilidade da unidade, mas o
+          comando só será liberado após a integração da fabricação e das regras financeiras.
+          Histórico individual pelo botão Histórico de cada unidade.
         </p>
       </footer>
     </div>

@@ -1,0 +1,429 @@
+/**
+ * APEX 2.01 — Engenharia V2, Etapa C3 (prancha 04.03.M03-N — Confirmação de
+ * Substituição): comparação lado a lado entre a unidade instalada no cockpit
+ * de destino e a reserva selecionada no banco do componente, validação prévia
+ * de elegibilidade física (B2) e confirmação BLOQUEADA.
+ *
+ * Entrada: unidade selecionada no ComponentBankSheet (ficha do banco) + escopo
+ * da TeamCarPage (família, contratos,readOnly histórico). NÃO cria rota,
+ * inventário ou regra nova: reusa assessSharedStockPhysicalEligibility (B2),
+ * CHASSIS_COMPONENT_SPECS (catálogo canônico) e a régua de condição da página.
+ *
+ * ESCOPO BLOQUEADO (exigência da etapa): NENHUM handler executa movimentação
+ * física, instalação, transferência ou débito; sem handlers fictícios; o
+ * comando de confirmação permanece desativado com a justificativa exata
+ * "Nova operação de estoque disponível após a integração da fabricação e das
+ * regras financeiras." Mensagens sempre em pt-BR (diretriz I18N-ERRORS).
+ */
+
+import { useMemo, useState } from 'react'
+import {
+  AlertTriangle,
+  ArrowDownUp,
+  CheckCircle2,
+  Info,
+  Lock,
+  ShieldAlert,
+  XCircle,
+} from 'lucide-react'
+import type { CarComponentRecord } from '@/services/teamManagement'
+import {
+  assessSharedStockPhysicalEligibility,
+  type PhysicalInventoryUnit,
+  type SharedStockPhysicalEligibility,
+} from '@/services/physicalComponentInventory'
+import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
+import {
+  chassisConditionTone,
+  type ChassisComponentSpec,
+} from '@/components/team/ChassisComponentCard'
+
+export const SUBSTITUTION_LOCKED_REASON =
+  'Nova operação de estoque disponível após a integração da fabricação e das regras financeiras.'
+
+export type SubstitutionTargetCar = 1 | 2
+
+export interface SubstitutionDialogSpec {
+  /** Família canônica (catálogo 04.03-R) da ficha que abriu a confirmação. */
+  family: ChassisComponentSpec
+  seasonYear: number
+  /** Unidade de reserva selecionada na ficha do banco. */
+  reserveUnit: PhysicalInventoryUnit
+}
+
+export interface ComponentSubstitutionDialogProps {
+  open: boolean
+  spec: SubstitutionDialogSpec | null
+  /** Unidades da família/temporada (ficha do banco reusa o mesmo organizer). */
+  familyUnits: PhysicalInventoryUnit[]
+  /** Piloto real por cockpit (driver_contracts ACTIVE), do escopo da página. */
+  carDriverNames: { 1: string | null; 2: string | null }
+  /** Temporada encerrada — consulta em modo somente leitura (padrão C2). */
+  readOnly: boolean
+  /** Restrições operacionais da página (sessão em curso / parque fechado). */
+  isSessionInProgress: boolean
+  isParcFerme: boolean
+  onOpenChange: (open: boolean) => void
+  /** Retorno à ficha técnica: o hospedeiro fecha este modal ANTES de reabri-la. */
+  onBackToSheet: () => void
+}
+
+/** Rótulo do estado persistido — mesma régua operacional da página. */
+function operationalLabel(unit: PhysicalInventoryUnit): string {
+  switch (unit.status) {
+    case 'ACTIVE_INSTALLED':
+      return 'Operacional'
+    case 'AVAILABLE_BENCH':
+      return 'Em banco'
+    case 'MAINTENANCE':
+      return 'Em manutenção'
+    case 'RETIRED':
+      return 'Aposentada'
+    default:
+      return unit.isInstalled ? 'Operacional' : 'Em banco'
+  }
+}
+
+/** Cartão lateral da comparação (mesma paleta e régua de condição da ficha). */
+function ComparisonSide({
+  title,
+  subtitle,
+  spec,
+  unit,
+  isInstalled,
+}: {
+  title: string
+  subtitle: string
+  spec: ChassisComponentSpec
+  unit: PhysicalInventoryUnit
+  isInstalled: boolean
+}) {
+  const tone = chassisConditionTone(unit.conditionPct)
+  const serial = unit.serial || unit.id
+
+  return (
+    <article className={`apx2car-sub-side${isInstalled ? ' is-installed' : ''}`}>
+      <header className="apx2car-sub-side-head">
+        <span className="apx2car-sub-side-tag">{title}</span>
+        <span className="apx2car-sub-side-sub">{subtitle}</span>
+      </header>
+
+      <div className="apx2car-sub-side-media">
+        <img
+          src={spec.imageUrl}
+          alt={`Imagem técnica de ${spec.name}`}
+          loading="lazy"
+          width={120}
+          height={120}
+          onError={(e) => {
+            // Sem mídia quando o arquivo não existe no catálogo canônico —
+            // nunca placeholder de IA (APEX-ASSET-CANON-01).
+            e.currentTarget.style.display = 'none'
+          }}
+        />
+      </div>
+
+      <h4 className="apx2car-sub-side-name">{spec.name}</h4>
+
+      <dl className="apx2car-sub-side-stats">
+        <div className="apx2car-sub-side-stat">
+          <dt>Número de série</dt>
+          <dd>{serial}</dd>
+        </div>
+        <div className="apx2car-sub-side-stat">
+          <dt>Especificação técnica</dt>
+          <dd>{unit.specLevel ? `Espec. ${unit.specLevel}` : 'Sem especificação conhecida'}</dd>
+        </div>
+        <div className="apx2car-sub-side-stat">
+          <dt>Estado operacional</dt>
+          <dd>{operationalLabel(unit)}</dd>
+        </div>
+        <div className="apx2car-sub-side-stat">
+          <dt>Quilometragem</dt>
+          <dd>{unit.mileageKm.toLocaleString('pt-BR')} km</dd>
+        </div>
+      </dl>
+
+      {/* Integridade condicional (verde/âmbar/vermelho) — régua canônica */}
+      <div
+        className="apx2car-sub-side-meter"
+        role="img"
+        aria-label={`Integridade: ${unit.conditionPct}%`}
+      >
+        <span className="apx2car-sub-side-meter-track">
+          <span
+            className={`apx2car-sub-side-meter-fill ${tone}`}
+            style={{ width: `${Math.max(0, Math.min(100, unit.conditionPct))}%` }}
+          />
+        </span>
+        <span className="apx2car-sub-side-meter-text">Integridade {unit.conditionPct}%</span>
+      </div>
+    </article>
+  )
+}
+
+export function ComponentSubstitutionDialog({
+  open,
+  spec,
+  familyUnits,
+  carDriverNames,
+  readOnly,
+  isSessionInProgress,
+  isParcFerme,
+  onOpenChange,
+  onBackToSheet,
+}: ComponentSubstitutionDialogProps) {
+  const [targetCar, setTargetCar] = useState<SubstitutionTargetCar>(1)
+
+  // Alvos derivados de dados reais: reserva sempre; instalada é OPCIONAL (a
+  // família pode não ter unidade no cockpit escolhido).
+  const reserveUnit = spec?.reserveUnit ?? null
+  const family = spec?.family ?? null
+  const seasonYear = spec?.seasonYear ?? null
+
+  // Unidade da MESMA FAMÍLIA instalada no cockpit escolhido (dado real do
+  // organizer B2; nunca atribuída por inferência).
+  const installedUnit = useMemo(() => {
+    if (!reserveUnit) return null
+    return (
+      familyUnits.find(
+        (u) =>
+          u.isInstalled &&
+          u.carIndex === targetCar &&
+          u.componentType === reserveUnit.componentType,
+      ) ?? null
+    )
+  }, [familyUnits, reserveUnit, targetCar])
+
+  // Unidade instalada no OUTRO cockpit — bloqueio de instalação simultânea (B2).
+  const otherCar: SubstitutionTargetCar = targetCar === 1 ? 2 : 1
+  const installedInOther = useMemo(() => {
+    if (!reserveUnit) return null
+    return (
+      familyUnits.find(
+        (u) =>
+          u.isInstalled && u.carIndex === otherCar && u.componentType === reserveUnit.componentType,
+      ) ?? null
+    )
+  }, [familyUnits, reserveUnit, otherCar])
+
+  // Elegibilidade FÍSICA prévia (B2 — assessSharedStockPhysicalEligibility):
+  // carreira, equipe, temporada, família, disponibilidade física e ausência de
+  // instalação simultânea. Reavaliada por cockpit; nada é gravado aqui.
+  const eligibility = useMemo<SharedStockPhysicalEligibility | null>(() => {
+    if (!reserveUnit || !family || seasonYear === null) return null
+    return assessSharedStockPhysicalEligibility({
+      unit: reserveUnit,
+      target: {
+        careerId: reserveUnit.careerId,
+        teamId: reserveUnit.teamId,
+        seasonYear,
+        componentType: reserveUnit.componentType as ChassisComponentCostKey,
+        targetCarIndex: targetCar,
+      },
+      currentlyInstalledInOtherCockpit: installedInOther,
+    })
+  }, [reserveUnit, family, seasonYear, targetCar, installedInOther])
+
+  if (!open || !spec || !reserveUnit || !family) return null
+
+  const integrityDelta =
+    installedUnit !== null
+      ? Math.round((reserveUnit.conditionPct - installedUnit.conditionPct) * 10) / 10
+      : null
+
+  // Destino previsto da unidade removida — derivado SOMENTE da condição real
+  // (limiar 40 = início do vermelho da régua canônica; sem regra nova).
+  const removedUnitFate =
+    installedUnit === null
+      ? null
+      : (installedUnit.conditionPct ?? 0) >= 40
+        ? 'retorno ao estoque como reserva reutilizável'
+        : 'aposentadoria (integridade insuficiente para retorno ao estoque)'
+
+  // Autorização operacional (distinta da elegibilidade física): restrições
+  // existentes — histórico (readOnly) e estado da página (sessão/parque).
+  const operationalRestrictions = [
+    ...(readOnly ? ['Temporada encerrada — inventário em modo somente leitura.'] : []),
+    ...(isSessionInProgress ? ['Sessão em andamento — substituição não autorizada.'] : []),
+    ...(isParcFerme ? ['Parque fechado — substituição não autorizada.'] : []),
+  ]
+
+  return (
+    <section
+      className="apx2car-sub"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="apx2car-sub-title"
+      data-testid="component-substitution-dialog"
+    >
+      <header className="apx2car-sub-head">
+        <p className="apx2car-sub-kicker">Confirmação de substituição</p>
+        <h3 id="apx2car-sub-title" className="apx2car-sub-title">
+          {family.name}
+        </h3>
+        <p className="apx2car-sub-meta">
+          Reserva {reserveUnit.serial || reserveUnit.id} · Temporada {seasonYear}
+        </p>
+      </header>
+
+      {/* 1. Cockpit de destino — pilotos reais dos contratos (TeamCarPage) */}
+      <div className="apx2car-sub-cockpits" role="radiogroup" aria-label="Cockpit de destino">
+        {([1, 2] as const).map((car) => (
+          <button
+            key={car}
+            type="button"
+            role="radio"
+            aria-checked={targetCar === car}
+            className={`apx2car-sub-cockpit${targetCar === car ? ' is-active' : ''}`}
+            onClick={() => setTargetCar(car)}
+            disabled={readOnly}
+          >
+            <span className="apx2car-sub-cockpit-car">Carro {car}</span>
+            <span className="apx2car-sub-cockpit-driver">
+              {carDriverNames[car] ?? 'Piloto não definido'}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* 2. Comparação lado a lado (desktop) / vertical (360–430px) */}
+      {installedUnit ? (
+        <div className="apx2car-sub-compare">
+          <ComparisonSide
+            title="Instalada"
+            subtitle={`Carro ${targetCar} · ${carDriverNames[targetCar] ?? 'Piloto não definido'}`}
+            spec={family}
+            unit={installedUnit}
+            isInstalled
+          />
+
+          <div className="apx2car-sub-divider" aria-hidden="true">
+            <ArrowDownUp size={16} />
+          </div>
+
+          <ComparisonSide
+            title="Reserva"
+            subtitle="Unidade selecionada no estoque"
+            spec={family}
+            unit={reserveUnit}
+            isInstalled={false}
+          />
+        </div>
+      ) : (
+        <p className="apx2car-sub-state" role="status">
+          <Info size={14} aria-hidden="true" />
+          {`Nenhuma unidade desta família instalada no Carro ${targetCar} nesta temporada. Após a ativação da operação, a reserva poderá ser instalada diretamente.`}
+        </p>
+      )}
+
+      {/* Diferença de integridade em pontos percentuais (dado real) */}
+      {integrityDelta !== null && (
+        <p className="apx2car-sub-delta" aria-live="polite">
+          <ArrowDownUp size={14} aria-hidden="true" />
+          {integrityDelta >= 0
+            ? `A reserva tem ${integrityDelta.toLocaleString('pt-BR')} ponto(s) percentual(is) a mais de integridade que a peça instalada.`
+            : `A reserva tem ${Math.abs(integrityDelta).toLocaleString('pt-BR')} ponto(s) percentual(is) a menos de integridade que a peça instalada.`}
+        </p>
+      )}
+
+      {/* 3. Validação prévia — elegibilidade física (B2) */}
+      <div className="apx2car-sub-block">
+        <h4 className="apx2car-sub-block-title">
+          <ShieldAlert size={14} aria-hidden="true" />
+          Elegibilidade física
+        </h4>
+        {eligibility?.eligible ? (
+          <p className="apx2car-sub-check ok">
+            <CheckCircle2 size={14} aria-hidden="true" />
+            A unidade atende a todos os requisitos físicos de substituição neste cockpit.
+          </p>
+        ) : (
+          <>
+            <p className="apx2car-sub-check fail">
+              <XCircle size={14} aria-hidden="true" />
+              A substituição está impedida:
+            </p>
+            <ul className="apx2car-sub-reasons">
+              <li className="apx2car-sub-reason">
+                <AlertTriangle size={13} aria-hidden="true" />
+                {eligibility?.rejectionMessage ?? 'Elegibilidade não pôde ser avaliada.'}
+              </li>
+            </ul>
+            <p className="apx2car-sub-note">
+              Elegibilidade física ≠ autorização operacional: as restrições da temporada e da sessão
+              continuam valendo.
+            </p>
+          </>
+        )}
+      </div>
+
+      {/* 3b. Autorização operacional — restrições existentes, sem regra nova */}
+      {operationalRestrictions.length > 0 && (
+        <div className="apx2car-sub-block">
+          <h4 className="apx2car-sub-block-title">
+            <Lock size={14} aria-hidden="true" />
+            Autorização operacional
+          </h4>
+          <ul className="apx2car-sub-reasons">
+            {operationalRestrictions.map((restriction) => (
+              <li key={restriction} className="apx2car-sub-reason warn">
+                <AlertTriangle size={13} aria-hidden="true" />
+                {restriction}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* 4. Operação futura — destino da peça removida + política financeira futura */}
+      <div className="apx2car-sub-block">
+        <h4 className="apx2car-sub-block-title">
+          <ArrowDownUp size={14} aria-hidden="true" />
+          Operação futura
+        </h4>
+        {removedUnitFate && (
+          <p className="apx2car-sub-check neutral">
+            <CheckCircle2 size={14} aria-hidden="true" />
+            Destino previsto da unidade removida: {removedUnitFate}. Serial, versão, desgaste e
+            histórico permanecem preservados.
+          </p>
+        )}
+        <p className="apx2car-sub-check warn">
+          <AlertTriangle size={14} aria-hidden="true" />
+          Política financeira futura (ainda não ativa): a instalação de uma unidade já produzida e
+          paga não gerará nova cobrança de fabricação. A operação do sistema legado permanece
+          cobrada — este modal não apresenta US$ 0.
+        </p>
+      </div>
+
+      {/* 5. Confirmação bloqueada — sem handler, sem movimentação física */}
+      <footer className="apx2car-sub-footer">
+        <button
+          type="button"
+          className="apx2car-sub-back"
+          onClick={() => {
+            onOpenChange(false)
+            onBackToSheet()
+          }}
+        >
+          Voltar à ficha técnica
+        </button>
+        <button
+          type="button"
+          className="apx2car-sub-confirm"
+          disabled
+          aria-disabled="true"
+          title={SUBSTITUTION_LOCKED_REASON}
+        >
+          <Lock size={14} aria-hidden="true" />
+          Confirmar substituição
+        </button>
+        <p className="apx2car-sub-lock-reason" role="note">
+          <Lock size={12} aria-hidden="true" />
+          {SUBSTITUTION_LOCKED_REASON}
+        </p>
+      </footer>
+    </section>
+  )
+}
