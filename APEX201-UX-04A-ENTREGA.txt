@@ -139,3 +139,67 @@ QA
 - run_qa: setup, lint (oxlint), typecheck (tsc) e build — limpos.
 - Homologação visual (desktop e 360–430px) é do usuário: a plataforma
   não executa o app.
+
+--------------------------------------------------------
+04-B2.3 — HISTÓRICO DE UTILIZAÇÃO DA PU (MODAL)
+--------------------------------------------------------
+Data: 2026-12-05
+Versão de referência: v0.0.155 (commit 7539b5e)
+Referência visual: PDF "APEX_04_Carro_e_Engenharia_Desktop_v01", página 7,
+prancha 04.02.M03 (modal de histórico de utilização da PU).
+
+Arquivos alterados
+------------------
+- src/pages/TeamCarPage.tsx
+  * Dialog de histórico: DialogContent recebe "apx2car-pu-modal
+    apx2car-pu-history-modal"; título/descrição com apx2car-pu-title/-sub
+    (amarelo); rodapé com apx2car-pu-footer e botão apx2car-pu-btn ghost.
+  * Corpo extraído para o novo componente ComponentHistoryContent
+    (src/components/team/ComponentHistoryContent.tsx), recebendo comp,
+    loading (loadingHistory), cockpitDriverName (cockpitDriver?.nome) e
+    managedTeamName — handlers de abertura/fechamento intactos.
+- src/components/team/ComponentHistoryContent.tsx (NOVO)
+  * Corpo do modal servindo PU E DEMAIS componentes mecânicos (o mesmo
+    Dialog): identificação física (PU #n / nome + serial + barra de
+    integridade condicional verde >70% / âmbar >40% / vermelho ≤40%),
+    stats de fornecedor, cockpit (#car_index), temporada, piloto, equipe
+    e situação; totais reais (integridade, mileage_km, sessões);
+    utilização em pista por GP/sessão (distância, desgaste -x%,
+    integridade antes→depois, falha mecânica quando registrada);
+    movimentações de instalação (installation_history); revisões
+    (eventos REPAIRED) quando existirem.
+  * Dados SOMENTE de car_components (usage_history,
+    installation_history, mileage_km, condition_pct) via
+    getEngineUsageHistory — nenhuma medição fictícia/interpolada, nenhum
+    serviço novo.
+  * Estados distintos: vazio = caixa tracejada informativa
+    (apx2car-pu-history-empty); consulta em curso = nota âmbar
+    (apx2car-pu-history-note).
+- src/design-system/car-engineering.css
+  * Nova seção "APEX201-UX-04-B2.3 — HISTÓRICO DE UTILIZAÇÃO DA PU",
+    escopada em .apx2car-pu-history-modal / .apx2car-pu-history-body,
+    reutilizando apx2car-pu-stats/-stat/-card/-btn/-footer e as variáveis
+    --apx2car-*.
+  * Única área principal de rolagem (o corpo do modal); lista de
+    utilização com rolagem interna max-height 260px no desktop, que se
+    DISSOLVE no fluxo ≤430px (modal rola inteiro como um bloco).
+  * 360–430px: coluna única em stats e métricas, min-width:0 +
+    overflow-wrap:anywhere em todos os textos, largura
+    calc(100vw - 16px), max-height 90dvh — sem sobreposição nem rolagem
+    horizontal.
+
+Preservações (verificadas por releitura)
+----------------------------------------
+- PowerUnitsPanel.tsx NÃO foi alterado nesta rodada (instalação
+  PuInstallContent/04-B2.1 e parecer regulamentar/04-B2.2 intactos).
+- O mesmo Dialog atende os demais componentes mecânicos (chassi,
+  transmissão etc.): o corpo novo trata component_type !== 'engine' com
+  os mesmos dados reais, sem quebrar a via existente.
+- Visão Geral, banco de motores (04-B1.1/04-B1.2), handlers, serviços e
+  banco de dados intocados; sem migrações.
+
+QA
+--
+- run_qa: setup, lint (oxlint), typecheck (tsc) e build.
+- Homologação visual (desktop e 360–430px) é do usuário: a plataforma
+  não executa o app.

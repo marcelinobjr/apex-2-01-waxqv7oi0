@@ -1687,3 +1687,385 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================
+   APEX201-UX-04-B2.3 — HISTÓRICO DE UTILIZAÇÃO DA PU
+   (Prancha 04.02.M03 — Carro & Engenharia)
+   Escopo exclusivo: .apx2car-pu-history-modal — o Dialog de
+   histórico de TeamCarPage (o MESMO Dialog atende PU e demais
+   componentes mecânicos; o corpo vive em
+   ComponentHistoryContent.tsx e reutiliza apx2car-pu-* do
+   04-B2.1/04-B2.2: modal opaco, títulos amarelos, advertências
+   âmbar, integridade condicional verde/âmbar/vermelho).
+   NÃO afeta PowerUnitsPanel, a Visão Geral nem o banco de
+   motores (04-B1.1/04-B1.2).
+   ============================================================ */
+
+.apx2car-pu-history-modal {
+  max-width: 640px;
+  width: calc(100vw - 32px);
+}
+
+/* ---------- Corpo: ÚNICA área principal de rolagem ---------- */
+.apx2car-pu-history-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 0.76rem;
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.apx2car-pu-history-modal .apx2car-pu-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--apx2car-yellow, #f2c94c);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+
+.apx2car-pu-history-modal .apx2car-pu-sub {
+  color: var(--apx2car-muted, #8ba3b8);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Cartões de identificação / totais ---------- */
+.apx2car-pu-history-body .apx2car-pu-card {
+  background: var(--apx2car-panel-2, #0e1620);
+  border: 1px solid var(--apx2car-border, #22354a);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.apx2car-pu-card-label,
+.apx2car-pu-history-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--apx2car-yellow, #f2c94c);
+  min-width: 0;
+}
+
+.apx2car-pu-title-icon {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: none;
+}
+
+.apx2car-pu-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.apx2car-pu-id {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--apx2car-text, #e8eef5);
+  overflow-wrap: anywhere;
+}
+
+.apx2car-pu-serial {
+  margin: 0;
+  font-size: 0.68rem;
+  color: var(--apx2car-muted, #8ba3b8);
+  font-family: var(--ds-font-mono, ui-monospace, monospace);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Barra de integridade condicional ---------- */
+.apx2car-pu-meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.apx2car-pu-meter-track {
+  flex: 1;
+  min-width: 0;
+  height: 8px;
+  border-radius: 999px;
+  background: #06090d;
+  border: 1px solid rgba(34, 53, 74, 0.7);
+  overflow: hidden;
+  display: block;
+}
+
+.apx2car-pu-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.apx2car-pu-meter-fill.green,
+.apx2car-pu-cond.green {
+  background: var(--apx2car-green, #3ddc84);
+  color: var(--apx2car-green, #3ddc84);
+}
+
+.apx2car-pu-meter-fill.amber,
+.apx2car-pu-cond.amber {
+  background: var(--apx2car-amber, #f5a623);
+  color: var(--apx2car-amber, #f5a623);
+}
+
+.apx2car-pu-meter-fill.red,
+.apx2car-pu-cond.red {
+  background: var(--apx2car-red, #ff5c6c);
+  color: var(--apx2car-red, #ff5c6c);
+}
+
+.apx2car-pu-meter-text {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--apx2car-muted, #8ba3b8);
+  flex: none;
+}
+
+/* ---------- Stats (reaproveita apx2car-pu-stats do 04-B2.1) ---------- */
+.apx2car-pu-history-body .apx2car-pu-stats {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.apx2car-pu-history-body .apx2car-pu-stat {
+  background: #0a1017;
+  border: 1px solid rgba(34, 53, 74, 0.7);
+  border-radius: 10px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+
+.apx2car-pu-history-body .apx2car-pu-stat dt {
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--apx2car-yellow, #f2c94c);
+}
+
+.apx2car-pu-history-body .apx2car-pu-stat dd {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--apx2car-text, #e8eef5);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Seções de histórico (utilização / movimentações) ---------- */
+.apx2car-pu-history {
+  background: var(--apx2car-panel-2, #0e1620);
+  border: 1px solid var(--apx2car-border, #22354a);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.apx2car-pu-history-repair {
+  border-color: rgba(245, 166, 35, 0.4);
+}
+
+/* Única área interna de rolagem (desktop); no mobile ela se
+   dissolve no fluxo — o modal inteiro rola como um só bloco. */
+.apx2car-pu-history-scroll {
+  max-height: 260px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
+  overscroll-behavior: contain;
+}
+
+.apx2car-pu-usage-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.apx2car-pu-usage-item {
+  background: #0a1017;
+  border: 1px solid rgba(34, 53, 74, 0.7);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.apx2car-pu-usage-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.apx2car-pu-usage-session {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--apx2car-cyan, #35d6f5);
+  overflow-wrap: anywhere;
+}
+
+.apx2car-pu-usage-ts {
+  font-size: 0.6rem;
+  color: var(--apx2car-muted, #8ba3b8);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.apx2car-pu-usage-track {
+  font-size: 0.66rem;
+  color: var(--apx2car-muted, #8ba3b8);
+  overflow-wrap: anywhere;
+}
+
+.apx2car-pu-usage-metrics {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.apx2car-pu-usage-metrics div {
+  min-width: 0;
+}
+
+.apx2car-pu-usage-metrics dt {
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--apx2car-muted, #8ba3b8);
+}
+
+.apx2car-pu-usage-metrics dd {
+  margin: 1px 0 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--apx2car-text, #e8eef5);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.apx2car-pu-usage-fault {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--apx2car-red, #ff5c6c);
+  overflow-wrap: anywhere;
+}
+
+.apx2car-pu-icon-inline {
+  width: 0.8rem;
+  height: 0.8rem;
+  flex: none;
+}
+
+/* ---------- Estados: vazio ≠ falha ---------- */
+.apx2car-pu-history-empty {
+  margin: 0;
+  padding: 10px;
+  border: 1px dashed rgba(139, 163, 184, 0.4);
+  border-radius: 10px;
+  font-size: 0.68rem;
+  line-height: 1.5;
+  color: var(--apx2car-muted, #8ba3b8);
+}
+
+/* Nota/aviso e estado de carregamento (falha/consulta) — âmbar */
+.apx2car-pu-history-note {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid rgba(245, 166, 35, 0.4);
+  background: rgba(245, 166, 35, 0.07);
+  border-radius: 10px;
+  font-size: 0.66rem;
+  line-height: 1.5;
+  color: var(--apx2car-amber, #f5a623);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Responsivo 360–430px: coluna única ---------- */
+@media (max-width: 560px) {
+  .apx2car-pu-history-modal {
+    width: calc(100vw - 24px);
+    max-width: none;
+  }
+
+  .apx2car-pu-history-body .apx2car-pu-stats,
+  .apx2car-pu-usage-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 430px) {
+  .apx2car-pu-history-modal {
+    width: calc(100vw - 16px);
+    max-height: 90dvh;
+  }
+
+  .apx2car-pu-history-body {
+    gap: 10px;
+    padding-top: 0;
+  }
+
+  /* Coluna única total: sem sobreposição nem rolagem horizontal */
+  .apx2car-pu-history-body .apx2car-pu-stats,
+  .apx2car-pu-usage-metrics {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  /* A área interna se dissolve: o modal rola inteiro como um
+     único bloco vertical (requisito da prancha 04.02.M03). */
+  .apx2car-pu-history-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .apx2car-pu-history,
+  .apx2car-pu-history-body .apx2car-pu-card {
+    padding: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apx2car-pu-meter-fill {
+    transition: none;
+  }
+}

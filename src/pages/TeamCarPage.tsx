@@ -57,6 +57,11 @@ import {
 import pb from '@/lib/pocketbase/client'
 import { SeasonEventRecord } from '@/services/teamManagement'
 import { weekendStateService } from '@/services/weekendStateService'
+// APEX201-UX-04-B2.3: corpo redesenhado do modal de histórico de utilização
+import {
+  ComponentHistoryContent,
+  summarizePUUsage,
+} from '@/components/team/ComponentHistoryContent'
 
 // APEX201-UX-04A: rótulos pt-BR dos componentes para a Visão Geral
 const COMPONENT_LABELS_PTBR: Partial<Record<ComponentType, string>> = {
@@ -1173,121 +1178,40 @@ export function TeamCarPage() {
             )}
           </div>
 
-          {/* Modal de Histórico de Instalação e Utilizações do Componente */}
+          {/* APEX201-UX-04-B2.3: Modal de Histórico de Instalação e Utilizações do Componente
+              (mesmo Dialog para PU e demais componentes mecânicos; identidade da prancha
+              04.02.M03 via ComponentHistoryContent + classes apx2car-pu-*). */}
           <Dialog
             open={!!selectedCompForHistory}
             onOpenChange={(open) => !open && setSelectedCompForHistory(null)}
           >
-            <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+            <DialogContent className="apx2car-pu-modal apx2car-pu-history-modal max-h-[85vh]">
               <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                  <Activity className="w-5 h-5 text-primary" /> Rastreabilidade & Histórico Físico
+                <DialogTitle className="apx2car-pu-title flex items-center gap-2">
+                  <Activity className="w-4 h-4 shrink-0" aria-hidden="true" /> Rastreabilidade &
+                  Histórico Físico
                 </DialogTitle>
-                <DialogDescription>
+                <DialogDescription className="apx2car-pu-sub">
                   {selectedCompForHistory?.component_name} — Serial:{' '}
                   {selectedCompForHistory?.physical_serial || '—'}
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="space-y-4 py-2">
-                <div>
-                  <h4 className="text-sm font-bold flex items-center gap-1.5 mb-2">
-                    <RotateCw className="w-4 h-4 text-amber-400" /> Movimentações e Instalações no
-                    Chassi
-                  </h4>
-                  {selectedCompForHistory?.installation_history &&
-                  selectedCompForHistory.installation_history.length > 0 ? (
-                    <div className="space-y-2 border rounded-xl p-3 bg-card/30">
-                      {selectedCompForHistory.installation_history.map((evt, idx) => (
-                        <div
-                          key={idx}
-                          className="text-xs font-mono border-b border-border/30 last:border-b-0 pb-1.5 pt-1.5 flex justify-between items-center"
-                        >
-                          <div>
-                            <span className="font-bold text-foreground">{evt.action}</span> — Carro
-                            #{evt.car_index}
-                            {evt.reason && (
-                              <span className="text-muted-foreground block text-[11px]">
-                                {evt.reason}
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-[10px] text-muted-foreground">
-                            {new Date(evt.timestamp).toLocaleString('pt-BR')}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs font-mono text-muted-foreground">
-                      Nenhuma movimentação registrada.
-                    </p>
-                  )}
-                </div>
+              <ComponentHistoryContent
+                comp={selectedCompForHistory}
+                loading={loadingHistory}
+                cockpitDriverName={cockpitDriver?.nome ?? null}
+                managedTeamName={managedTeamName}
+              />
 
-                <div>
-                  <h4 className="text-sm font-bold flex items-center gap-1.5 mb-2">
-                    <Gauge className="w-4 h-4 text-emerald-400" /> Histórico de Sessões de Pista e
-                    Desgaste
-                    {loadingHistory && (
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-primary inline ml-2" />
-                    )}
-                  </h4>
-                  {loadingHistory ? (
-                    <div className="p-4 border rounded-xl bg-card/30 text-center flex items-center justify-center gap-2 text-xs font-mono text-muted-foreground">
-                      <RefreshCw className="w-4 h-4 animate-spin text-primary" />
-                      Carregando telemetria e histórico completo da unidade...
-                    </div>
-                  ) : (
-                    (() => {
-                      const usageHistory = selectedCompForHistory
-                        ? teamManagementService.getEngineUsageHistory(selectedCompForHistory)
-                        : []
-                      return usageHistory.length > 0 ? (
-                        <div className="space-y-2 border rounded-xl p-3 bg-card/30">
-                          {usageHistory.map((evt, idx) => (
-                            <div
-                              key={idx}
-                              className="text-xs font-mono border-b border-border/30 last:border-b-0 pb-1.5 pt-1.5 space-y-1"
-                            >
-                              <div className="flex justify-between items-center">
-                                <span className="font-bold text-primary">
-                                  {evt.sessionType} {evt.round ? `• Etapa #${evt.round}` : ''}
-                                </span>
-                                <span className="text-[10px] text-muted-foreground">
-                                  {new Date(evt.timestamp).toLocaleString('pt-BR')}
-                                </span>
-                              </div>
-                              <div className="flex justify-between text-[11px] text-muted-foreground">
-                                <span>
-                                  Distância: {evt.distanceKm} km (Desgaste: -{evt.wearDeltaPct}%)
-                                </span>
-                                <span>
-                                  Integridade: {evt.conditionBeforePct}% → {evt.conditionAfterPct}%
-                                </span>
-                              </div>
-                              {evt.mechanicalFault && (
-                                <div className="text-[11px] text-rose-400 font-bold flex items-center gap-1">
-                                  <AlertTriangle className="w-3 h-3" /> {evt.mechanicalFault}
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-xs font-mono text-muted-foreground">
-                          Nenhuma sessão de pista registrada para este componente até o momento.
-                        </p>
-                      )
-                    })()
-                  )}
-                </div>
-              </div>
-
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setSelectedCompForHistory(null)}>
+              <DialogFooter className="apx2car-pu-footer">
+                <button
+                  type="button"
+                  className="apx2car-pu-btn ghost"
+                  onClick={() => setSelectedCompForHistory(null)}
+                >
                   Fechar
-                </Button>
+                </button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
