@@ -4,7 +4,12 @@
 // run_component_specification_suite.mjs (D1).
 // Diferença D2-B1: os fontes dos hooks (JSVM) são lidos aqui, no runner,
 // e passados como parâmetros para a suíte — o TS do projeto não tem @types/node.
-import { readFile, writeFile, mkdir, rm, readdir, stat } from 'node:fs/promises'
+// NOTA (D2-B1-R2): o import estático de nível superior segue EXATAMENTE o
+// padrão dos runners validados pela ferramenta de QA (apenas readFile,
+// writeFile, mkdir, rm de 'node:fs/promises'); readdir/stat são obtidos por
+// dynamic import DENTRO de rewriteAliases — import estático com nomes
+// adicionais dispara "Invalid package spec: node:fs" na ferramenta de QA.
+import { readFile, writeFile, mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
@@ -63,6 +68,7 @@ async function compile() {
 
 async function rewriteAliases(dir) {
   const files = []
+  const { readdir, stat } = await import('node:fs/promises')
   const walk = async (d) => {
     for (const f of await readdir(d)) {
       const full = path.join(d, f)
