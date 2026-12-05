@@ -2982,3 +2982,419 @@
     flex-wrap: wrap;
   }
 }
+
+/* ============================================================================
+   APEX 2.01 — Engenharia V2, Etapa C1 (prancha 04.05-N): aba "Estoque da
+   Equipe" — apêndice escopado a .apx2car-est-*; sem tocar as regras das abas
+   anteriores. Fundo grafite/azul-marinho, cartões opacos, títulos amarelos,
+   comandos ciano, barras condicionais verde/âmbar/vermelho.
+   ========================================================================== */
+
+.apx2car-est {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: #e8edf2;
+}
+
+/* Escopo da consulta: EQUIPE · CARROS 1 + 2 · Peças compartilhadas */
+.apx2car-est-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgb(24 30 42 / 0.92), rgb(14 18 28 / 0.94));
+  border: 1px solid rgb(53 214 245 / 0.22);
+}
+
+.apx2car-est-scope-label {
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgb(232 237 242 / 0.5);
+}
+
+.apx2car-est-scope-title {
+  font-size: 1rem;
+  font-weight: 900;
+  color: #ffd94a;
+}
+
+.apx2car-est-scope-sub {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgb(232 237 242 / 0.68);
+}
+
+/* Indicadores superiores (4 cartões) */
+.apx2car-est-indicators {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.apx2car-est-indicator {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgb(20 26 38 / 0.96);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  min-width: 0;
+}
+
+.apx2car-est-indicator-label {
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgb(232 237 242 / 0.55);
+}
+
+.apx2car-est-indicator-value {
+  font-size: 1.5rem;
+  font-weight: 900;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: #e8edf2;
+  overflow-wrap: anywhere;
+}
+
+.apx2car-est-indicator-value.indisp {
+  color: rgb(232 237 242 / 0.45);
+}
+
+.apx2car-est-indicator-sub {
+  font-size: 0.64rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: rgb(232 237 242 / 0.6);
+  overflow-wrap: anywhere;
+}
+
+/* Seção do inventário compartilhado */
+.apx2car-est-section {
+  padding: 16px;
+  border-radius: 14px;
+  background: rgb(16 21 32 / 0.96);
+  border: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.apx2car-est-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #ffd94a;
+}
+
+.apx2car-est-section-icon {
+  width: 16px;
+  height: 16px;
+  color: #ffd94a;
+}
+
+.apx2car-est-section-sub {
+  margin: 0 0 12px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: rgb(232 237 242 / 0.6);
+}
+
+/* Matriz consolidada (desktop): Componente · Carro 1 · Carro 2 · V1 · V2 · custo */
+.apx2car-est-matrix-wrap {
+  overflow-x: auto;
+}
+
+.apx2car-est-matrix {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 0.74rem;
+}
+
+.apx2car-est-matrix thead th {
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgb(232 237 242 / 0.55);
+  border-bottom: 1px solid rgb(255 255 255 / 0.12);
+  white-space: nowrap;
+}
+
+.apx2car-est-matrix tbody th,
+.apx2car-est-matrix tbody td {
+  padding: 9px 10px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.06);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.apx2car-est-matrix-family {
+  min-width: 150px;
+}
+
+.apx2car-est-family-name {
+  display: block;
+  font-weight: 800;
+  color: #e8edf2;
+}
+
+.apx2car-est-unavail {
+  display: block;
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #ffb020;
+}
+
+.apx2car-est-chip {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  background: rgb(255 255 255 / 0.04);
+  color: rgb(232 237 242 / 0.7);
+  white-space: nowrap;
+}
+
+.apx2car-est-chip.green {
+  color: #4ade80;
+  border-color: rgb(74 222 128 / 0.4);
+  background: rgb(74 222 128 / 0.08);
+}
+
+.apx2car-est-chip.amber {
+  color: #ffb020;
+  border-color: rgb(255 176 32 / 0.4);
+  background: rgb(255 176 32 / 0.08);
+}
+
+.apx2car-est-chip.red {
+  color: #fb7185;
+  border-color: rgb(251 113 133 / 0.4);
+  background: rgb(251 113 133 / 0.08);
+}
+
+.apx2car-est-matrix-num {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #e8edf2;
+  white-space: nowrap;
+}
+
+.apx2car-est-matrix-nospec {
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: rgb(232 237 242 / 0.55);
+}
+
+.apx2car-est-matrix-cost {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #e8edf2;
+  white-space: nowrap;
+}
+
+.apx2car-est-matrix-cost-total {
+  display: block;
+  font-size: 0.6rem;
+  font-weight: 600;
+  color: rgb(232 237 242 / 0.55);
+  white-space: normal;
+}
+
+/* Cartões por família (mobile 360–430px) */
+.apx2car-est-cards {
+  display: none;
+}
+
+.apx2car-est-card {
+  padding: 12px;
+  border-radius: 12px;
+  background: rgb(24 30 42 / 0.95);
+  border: 1px solid rgb(255 255 255 / 0.1);
+}
+
+.apx2car-est-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.apx2car-est-card-img {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.apx2car-est-card-title-wrap {
+  min-width: 0;
+}
+
+.apx2car-est-card-title {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: #ffd94a;
+  overflow-wrap: anywhere;
+}
+
+.apx2car-est-card-cost {
+  display: block;
+  font-size: 0.64rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--apx2car-cyan, #35d6f5);
+}
+
+.apx2car-est-card-body {
+  margin: 10px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.apx2car-est-card-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.apx2car-est-card-row dt {
+  flex-shrink: 0;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgb(232 237 242 / 0.5);
+}
+
+.apx2car-est-card-row dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  font-size: 0.74rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #e8edf2;
+  overflow-wrap: anywhere;
+}
+
+.apx2car-est-card-sub {
+  display: block;
+  font-size: 0.6rem;
+  font-weight: 600;
+  color: rgb(232 237 242 / 0.55);
+}
+
+/* Rodapé estilo prancha */
+.apx2car-est-footer {
+  padding-top: 12px;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+
+.apx2car-est-footer-main {
+  margin: 0;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #e8edf2;
+}
+
+.apx2car-est-footer-note {
+  margin: 4px 0 0;
+  font-size: 0.64rem;
+  font-weight: 500;
+  color: rgb(232 237 242 / 0.55);
+}
+
+/* Estados: vazio e alerta — visualmente distintos entre si e do carregamento */
+.apx2car-est-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 20px;
+  border-radius: 14px;
+  background: rgb(20 26 38 / 0.96);
+  border: 1px dashed rgb(255 255 255 / 0.2);
+}
+
+.apx2car-est-empty-icon {
+  width: 22px;
+  height: 22px;
+  color: rgb(232 237 242 / 0.5);
+}
+
+.apx2car-est-empty-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: #ffd94a;
+}
+
+.apx2car-est-empty-note {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.55;
+  color: rgb(232 237 242 / 0.6);
+}
+
+.apx2car-est-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgb(255 176 32 / 0.08);
+  border: 1px solid rgb(255 176 32 / 0.35);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #ffb020;
+  margin-bottom: 12px;
+}
+
+.apx2car-est-state-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* 360–430px: indicadores 2×2 e cartões por família substituem a matriz */
+@media (max-width: 430px) {
+  .apx2car-est-indicators {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .apx2car-est-matrix-wrap {
+    display: none;
+  }
+
+  .apx2car-est-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .apx2car-est-card-row {
+    align-items: flex-start;
+  }
+}

@@ -18,6 +18,7 @@ import {
   ChevronUp,
   Search,
   Lock,
+  Boxes,
 } from 'lucide-react'
 import { careerService, CareerRecord, CareerStateRecord } from '@/services/career'
 import {
@@ -64,6 +65,8 @@ import {
   ComponentHistoryContent,
   summarizePUUsage,
 } from '@/components/team/ComponentHistoryContent'
+// APEX 2.01 — Etapa C1 (prancha 04.05-N): 4ª aba "Estoque da Equipe" (consulta)
+import { TeamStockPanel } from '@/components/team/TeamStockPanel'
 
 /**
  * Etapa A (prancha 04.03-R): imagens técnicas canônicas e descrições dos 8
@@ -140,7 +143,7 @@ export function TeamCarPage() {
   const [components, setComponents] = useState<CarComponentRecord[]>([])
   const [activeCarTab, setActiveCarTab] = useState<1 | 2>(1)
   const [activeInventoryTab, setActiveInventoryTab] = useState<
-    'visao_geral' | 'power_units' | 'chassis'
+    'visao_geral' | 'power_units' | 'chassis' | 'team_stock'
   >('visao_geral')
   const [selectedYear, setSelectedYear] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
@@ -650,6 +653,16 @@ export function TeamCarPage() {
                 >
                   <Layers className="w-3.5 h-3.5" /> Chassi & Transmissão
                 </button>
+                <button
+                  onClick={() => setActiveInventoryTab('team_stock')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    activeInventoryTab === 'team_stock'
+                      ? 'bg-primary text-primary-foreground shadow'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Boxes className="w-3.5 h-3.5" /> Estoque da Equipe
+                </button>
               </div>
 
               <div className="flex items-center gap-2">
@@ -1088,6 +1101,22 @@ export function TeamCarPage() {
                 })}
               </div>
             </div>
+          )}
+
+          {/* APEX 2.01 — Engenharia V2, Etapa C1 (prancha 04.05-N): 4ª aba
+              "Estoque da Equipe" — visão CONSOLIDADA da equipe (Carros 1 + 2),
+              independente do cockpit selecionado. Somente consulta: nenhum
+              comando operacional, nenhuma gravação. */}
+          {activeInventoryTab === 'team_stock' && (
+            <TeamStockPanel
+              careerId={career.id}
+              teamId={career.managed_team_id}
+              seasonYear={activeYear}
+              components={managedTeamComponents}
+              hasAnyPhysicalRecord={managedTeamComponents.some(
+                (c) => c.component_type !== 'engine',
+              )}
+            />
           )}
 
           {/* MUDANÇA 2: Seção recolhível "Outras equipes — somente consulta" */}
