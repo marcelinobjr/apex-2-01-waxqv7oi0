@@ -489,6 +489,16 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
       (pendingInstall?.carNumber === 1 ? enginesCar1 : enginesCar2).length ||
       activeEngines.filter((c) => c.car_index === (pendingInstall?.carNumber ?? 1)).length
 
+    // 04-B2.2 — Parecer regulamentar (prancha 04.02.M02): visão de apresentação
+    // do carro em foco na aquisição (derivada do pool existente; sem nova lógica).
+    const advisoryCarEngines = pendingAcquisition
+      ? pendingAcquisition.carNumber === 1
+        ? enginesCar1
+        : enginesCar2
+      : []
+    const advisoryPoolSize = advisoryCarEngines.length
+    const advisoryUsedInTrack = advisoryCarEngines.filter((e) => (e.mileage_km || 0) > 0).length
+
     const nextUnitCar1 =
       (enginesCar1.reduce((max, u) => Math.max(max, u.engine_unit_number || 0), 4) || 4) + 1
     const penaltyCar1 = nextUnitCar1 === 5 ? fifthPenalty : subsequentPenalty
@@ -1099,95 +1109,88 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
           open={!!pendingAcquisition}
           onOpenChange={(open) => !open && !acquiring && setPendingAcquisition(null)}
         >
-          <DialogContent className="max-w-lg border-border/60 bg-card/95 backdrop-blur-md">
+          <DialogContent className="apx2car-pu-modal">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-lg font-bold">
-                <PlusCircle className="w-5 h-5 text-amber-400" /> Solicitar Nova Unidade de Potência
+              <DialogTitle className="apx2car-pu-title flex items-center gap-2">
+                <PlusCircle className="w-4 h-4 shrink-0" aria-hidden="true" /> Aquisição de Unidade
+                de Potência Extra
               </DialogTitle>
-              <DialogDescription className="text-xs font-mono">
-                Aquisição física de PU adicional conforme regulamento FIA Art. 28.3 · Temporada{' '}
+              <DialogDescription className="apx2car-pu-sub">
+                Aquisição física de PU adicional · Regulamento FIA Art. 28.3 · Temporada{' '}
                 {seasonYear}
               </DialogDescription>
             </DialogHeader>
 
             {pendingAcquisition && (
-              <div className="space-y-4 py-2 text-xs font-mono">
-                {/* Piloto, Carro e Unidade Sequencial */}
-                <div className="rounded-xl border border-border/40 bg-background/50 p-3.5 space-y-2">
-                  <div className="flex items-center justify-between pb-2 border-b border-border/30">
-                    <span className="text-[10px] uppercase font-bold text-muted-foreground">
-                      Piloto e Carro Beneficiado
-                    </span>
-                    <span className="text-xs font-bold text-foreground">
-                      {pendingAcquisition.driverName} (Carro #{pendingAcquisition.carNumber})
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] uppercase font-bold text-muted-foreground">
-                      Número Sequencial da Unidade
-                    </span>
-                    <span className="text-xs font-bold font-mono px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">
-                      PU #{pendingAcquisition.nextUnitNumber} (Adicional)
-                    </span>
-                  </div>
-                </div>
-
-                {/* Quadro Financeiro */}
-                <div className="rounded-xl border border-border/40 bg-background/50 p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] uppercase font-bold text-muted-foreground flex items-center gap-1.5">
-                      <Coins className="w-3.5 h-3.5 text-amber-400" /> Custo de Aquisição
-                      Regulamentar
-                    </span>
-                    <span className="text-xs font-bold text-foreground">
-                      US$ {(pendingAcquisition.costUsd / 1_000_000).toFixed(2)} mi
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] uppercase font-bold text-muted-foreground">
-                      Saldo Financeiro Disponível
-                    </span>
-                    <span
-                      className={`text-xs font-bold ${
-                        effectiveCash >= pendingAcquisition.costUsd
-                          ? 'text-emerald-400'
-                          : 'text-rose-400'
-                      }`}
-                    >
-                      US$ {(effectiveCash / 1_000_000).toFixed(2)} mi
-                      {reservedCash > 0 &&
-                        ` (reservas: US$ ${(reservedCash / 1_000_000).toFixed(2)} mi)`}
-                    </span>
-                  </div>
-
-                  {effectiveCash < pendingAcquisition.costUsd && (
-                    <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 text-[11px] text-rose-300 flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
-                      <span>
-                        Saldo em caixa insuficiente para realizar a aquisição (requer US${' '}
-                        {(pendingAcquisition.costUsd / 1_000_000).toFixed(2)} mi).
-                      </span>
+              <div className="apx2car-pu-advisory">
+                {/* 1. Identificação da operação: cockpit, piloto e unidade */}
+                <section className="apx2car-pu-op">
+                  <dl className="apx2car-pu-stats">
+                    <div className="apx2car-pu-stat">
+                      <dt>Piloto / Cockpit</dt>
+                      <dd className="apx2car-pu-op-driver">
+                        {pendingAcquisition.driverName}
+                        <span className="apx2car-pu-op-extra">
+                          Carro #{pendingAcquisition.carNumber}
+                        </span>
+                      </dd>
                     </div>
-                  )}
-                </div>
+                    <div className="apx2car-pu-stat">
+                      <dt>Unidade em Aquisição</dt>
+                      <dd className="apx2car-pu-op-unit">
+                        PU #{pendingAcquisition.nextUnitNumber}
+                        <span className="apx2car-pu-op-extra">unidade física adicional</span>
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="apx2car-pu-op-note">
+                    <strong>Aquisição</strong> — a compra coloca a unidade física no banco de
+                    reservas; <strong>instalação</strong> e <strong>primeiro uso em pista</strong>{' '}
+                    são etapas posteriores e separadas, cada uma com seu próprio enquadramento.
+                  </p>
+                </section>
 
-                {/* Penalidade Regulamentar Prevista */}
-                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-amber-300 space-y-2">
-                  <div className="flex items-center gap-1.5 font-bold text-xs">
-                    <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>
-                      Penalidade Regulamentar FIA Prevista: +{pendingAcquisition.penaltyPositions}{' '}
-                      posições no grid
+                {/* 2. Enquadramento regulamentar (dados efetivos da carreira) */}
+                <section className="apx2car-pu-frame warn">
+                  <span className="apx2car-pu-frame-head">
+                    Enquadramento regulamentar: unidade excedente à cota
+                  </span>
+                  <dl className="apx2car-pu-stats">
+                    <div className="apx2car-pu-stat">
+                      <dt>Cota efetiva da carreira</dt>
+                      <dd>{effectiveQuota} PU/piloto</dd>
+                    </div>
+                    <div className="apx2car-pu-stat">
+                      <dt>Utilizadas em pista</dt>
+                      <dd>{advisoryUsedInTrack}</dd>
+                    </div>
+                  </dl>
+                  <p className="apx2car-pu-frame-text">
+                    A PU #{pendingAcquisition.nextUnitNumber} excede a cota regulamentar homologada
+                    desta carreira ({effectiveQuota} unidade(s) por piloto) — pool físico atual:
+                    {advisoryPoolSize} unidade(s) no Carro #{pendingAcquisition.carNumber}.
+                  </p>
+                </section>
+
+                {/* 3. Penalidade prevista + momento de aplicação (mecanismo existente) */}
+                <section
+                  className={`apx2car-pu-penalty${pendingAcquisition.nextUnitNumber > 5 ? ' subsequent' : ''}`}
+                  aria-label="Penalidade regulamentar prevista"
+                >
+                  <div className="apx2car-pu-penalty-head">
+                    <ShieldAlert className="apx2car-pu-penalty-icon" aria-hidden="true" />
+                    <span className="apx2car-pu-penalty-title">
+                      Penalidade prevista: +{pendingAcquisition.penaltyPositions} posição(ões) no
+                      grid
                     </span>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-amber-200/90">
+                  <p className="apx2car-pu-penalty-text">
                     {pendingAcquisition.nextUnitNumber === 5
-                      ? 'FIA Art. 28.3: A 1ª utilização da 5ª unidade física acarreta a perda de 10 posições no grid de largada.'
-                      : `FIA Art. 28.3: A utilização de unidades subsequentes (PU #${pendingAcquisition.nextUnitNumber}) acarreta a perda de 5 posições no grid de largada.`}
+                      ? `FIA Art. 28.3: a 1ª utilização da 5ª unidade física acarreta a perda de ${pendingAcquisition.penaltyPositions} posições no grid de largada.`
+                      : `FIA Art. 28.3: a utilização da unidade subsequente PU #${pendingAcquisition.nextUnitNumber} acarreta a perda de ${pendingAcquisition.penaltyPositions} posições no grid de largada.`}
                   </p>
-                  <div className="pt-2 border-t border-amber-500/30 text-[10px] text-amber-300/80">
-                    <strong>Momento de Aplicação:</strong> A sanção NÃO é aplicada no momento da
+                  <div className="apx2car-pu-penalty-moment">
+                    <strong>Momento de aplicação:</strong> a sanção não é aplicada no momento da
                     compra nem na Corrida Sprint. Ela será aplicada na{' '}
                     <strong>
                       primeira utilização regulamentarmente relevante — no grid oficial de largada
@@ -1195,28 +1198,68 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
                     </strong>
                     , quando o motor for instalado para uma sessão oficial de classificação/corrida.
                   </div>
-                </div>
+                </section>
+
+                {/* 4. Quadro financeiro (preservado, identidade visual da prancha) */}
+                <section className="apx2car-pu-fin" aria-label="Quadro financeiro da aquisição">
+                  <dl className="apx2car-pu-stats">
+                    <div className="apx2car-pu-stat">
+                      <dt>
+                        <Coins className="apx2car-pu-fin-icon" aria-hidden="true" /> Custo de
+                        aquisição
+                      </dt>
+                      <dd>US$ {(pendingAcquisition.costUsd / 1_000_000).toFixed(2)} mi</dd>
+                    </div>
+                    <div className="apx2car-pu-stat">
+                      <dt>Saldo disponível</dt>
+                      <dd
+                        className={
+                          effectiveCash >= pendingAcquisition.costUsd
+                            ? 'apx2car-pu-fin-ok'
+                            : 'apx2car-pu-fin-no'
+                        }
+                      >
+                        US$ {(effectiveCash / 1_000_000).toFixed(2)} mi
+                        {reservedCash > 0 && (
+                          <span className="apx2car-pu-op-extra">
+                            reservas: US$ {(reservedCash / 1_000_000).toFixed(2)} mi
+                          </span>
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+                  {effectiveCash < pendingAcquisition.costUsd && (
+                    <div className="apx2car-pu-fin-alert">
+                      <AlertTriangle className="apx2car-pu-fin-icon" aria-hidden="true" />
+                      <span>
+                        Saldo em caixa insuficiente para realizar a aquisição (requer US${' '}
+                        {(pendingAcquisition.costUsd / 1_000_000).toFixed(2)} mi).
+                      </span>
+                    </div>
+                  )}
+                </section>
               </div>
             )}
 
-            <DialogFooter className="gap-2 sm:gap-0">
-              <Button
-                variant="outline"
+            <DialogFooter className="apx2car-pu-footer">
+              <button
+                type="button"
+                className="apx2car-pu-btn ghost"
                 disabled={acquiring}
                 onClick={() => setPendingAcquisition(null)}
-                className="text-xs font-mono"
               >
                 Cancelar
-              </Button>
-              <Button
+              </button>
+              <button
+                type="button"
+                className="apx2car-pu-btn primary"
                 disabled={
                   acquiring || !pendingAcquisition || effectiveCash < pendingAcquisition.costUsd
                 }
                 onClick={handleConfirmAcquisition}
-                className="text-xs font-mono font-bold bg-amber-500 hover:bg-amber-600 text-black shadow-sm"
               >
-                {acquiring ? 'Processando Compra...' : 'Confirmar Aquisição'}
-              </Button>
+                {acquiring ? 'Processando…' : 'Confirmar aquisição'}
+              </button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

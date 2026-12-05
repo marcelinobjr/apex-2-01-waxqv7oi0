@@ -1253,6 +1253,220 @@
 }
 
 /* ============================================================
+   APEX201-UX-04-B2.2 — PARECER REGULAMENTAR DE PU
+   (Prancha 04.02.M02 — Carro & Engenharia)
+   Escopo exclusivo: .apx2car-pu-advisory — o corpo do dialog de
+   AQUISIÇÃO de PU extra do PowerUnitsPanel (o mesmo do 04-B2.1),
+   reutilizando as classes apx2car-pu-* (stats, frame, footer,
+   botões) e as variáveis --apx2car-*. Não afeta a Visão Geral,
+   a aba do banco de motores (04-B1.1/04-B1.2) nem o modal de
+   INSTALAÇÃO (PuInstallContent, 04-B2.1), que segue intacto.
+   Fundo opaco, títulos em amarelo, advertências em âmbar,
+   ações em ciano.
+   ============================================================ */
+
+.apx2car-pu-advisory {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 0 4px;
+  font-size: 0.76rem;
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+/* ---------- 1. Identificação da operação (unidade + cockpit) ---------- */
+.apx2car-pu-op {
+  background: var(--apx2car-panel-2, #0e1620);
+  border: 1px solid var(--apx2car-border, #22354a);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.apx2car-pu-op .apx2car-pu-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.apx2car-pu-op .apx2car-pu-stat dt {
+  color: var(--apx2car-yellow, #f2c94c);
+}
+
+.apx2car-pu-op-driver,
+.apx2car-pu-op-unit {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.apx2car-pu-op-extra {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--apx2car-muted, #8ba3b8);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.apx2car-pu-op-note {
+  margin: 0;
+  font-size: 0.68rem;
+  line-height: 1.55;
+  color: var(--apx2car-muted, #8ba3b8);
+}
+
+.apx2car-pu-op-note strong {
+  color: var(--apx2car-text, #e8eef5);
+  font-weight: 800;
+}
+
+/* ---------- 2. Enquadramento regulamentar (âmbar) ---------- */
+/* .apx2car-pu-frame/.warn reaproveitados do 04-B2.1; aqui apenas a
+   estatística de cota fica em coluna dupla compacta. */
+.apx2car-pu-frame .apx2car-pu-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* ---------- 3. Penalidade prevista (âmbar, mesmo tom do frame.warn) ---------- */
+.apx2car-pu-penalty {
+  border: 1px solid rgba(245, 166, 35, 0.45);
+  background: rgba(245, 166, 35, 0.08);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  min-width: 0;
+}
+
+.apx2car-pu-penalty.subsequent {
+  border-color: rgba(245, 166, 35, 0.3);
+  background: rgba(245, 166, 35, 0.05);
+}
+
+.apx2car-pu-penalty-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.apx2car-pu-penalty-icon {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: var(--apx2car-amber, #f5a623);
+}
+
+.apx2car-pu-penalty-title {
+  font-weight: 800;
+  font-size: 0.74rem;
+  color: var(--apx2car-yellow, #f2c94c);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.apx2car-pu-penalty-text {
+  margin: 0;
+  color: var(--apx2car-text, #e8eef5);
+}
+
+.apx2car-pu-penalty-moment {
+  padding-top: 8px;
+  border-top: 1px solid rgba(245, 166, 35, 0.3);
+  font-size: 0.66rem;
+  color: var(--apx2car-amber, #f5a623);
+  overflow-wrap: anywhere;
+}
+
+.apx2car-pu-penalty-moment strong {
+  color: var(--apx2car-text, #e8eef5);
+}
+
+/* ---------- 4. Quadro financeiro (preservado) ---------- */
+.apx2car-pu-fin {
+  background: var(--apx2car-panel-2, #0e1620);
+  border: 1px solid var(--apx2car-border, #22354a);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.apx2car-pu-fin .apx2car-pu-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.apx2car-pu-fin-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+  vertical-align: -2px;
+  color: var(--apx2car-yellow, #f2c94c);
+}
+
+.apx2car-pu-fin-ok {
+  color: var(--apx2car-green, #3ddc84);
+}
+
+.apx2car-pu-fin-no {
+  color: var(--apx2car-red, #ff5c6c);
+}
+
+.apx2car-pu-fin-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 92, 108, 0.45);
+  background: rgba(255, 92, 108, 0.08);
+  border-radius: 8px;
+  font-size: 0.68rem;
+  line-height: 1.5;
+  color: var(--apx2car-red, #ff5c6c);
+  min-width: 0;
+}
+
+.apx2car-pu-fin-alert .apx2car-pu-fin-icon {
+  color: var(--apx2car-red, #ff5c6c);
+  margin-top: 2px;
+  flex: none;
+}
+
+/* ---------- Responsivo 360–430px ---------- */
+@media (max-width: 430px) {
+  .apx2car-pu-advisory {
+    gap: 10px;
+    padding-top: 8px;
+  }
+
+  /* Coluna única: sem sobreposição nem rolagem horizontal */
+  .apx2car-pu-advisory .apx2car-pu-stats {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .apx2car-pu-op,
+  .apx2car-pu-penalty,
+  .apx2car-pu-fin {
+    padding: 10px;
+  }
+
+  .apx2car-pu-penalty-title {
+    font-size: 0.7rem;
+  }
+}
+
+/* ============================================================
    APEX201-UX-04-B1.2 — ACABAMENTO VISUAL DA ABA UNIDADES DE
    POTÊNCIA (Prancha 04.02 — Carro & Engenharia)
    Escopo exclusivo: section.apx2car-panel[aria-labelledby^=
