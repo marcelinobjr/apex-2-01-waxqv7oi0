@@ -73,3 +73,56 @@ export const CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS: Record<
   sidepods: 200_000,
   suspension: 180_000,
 }
+
+/**
+ * APEX 2.01 — Engenharia V2, Etapa B1 (POLÍTICA CANÔNICA DE ESTOQUE INICIAL):
+ * quantidades iniciais e especificação original dos 8 componentes NÃO-PU.
+ *
+ * Regras canônicas da tabela aprovada:
+ * - 2 unidades INSTALADAS por família por equipe (uma por cockpit: Carro 1 / Carro 2).
+ * - Reservas pertencem à EQUIPE (não ao piloto) e seguem a quantidade por família.
+ * - Custo unitário = custo canônico de FABRICAÇÃO (não confundir com custo de revisão
+ *   nem com substituição operacional).
+ * - Totais obrigatórios (verificados por teste): 16 instaladas, 11 reservas,
+ *   27 unidades físicas e US$ 2.550.000 de custo nominal das reservas.
+ * - Power Units (engine) ficam FORA destes totais — regidas pela cota PU (4/carro).
+ */
+export interface ChassisComponentInitialStockEntry {
+  installedPerTeam: number
+  reserveTotal: number
+  fabricationCost: number
+}
+
+export const CHASSIS_COMPONENT_INITIAL_STOCK: Record<
+  ChassisComponentCostKey,
+  ChassisComponentInitialStockEntry
+> = {
+  floor: { installedPerTeam: 2, reserveTotal: 2, fabricationCost: 300_000 },
+  diffuser: { installedPerTeam: 2, reserveTotal: 2, fabricationCost: 300_000 },
+  brakes: { installedPerTeam: 2, reserveTotal: 1, fabricationCost: 100_000 },
+  front_wing: { installedPerTeam: 2, reserveTotal: 2, fabricationCost: 150_000 },
+  rear_wing: { installedPerTeam: 2, reserveTotal: 1, fabricationCost: 120_000 },
+  gearbox: { installedPerTeam: 2, reserveTotal: 1, fabricationCost: 450_000 },
+  sidepods: { installedPerTeam: 2, reserveTotal: 1, fabricationCost: 200_000 },
+  suspension: { installedPerTeam: 2, reserveTotal: 1, fabricationCost: 180_000 },
+}
+
+/** Totais canônicos de referência do estoque inicial das 8 famílias não-PU (por equipe). */
+export const CHASSIS_COMPONENT_INITIAL_STOCK_TOTALS = {
+  installedTotal: Object.values(CHASSIS_COMPONENT_INITIAL_STOCK).reduce(
+    (acc, e) => acc + e.installedPerTeam,
+    0,
+  ),
+  reserveTotal: Object.values(CHASSIS_COMPONENT_INITIAL_STOCK).reduce(
+    (acc, e) => acc + e.reserveTotal,
+    0,
+  ),
+  physicalTotal: Object.values(CHASSIS_COMPONENT_INITIAL_STOCK).reduce(
+    (acc, e) => acc + e.installedPerTeam + e.reserveTotal,
+    0,
+  ),
+  reserveNominalCost: Object.values(CHASSIS_COMPONENT_INITIAL_STOCK).reduce(
+    (acc, e) => acc + e.reserveTotal * e.fabricationCost,
+    0,
+  ),
+} as const
