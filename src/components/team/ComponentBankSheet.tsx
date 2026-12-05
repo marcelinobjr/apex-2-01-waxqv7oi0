@@ -9,7 +9,9 @@
  *
  * Fontes de dados (nenhuma lógica de classificação/contagem duplicada):
  * - Camada B2: organizePhysicalInventory sobre registros REAIS de
- *   car_components já lidos pela página hospedeira;
+ *   car_components já lidos pela página hospedeira (pré-filtrados pela regra
+ *   (season_year || current_year) === activeYear — o organizer NÃO recebe
+ *   seasonYear, preservando legados sem season);
  * - economyComponentCosts: custos nominais canônicos de fabricação;
  * - CHASSIS_COMPONENT_SPECS: descrições, influência e imagens técnicas
  *   canônicas (pasta estruturas/ do repo de assets).
@@ -28,15 +30,15 @@ import {
   type PhysicalInventoryCategory,
   type PhysicalInventoryUnit,
 } from '@/services/physicalComponentInventory'
-import {
-  chassisConditionTone,
-  type ChassisComponentSpec,
-} from '@/components/team/ChassisComponentCard'
+import { CHASSIS_COMPONENT_SPECS } from '@/components/team/ChassisComponentCard'
 import { CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS } from '@/config/economyComponentCosts'
 import type { RdProjectRecord } from '@/services/rdService'
 
+/** Especificação canônica de uma família (catálogo das pranchas 04.03-R). */
+export type ComponentBankSpec = (typeof CHASSIS_COMPONENT_SPECS)[number]
+
 export interface ComponentBankSheetProps {
-  spec: ChassisComponentSpec
+  spec: ComponentBankSpec
   /** Registros REAIS da equipe/temporada da família, já filtrados pela hospedeira. */
   familyComponents: CarComponentRecord[]
   /** Projetos de P&D da carreira — versão do projeto efetivamente associada. */
@@ -51,6 +53,13 @@ export interface ComponentBankSheetProps {
   carDriverNames: { 1: string | null; 2: string | null }
   /** Abre o histórico individual EXISTENTE (Dialog da página hospedeira). */
   onOpenHistory: (comp: CarComponentRecord) => void
+}
+
+/** Verde ≥70, âmbar 40–69, vermelho <40 — mesma régua canônica da página. */
+function conditionTone(condition: number): 'green' | 'amber' | 'red' {
+  if (condition >= 70) return 'green'
+  if (condition >= 40) return 'amber'
+  return 'red'
 }
 
 /** Rótulo da especificação técnica lida do registro — NUNCA inferida. */
@@ -117,6 +126,7 @@ function usageLabel(unit: PhysicalInventoryUnit): string {
 /** Cartão de UMA unidade física (instalada ou reserva). */
 function UnitCard({
   unit,
+  recordsById,
   rdProjects,
   driverName,
   isInstalled,
@@ -124,14 +134,17 @@ function UnitCard({
   onOpenHistory,
 }: {
   unit: PhysicalInventoryUnit
+  /** Map id→registro real — PhysicalInventoryUnit não expõe o registro cru. */
+  recordsById: Map<string, CarComponentRecord>
   rdProjects: RdProjectRecord[]
   driverName: string | null
   isInstalled: boolean
   readOnly: boolean
   onOpenHistory: (comp: CarComponentRecord) => void
 }) {
-  const comp = unit.raw
-  const tone = chassisConditionTone(unit.conditionPct)
+  const comp = recordsById.get(unit.id)
+  if (!comp) return null
+  const tone = conditionTone(unit.conditionPct)
   const versionLabel = resolveProjectVersionLabel(comp, rdProjects)
 
   return (
@@ -227,14 +240,14 @@ export function ComponentBankSheet({
   onOpenHistory,
 }: ComponentBankSheetProps) {
   // Camada B2 pura: classifica as unidades REAIS — mesma fonte da aba Estoque.
-  const inventory = organizePhysicalInventory({
-    records: familyComponents,
-    seasonYear,
-  })
+  // Sem seasonYear aqui: a hospedeira já pré-filtrou pela regra da página.
+  const inventory = organizePhysicalInventory({ records: familyComponents })
   const fabricationCost =
     CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS[
       spec.type as keyof typeof CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS
     ] ?? 0
+  // Map id→registro real: PhysicalInventoryUnit não carrega o registro cru.
+  const recordsById = new Map(familyComponents.map((c) => [c.id, c] as const))
 
   const installed1 = inventory.installedCar1[0] ?? null
   const installed2 = inventory.installedCar2[0] ?? null
@@ -259,6 +272,8 @@ export function ComponentBankSheet({
             src={spec.imageUrl}
             alt={`Imagem técnica de ${spec.name}`}
             loading="lazy"
+            width={120}
+            height={120}
             onError={(e) => {
               // Sem mídia quando o arquivo não existe no catálogo canônico —
               // nunca placeholder de IA (APEX-ASSET-CANON-01).
@@ -297,6 +312,7 @@ export function ComponentBankSheet({
                 {unit ? (
                   <UnitCard
                     unit={unit}
+                    recordsById={recordsById}
                     rdProjects={rdProjects}
                     driverName={carDriverNames[carIndex]}
                     isInstalled
@@ -350,6 +366,7 @@ export function ComponentBankSheet({
               <UnitCard
                 key={unit.id}
                 unit={unit}
+                recordsById={recordsById}
                 rdProjects={rdProjects}
                 driverName={null}
                 isInstalled={false}
