@@ -1,22 +1,8 @@
-import React, { useState } from 'react'
-import {
-  Layers,
-  ShieldCheck,
-  ShieldAlert,
-  AlertTriangle,
-  CheckCircle2,
-  History,
-  Wrench,
-  RotateCw,
-  Lock,
-  ArrowRight,
-  Boxes,
-} from 'lucide-react'
+import { useState } from 'react'
+import { Layers, ShieldAlert, History, Wrench, Lock } from 'lucide-react'
 import { CarComponentRecord, teamManagementService } from '@/services/teamManagement'
 import { CareerRecord, CareerStateRecord } from '@/services/career'
 import { findCanonicalDriver, drivers } from '@/data/game'
-import { assetsResolver } from '@/services/assetsResolver'
-import { DRIVER_PORTRAIT_PLACEHOLDER } from '@/data/driverResolver'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -49,6 +35,44 @@ interface PendingSubstitution {
   currentInstalled: CarComponentRecord | null
   carNumber: 1 | 2
   driverName: string
+}
+
+/**
+ * 04-C1 — Prancha 04.03: imagem técnica canônica do repositório oficial de
+ * assets (APEX-ASSET-CANON-01). Imagens técnicas usam object-fit: contain
+ * (o recorte APEX-PORTRAIT-01 é para retratos, não peças). Quando o arquivo
+ * não existir no catálogo, a mídia desaparece gracefully (onError).
+ */
+const COMPONENT_IMAGE_BASE =
+  'https://raw.githubusercontent.com/marcelinobjr/apex-gp-manager-2-0-skuogw348/main'
+const COMPONENT_IMAGES: Record<'floor' | 'diffuser', string> = {
+  floor: `${COMPONENT_IMAGE_BASE}/componentes/assoalho.jpg`,
+  diffuser: `${COMPONENT_IMAGE_BASE}/componentes/difusor.jpg`,
+}
+
+/** Tono condicional da barra de integridade (mesma gramática do 04-B). */
+function conditionTone(condition: number): 'green' | 'amber' | 'red' {
+  if (condition > 70) return 'green'
+  if (condition > 40) return 'amber'
+  return 'red'
+}
+
+const OPERATIONAL_LABEL: Record<string, string> = {
+  ACTIVE: 'Operacional',
+  INSTALLED: 'Operacional',
+  IN_USE: 'Operacional',
+  IN_STOCK: 'Em estoque',
+  STANDBY: 'Em reserva',
+  DAMAGED: 'Danificada',
+  RETIRED: 'Aposentada',
+}
+
+function operationalLabel(comp: CarComponentRecord): string {
+  if (comp.status) return OPERATIONAL_LABEL[comp.status] ?? comp.status
+  const c = comp.condition_pct ?? 100
+  if (c > 70) return 'Operacional'
+  if (c > 40) return 'Atenção (desgaste elevado)'
+  return 'Estado crítico'
 }
 
 export function FloorDiffuserPanel({
@@ -141,7 +165,22 @@ export function FloorDiffuserPanel({
     }
   }
 
-  const renderComponentSection = (partType: 'floor' | 'diffuser') => {
+  const renderMeter = (condition: number) => {
+    const tone = conditionTone(condition)
+    return (
+      <div className="apx2car-pu-meter" role="img" aria-label={`Integridade: ${condition}%`}>
+        <span className="apx2car-pu-meter-track">
+          <span
+            className={`apx2car-pu-meter-fill ${tone}`}
+            style={{ width: `${Math.max(0, Math.min(100, condition))}%` }}
+          />
+        </span>
+        <span className="apx2car-pu-meter-text">Integridade {condition}%</span>
+      </div>
+    )
+  }
+
+  const renderPartSection = (partType: 'floor' | 'diffuser') => {
     const isFloor = partType === 'floor'
     const title = isFloor ? 'Assoalho Venturi' : 'Difusor Traseiro'
     const description = isFloor
@@ -153,159 +192,110 @@ export function FloorDiffuserPanel({
     const benchParts = parts.filter((c) => !c.is_installed)
 
     return (
-      <div className="rounded-2xl border border-border/50 bg-card/40 p-5 backdrop-blur space-y-4">
-        {/* Cabeçalho da Seção da Peça */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-border/30">
-          <div>
-            <h3 className="text-lg font-black tracking-tight flex items-center gap-2">
-              <Layers className="w-4 h-4 text-primary" /> {title} — Carro #{activeCarTab}
-            </h3>
-            <p className="text-xs font-mono text-muted-foreground mt-0.5">{description}</p>
-          </div>
-          <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-secondary text-secondary-foreground border border-border/40 w-fit">
-            Cota Física: {parts.length} peças
+      <section
+        className="apx2car-panel apx2car-floor-panel space-y-4"
+        aria-labelledby={`apx2car-floor-${partType}-title`}
+      >
+        {/* Cabeçalho da seção da peça */}
+        <div className="apx2car-section-head">
+          <span id={`apx2car-floor-${partType}-title`} className="apx2car-section-title">
+            {title}
+          </span>
+          <span className="apx2car-card-sub">{description}</span>
+          <span className="apx2car-floor-count">
+            Pool físico: {parts.length} peça(s) · Carro #{activeCarTab}
           </span>
         </div>
 
-        {/* 1. PEÇA INSTALADA NO CHASSI */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs font-mono">
-            <span className="text-[11px] font-bold text-muted-foreground uppercase flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Peça Instalada no Chassi
-            </span>
-            {installedPart && (
-              <span className="text-[10px] text-muted-foreground">Nível {installedPart.level}</span>
-            )}
-          </div>
-
+        {/* BLOCO 1 — Componente instalado no chassi (destaque) */}
+        <div className="apx2car-floor-block">
+          <span className="apx2car-floor-block-label">Componente Instalado no Chassi</span>
           {installedPart ? (
-            <div className="rounded-xl border border-emerald-500/60 bg-gradient-to-b from-emerald-500/10 via-card/60 to-card/90 p-4 shadow-lg shadow-emerald-500/5 ring-1 ring-emerald-500/30 space-y-3 relative overflow-hidden">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[11px] font-mono font-black px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 flex items-center gap-1 shadow-sm shadow-emerald-500/20">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
-                      INSTALADO NO CHASSI #{activeCarTab}
-                    </span>
-                    <span className="text-[11px] font-mono font-bold text-foreground">
-                      {installedPart.component_name}
-                    </span>
-                  </div>
-                  <p className="text-[11px] font-mono text-muted-foreground mt-1 truncate">
-                    Serial: {installedPart.physical_serial || '—'}
-                  </p>
-                </div>
-
-                <div className="text-right sm:shrink-0">
-                  <span className="text-[10px] font-mono uppercase text-muted-foreground block">
-                    Condição
-                  </span>
-                  <span
-                    className={`text-xl font-black font-mono tracking-tight ${
-                      installedPart.condition_pct > 70
-                        ? 'text-emerald-400'
-                        : installedPart.condition_pct > 40
-                          ? 'text-amber-400'
-                          : 'text-rose-400'
-                    }`}
-                  >
-                    {installedPart.condition_pct}%
-                  </span>
-                </div>
-              </div>
-
-              {/* Barra de integridade */}
-              <div className="w-full h-2 rounded-full bg-secondary overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-500 ${
-                    installedPart.condition_pct > 70
-                      ? 'bg-emerald-500'
-                      : installedPart.condition_pct > 40
-                        ? 'bg-amber-500'
-                        : 'bg-rose-500'
-                  }`}
-                  style={{ width: `${Math.max(0, Math.min(100, installedPart.condition_pct))}%` }}
+            <article className="apx2car-floor-installed">
+              <div className="apx2car-floor-media">
+                <img
+                  src={COMPONENT_IMAGES[partType]}
+                  alt={`Imagem técnica do ${title.toLowerCase()}`}
+                  loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none'
+                  }}
                 />
+                <span className="apx2car-floor-badge-installed">INSTALADO</span>
               </div>
-
-              {/* Métricas e Botões da peça instalada */}
-              <div className="pt-2 border-t border-border/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-mono">
-                <div className="flex items-center gap-4 text-muted-foreground">
-                  <span>
-                    Rodagem:{' '}
-                    <strong className="text-foreground">
-                      {(installedPart.mileage_km || 0).toLocaleString('pt-BR')} km
-                    </strong>
-                  </span>
-                  <span>•</span>
-                  <span>
-                    Desgaste:{' '}
-                    <strong className="text-foreground">
-                      {Math.max(0, Math.round((100 - installedPart.condition_pct) * 10) / 10)}%
-                    </strong>
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
+              <div className="apx2car-floor-info">
+                <h4 className="apx2car-floor-name">{installedPart.component_name}</h4>
+                <p className="apx2car-pu-serial">
+                  Serial: {installedPart.physical_serial || '—'} · Nível {installedPart.level}
+                </p>
+                {renderMeter(installedPart.condition_pct)}
+                <dl className="apx2car-floor-stats">
+                  <div className="apx2car-floor-stat">
+                    <dt>Rodagem acumulada</dt>
+                    <dd>{(installedPart.mileage_km || 0).toLocaleString('pt-BR')} km</dd>
+                  </div>
+                  <div className="apx2car-floor-stat">
+                    <dt>Desgaste</dt>
+                    <dd>
+                      -{Math.max(0, Math.round((100 - installedPart.condition_pct) * 10) / 10)}%
+                    </dd>
+                  </div>
+                  <div className="apx2car-floor-stat">
+                    <dt>Estado operacional</dt>
+                    <dd>{operationalLabel(installedPart)}</dd>
+                  </div>
+                </dl>
+                <div className="apx2car-floor-actions">
                   {onViewHistory && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 text-xs font-mono text-primary hover:text-primary hover:bg-primary/10 px-2"
+                    <button
+                      type="button"
+                      className="apx2car-pu-btn ghost"
                       onClick={() => onViewHistory(installedPart)}
                     >
-                      <History className="w-3.5 h-3.5 mr-1" /> Telemetria
-                    </Button>
+                      <History className="apx2car-pu-icon-inline" aria-hidden="true" />
+                      Histórico
+                    </button>
                   )}
                   {!readOnly && onRepairComponent && (
-                    <Button
-                      size="sm"
-                      variant={installedPart.condition_pct < 60 ? 'default' : 'outline'}
-                      className="h-7 text-xs font-mono"
+                    <button
+                      type="button"
+                      className="apx2car-pu-btn ghost"
                       disabled={
                         installedPart.condition_pct >= 99 || repairingId === installedPart.id
                       }
                       onClick={() => onRepairComponent(installedPart)}
                     >
+                      <Wrench className="apx2car-pu-icon-inline" aria-hidden="true" />
                       {repairingId === installedPart.id ? 'Revisando...' : 'Revisar Peça'}
-                    </Button>
+                    </button>
                   )}
                 </div>
               </div>
-            </div>
+            </article>
           ) : (
-            <div className="p-4 rounded-xl border border-dashed border-rose-500/40 bg-rose-500/10 text-xs font-mono text-rose-300 text-center">
-              Nenhuma unidade de {title.toLowerCase()} instalada no Carro #{activeCarTab}. Selecione
-              uma peça do estoque abaixo.
-            </div>
+            <p className="apx2car-empty">
+              Nenhuma unidade de {title.toLowerCase()} instalada no Carro #{activeCarTab} —
+              selecione uma peça do banco de reservas abaixo.
+            </p>
           )}
         </div>
 
-        {/* 2. PEÇAS DISPONÍVEIS NO ESTOQUE */}
-        <div className="space-y-2 pt-2">
-          <div className="flex items-center justify-between text-xs font-mono">
-            <span className="text-[11px] font-bold text-muted-foreground uppercase flex items-center gap-1.5">
-              <Boxes className="w-3.5 h-3.5 text-primary" /> Unidades Sobressalentes no Estoque (
-              {benchParts.length})
-            </span>
-            <span className="text-[10px] text-muted-foreground">
-              Banco de Reservas C{activeCarTab}
-            </span>
-          </div>
-
+        {/* BLOCO 2 — Banco de componentes de reserva */}
+        <div className="apx2car-floor-block">
+          <span className="apx2car-floor-block-label">Banco de Reservas ({benchParts.length})</span>
           {benchParts.length === 0 ? (
-            <div className="p-4 rounded-xl border border-dashed border-border/40 text-xs font-mono text-muted-foreground text-center">
+            <p className="apx2car-empty">
               Nenhuma peça sobressalente de {title.toLowerCase()} no estoque para o Carro #
               {activeCarTab}.
-            </div>
+            </p>
           ) : (
-            <div className="grid grid-cols-1 gap-3">
+            <div className="apx2car-floor-grid">
               {benchParts.map((benchPart) => {
                 const condition = benchPart.condition_pct ?? 100
                 const wear = Math.max(0, Math.round((100 - condition) * 10) / 10)
-                const mileage = benchPart.mileage_km || 0
+                const tone = conditionTone(condition)
 
-                // Validação de regras e motivo de bloqueio
+                // Validação de regras e motivo de bloqueio (mecânica preservada)
                 const isInstalledOnOtherCar = components.some(
                   (c) => c.id === benchPart.id && c.is_installed && c.car_index === otherCarIndex,
                 )
@@ -328,120 +318,67 @@ export function FloorDiffuserPanel({
                 const isEligible = !benchPart.is_installed && !ineligibleReason
 
                 return (
-                  <div
-                    key={benchPart.id}
-                    className="rounded-xl border border-border/50 bg-card/60 p-4 backdrop-blur space-y-3 transition-all hover:border-border/80"
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-md border bg-secondary text-secondary-foreground border-border/40 font-bold">
-                            RESERVA NO ESTOQUE
-                          </span>
-                          <span className="text-xs font-mono font-bold text-foreground">
-                            {benchPart.component_name}
-                          </span>
-                        </div>
-                        <p className="text-[11px] font-mono text-muted-foreground mt-1 truncate">
-                          Serial: {benchPart.physical_serial || '—'}
-                        </p>
-                      </div>
-
-                      <div className="text-right sm:shrink-0">
-                        <span className="text-[10px] font-mono uppercase text-muted-foreground block">
-                          Condição
-                        </span>
-                        <span
-                          className={`text-lg font-black font-mono tracking-tight ${
-                            condition > 70
-                              ? 'text-emerald-400'
-                              : condition > 40
-                                ? 'text-amber-400'
-                                : 'text-rose-400'
-                          }`}
+                  <div key={benchPart.id} className="apx2car-pu-card">
+                    <span className="apx2car-pu-card-label">Reserva no Estoque</span>
+                    <div className="apx2car-pu-card-head">
+                      <span className="apx2car-pu-id">{benchPart.component_name}</span>
+                      <span className={`apx2car-pu-cond ${tone}`}>{condition}%</span>
+                    </div>
+                    <p className="apx2car-pu-serial">
+                      Serial: {benchPart.physical_serial || '—'} · Nível {benchPart.level}
+                    </p>
+                    {renderMeter(condition)}
+                    <p className="apx2car-floor-availability">
+                      {isEligible
+                        ? `Disponível · Rodagem ${(benchPart.mileage_km || 0).toLocaleString('pt-BR')} km · Desgaste -${wear}%`
+                        : `Indisponível: ${ineligibleReason} · Rodagem ${(benchPart.mileage_km || 0).toLocaleString('pt-BR')} km`}
+                    </p>
+                    <div className="apx2car-floor-actions">
+                      {onViewHistory && (
+                        <button
+                          type="button"
+                          className="apx2car-pu-btn ghost"
+                          onClick={() => onViewHistory(benchPart)}
                         >
-                          {condition}%
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Barra de integridade */}
-                    <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden">
-                      <div
-                        className={`h-full transition-all duration-500 ${
-                          condition > 70
-                            ? 'bg-emerald-500'
-                            : condition > 40
-                              ? 'bg-amber-500'
-                              : 'bg-rose-500'
-                        }`}
-                        style={{ width: `${Math.max(0, Math.min(100, condition))}%` }}
-                      />
-                    </div>
-
-                    {/* Detalhes e Ações */}
-                    <div className="pt-2 border-t border-border/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-mono">
-                      <div className="flex items-center gap-3 text-muted-foreground">
-                        <span>
-                          Rodagem: <strong className="text-foreground">{mileage} km</strong>
-                        </span>
-                        <span>•</span>
-                        <span>
-                          Desgaste: <strong className="text-foreground">-{wear}%</strong>
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {onViewHistory && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 text-xs font-mono text-primary hover:text-primary hover:bg-primary/10 px-2"
-                            onClick={() => onViewHistory(benchPart)}
+                          <History className="apx2car-pu-icon-inline" aria-hidden="true" />
+                          Histórico
+                        </button>
+                      )}
+                      {!readOnly && onRepairComponent && (
+                        <button
+                          type="button"
+                          className="apx2car-pu-btn ghost"
+                          disabled={benchPart.condition_pct >= 99 || repairingId === benchPart.id}
+                          onClick={() => onRepairComponent(benchPart)}
+                        >
+                          <Wrench className="apx2car-pu-icon-inline" aria-hidden="true" />
+                          {repairingId === benchPart.id ? 'Revisando...' : 'Revisar'}
+                        </button>
+                      )}
+                      {!readOnly ? (
+                        isEligible ? (
+                          <button
+                            type="button"
+                            className="apx2car-pu-btn primary"
+                            onClick={() => handleOpenSubstitutionDialog(benchPart, installedPart)}
                           >
-                            <History className="w-3.5 h-3.5 mr-1" /> Telemetria
-                          </Button>
-                        )}
-                        {!readOnly && onRepairComponent && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs font-mono"
-                            disabled={benchPart.condition_pct >= 99 || repairingId === benchPart.id}
-                            onClick={() => onRepairComponent(benchPart)}
-                          >
-                            {repairingId === benchPart.id ? 'Revisando...' : 'Revisar'}
-                          </Button>
-                        )}
-
-                        {/* Botão Principal de Instalação (oculto em modo somente leitura) */}
-                        {!readOnly ? (
-                          isEligible ? (
-                            <Button
-                              size="sm"
-                              className="h-7 text-xs font-mono font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm"
-                              onClick={() => handleOpenSubstitutionDialog(benchPart, installedPart)}
-                            >
-                              <Wrench className="w-3.5 h-3.5 mr-1.5" /> INSTALAR PEÇA
-                            </Button>
-                          ) : (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled
-                              className="h-7 text-xs font-mono opacity-60 cursor-not-allowed border-border/50 text-muted-foreground"
-                              title={ineligibleReason || 'Peça indisponível para instalação'}
-                            >
-                              <Lock className="w-3.5 h-3.5 mr-1.5 text-muted-foreground" />
-                              {ineligibleReason || 'Instalação Bloqueada'}
-                            </Button>
-                          )
+                            <Wrench className="apx2car-pu-icon-inline" aria-hidden="true" />
+                            Substituir
+                          </button>
                         ) : (
-                          <span className="text-[10px] font-mono text-muted-foreground py-1 px-2 bg-secondary/30 rounded border border-border/30">
-                            Reserva (Consulta)
-                          </span>
-                        )}
-                      </div>
+                          <button
+                            type="button"
+                            className="apx2car-pu-btn ghost"
+                            disabled
+                            title={ineligibleReason || 'Peça indisponível para instalação'}
+                          >
+                            <Lock className="apx2car-pu-icon-inline" aria-hidden="true" />
+                            {ineligibleReason || 'Bloqueada'}
+                          </button>
+                        )
+                      ) : (
+                        <span className="apx2car-floor-readonly-tag">Reserva (Consulta)</span>
+                      )}
                     </div>
                   </div>
                 )
@@ -449,53 +386,30 @@ export function FloorDiffuserPanel({
             </div>
           )}
         </div>
-      </div>
+      </section>
     )
   }
 
   return (
     <div className="space-y-6">
-      {/* Cabeçalho do Painel Assoalho & Difusor */}
-      <div className="rounded-2xl border border-border/50 bg-card/60 p-6 backdrop-blur space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <img
-              src={assetsResolver.driver(currentDriverId)}
-              alt={driverName}
-              className="w-12 h-12 rounded-xl object-cover border border-border/50 bg-black/40 shadow-md"
-              onError={(e) => {
-                e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
-              }}
-            />
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-primary/20 text-primary border border-primary/30">
-                  Carro #{activeCarTab} · Aerodinâmica de Efeito Solo
-                </span>
-                <span className="text-xs font-mono text-muted-foreground">
-                  Piloto Titular: <strong>{driverName}</strong>
-                </span>
-              </div>
-              <h2 className="text-xl font-extrabold tracking-tight mt-1 text-foreground">
-                Assoalho & Difusor — Gestão de Inventário Físico
-              </h2>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {(isParcFerme || isSessionInProgress) && (
-              <span className="text-xs font-mono px-3 py-1.5 rounded-xl bg-amber-500/10 text-amber-300 border border-amber-500/30 flex items-center gap-1.5">
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
-                {isSessionInProgress ? 'Sessão em Andamento' : 'Parque Fechado (FIA)'}
-              </span>
-            )}
-            <span className="text-xs font-mono px-3 py-1 rounded-lg bg-background/60 border border-border/40 text-muted-foreground">
-              Temporada: <strong className="text-foreground">{seasonYear}</strong>
-            </span>
-          </div>
+      {/* Cabeçalho do painel Assoalho & Difusor */}
+      <div className="apx2car-panel apx2car-floor-header space-y-2">
+        <div className="apx2car-section-head">
+          <span className="apx2car-section-title">Assoalho &amp; Difusor</span>
+          <span className="apx2car-card-sub">
+            Carro #{activeCarTab} · {driverName} — gestão de inventário físico de efeito solo
+          </span>
         </div>
-
-        <p className="text-xs font-mono text-muted-foreground">
+        <div className="apx2car-floor-flags">
+          {(isParcFerme || isSessionInProgress) && (
+            <span className="apx2car-floor-flag">
+              <ShieldAlert className="apx2car-pu-icon-inline" aria-hidden="true" />
+              {isSessionInProgress ? 'Sessão em Andamento' : 'Parque Fechado (FIA)'}
+            </span>
+          )}
+          <span className="apx2car-floor-flag neutral">Temporada: {seasonYear}</span>
+        </div>
+        <p className="apx2car-card-sub">
           Substituição operacional de peças de efeito solo da garagem. A troca preserva
           integralmente condição, quilometragem e histórico de instalação de ambas as unidades, sem
           criação de peças extras ou recuperação artificial de integridade.
@@ -503,12 +417,12 @@ export function FloorDiffuserPanel({
       </div>
 
       {/* Grid com as duas seções: Assoalho e Difusor */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {renderComponentSection('floor')}
-        {renderComponentSection('diffuser')}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        {renderPartSection('floor')}
+        {renderPartSection('diffuser')}
       </div>
 
-      {/* Dialog Canônico de Confirmação de Substituição de Peça Física */}
+      {/* Dialog Canônico de Confirmação de Substituição de Peça Física (mecânica preservada) */}
       <Dialog
         open={!!pendingSubstitution}
         onOpenChange={(open) => !open && !submitting && setPendingSubstitution(null)}
@@ -527,7 +441,7 @@ export function FloorDiffuserPanel({
 
           {pendingSubstitution && (
             <div className="space-y-4 py-2 text-xs font-mono">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Peça Atual Instalada */}
                 <div className="rounded-xl border border-border/40 bg-background/50 p-3 space-y-2">
                   <span className="text-[10px] uppercase font-bold text-muted-foreground block">
@@ -535,7 +449,7 @@ export function FloorDiffuserPanel({
                   </span>
                   {pendingSubstitution.currentInstalled ? (
                     <div>
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="font-extrabold text-foreground truncate">
                           {pendingSubstitution.currentInstalled.component_name}
                         </span>
@@ -578,7 +492,7 @@ export function FloorDiffuserPanel({
                     Nova Peça Selecionada
                   </span>
                   <div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="font-extrabold text-foreground truncate">
                         {pendingSubstitution.targetComp.component_name}
                       </span>
@@ -612,7 +526,7 @@ export function FloorDiffuserPanel({
               <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-emerald-300 space-y-1">
                 <div className="flex items-center justify-between font-bold text-xs">
                   <span className="flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <Layers className="w-4 h-4 text-emerald-400 shrink-0" />
                     Regulamento Técnico: Substituição Autorizada
                   </span>
                   <span className="font-mono text-amber-300 font-extrabold text-[11px]">

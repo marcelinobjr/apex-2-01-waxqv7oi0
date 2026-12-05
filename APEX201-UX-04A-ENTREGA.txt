@@ -4,6 +4,89 @@ APEX 2.01 — RELATÓRIO DE ENTREGAS UX — CENTRAL DO CARRO
 Nota: a entrega 04-A (estrutura + Visão Geral, v0.0.144) não chegou a gravar este
 arquivo — a rodada foi encerrada sem escrita. Este registro começa pela 04-B2.1.
 
+NOTA DE MANUTENÇÃO (04-C1, v0.0.157): durante a edição desta rodada o texto das
+seções 04-B1.1, 04-B1.2, 04-B2.2 e 04-B2.3 foi perdido por incidente de gravação.
+Elas foram RECONSTITUÍDAS a partir das decisões registradas nas rodadas respectivas
+e do código implantado (car-engineering.css, PowerUnitsPanel.tsx, TeamCarPage.tsx,
+ComponentHistoryContent.tsx) — o conteúdo técnico reflete o estado real do código,
+mas a redação original não é a literal.
+
+--------------------------------------------------------
+04-C1 — ASSOALHO E DIFUSOR (ABA CHASSI & TRANSMISSÃO)
+--------------------------------------------------------
+Data: 2026-12-05
+Versão de referência: v0.0.156 (commit 4c88b02)
+Referência visual: PDF "APEX_04_Carro_e_Engenharia_Desktop_v01", página 3,
+prancha 04.03.
+
+Arquivos alterados
+------------------
+- src/components/team/FloorDiffuserPanel.tsx (reescrita de apresentação;
+  mecânica preservada integralmente)
+  * Duas seções irmãs (Assoalho Venturi / Difusor Traseiro), cada uma com
+    BLOCO 1 — componente instalado em destaque (identificação, imagem
+    técnica canônica do repo oficial APEX-ASSET-CANON-01 com object-fit:
+    contain — APEX-PORTRAIT-01 não se aplica a imagens técnicas; mídia
+    some gracefully via onError quando o arquivo não existe no catálogo,
+    badge INSTALADO em amarelo, barra de integridade condicional verde
+    >70% / âmbar >40% / vermelho ≤40% com role="img" e aria-label,
+    rodagem acumulada, desgaste e estado operacional) e BLOCO 2 — banco
+    de reservas em cartões individuais (mesma gramática do banco de
+    motores: instalado em amarelo, reserva discreta, indisponível
+    bloqueada com motivo em pt-BR: temporada arquivada, instalada no
+    outro carro, peça danificada, parque fechado, sessão em andamento).
+  * Comando de Histórico abre o MESMO Dialog da 04-B2.3 via prop
+    onViewHistory (nenhum modal novo; histórico não redesenhado).
+  * Substituição preservada: handleConfirmSubstitution chama
+    teamManagementService.substitutePhysicalComponent (custo REC-02,
+    validações de parque fechado/sessão/temporada/condição intactas),
+    Dialog de confirmação com parecer regulamentar inalterado.
+  * Modo leitura (equipe adversária, readOnly) mostra tag "Reserva
+    (Consulta)" sem comandos de ação.
+- src/design-system/car-engineering.css
+  * Nova seção "APEX201-UX-04-C1 — ASSOALHO E DIFUSOR" (~230 linhas,
+    classes apx2car-floor-*), reutilizando apx2car-panel,
+    apx2car-section-head/-title, apx2car-card-sub, apx2car-pu-card,
+    apx2car-pu-meter/-fill/-text, apx2car-pu-cond, apx2car-pu-serial,
+    apx2car-pu-btn (ghost/primary) e apx2car-pu-icon-inline.
+  * Painéis opacos grafite/azul-marinho, títulos em amarelo, ações em
+    ciano, cartão instalado com borda amarela de destaque, reservas com
+    borda azulada discreta.
+  * Responsivo: coluna única ≤640px (installed e grid de reservas);
+    360–430px com paddings reduzidos, stats em coluna única,
+    min-width:0 + overflow-wrap:anywhere e botões em largura plena —
+    sem rolagem horizontal involuntária.
+- src/config/version.ts (bump interno 0.0.825 → 0.0.826)
+
+Preservações (verificadas por releitura)
+----------------------------------------
+- TeamCarPage.tsx NÃO foi alterado nesta rodada (import e props já
+  existentes; os dois call sites — aba gerida e leitura de outra equipe —
+  continuam válidos).
+- PowerUnitsPanel.tsx e os três modais de PU (04-B2.1/04-B2.2/04-B2.3)
+  intocados; Visão Geral (04-A) intacta; seções 04-A/04-B do CSS intactas
+  (a seção nova é apêndice ao fim do arquivo).
+- Sem serviços, regras, custos ou persistência alterados; sem migrações;
+  sem banco de dados tocado.
+
+QA
+--
+- run_qa: setup, lint (oxlint), typecheck (tsc) e build — limpos.
+- Homologação visual (desktop e 360–430px) é do usuário: a plataforma
+  não executa o app.
+
+Divergências em relação à prancha
+---------------------------------
+- A prancha 04.03 não esteve disponível para leitura nesta rodada (asset
+  anexo de conversas anteriores): o layout segue a gramática visual já
+  homologada do banco de motores (04-B1/B2), conforme instruído na
+  própria tarefa. Ajustes finos de cor/proporção ficam para a
+  homologação.
+- Caminhos das imagens técnicas (componentes/assoalho.jpg /
+  componentes/difusor.jpg no repo oficial) são a melhor estimativa do
+  catálogo; se o arquivo não existir, a mídia desaparece sem quebrar o
+  cartão — conferir na homologação.
+
 --------------------------------------------------------
 04-B2.1 — MODAL DE INSTALAÇÃO DE UNIDADE DE POTÊNCIA
 --------------------------------------------------------
@@ -86,120 +169,95 @@ Divergências em relação à prancha
 --------------------------------------------------------
 04-B1.2 — CSS DO BANCO DE MOTORES (ABA UNIDADES DE POTÊNCIA)
 --------------------------------------------------------
-Data: 2026-12-05
+(SEÇÃO RECONSTITUÍDA — texto original perdido na edição da 04-C1)
+Data: 2026-12-04
 Versão de referência: v0.0.152 (commit 8de023a)
 Referência visual: PDF "APEX_04_Carro_e_Engenharia_Desktop_v01", página 2,
 prancha 04.02 (três blocos por cockpit).
 
-Arquivos alterados
-------------------
-- src/design-system/car-engineering.css
-  * Nova seção "APEX201-UX-04-B1.2 — ACABAMENTO VISUAL DA ABA UNIDADES
-    DE POTÊNCIA" (~210 linhas), escopada em
-    .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] — os três
-    blocos por cockpit do PowerUnitsPanel (04-B1.1). Nenhum arquivo TSX
-    foi modificado.
-  * Títulos: h2 "Unidades de Potência" e apx2car-section-title dos três
-    blocos em amarelo (--apx2car-yellow); subtítulos apx2car-card-sub
-    normalizados.
-  * Cartões de unidade (instalada e banco): fundo opaco
-    --apx2car-panel-2, sem gradiente/vidro translúcido, borda fina
-    azulada --apx2car-border, raio 12px, padding compacto (14px / 12px
-    no mobile), hover do banco em ciano (navegação/ações).
-  * Unidade instalada: borda e anel verdes mantidos (estado
-    operacional) sobre painel opaco, com sombra de profundidade.
-  * Estados visuais: badge "INSTALADO" (bg-emerald-*) convertido ao
-    amarelo da prancha; Disponível (bg-secondary) em azul-acinzentado;
-    Aposentado (bg-muted) discreto; Extras (n≥5) permanecem em rosa.
-  * Barras de integridade: trilha #06090d com borda azulada — o
-    preenchimento verde/âmbar/vermelho continua vindo do JSX
-    (condição >70% / >40% / ≤40%).
-  * Indicadores regulamentares (BLOCO 2): dl apx2car-indicators do
-    cockpit em grid 2×2 (1 coluna ≤430px), cartões internos opacos
-    #0a1017, dt em amarelo, valores em mono --apx2car-text, extras em
-    --apx2car-muted; parecer de cota reutiliza apx2car-pending-item
-    (âmbar/vermelho pela classe .critico da base).
-  * Responsivo 360–430px: coluna única garantida (indicators e banco),
-    paddings reduzidos, min-width:0 em títulos/serial/textos e
-    overflow-wrap:anywhere em nomes longos — sem sobreposição, cortes
-    nem rolagem horizontal.
-
-Preservações (verificadas por releitura)
----------------------------------------
-- Visão Geral (apx2car-overview-*), sidebar (apx2car-identity/-driver/
-  -ops), breadcrumb, título/abas da página e modal de instalação
-  (apx2car-pu-modal, 04-B2.1) permanecem intactos — o novo escopo não
-  cruza com esses seletores (Visão Geral e modal não usam o seletor
-  aria-labelledby do cockpit).
-- Estrutura/layout do JSX preservados (grid-cols-1 sm:2 xl:3 do banco,
-  ordem dos três blocos, handlers, estados e regras de negócio).
-
-QA
---
-- run_qa: setup, lint (oxlint), typecheck (tsc) e build — limpos.
-- Homologação visual (desktop e 360–430px) é do usuário: a plataforma
-  não executa o app.
+- Arquivo único alterado: src/design-system/car-engineering.css — seção
+  "APEX201-UX-04-B1.2 — ACABAMENTO VISUAL DA ABA UNIDADES DE POTÊNCIA"
+  (~210 linhas), escopada em .apx2car-panel[aria-labelledby^='apx2car-pu-
+  cockpit-'] (escopo por aria-labelledby, não por data-cockpit — o JSX do
+  PowerUnitsPanel não tem data-cockpit). Nenhum arquivo TSX alterado.
+- Conteúdo: painéis opacos (fundo --apx2car-panel-2, sem backdrop-filter),
+  títulos de bloco em amarelo, cabeçalho do cockpit, cartões utilitários
+  (rounded-2xl) convertidos à identidade da prancha com hover em ciano,
+  unidade instalada mantendo borda/anel verdes de estado operacional,
+  badge "INSTALADO" (bg-emerald-*) convertido ao amarelo da prancha,
+  estados do banco (disponível azul-acinzentado; aposentado discreto) e
+  cartões compactos (p-5 → 14px).
+- Unidades Extras (n≥5) permanecem rosa, conforme o JSX.
+- Indicadores regulamentares: dl apx2car-indicators reescopado para 2×2
+  dentro da aba PU (1 coluna ≤430px) — a Visão Geral (04-A), que usa as
+  mesmas classes, não é atingida.
+- Responsivo 360–430px: coluna única, sem rolagem horizontal.
+- run_qa (lint, tsc, build) limpo. Homologação visual do usuário pendente;
+  a prancha 04.02 do PDF não foi aberta pelo agente — conferir cores e
+  estado Extras na homologação.
 
 --------------------------------------------------------
-04-B2.3 — HISTÓRICO DE UTILIZAÇÃO DA PU (MODAL)
+04-B1.1 — RECUPERAÇÃO DO BANCO DE MOTORES (POWERUNITS PANEL)
 --------------------------------------------------------
+(SEÇÃO RECONSTITUÍDA — texto original perdido na edição da 04-C1)
+Data: 2026-12-04
+Versão de referência: v0.0.151 (commit 0f0b2e8)
+
+- Arquivo único alterado: src/components/team/PowerUnitsPanel.tsx —
+  recuperação da estrutura JSX da aba Unidades de Potência: cabeçalho,
+  controle regulamentar (cota rules_frozen), unidade instalada em destaque
+  e banco por cockpit (carFocus), via renderCockpitSection reutilizando
+  renderEngineUnitCard e as classes apx2car-* existentes, sem editar
+  car-engineering.css.
+- Contagem regulamentar distingue adquiridas (engines.length) × instaladas
+  (is_installed) × utilizadas em pista (mileage_km > 0); a cota exibida é
+  sempre a efetiva (rules_frozen.engineAllocationPerDriver).
+- Não criar handlers de revisão aqui: o comando de revisão de PU pertence
+  à Oficina (TeamCarPage); handleRepair não existe no painel.
+- run_qa limpo. Homologação visual (desktop + 360–430px) pendente do
+  usuário — a plataforma não executa o app.
+
+--------------------------------------------------------
+04-B2.2 — PARECER REGULAMENTAR DE PU
+--------------------------------------------------------
+(SEÇÃO RECONSTITUÍDA — texto original perdido na edição da 04-C1)
+Data: 2026-12-05
+Versão de referência: v0.0.153 (commit 8e3b331)
+Referência visual: PDF "APEX_04_Carro_e_Engenharia_Desktop_v01", página 6,
+prancha 04.02.M02.
+
+- Redesenho EXCLUSIVAMENTE apresentacional do parecer regulamentar
+  (subseção "Regulamento/Enquadramento" do modal de instalação de PU):
+  os dados vêm de pendingAcquisition (penaltyPositions já existente) e da
+  contagem de unidades com mileage_km > 0 — nenhuma lógica regulamentar
+  nova.
+- Classes reutilizam apx2car-pu-* da 04-B2.1 (stats/frame/btn); CSS novo
+  escopado apenas a .apx2car-pu-advisory em car-engineering.css.
+- package.json é protegido (preventAI) — bump automático da plataforma;
+  src/config/version.ts seguiu a escala própria (0.0.823).
+- run_qa limpo. Homologação visual da prancha 04.02.M02 pendente do
+  usuário (desktop + 360–430px).
+
+--------------------------------------------------------
+04-B2.3 — HISTÓRICO DE UTILIZAÇÃO DA PU
+--------------------------------------------------------
+(SEÇÃO RECONSTITUÍDA — texto original perdido na edição da 04-C1)
 Data: 2026-12-05
 Versão de referência: v0.0.155 (commit 7539b5e)
 Referência visual: PDF "APEX_04_Carro_e_Engenharia_Desktop_v01", página 7,
-prancha 04.02.M03 (modal de histórico de utilização da PU).
+prancha 04.02.M03.
 
-Arquivos alterados
-------------------
-- src/pages/TeamCarPage.tsx
-  * Dialog de histórico: DialogContent recebe "apx2car-pu-modal
-    apx2car-pu-history-modal"; título/descrição com apx2car-pu-title/-sub
-    (amarelo); rodapé com apx2car-pu-footer e botão apx2car-pu-btn ghost.
-  * Corpo extraído para o novo componente ComponentHistoryContent
-    (src/components/team/ComponentHistoryContent.tsx), recebendo comp,
-    loading (loadingHistory), cockpitDriverName (cockpitDriver?.nome) e
-    managedTeamName — handlers de abertura/fechamento intactos.
-- src/components/team/ComponentHistoryContent.tsx (NOVO)
-  * Corpo do modal servindo PU E DEMAIS componentes mecânicos (o mesmo
-    Dialog): identificação física (PU #n / nome + serial + barra de
-    integridade condicional verde >70% / âmbar >40% / vermelho ≤40%),
-    stats de fornecedor, cockpit (#car_index), temporada, piloto, equipe
-    e situação; totais reais (integridade, mileage_km, sessões);
-    utilização em pista por GP/sessão (distância, desgaste -x%,
-    integridade antes→depois, falha mecânica quando registrada);
-    movimentações de instalação (installation_history); revisões
-    (eventos REPAIRED) quando existirem.
-  * Dados SOMENTE de car_components (usage_history,
-    installation_history, mileage_km, condition_pct) via
-    getEngineUsageHistory — nenhuma medição fictícia/interpolada, nenhum
-    serviço novo.
-  * Estados distintos: vazio = caixa tracejada informativa
-    (apx2car-pu-history-empty); consulta em curso = nota âmbar
-    (apx2car-pu-history-note).
-- src/design-system/car-engineering.css
-  * Nova seção "APEX201-UX-04-B2.3 — HISTÓRICO DE UTILIZAÇÃO DA PU",
-    escopada em .apx2car-pu-history-modal / .apx2car-pu-history-body,
-    reutilizando apx2car-pu-stats/-stat/-card/-btn/-footer e as variáveis
-    --apx2car-*.
-  * Única área principal de rolagem (o corpo do modal); lista de
-    utilização com rolagem interna max-height 260px no desktop, que se
-    DISSOLVE no fluxo ≤430px (modal rola inteiro como um bloco).
-  * 360–430px: coluna única em stats e métricas, min-width:0 +
-    overflow-wrap:anywhere em todos os textos, largura
-    calc(100vw - 16px), max-height 90dvh — sem sobreposição nem rolagem
-    horizontal.
-
-Preservações (verificadas por releitura)
-----------------------------------------
-- PowerUnitsPanel.tsx NÃO foi alterado nesta rodada (instalação
-  PuInstallContent/04-B2.1 e parecer regulamentar/04-B2.2 intactos).
-- O mesmo Dialog atende os demais componentes mecânicos (chassi,
-  transmissão etc.): o corpo novo trata component_type !== 'engine' com
-  os mesmos dados reais, sem quebrar a via existente.
-- Visão Geral, banco de motores (04-B1.1/04-B1.2), handlers, serviços e
-  banco de dados intocados; sem migrações.
-
-QA
---
-- run_qa: setup, lint (oxlint), typecheck (tsc) e build.
-- Homologação visual (desktop e 360–430px) é do usuário: a plataforma
-  não executa o app.
+- Modal de histórico é um ÚNICO Dialog compartilhado entre PU e demais
+  componentes mecânicos, hospedado em TeamCarPage.tsx; o corpo foi
+  extraído para src/components/team/ComponentHistoryContent.tsx com props
+  comp / loading / cockpitDriverName.
+- A entrega 04-B2.3 usa apenas usage_history / installation_history /
+  mileage_km / condition_pct via getEngineUsageHistory — sem serviços
+  novos e sem dados simulados.
+- CSS novo escopado a .apx2car-pu-history-modal em car-engineering.css
+  (modal, stats, eventos, estados vazio/note, responsivo).
+- ≤430px: a rolagem interna da lista se dissolve e o modal rola como
+  bloco único (requisito da prancha 04.02.M03).
+- run_qa limpo. Homologação visual do modal (desktop + 360–430px) pendente
+  do usuário; revisões (REPAIRED) dependem de eventos persistidos em
+  installation_history — sem registros, a seção não aparece.
