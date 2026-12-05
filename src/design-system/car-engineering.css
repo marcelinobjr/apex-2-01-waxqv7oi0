@@ -2716,3 +2716,269 @@
     gap: 8px;
   }
 }
+
+/* ======================================================================
+   APEX 2.01 — Etapa A (prancha 04.03-R): cartões padronizados dos 8
+   componentes de Chassi & Transmissão (.apx2car-r-*). Apêndice escopado —
+   não toca regras dos modos ativos anteriores.
+   ====================================================================== */
+
+.apx2car-r-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.apx2car-r-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  background: rgb(13 17 23 / 0.92);
+  color: #e8edf2;
+}
+
+.apx2car-r-card.empty {
+  padding: 16px;
+  gap: 8px;
+}
+
+.apx2car-r-media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: hsl(var(--ds-bg, 220 15% 8%));
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.apx2car-r-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.apx2car-r-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--apx2car-yellow, #ffd84d);
+  background: rgb(6 9 13 / 0.85);
+  border: 1px solid rgb(255 216 77 / 0.4);
+}
+
+.apx2car-r-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  flex: 1;
+}
+
+.apx2car-r-title {
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: var(--apx2car-yellow, #ffd84d);
+  margin: 0;
+}
+
+.apx2car-r-desc {
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: rgb(232 237 242 / 0.86);
+  margin: 0;
+}
+
+.apx2car-r-influence {
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: rgb(232 237 242 / 0.66);
+  margin: 0;
+}
+
+.apx2car-r-influence strong {
+  color: var(--apx2car-cyan, #35d6f5);
+  font-weight: 700;
+}
+
+/* Integridade condicional (verde/âmbar/vermelho) */
+.apx2car-r-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.apx2car-r-meter-track {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+  overflow: hidden;
+}
+
+.apx2car-r-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apx2car-r-meter-fill {
+    transition: none;
+  }
+}
+
+.apx2car-r-meter-fill.green {
+  background: #35d07f;
+}
+
+.apx2car-r-meter-fill.amber {
+  background: #ffb020;
+}
+
+.apx2car-r-meter-fill.red {
+  background: #ff4d5e;
+}
+
+.apx2car-r-meter-text {
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: rgb(232 237 242 / 0.78);
+}
+
+/* Estatísticas (km, versão, reservas, estado, fabricação) */
+.apx2car-r-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid rgb(255 255 255 / 0.07);
+}
+
+.apx2car-r-stat {
+  min-width: 0;
+}
+
+.apx2car-r-stat.wide {
+  grid-column: 1 / -1;
+}
+
+.apx2car-r-stat dt {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgb(232 237 242 / 0.5);
+}
+
+.apx2car-r-stat dd {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #e8edf2;
+  overflow-wrap: anywhere;
+}
+
+.apx2car-r-stat-note {
+  display: block;
+  font-size: 0.62rem;
+  font-weight: 500;
+  color: rgb(232 237 242 / 0.55);
+}
+
+.apx2car-r-empty-note {
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: rgb(232 237 242 / 0.55);
+  margin: 0;
+}
+
+/* Comandos: Gerenciar em ciano; Revisar/Histórico ghost */
+.apx2car-r-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+.apx2car-r-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition:
+    filter 0.15s ease,
+    background 0.15s ease;
+}
+
+.apx2car-r-btn:focus-visible {
+  outline: 2px solid var(--apx2car-cyan, #35d6f5);
+  outline-offset: 2px;
+}
+
+.apx2car-r-btn.manage {
+  background: var(--apx2car-cyan, #35d6f5);
+  color: #06090d;
+}
+
+.apx2car-r-btn.ghost {
+  background: transparent;
+  border-color: rgb(53 214 245 / 0.4);
+  color: var(--apx2car-cyan, #35d6f5);
+}
+
+.apx2car-r-btn.ghost:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.apx2car-r-btn:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.apx2car-r-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.apx2car-r-readonly {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #ffb020;
+  letter-spacing: 0.04em;
+}
+
+/* 360–430px: cartão em coluna única, sem sobreposição/rolagem lateral */
+@media (max-width: 430px) {
+  .apx2car-r-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .apx2car-r-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .apx2car-r-actions {
+    flex-wrap: wrap;
+  }
+}

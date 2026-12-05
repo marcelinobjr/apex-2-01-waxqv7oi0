@@ -42,3 +42,34 @@ export const COMPONENT_EXPENSE_ACTION_TYPES = {
   FLOOR_DIFFUSER_REPLACEMENT: 'CAR_COMPONENT_REPLACEMENT',
   EXTRA_POWER_UNIT: 'EXTRA_POWER_UNIT',
 } as const
+
+/**
+ * APEX 2.01 — Etapa A (prancha 04.03-R): custos de FABRICAÇÃO canônicos e
+ * aprovados dos 8 componentes de chassi & transmissão. Valor NOMINAL de
+ * referência para a futura fabricação (Etapa E) — NÃO é custo de revisão
+ * nem valor contábil, e não aciona nenhum comando operacional. Centralizado
+ * aqui para nunca dispersar valores na UI.
+ */
+export type ChassisComponentCostKey =
+  | 'floor'
+  | 'diffuser'
+  | 'brakes'
+  | 'front_wing'
+  | 'rear_wing'
+  | 'gearbox'
+  | 'sidepods'
+  | 'suspension'
+
+export const CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS: Record<
+  ChassisComponentCostKey,
+  number
+> = {
+  floor: 300_000,
+  diffuser: 300_000,
+  brakes: 100_000,
+  front_wing: 150_000,
+  rear_wing: 120_000,
+  gearbox: 450_000,
+  sidepods: 200_000,
+  suspension: 180_000,
+}
