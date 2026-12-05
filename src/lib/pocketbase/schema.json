@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T19:44:39.319Z",
+  "generatedAt": "2026-12-05T20:14:40.416Z",
   "collections": [
     {
       "name": "users",
@@ -4436,6 +4436,140 @@
         "CREATE UNIQUE INDEX idx_paddock_news_source ON paddock_news (career_id, source_key)",
         "CREATE INDEX idx_paddock_news_feed ON paddock_news (career_id, published_at DESC)",
         "CREATE INDEX idx_paddock_news_season ON paddock_news (career_id, season_year, category)"
+      ]
+    },
+    {
+      "name": "component_specifications",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "team_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "season_year",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "specification_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "component_type",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "component_label",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "version_number",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "version_label",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "origin_project_id",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "rd_projects"
+        },
+        {
+          "name": "predecessor_specification_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "target_attributes",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "technical_result",
+          "type": "json",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "release_state",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["LIBERADA", "AGUARDANDO_LIBERACAO", "NAO_LIBERADA"]
+        },
+        {
+          "name": "unit_fabrication_cost",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "origin_history",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_spec_origin_project ON component_specifications (origin_project_id) WHERE origin_project_id != ''",
+        "CREATE UNIQUE INDEX idx_spec_version_unique ON component_specifications (career_id, team_id, season_year, component_type, version_number) WHERE origin_project_id != ''",
+        "CREATE INDEX idx_spec_career ON component_specifications (career_id)",
+        "CREATE INDEX idx_spec_scope ON component_specifications (career_id, team_id, season_year, component_type)",
+        "CREATE INDEX idx_spec_key ON component_specifications (career_id, specification_id)"
       ]
     }
   ]
