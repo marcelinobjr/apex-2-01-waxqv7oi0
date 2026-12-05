@@ -2296,3 +2296,142 @@
     flex: 1 1 auto;
   }
 }
+
+/* ============================================================
+   APEX201-UX-04-C2 — DEMAIS COMPONENTES MECÂNICOS
+   (Prancha 04.03 — Asa dianteira, Asa traseira, Radiadores,
+   Suspensão, Freios, Câmbio)
+   Escopo: .apx2car-mech-* apenas; reutiliza a gramática 04-C1
+   (apx2car-pu-card/-meter/-btn/-cond/-serial/-icon-inline e
+   apx2car-floor-stats/-stat/-actions/-readonly-tag).
+   ============================================================ */
+
+.apx2car-mech-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.apx2car-mech-card {
+  gap: 8px;
+}
+
+.apx2car-mech-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Imagem técnica canônica (contain — APEX-PORTRAIT-01 não se aplica
+   a peças, mas evita distorção/corte igualmente) */
+.apx2car-mech-media {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  border: 1px solid var(--apx2car-border, #22354a);
+  background: var(--apx2car-panel, #0a1017);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.apx2car-mech-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.apx2car-mech-head-info {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.apx2car-mech-name {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--apx2car-yellow, #ffd23f);
+  overflow-wrap: anywhere;
+}
+
+.apx2car-mech-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.apx2car-mech-badge.installed {
+  color: var(--apx2car-green, #3ddc84);
+  border: 1px solid rgba(61, 220, 132, 0.45);
+  background: rgba(61, 220, 132, 0.08);
+}
+
+.apx2car-mech-badge.bench {
+  color: var(--apx2car-muted, #8ba3b8);
+  border: 1px solid rgba(139, 163, 184, 0.4);
+  background: rgba(139, 163, 184, 0.08);
+}
+
+/* Estatísticas: 2×2 no desktop (reaproveita apx2car-floor-stat) */
+.apx2car-mech-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.apx2car-mech-note {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(245, 166, 35, 0.4);
+  background: rgba(245, 166, 35, 0.07);
+  border-radius: 10px;
+  font-size: 0.66rem;
+  line-height: 1.5;
+  color: var(--apx2car-amber, #f5a623);
+}
+
+/* ---------- Responsivo 360–430px: coluna única ---------- */
+@media (max-width: 640px) {
+  .apx2car-mech-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 430px) {
+  .apx2car-mech-card {
+    padding: 12px;
+  }
+
+  .apx2car-mech-media {
+    width: 56px;
+    height: 56px;
+  }
+
+  .apx2car-mech-stats {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .apx2car-mech-card .apx2car-floor-actions .apx2car-pu-btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apx2car-mech-card .apx2car-pu-btn {
+    transition: none;
+  }
+}

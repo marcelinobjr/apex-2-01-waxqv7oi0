@@ -63,6 +63,46 @@ import {
   summarizePUUsage,
 } from '@/components/team/ComponentHistoryContent'
 
+/**
+ * APEX201-UX-04-C2: imagens técnicas canônicas dos componentes mecânicos.
+ * Usar SOMENTE caminhos efetivamente confirmados no repo de assets
+ * (github.com/marcelinobjr/apex-2-01-waxqv7oi0 — verificado em
+ * https://github.com/marcelinobjr/apex-2-01-waxqv7oi0/tree/main/estruturas):
+ * estruturas/Asa_Dianteira.jpg, estruturas/Asa_Traseira.jpg e
+ * estruturas/suspensão.jpg. Radiadores, Freios e Câmbio NÃO têm imagem
+ * confirmada no catálogo — o cartão fica sem mídia (sem placeholder).
+ */
+const COMPONENT_IMAGE_BASE =
+  'https://raw.githubusercontent.com/marcelinobjr/apex-2-01-waxqv7oi0/main'
+const MECH_COMPONENT_IMAGES: Partial<Record<ComponentType, string>> = {
+  front_wing: `${COMPONENT_IMAGE_BASE}/estruturas/Asa_Dianteira.jpg`,
+  rear_wing: `${COMPONENT_IMAGE_BASE}/estruturas/Asa_Traseira.jpg`,
+  suspension: `${COMPONENT_IMAGE_BASE}/estruturas/suspens%C3%A3o.jpg`,
+}
+
+// Rótulos operacionais (pt-BR) do estado persistido — sem regra nova.
+function mechanicalOperationalLabel(comp: CarComponentRecord): string {
+  switch (comp.status) {
+    case 'ACTIVE_INSTALLED':
+      return 'Operacional'
+    case 'AVAILABLE_BENCH':
+      return 'Em banco'
+    case 'MAINTENANCE':
+      return 'Em manutenção'
+    case 'RETIRED':
+      return 'Aposentado'
+    default:
+      return comp.is_installed ? 'Operacional' : 'Em banco'
+  }
+}
+
+/** Verde ≥70, âmbar 40–69, vermelho <40 — mesma régua do banco de motores. */
+function conditionTone(condition: number): 'green' | 'amber' | 'red' {
+  if (condition >= 70) return 'green'
+  if (condition >= 40) return 'amber'
+  return 'red'
+}
+
 // APEX201-UX-04A: rótulos pt-BR dos componentes para a Visão Geral
 const COMPONENT_LABELS_PTBR: Partial<Record<ComponentType, string>> = {
   front_wing: 'Asa dianteira',
@@ -937,89 +977,131 @@ export function TeamCarPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {/* APEX201-UX-04-C2: grid redesignado (prancha 04.03) — mesma gramática
+                  do padrão 04-C1 (Assoalho & Difusor): cartões opacos e compactos,
+                  títulos amarelos, ações em ciano, barras de integridade condicionais. */}
+              <div className="apx2car-mech-grid">
                 {aeroAndChassis
                   .filter((c) => c.component_type !== 'floor' && c.component_type !== 'diffuser')
                   .map((comp) => {
+                    // Mesma fórmula de custo de revisão do handleRepair (INV-04) — sem nova lógica.
                     const repairCost = Math.round((100 - comp.condition_pct) * 15_000 + 150_000)
-                    const isWorn = comp.condition_pct < 60
+                    const condition = comp.condition_pct ?? 100
+                    const tone = conditionTone(condition)
+                    const wear = Math.max(0, Math.round((100 - condition) * 10) / 10)
+                    const isWorn = condition < 60
+                    const compImage = MECH_COMPONENT_IMAGES[comp.component_type]
+
                     return (
-                      <div
-                        key={comp.id}
-                        className="rounded-xl border border-border/50 bg-card/40 p-5 backdrop-blur flex flex-col justify-between space-y-4"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-mono uppercase px-2 py-0.5 rounded bg-secondary text-secondary-foreground">
-                              Nível {comp.level}
+                      <article key={comp.id} className="apx2car-pu-card apx2car-mech-card">
+                        <div className="apx2car-mech-head">
+                          {compImage ? (
+                            <span className="apx2car-mech-media">
+                              <img
+                                src={compImage}
+                                alt={`Imagem técnica de ${comp.component_name}`}
+                                loading="lazy"
+                                onError={(e) => {
+                                  // Mídia some gracefully quando o arquivo não existe no catálogo
+                                  e.currentTarget.style.display = 'none'
+                                }}
+                              />
                             </span>
-                            <span
-                              className={`text-xs font-mono font-bold ${
-                                comp.condition_pct > 70
-                                  ? 'text-emerald-400'
-                                  : comp.condition_pct > 40
-                                    ? 'text-amber-400'
-                                    : 'text-rose-400'
-                              }`}
-                            >
-                              {comp.condition_pct}% Integridade
-                            </span>
-                          </div>
-                          {/* CHASSIS-BREAKDOWN-01: badge de instalação para acabar com a impressão de peças duplicadas */}
-                          <div className="mt-2">
+                          ) : null}
+                          <div className="apx2car-mech-head-info">
+                            <h3 className="apx2car-mech-name">{comp.component_name}</h3>
+                            <p className="apx2car-pu-serial">
+                              Serial: {comp.physical_serial || '—'} · Nível {comp.level}
+                            </p>
                             {comp.is_installed ? (
-                              <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md inline-flex items-center gap-1 text-emerald-400 bg-emerald-500/10 border border-emerald-500/20">
-                                <CheckCircle2 className="w-3 h-3" /> Instalado neste Cockpit
+                              <span className="apx2car-mech-badge installed">
+                                <CheckCircle2
+                                  className="apx2car-pu-icon-inline"
+                                  aria-hidden="true"
+                                />
+                                Instalado no Cockpit #{activeCarTab}
                               </span>
                             ) : (
-                              <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md inline-flex items-center gap-1 text-amber-400 bg-amber-500/10 border border-amber-500/25">
-                                <Layers className="w-3 h-3" /> Reserva (banco)
+                              <span className="apx2car-mech-badge bench">
+                                <Layers className="apx2car-pu-icon-inline" aria-hidden="true" />
+                                Reserva (banco)
                               </span>
                             )}
                           </div>
-                          <h3 className="font-bold text-base mt-2">{comp.component_name}</h3>
-                          <div className="text-[11px] font-mono text-muted-foreground mt-1">
-                            Serial: {comp.physical_serial || '—'}
-                          </div>
-
-                          <div className="w-full h-2 rounded-full bg-secondary overflow-hidden mt-3">
-                            <div
-                              className={`h-full transition-all ${
-                                comp.condition_pct > 70
-                                  ? 'bg-emerald-500'
-                                  : comp.condition_pct > 40
-                                    ? 'bg-amber-500'
-                                    : 'bg-rose-500'
-                              }`}
-                              style={{ width: `${comp.condition_pct}%` }}
-                            />
-                          </div>
+                          <span className={`apx2car-pu-cond ${tone}`}>{condition}%</span>
                         </div>
 
-                        <div className="pt-3 border-t border-border/30 flex items-center justify-between">
-                          <span className="text-xs font-mono text-muted-foreground">
-                            Custo: ${(repairCost / 1_000).toFixed(0)}k
+                        {/* Barra de integridade condicional (verde/âmbar/vermelho) */}
+                        <div
+                          className="apx2car-pu-meter"
+                          role="img"
+                          aria-label={`Integridade: ${condition}%`}
+                        >
+                          <span className="apx2car-pu-meter-track">
+                            <span
+                              className={`apx2car-pu-meter-fill ${tone}`}
+                              style={{ width: `${Math.max(0, Math.min(100, condition))}%` }}
+                            />
                           </span>
-                          <div className="flex items-center gap-2">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-8 px-2 text-xs"
-                              onClick={() => handleOpenComponentHistory(comp)}
-                            >
-                              <History className="w-3.5 h-3.5" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant={isWorn ? 'default' : 'outline'}
+                          <span className="apx2car-pu-meter-text">Integridade {condition}%</span>
+                        </div>
+
+                        {/* Identificação física e estado operacional */}
+                        <dl className="apx2car-floor-stats apx2car-mech-stats">
+                          <div className="apx2car-floor-stat">
+                            <dt>Rodagem acumulada</dt>
+                            <dd>{(comp.mileage_km || 0).toLocaleString('pt-BR')} km</dd>
+                          </div>
+                          <div className="apx2car-floor-stat">
+                            <dt>Desgaste</dt>
+                            <dd>-{wear}%</dd>
+                          </div>
+                          <div className="apx2car-floor-stat">
+                            <dt>Estado operacional</dt>
+                            <dd>{mechanicalOperationalLabel(comp)}</dd>
+                          </div>
+                          <div className="apx2car-floor-stat">
+                            <dt>Custo de revisão</dt>
+                            <dd>${(repairCost / 1_000_000).toFixed(2)}M</dd>
+                          </div>
+                        </dl>
+
+                        {/* Ações: histórico + revisão/substituição (handlers existentes) */}
+                        <div className="apx2car-floor-actions">
+                          <button
+                            type="button"
+                            className="apx2car-pu-btn ghost"
+                            onClick={() => handleOpenComponentHistory(comp)}
+                          >
+                            <History className="apx2car-pu-icon-inline" aria-hidden="true" />
+                            Histórico
+                          </button>
+                          {!isHistoricYear ? (
+                            <button
+                              type="button"
+                              className="apx2car-pu-btn primary"
                               disabled={comp.condition_pct >= 99 || repairingId === comp.id}
                               onClick={() => handleRepair(comp)}
                             >
-                              {repairingId === comp.id ? 'Revisando...' : 'Revisar / Reparar'}
-                            </Button>
-                          </div>
+                              <Wrench className="apx2car-pu-icon-inline" aria-hidden="true" />
+                              {repairingId === comp.id
+                                ? 'Revisando...'
+                                : isWorn
+                                  ? 'Revisar / Substituir'
+                                  : 'Revisar Peça'}
+                            </button>
+                          ) : (
+                            <span className="apx2car-floor-readonly-tag">
+                              Temporada arquivada — somente leitura
+                            </span>
+                          )}
                         </div>
-                      </div>
+                        {isWorn && !isHistoricYear && (
+                          <p className="apx2car-mech-note">
+                            Integridade abaixo de 60% — programe revisão na oficina.
+                          </p>
+                        )}
+                      </article>
                     )
                   })}
               </div>
