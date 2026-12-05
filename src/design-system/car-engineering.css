@@ -1,3400 +1,489 @@
-/* ============================================================
-   APEX201-UX-04A — CARRO & ENGENHARIA (Prancha 04.01)
-   CSS escopado em .apx2car-* (página /equipe/carro).
-   Pranchas são referência de LAYOUT apenas: dados vêm da carreira
-   real (career/season/car_components). Imagens apenas do repo
-   canônico de assets (APEX-ASSET-CANON-01), via assetsResolver.
-   Paleta (mesma linguagem da Central da Equipe):
-   fundo grafite/azul-marinho, painéis opacos, bordas finas
-   azuladas, ciano = navegação/ações, amarelo = títulos,
-   verde/âmbar/vermelho = condições operacionais.
-   ============================================================ */
-
-.apx2car-page {
-  --apx2car-bg: #0b1118;
-  --apx2car-panel: #101a24;
-  --apx2car-panel-2: #0e1620;
-  --apx2car-border: #22354a;
-  --apx2car-text: #e8eef5;
-  --apx2car-muted: #8ba3b8;
-  --apx2car-cyan: #35d6f5;
-  --apx2car-yellow: #f2c94c;
-  --apx2car-green: #3ddc84;
-  --apx2car-amber: #f5a623;
-  --apx2car-red: #ff5c6c;
-  min-height: 100dvh;
-  padding: 20px 22px 48px;
-  background:
-    radial-gradient(1200px 500px at 80% -10%, #12202e 0%, transparent 60%), var(--apx2car-bg);
-  color: var(--apx2car-text);
-}
-
-.apx2car-shell {
-  max-width: 1280px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-
-/* ---------- Painel genérico ---------- */
-.apx2car-panel {
-  background: var(--apx2car-panel);
-  border: 1px solid var(--apx2car-border);
-  border-radius: 14px;
-  padding: 16px;
-  min-width: 0;
-}
-
-.apx2car-panel-title {
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--apx2car-yellow);
-}
-
-.apx2car-panel-sub {
-  margin-top: 4px;
-  font-size: 0.72rem;
-  color: var(--apx2car-muted);
-}
-
-/* ---------- Breadcrumb ---------- */
-.apx2car-breadcrumb {
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--apx2car-muted);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.apx2car-breadcrumb a {
-  color: var(--apx2car-cyan);
-  text-decoration: none;
-}
-
-.apx2car-breadcrumb a:hover,
-.apx2car-breadcrumb a:focus-visible {
-  text-decoration: underline;
-}
-
-.apx2car-breadcrumb .apx2car-crumb-current {
-  color: var(--apx2car-yellow);
-}
-
-/* ---------- Sidebar de contexto ---------- */
-.apx2car-sidebar {
-  position: sticky;
-  top: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-}
-
-.apx2car-identity {
-  position: relative;
-  overflow: hidden;
-  padding: 18px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.apx2car-identity::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 5px;
-  background: var(--apx2car-cyan);
-  opacity: 0.55;
-}
-
-.apx2car-emblem {
-  width: 64px;
-  height: 64px;
-  border-radius: 14px;
-  overflow: hidden;
-  border: 1px solid var(--apx2car-border);
-  background: #06090d;
-  flex: none;
-}
-
-.apx2car-emblem img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  padding: 4px;
-}
-
-.apx2car-identity-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.apx2car-team-name {
-  font-size: 1.25rem;
-  font-weight: 800;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-
-.apx2car-kicker {
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  color: var(--apx2car-yellow);
-}
-
-.apx2car-identity dl {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 0.78rem;
-}
-
-.apx2car-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.apx2car-row dt {
-  color: var(--apx2car-muted);
-  flex: none;
-}
-
-.apx2car-row dd {
-  margin: 0;
-  font-weight: 700;
-  text-align: right;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.apx2car-value-cyan {
-  color: var(--apx2car-cyan);
-}
-
-.apx2car-value-yellow {
-  color: var(--apx2car-yellow);
-}
-
-/* Piloto do cockpit consultado */
-.apx2car-driver {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
-  border: 1px solid var(--apx2car-border);
-  border-radius: 12px;
-  background: var(--apx2car-panel-2);
-  min-width: 0;
-}
-
-.apx2car-portrait {
-  width: 56px;
-  height: 56px;
-  border-radius: 10px;
-  overflow: hidden;
-  border: 1px solid var(--apx2car-border);
-  background: #06090d;
-  flex: none;
-}
-
-/* APEX-PORTRAIT-01: cover/center top; contain se cortar o rosto */
-.apx2car-portrait img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center top;
-}
-
-.apx2car-driver-name {
-  font-size: 0.92rem;
-  font-weight: 800;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-
-.apx2car-driver-meta {
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--apx2car-muted);
-  margin-top: 2px;
-}
-
-.apx2car-ovr {
-  margin-left: auto;
-  text-align: center;
-  flex: none;
-}
-
-.apx2car-ovr-num {
-  font-size: 1.15rem;
-  font-weight: 800;
-  color: var(--apx2car-yellow);
-  font-variant-numeric: tabular-nums;
-}
-
-.apx2car-ovr-label {
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  color: var(--apx2car-muted);
-}
-
-/* Estado operacional */
-.apx2car-ops {
-  border: 1px solid var(--apx2car-border);
-  border-radius: 12px;
-  background: var(--apx2car-panel-2);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.apx2car-ops-state {
-  font-size: 0.82rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.apx2car-ops-state.ok {
-  color: var(--apx2car-green);
-}
-.apx2car-ops-state.atencao {
-  color: var(--apx2car-amber);
-}
-.apx2car-ops-state.bloqueado {
-  color: var(--apx2car-red);
-}
-
-.apx2car-ops-note {
-  font-size: 0.7rem;
-  color: var(--apx2car-muted);
-  line-height: 1.45;
-}
-
-/* Botão voltar */
-.apx2car-back {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  padding: 11px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--apx2car-border);
-  background: var(--apx2car-panel-2);
-  color: var(--apx2car-cyan);
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  text-decoration: none;
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
-}
-
-.apx2car-back:hover,
-.apx2car-back:focus-visible {
-  border-color: var(--apx2car-cyan);
-  background: rgba(53, 214, 245, 0.08);
-  outline: none;
-}
-
-/* ---------- Área principal ---------- */
-.apx2car-main {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-}
-
-.apx2car-title {
-  font-size: 1.7rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--apx2car-yellow);
-  line-height: 1.1;
-}
-
-.apx2car-title-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-/* Controles: temporada + carros */
-.apx2car-controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 12px 16px;
-}
-
-.apx2car-season {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.72rem;
-  color: var(--apx2car-muted);
-  font-weight: 600;
-  flex-wrap: wrap;
-}
-
-.apx2car-season-btn {
-  padding: 6px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--apx2car-border);
-  background: var(--apx2car-panel-2);
-  color: var(--apx2car-muted);
-  font-size: 0.74rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition:
-    color 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.apx2car-season-btn:hover {
-  color: var(--apx2car-text);
-}
-
-.apx2car-season-btn.active {
-  background: var(--apx2car-cyan);
-  border-color: var(--apx2car-cyan);
-  color: #062030;
-}
-
-.apx2car-cars {
-  display: flex;
-  gap: 6px;
-  padding: 4px;
-  border-radius: 12px;
-  border: 1px solid var(--apx2car-border);
-  background: var(--apx2car-panel-2);
-}
-
-.apx2car-car-btn {
-  padding: 8px 16px;
-  border-radius: 9px;
-  border: none;
-  background: none;
-  color: var(--apx2car-muted);
-  font-size: 0.76rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease;
-}
-
-.apx2car-car-btn:hover {
-  color: var(--apx2car-text);
-}
-
-.apx2car-car-btn.active {
-  background: var(--apx2car-cyan);
-  color: #062030;
-}
-
-/* Abas internas */
-.apx2car-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 12px;
-  border: 1px solid var(--apx2car-border);
-  background: var(--apx2car-panel-2);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.apx2car-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.apx2car-tab {
-  padding: 9px 14px;
-  border-radius: 9px;
-  border: none;
-  background: none;
-  color: var(--apx2car-muted);
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease;
-}
-
-.apx2car-tab:hover {
-  color: var(--apx2car-text);
-}
-
-.apx2car-tab.active {
-  background: var(--apx2car-cyan);
-  color: #062030;
-}
-
-/* Aviso de temporada histórica */
-.apx2car-historic-note {
-  border: 1px solid rgba(245, 166, 35, 0.4);
-  background: rgba(245, 166, 35, 0.08);
-  color: var(--apx2car-amber);
-  border-radius: 12px;
-  padding: 10px 14px;
-  font-size: 0.74rem;
-  line-height: 1.5;
-}
-
-.apx2car-historic-note strong {
-  font-weight: 800;
-}
-
-/* ---------- Indicadores 2×2 (Visão Geral) ---------- */
-.apx2car-indicators {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.apx2car-indicator {
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.apx2car-indicator dt {
-  font-size: 0.64rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--apx2car-muted);
-}
-
-.apx2car-indicator dd {
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.apx2car-indicator-value {
-  font-size: 1.5rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.apx2car-indicator-extra {
-  font-size: 0.72rem;
-  color: var(--apx2car-muted);
-  font-weight: 600;
-}
-
-.apx2car-value-green {
-  color: var(--apx2car-green);
-}
-.apx2car-value-amber {
-  color: var(--apx2car-amber);
-}
-.apx2car-value-red {
-  color: var(--apx2car-red);
-}
-
-/* ---------- Visão técnica / painéis clicáveis ---------- */
-.apx2car-section-head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 12px;
-}
-
-.apx2car-section-title {
-  font-size: 0.98rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--apx2car-text);
-}
-
-.apx2car-open-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  padding: 8px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--apx2car-border);
-  background: var(--apx2car-panel-2);
-  color: var(--apx2car-cyan);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
-}
-
-.apx2car-open-link:hover,
-.apx2car-open-link:focus-visible {
-  border-color: var(--apx2car-cyan);
-  background: rgba(53, 214, 245, 0.08);
-  outline: none;
-}
-
-/* Cartões das seções da visão geral */
-.apx2car-overview-cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.apx2car-overview-card {
-  text-align: left;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  cursor: pointer;
-  transition: border-color 0.15s ease;
-  color: inherit;
-  font: inherit;
-}
-
-.apx2car-overview-card:hover,
-.apx2car-overview-card:focus-visible {
-  border-color: var(--apx2car-cyan);
-  outline: none;
-}
-
-.apx2car-card-kicker {
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--apx2car-muted);
-}
-
-.apx2car-card-title {
-  font-size: 0.95rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--apx2car-yellow);
-}
-
-.apx2car-card-sub {
-  font-size: 0.72rem;
-  color: var(--apx2car-muted);
-}
-
-/* ---------- Barras de integridade ---------- */
-.apx2car-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.apx2car-bar-row {
-  display: grid;
-  grid-template-columns: minmax(96px, 172px) minmax(0, 1fr) 44px;
-  align-items: center;
-  gap: 10px;
-  font-size: 0.76rem;
-}
-
-.apx2car-bar-name {
-  font-weight: 700;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.apx2car-bar-track {
-  height: 8px;
-  border-radius: 999px;
-  background: #06090d;
-  border: 1px solid var(--apx2car-border);
-  overflow: hidden;
-}
-
-.apx2car-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.3s ease;
-}
-
-.apx2car-bar-value {
-  text-align: right;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .apx2car-bar-fill,
-  .apx2car-back,
-  .apx2car-open-link,
-  .apx2car-overview-card {
-    transition: none;
-  }
-}
-
-/* ---------- Pendências ---------- */
-.apx2car-pendings {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.apx2car-pending-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(245, 166, 35, 0.4);
-  background: rgba(245, 166, 35, 0.07);
-  font-size: 0.76rem;
-  line-height: 1.45;
-}
-
-.apx2car-pending-item.critico {
-  border-color: rgba(255, 92, 108, 0.5);
-  background: rgba(255, 92, 108, 0.07);
-}
-
-.apx2car-pending-label {
-  font-weight: 800;
-  flex: none;
-}
-
-.apx2car-pending-item.critico .apx2car-pending-label {
-  color: var(--apx2car-red);
-}
-
-.apx2car-pending-item:not(.critico) .apx2car-pending-label {
-  color: var(--apx2car-amber);
-}
-
-.apx2car-pending-text {
-  color: var(--apx2car-muted);
-}
-
-/* Vazio */
-.apx2car-empty {
-  border: 1px dashed var(--apx2car-border);
-  border-radius: 12px;
-  padding: 16px;
-  font-size: 0.76rem;
-  color: var(--apx2car-muted);
-  text-align: center;
-}
-
-/* ---------- Responsivo ---------- */
-@media (max-width: 1080px) {
-  .apx2car-shell {
-    grid-template-columns: 1fr;
-  }
-
-  .apx2car-sidebar {
-    position: static;
-  }
-
-  .apx2car-indicators {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 720px) {
-  .apx2car-page {
-    padding: 14px 12px 40px;
-  }
-
-  .apx2car-title {
-    font-size: 1.3rem;
-  }
-
-  .apx2car-controls {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .apx2car-season {
-    justify-content: flex-start;
-  }
-
-  .apx2car-cars {
-    justify-content: stretch;
-  }
-
-  .apx2car-car-btn {
-    flex: 1;
-  }
-
-  .apx2car-tabs {
-    flex-wrap: nowrap;
-  }
-
-  .apx2car-overview-cards {
-    grid-template-columns: 1fr;
-  }
-
-  .apx2car-indicator-value {
-    font-size: 1.25rem;
-  }
-}
-
-@media (max-width: 430px) {
-  .apx2car-page {
-    padding: 12px 10px 36px;
-  }
-
-  .apx2car-identity-head {
-    align-items: flex-start;
-  }
-
-  .apx2car-bar-row {
-    grid-template-columns: minmax(84px, 1fr) minmax(0, 2fr) 40px;
-    gap: 8px;
-  }
-
-  .apx2car-indicators {
-    gap: 8px;
-  }
-}
-
-/* ============================================================
-   APEX201-UX-04-B2.1 — MODAL DE INSTALAÇÃO DE PU
-   (Prancha 04.02.M01 — Carro & Engenharia)
-   Escopo exclusivo: .apx2car-pu-modal (DialogContent do modal de
-   instalação). Não afeta outros modais (parecer regulamentar e
-   histórico ficam para 04-B2.2 e 04-B2.3).
-   ============================================================ */
-
-.apx2car-pu-modal {
-  background: linear-gradient(180deg, #101a24 0%, #0b1118 100%);
-  border: 1px solid var(--apx2car-border, #22354a);
-  border-radius: 16px;
-  color: var(--apx2car-text, #e8eef5);
-  max-width: 560px;
-  gap: 0;
-  overflow-x: hidden;
-}
-
-/* ---------- Cabeçalho ---------- */
-.apx2car-pu-title {
-  font-size: 1rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--apx2car-yellow, #f2c94c);
-}
-
-.apx2car-pu-sub {
-  font-size: 0.72rem;
-  color: var(--apx2car-muted, #8ba3b8);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---------- Corpo ---------- */
-.apx2car-pu-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 12px 0 4px;
-  font-size: 0.76rem;
-  min-width: 0;
-}
-
-/* Cartões lado a lado no desktop, empilhados no mobile */
-.apx2car-pu-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  min-width: 0;
-}
-
-/* ---------- Cartão de unidade ---------- */
-.apx2car-pu-card {
-  background: var(--apx2car-panel-2, #0e1620);
-  border: 1px solid var(--apx2car-border, #22354a);
-  border-radius: 12px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.apx2car-pu-card.selected {
-  border-color: var(--apx2car-cyan, #35d6f5);
-  box-shadow: 0 0 0 1px rgba(53, 214, 245, 0.35);
-}
-
-.apx2car-pu-card-label {
-  font-size: 0.6rem;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--apx2car-muted, #8ba3b8);
-}
-
-.apx2car-pu-card-label.selected {
-  color: var(--apx2car-cyan, #35d6f5);
-}
-
-.apx2car-pu-card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.apx2car-pu-id {
-  font-family: var(--ds-font-mono, ui-monospace, monospace);
-  font-size: 0.82rem;
-  font-weight: 800;
-  color: var(--apx2car-text, #e8eef5);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.apx2car-pu-cond {
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  flex: none;
-}
-
-.apx2car-pu-cond.green {
-  color: var(--apx2car-green, #3ddc84);
-}
-.apx2car-pu-cond.amber {
-  color: var(--apx2car-amber, #f5a623);
-}
-.apx2car-pu-cond.red {
-  color: var(--apx2car-red, #ff5c6c);
-}
-
-.apx2car-pu-name {
-  margin: 0;
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: var(--apx2car-text, #e8eef5);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.apx2car-pu-serial {
-  margin: 0;
-  font-size: 0.64rem;
-  font-family: var(--ds-font-mono, ui-monospace, monospace);
-  color: var(--apx2car-muted, #8ba3b8);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---------- Barra de integridade condicional ---------- */
-.apx2car-pu-meter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.apx2car-pu-meter-track {
-  flex: 1;
-  height: 8px;
-  border-radius: 999px;
-  background: #06090d;
-  border: 1px solid var(--apx2car-border, #22354a);
-  overflow: hidden;
-  min-width: 0;
-}
-
-.apx2car-pu-meter-fill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.3s ease;
-}
-
-.apx2car-pu-meter-fill.green {
-  background: var(--apx2car-green, #3ddc84);
-}
-.apx2car-pu-meter-fill.amber {
-  background: var(--apx2car-amber, #f5a623);
-}
-.apx2car-pu-meter-fill.red {
-  background: var(--apx2car-red, #ff5c6c);
-}
-
-.apx2car-pu-meter-text {
-  flex: none;
-  font-size: 0.6rem;
-  color: var(--apx2car-muted, #8ba3b8);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.apx2car-pu-km {
-  margin: 0;
-  font-size: 0.72rem;
-  color: var(--apx2car-muted, #8ba3b8);
-  font-variant-numeric: tabular-nums;
-}
-
-.apx2car-pu-km strong {
-  color: var(--apx2car-text, #e8eef5);
-  font-weight: 800;
-}
-
-/* Carro sem unidade instalada: aviso ocupa toda a largura da linha */
-.apx2car-pu-none {
-  margin: 0;
-  font-size: 0.72rem;
-  font-style: italic;
-  color: var(--apx2car-muted, #8ba3b8);
-}
-
-/* Cartão de unidade instalada vazia (carro sem motor montado) */
-.apx2car-pu-card.empty {
-  justify-content: center;
-  gap: 4px;
-  border-style: dashed;
-}
-
-/* ---------- Histórico de utilização em pista ---------- */
-.apx2car-pu-history {
-  background: var(--apx2car-panel-2, #0e1620);
-  border: 1px solid var(--apx2car-border, #22354a);
-  border-radius: 12px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.apx2car-pu-history-title {
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--apx2car-yellow, #f2c94c);
-}
-
-.apx2car-pu-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-}
-
-.apx2car-pu-stat {
-  background: rgba(6, 9, 13, 0.5);
-  border: 1px solid rgba(34, 53, 74, 0.6);
-  border-radius: 8px;
-  padding: 8px;
-}
-
-.apx2car-pu-stat dt {
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--apx2car-muted, #8ba3b8);
-}
-
-.apx2car-pu-stat dd {
-  margin: 2px 0 0;
-  font-size: 0.86rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: var(--apx2car-text, #e8eef5);
-}
-
-.apx2car-pu-events {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 108px;
-  overflow-y: auto;
-}
-
-.apx2car-pu-events li {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  background: rgba(34, 53, 74, 0.25);
-  font-size: 0.68rem;
-}
-
-.apx2car-pu-event-session {
-  font-weight: 800;
-  color: var(--apx2car-cyan, #35d6f5);
-  flex: none;
-}
-
-.apx2car-pu-event-track {
-  color: var(--apx2car-text, #e8eef5);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.apx2car-pu-event-km {
-  flex: none;
-  color: var(--apx2car-muted, #8ba3b8);
-  font-variant-numeric: tabular-nums;
-}
-
-.apx2car-pu-events-more {
-  margin: 0;
-  font-size: 0.64rem;
-  color: var(--apx2car-muted, #8ba3b8);
-}
-
-.apx2car-pu-history-empty {
-  margin: 0;
-  font-size: 0.7rem;
-  color: var(--apx2car-muted, #8ba3b8);
-  font-style: italic;
-}
-
-/* ---------- Enquadramento regulamentar ---------- */
-.apx2car-pu-frame {
-  border-radius: 12px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 0.72rem;
-  line-height: 1.5;
-}
-
-.apx2car-pu-frame.ok {
-  border: 1px solid rgba(61, 220, 132, 0.4);
-  background: rgba(61, 220, 132, 0.07);
-}
-
-.apx2car-pu-frame.warn {
-  border: 1px solid rgba(245, 166, 35, 0.45);
-  background: rgba(245, 166, 35, 0.08);
-}
-
-.apx2car-pu-frame-head {
-  font-weight: 800;
-  font-size: 0.74rem;
-}
-
-.apx2car-pu-frame.ok .apx2car-pu-frame-head {
-  color: var(--apx2car-green, #3ddc84);
-}
-
-.apx2car-pu-frame.warn .apx2car-pu-frame-head {
-  color: var(--apx2car-amber, #f5a623);
-}
-
-.apx2car-pu-frame-text {
-  margin: 0;
-  color: var(--apx2car-text, #e8eef5);
-}
-
-.apx2car-pu-frame-meta {
-  margin: 0;
-  font-size: 0.64rem;
-  color: var(--apx2car-muted, #8ba3b8);
-}
-
-/* ---------- Rodapé / ações (ciano) ---------- */
-.apx2car-pu-footer {
-  display: flex;
-  gap: 10px;
-  justify-content: flex-end;
-  margin-top: 12px;
-  flex-wrap: wrap;
-}
-
-.apx2car-pu-btn {
-  border-radius: 10px;
-  padding: 9px 16px;
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.apx2car-pu-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.apx2car-pu-btn.ghost {
-  background: transparent;
-  border-color: var(--apx2car-border, #22354a);
-  color: var(--apx2car-muted, #8ba3b8);
-}
-
-.apx2car-pu-btn.ghost:hover:not(:disabled),
-.apx2car-pu-btn.ghost:focus-visible {
-  border-color: var(--apx2car-cyan, #35d6f5);
-  color: var(--apx2car-cyan, #35d6f5);
-  outline: none;
-}
-
-.apx2car-pu-btn.primary {
-  background: var(--apx2car-cyan, #35d6f5);
-  color: #062030;
-}
-
-.apx2car-pu-btn.primary:hover:not(:disabled),
-.apx2car-pu-btn.primary:focus-visible {
-  background: rgba(53, 214, 245, 0.85);
-  outline: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .apx2car-pu-meter-fill,
-  .apx2car-pu-btn {
-    transition: none;
-  }
-}
-
-/* ---------- Responsivo do modal (360–430px) ---------- */
-@media (max-width: 560px) {
-  .apx2car-pu-modal {
-    max-width: none;
-    width: calc(100vw - 24px);
-  }
-
-  .apx2car-pu-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .apx2car-pu-stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .apx2car-pu-footer {
-    flex-direction: column-reverse;
-  }
-
-  .apx2car-pu-btn {
-    width: 100%;
-  }
-}
-
-@media (max-width: 430px) {
-  .apx2car-pu-modal {
-    width: calc(100vw - 16px);
-  }
-
-  .apx2car-pu-body {
-    gap: 10px;
-    padding-top: 8px;
-  }
-
-  .apx2car-pu-events li {
-    flex-wrap: wrap;
-  }
-
-  .apx2car-pu-stats {
-    gap: 6px;
-  }
-}
-
-/* ============================================================
-   APEX201-UX-04-B2.2 — PARECER REGULAMENTAR DE PU
-   (Prancha 04.02.M02 — Carro & Engenharia)
-   Escopo exclusivo: .apx2car-pu-advisory — o corpo do dialog de
-   AQUISIÇÃO de PU extra do PowerUnitsPanel (o mesmo do 04-B2.1),
-   reutilizando as classes apx2car-pu-* (stats, frame, footer,
-   botões) e as variáveis --apx2car-*. Não afeta a Visão Geral,
-   a aba do banco de motores (04-B1.1/04-B1.2) nem o modal de
-   INSTALAÇÃO (PuInstallContent, 04-B2.1), que segue intacto.
-   Fundo opaco, títulos em amarelo, advertências em âmbar,
-   ações em ciano.
-   ============================================================ */
-
-.apx2car-pu-advisory {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 12px 0 4px;
-  font-size: 0.76rem;
-  min-width: 0;
-  overflow-x: hidden;
-}
-
-/* ---------- 1. Identificação da operação (unidade + cockpit) ---------- */
-.apx2car-pu-op {
-  background: var(--apx2car-panel-2, #0e1620);
-  border: 1px solid var(--apx2car-border, #22354a);
-  border-radius: 12px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.apx2car-pu-op .apx2car-pu-stats {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.apx2car-pu-op .apx2car-pu-stat dt {
-  color: var(--apx2car-yellow, #f2c94c);
-}
-
-.apx2car-pu-op-driver,
-.apx2car-pu-op-unit {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.apx2car-pu-op-extra {
-  font-size: 0.62rem;
-  font-weight: 700;
-  color: var(--apx2car-muted, #8ba3b8);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.apx2car-pu-op-note {
-  margin: 0;
-  font-size: 0.68rem;
-  line-height: 1.55;
-  color: var(--apx2car-muted, #8ba3b8);
-}
-
-.apx2car-pu-op-note strong {
-  color: var(--apx2car-text, #e8eef5);
-  font-weight: 800;
-}
-
-/* ---------- 2. Enquadramento regulamentar (âmbar) ---------- */
-/* .apx2car-pu-frame/.warn reaproveitados do 04-B2.1; aqui apenas a
-   estatística de cota fica em coluna dupla compacta. */
-.apx2car-pu-frame .apx2car-pu-stats {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-/* ---------- 3. Penalidade prevista (âmbar, mesmo tom do frame.warn) ---------- */
-.apx2car-pu-penalty {
-  border: 1px solid rgba(245, 166, 35, 0.45);
-  background: rgba(245, 166, 35, 0.08);
-  border-radius: 12px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 0.72rem;
-  line-height: 1.5;
-  min-width: 0;
-}
-
-.apx2car-pu-penalty.subsequent {
-  border-color: rgba(245, 166, 35, 0.3);
-  background: rgba(245, 166, 35, 0.05);
-}
-
-.apx2car-pu-penalty-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.apx2car-pu-penalty-icon {
-  width: 1rem;
-  height: 1rem;
-  flex: none;
-  color: var(--apx2car-amber, #f5a623);
-}
-
-.apx2car-pu-penalty-title {
-  font-weight: 800;
-  font-size: 0.74rem;
-  color: var(--apx2car-yellow, #f2c94c);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  overflow-wrap: anywhere;
-}
-
-.apx2car-pu-penalty-text {
-  margin: 0;
-  color: var(--apx2car-text, #e8eef5);
-}
-
-.apx2car-pu-penalty-moment {
-  padding-top: 8px;
-  border-top: 1px solid rgba(245, 166, 35, 0.3);
-  font-size: 0.66rem;
-  color: var(--apx2car-amber, #f5a623);
-  overflow-wrap: anywhere;
-}
-
-.apx2car-pu-penalty-moment strong {
-  color: var(--apx2car-text, #e8eef5);
-}
-
-/* ---------- 4. Quadro financeiro (preservado) ---------- */
-.apx2car-pu-fin {
-  background: var(--apx2car-panel-2, #0e1620);
-  border: 1px solid var(--apx2car-border, #22354a);
-  border-radius: 12px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.apx2car-pu-fin .apx2car-pu-stats {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.apx2car-pu-fin-icon {
-  width: 0.85rem;
-  height: 0.85rem;
-  vertical-align: -2px;
-  color: var(--apx2car-yellow, #f2c94c);
-}
-
-.apx2car-pu-fin-ok {
-  color: var(--apx2car-green, #3ddc84);
-}
-
-.apx2car-pu-fin-no {
-  color: var(--apx2car-red, #ff5c6c);
-}
-
-.apx2car-pu-fin-alert {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid rgba(255, 92, 108, 0.45);
-  background: rgba(255, 92, 108, 0.08);
-  border-radius: 8px;
-  font-size: 0.68rem;
-  line-height: 1.5;
-  color: var(--apx2car-red, #ff5c6c);
-  min-width: 0;
-}
-
-.apx2car-pu-fin-alert .apx2car-pu-fin-icon {
-  color: var(--apx2car-red, #ff5c6c);
-  margin-top: 2px;
-  flex: none;
-}
-
-/* ---------- Responsivo 360–430px ---------- */
-@media (max-width: 430px) {
-  .apx2car-pu-advisory {
-    gap: 10px;
-    padding-top: 8px;
-  }
-
-  /* Coluna única: sem sobreposição nem rolagem horizontal */
-  .apx2car-pu-advisory .apx2car-pu-stats {
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
-
-  .apx2car-pu-op,
-  .apx2car-pu-penalty,
-  .apx2car-pu-fin {
-    padding: 10px;
-  }
-
-  .apx2car-pu-penalty-title {
-    font-size: 0.7rem;
-  }
-}
-
-/* ============================================================
-   APEX201-UX-04-B1.2 — ACABAMENTO VISUAL DA ABA UNIDADES DE
-   POTÊNCIA (Prancha 04.02 — Carro & Engenharia)
-   Escopo exclusivo: section.apx2car-panel[aria-labelledby^=
-   "apx2car-pu-cockpit-"] — os três blocos por cockpit do
-   PowerUnitsPanel (instalada em destaque → controle
-   regulamentar → banco de unidades disponíveis).
-   NÃO afeta a Visão Geral (apx2car-overview-*), a sidebar
-   (apx2car-identity/-driver/-ops), breadcrumb, abas/título da
-   página nem o modal de instalação (apx2car-pu-modal).
-   O JSX é utilitário Tailwind: aqui entram APENAS acabamentos
-   de identidade (painéis opacos, bordas finas azuladas, ciano
-   de ações, amarelo de títulos, verde/âmbar/vermelho de
-   condição) — sem alterar a estrutura do layout.
-   ============================================================ */
-
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] {
-  min-width: 0;
-}
-
-/* ---------- Títulos (amarelo = títulos) ---------- */
-/* Cabeçalho do painel "Unidades de Potência" (h2 utilitário
-   text-2xl; a Visão Geral usa apx2car-section-title/panel-title
-   e não é atingida). */
-.apx2car-panel h2.text-2xl {
-  color: var(--apx2car-yellow);
-  letter-spacing: 0.03em;
-}
-
-/* Títulos dos blocos */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-section-title {
-  color: var(--apx2car-yellow);
-}
-
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-card-sub {
-  font-size: 0.72rem;
-  line-height: 1.5;
-  color: var(--apx2car-muted);
-}
-
-/* ---------- Cabeçalho do cockpit (piloto + ação de aquisição) ---------- */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] h3 {
-  color: var(--apx2car-text);
-  letter-spacing: 0.02em;
-}
-
-/* ---------- Cartões de unidade (instalada e banco) ---------- */
-/* O cartão do JSX é utilitário (rounded-2xl border p-5): os
-   acabamentos abaixo fixam a identidade da prancha (painel
-   opaco, borda fina azulada, sem vidro translúcido) sem
-   alterar a estrutura. */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl {
-  background-color: var(--apx2car-panel-2);
-  background-image: none;
-  border-color: var(--apx2car-border);
-  border-radius: 12px;
-  backdrop-filter: none;
-  box-shadow: none;
-}
-
-/* Hover do banco em ciano (ciano = navegação/ações) */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl:not(.bg-gradient-to-b):hover {
-  border-color: rgba(53, 214, 245, 0.45);
-}
-
-/* Unidade instalada em destaque: borda e anel verdes mantidos
-   (estado operacional) sobre o painel opaco da prancha. */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl.bg-gradient-to-b {
-  border-color: rgba(61, 220, 132, 0.5);
-  box-shadow:
-    0 0 0 1px rgba(61, 220, 132, 0.16),
-    0 12px 32px rgba(0, 0, 0, 0.35);
-}
-
-/* Cartões compactos (prancha 04.02: sem cartões gigantes) */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl.p-5 {
-  padding: 14px;
-}
-
-/* ---------- Estado "INSTALADO" em amarelo (prancha 04.02) ---------- */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-emerald-500\/25,
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-emerald-500\/20 {
-  background: rgba(242, 196, 76, 0.14);
-  border-color: rgba(242, 196, 76, 0.55);
-  color: var(--apx2car-yellow);
-}
-
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-emerald-500\/25 svg {
-  color: var(--apx2car-yellow);
-}
-
-/* ---------- Estados visuais do banco ---------- */
-/* Disponível (bg-secondary): azul-acinzentado da identidade */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-secondary {
-  background: rgba(34, 53, 74, 0.4);
-  color: var(--apx2car-text);
-}
-
-/* Aposentado (bg-muted/80): discreto, sem destaque */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-muted\/80 {
-  background: rgba(139, 163, 184, 0.12);
-  color: var(--apx2car-muted);
-}
-
-/* ---------- Métricas internas dos cartões ---------- */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-background\/40,
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-background\/50 {
-  background-color: #0a1017;
-  border-color: rgba(34, 53, 74, 0.7);
-}
-
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .grid.grid-cols-2 > div {
-  min-width: 0;
-}
-
-/* Trilha da barra de integridade (o preenchimento verde/âmbar/
-   vermelho vem do JSX conforme a condição) */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl .bg-secondary\/80 {
-  background-color: #06090d;
-  border: 1px solid rgba(34, 53, 74, 0.7);
-}
-
-/* Título do cartão sem estourar a largura */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl h4 {
-  color: var(--apx2car-text);
-  letter-spacing: 0.01em;
-  overflow-wrap: anywhere;
-}
-
-/* ---------- Indicadores regulamentares (BLOCO 2) ---------- */
-/* O dl do cockpit reutiliza apx2car-indicators (base 4 colunas
-   da Visão Geral): aqui vira 2×2 legível com dt em amarelo,
-   sem tocar na Visão Geral. */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicators {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 12px;
-  background: var(--apx2car-panel-2);
-  border: 1px solid var(--apx2car-border);
-  border-radius: 12px;
-}
-
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicator {
-  padding: 10px 12px;
-  background: #0a1017;
-  border: 1px solid rgba(34, 53, 74, 0.7);
-  border-radius: 10px;
-  min-width: 0;
-}
-
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicator dt {
-  color: var(--apx2car-yellow);
-  letter-spacing: 0.12em;
-}
-
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicator-value {
-  font-family: var(--ds-font-mono, ui-monospace, monospace);
-  color: var(--apx2car-text);
-}
-
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicator-extra {
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--apx2car-muted);
-  min-width: 0;
-}
-
-/* Parecer de cota (dentro/excedida) — cores por condição já
-   vindas da base (.apx2car-pending-item / .critico) */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-pending-item {
-  align-items: flex-start;
-}
-
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-pending-text {
-  min-width: 0;
-}
-
-/* ---------- Banco de unidades (BLOCO 3) ---------- */
-/* Grid do JSX: grid-cols-1 sm:2 xl:3 — aqui apenas o gap
-   compacto da prancha. */
-.apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .grid.grid-cols-1 {
-  gap: 12px;
-}
-
-/* ---------- Responsivo 360–430px: coluna única ---------- */
-@media (max-width: 430px) {
-  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] {
-    padding: 14px 12px;
-  }
-
-  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicators {
-    grid-template-columns: 1fr;
-    gap: 8px;
-    padding: 10px;
-  }
-
-  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-indicator-value {
-    font-size: 1.2rem;
-  }
-
-  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl.p-5 {
-    padding: 12px;
-  }
-
-  /* Sem cortes: nomes longos quebram em vez de estourar o cartão */
-  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl h4 {
-    overflow-wrap: anywhere;
-  }
-
-  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .rounded-2xl h4,
-  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-card-sub,
-  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .apx2car-pending-text {
-    min-width: 0;
-  }
-
-  /* Garantia de coluna única do banco e sem rolagem horizontal */
-  .apx2car-panel[aria-labelledby^='apx2car-pu-cockpit-'] .grid.grid-cols-1 {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* ============================================================
-   APEX201-UX-04-B2.3 — HISTÓRICO DE UTILIZAÇÃO DA PU
-   (Prancha 04.02.M03 — Carro & Engenharia)
-   Escopo exclusivo: .apx2car-pu-history-modal — o Dialog de
-   histórico de TeamCarPage (o MESMO Dialog atende PU e demais
-   componentes mecânicos; o corpo vive em
-   ComponentHistoryContent.tsx e reutiliza apx2car-pu-* do
-   04-B2.1/04-B2.2: modal opaco, títulos amarelos, advertências
-   âmbar, integridade condicional verde/âmbar/vermelho).
-   NÃO afeta PowerUnitsPanel, a Visão Geral nem o banco de
-   motores (04-B1.1/04-B1.2).
-   ============================================================ */
-
-.apx2car-pu-history-modal {
-  max-width: 640px;
-  width: calc(100vw - 32px);
-}
-
-/* ---------- Corpo: ÚNICA área principal de rolagem ---------- */
-.apx2car-pu-history-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 4px 0;
-  font-size: 0.76rem;
-  min-width: 0;
-  overflow-x: hidden;
-}
-
-.apx2car-pu-history-modal .apx2car-pu-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--apx2car-yellow, #f2c94c);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  overflow-wrap: anywhere;
-}
-
-.apx2car-pu-history-modal .apx2car-pu-sub {
-  color: var(--apx2car-muted, #8ba3b8);
-  overflow-wrap: anywhere;
-}
-
-/* ---------- Cartões de identificação / totais ---------- */
-.apx2car-pu-history-body .apx2car-pu-card {
-  background: var(--apx2car-panel-2, #0e1620);
-  border: 1px solid var(--apx2car-border, #22354a);
-  border-radius: 12px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.apx2car-pu-card-label,
-.apx2car-pu-history-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--apx2car-yellow, #f2c94c);
-  min-width: 0;
-}
-
-.apx2car-pu-title-icon {
-  width: 0.9rem;
-  height: 0.9rem;
-  flex: none;
-}
-
-.apx2car-pu-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-width: 0;
-}
-
-.apx2car-pu-id {
-  font-size: 0.86rem;
-  font-weight: 800;
-  color: var(--apx2car-text, #e8eef5);
-  overflow-wrap: anywhere;
-}
-
-.apx2car-pu-serial {
-  margin: 0;
-  font-size: 0.68rem;
-  color: var(--apx2car-muted, #8ba3b8);
-  font-family: var(--ds-font-mono, ui-monospace, monospace);
-  overflow-wrap: anywhere;
-}
-
-/* ---------- Barra de integridade condicional ---------- */
-.apx2car-pu-meter {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.apx2car-pu-meter-track {
-  flex: 1;
-  min-width: 0;
-  height: 8px;
-  border-radius: 999px;
-  background: #06090d;
-  border: 1px solid rgba(34, 53, 74, 0.7);
-  overflow: hidden;
-  display: block;
-}
-
-.apx2car-pu-meter-fill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.25s ease;
-}
-
-.apx2car-pu-meter-fill.green,
-.apx2car-pu-cond.green {
-  background: var(--apx2car-green, #3ddc84);
-  color: var(--apx2car-green, #3ddc84);
-}
-
-.apx2car-pu-meter-fill.amber,
-.apx2car-pu-cond.amber {
-  background: var(--apx2car-amber, #f5a623);
-  color: var(--apx2car-amber, #f5a623);
-}
-
-.apx2car-pu-meter-fill.red,
-.apx2car-pu-cond.red {
-  background: var(--apx2car-red, #ff5c6c);
-  color: var(--apx2car-red, #ff5c6c);
-}
-
-.apx2car-pu-meter-text {
-  font-size: 0.64rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--apx2car-muted, #8ba3b8);
-  flex: none;
-}
-
-/* ---------- Stats (reaproveita apx2car-pu-stats do 04-B2.1) ---------- */
-.apx2car-pu-history-body .apx2car-pu-stats {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.apx2car-pu-history-body .apx2car-pu-stat {
-  background: #0a1017;
-  border: 1px solid rgba(34, 53, 74, 0.7);
-  border-radius: 10px;
-  padding: 8px 10px;
-  min-width: 0;
-}
-
-.apx2car-pu-history-body .apx2car-pu-stat dt {
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--apx2car-yellow, #f2c94c);
-}
-
-.apx2car-pu-history-body .apx2car-pu-stat dd {
-  margin: 2px 0 0;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--apx2car-text, #e8eef5);
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---------- Seções de histórico (utilização / movimentações) ---------- */
-.apx2car-pu-history {
-  background: var(--apx2car-panel-2, #0e1620);
-  border: 1px solid var(--apx2car-border, #22354a);
-  border-radius: 12px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.apx2car-pu-history-repair {
-  border-color: rgba(245, 166, 35, 0.4);
-}
-
-/* Única área interna de rolagem (desktop); no mobile ela se
-   dissolve no fluxo — o modal inteiro rola como um só bloco. */
-.apx2car-pu-history-scroll {
-  max-height: 260px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  min-width: 0;
-  overscroll-behavior: contain;
-}
-
-.apx2car-pu-usage-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.apx2car-pu-usage-item {
-  background: #0a1017;
-  border: 1px solid rgba(34, 53, 74, 0.7);
-  border-radius: 10px;
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.apx2car-pu-usage-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.apx2car-pu-usage-session {
-  font-size: 0.7rem;
-  font-weight: 800;
-  color: var(--apx2car-cyan, #35d6f5);
-  overflow-wrap: anywhere;
-}
-
-.apx2car-pu-usage-ts {
-  font-size: 0.6rem;
-  color: var(--apx2car-muted, #8ba3b8);
-  font-variant-numeric: tabular-nums;
-  flex: none;
-}
-
-.apx2car-pu-usage-track {
-  font-size: 0.66rem;
-  color: var(--apx2car-muted, #8ba3b8);
-  overflow-wrap: anywhere;
-}
-
-.apx2car-pu-usage-metrics {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.apx2car-pu-usage-metrics div {
-  min-width: 0;
-}
-
-.apx2car-pu-usage-metrics dt {
-  font-size: 0.56rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--apx2car-muted, #8ba3b8);
-}
-
-.apx2car-pu-usage-metrics dd {
-  margin: 1px 0 0;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--apx2car-text, #e8eef5);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.apx2car-pu-usage-fault {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.66rem;
-  font-weight: 700;
-  color: var(--apx2car-red, #ff5c6c);
-  overflow-wrap: anywhere;
-}
-
-.apx2car-pu-icon-inline {
-  width: 0.8rem;
-  height: 0.8rem;
-  flex: none;
-}
-
-/* ---------- Estados: vazio ≠ falha ---------- */
-.apx2car-pu-history-empty {
-  margin: 0;
-  padding: 10px;
-  border: 1px dashed rgba(139, 163, 184, 0.4);
-  border-radius: 10px;
-  font-size: 0.68rem;
-  line-height: 1.5;
-  color: var(--apx2car-muted, #8ba3b8);
-}
-
-/* Nota/aviso e estado de carregamento (falha/consulta) — âmbar */
-.apx2car-pu-history-note {
-  margin: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 8px 10px;
-  border: 1px solid rgba(245, 166, 35, 0.4);
-  background: rgba(245, 166, 35, 0.07);
-  border-radius: 10px;
-  font-size: 0.66rem;
-  line-height: 1.5;
-  color: var(--apx2car-amber, #f5a623);
-  overflow-wrap: anywhere;
-}
-
-/* ---------- Responsivo 360–430px: coluna única ---------- */
-@media (max-width: 560px) {
-  .apx2car-pu-history-modal {
-    width: calc(100vw - 24px);
-    max-width: none;
-  }
-
-  .apx2car-pu-history-body .apx2car-pu-stats,
-  .apx2car-pu-usage-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 430px) {
-  .apx2car-pu-history-modal {
-    width: calc(100vw - 16px);
-    max-height: 90dvh;
-  }
-
-  .apx2car-pu-history-body {
-    gap: 10px;
-    padding-top: 0;
-  }
-
-  /* Coluna única total: sem sobreposição nem rolagem horizontal */
-  .apx2car-pu-history-body .apx2car-pu-stats,
-  .apx2car-pu-usage-metrics {
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
-
-  /* A área interna se dissolve: o modal rola inteiro como um
-     único bloco vertical (requisito da prancha 04.02.M03). */
-  .apx2car-pu-history-scroll {
-    max-height: none;
-    overflow: visible;
-  }
-
-  .apx2car-pu-history,
-  .apx2car-pu-history-body .apx2car-pu-card {
-    padding: 10px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .apx2car-pu-meter-fill {
-    transition: none;
-  }
-}
-
-/* ============================================================
-   APEX201-UX-04-C1 — ASSOALHO E DIFUSOR (ABA CHASSI & TRANSMISSÃO)
-   Prancha 04.03: mesma gramática do banco de motores (04-B1/B2).
-   Escopo: .apx2car-floor-* apenas; reutiliza apx2car-panel,
-   apx2car-pu-card/-meter/-btn/-cond/-serial e apx2car-section-*.
-   ============================================================ */
-
-.apx2car-floor-header .apx2car-floor-flags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.apx2car-floor-flag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid rgba(245, 166, 35, 0.45);
-  background: rgba(245, 166, 35, 0.08);
-  border-radius: 999px;
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--apx2car-amber, #f5a623);
-}
-
-.apx2car-floor-flag.neutral {
-  border-color: var(--apx2car-border, #22354a);
-  background: rgba(34, 53, 74, 0.35);
-  color: var(--apx2car-muted, #8ba3b8);
-}
-
-.apx2car-floor-count {
-  font-size: 0.66rem;
-  font-weight: 700;
-  color: var(--apx2car-muted, #8ba3b8);
-  white-space: nowrap;
-}
-
-/* Bloco (Instalado / Banco de Reservas) */
-.apx2car-floor-block {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-
-.apx2car-floor-block-label {
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--apx2car-yellow, #ffd23f);
-}
-
-/* ---------- Componente instalado em destaque ---------- */
-.apx2car-floor-installed {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 14px;
-  padding: 14px;
-  border: 1px solid rgba(255, 210, 63, 0.55);
-  border-radius: 12px;
-  background:
-    linear-gradient(180deg, rgba(255, 210, 63, 0.06), rgba(255, 210, 63, 0.02)),
-    var(--apx2car-panel-2, #0c141d);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
-}
-
-.apx2car-floor-media {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--apx2car-border, #22354a);
-  border-radius: 10px;
-  background: hsl(var(--ds-bg, #0b1118));
-}
-
-.apx2car-floor-media img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  max-height: 170px;
-  /* Regra APEX-PORTRAIT-01 NÃO se aplica a imagens técnicas:
-     recorte contain, sem distorção da peça. */
-  object-fit: contain;
-  object-position: center;
-}
-
-.apx2car-floor-badge-installed {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: var(--apx2car-yellow, #ffd23f);
-  color: #0b1118;
-  font-size: 0.6rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-}
-
-.apx2car-floor-info {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.apx2car-floor-name {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 800;
-  color: var(--apx2car-text, #e6edf3);
-  overflow-wrap: anywhere;
-}
-
-.apx2car-floor-stats {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.apx2car-floor-stat {
-  padding: 8px 10px;
-  border: 1px solid var(--apx2car-border, #22354a);
-  border-radius: 10px;
-  background: #0a1017;
-  min-width: 0;
-}
-
-.apx2car-floor-stat dt {
-  font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--apx2car-yellow, #ffd23f);
-}
-
-.apx2car-floor-stat dd {
-  margin: 2px 0 0;
-  font-size: 0.78rem;
-  font-weight: 700;
-  font-family: var(--apx2car-mono, ui-monospace, monospace);
-  color: var(--apx2car-text, #e6edf3);
-  overflow-wrap: anywhere;
-}
-
-.apx2car-floor-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.apx2car-floor-readonly-tag {
-  font-size: 0.66rem;
-  font-weight: 700;
-  color: var(--apx2car-muted, #8ba3b8);
-}
-
-.apx2car-floor-availability {
-  margin: 0;
-  font-size: 0.68rem;
-  line-height: 1.5;
-  color: var(--apx2car-muted, #8ba3b8);
-  overflow-wrap: anywhere;
-}
-
-/* ---------- Reservas: mesma gramática de estados do banco de motores ---------- */
-.apx2car-floor-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
-}
-
-.apx2car-floor-grid .apx2car-pu-card {
-  background: var(--apx2car-panel-2, #0c141d);
-  border-color: var(--apx2car-border, #22354a);
-}
-
-/* ---------- Responsivo 360–430px: coluna única ---------- */
-@media (max-width: 640px) {
-  .apx2car-floor-installed {
-    grid-template-columns: 1fr;
-  }
-
-  .apx2car-floor-media img {
-    max-height: 150px;
-  }
-
-  .apx2car-floor-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 430px) {
-  .apx2car-floor-installed,
-  .apx2car-floor-grid .apx2car-pu-card {
-    padding: 12px;
-  }
-
-  .apx2car-floor-stat {
-    padding: 7px 8px;
-  }
-
-  .apx2car-floor-stats {
-    grid-template-columns: 1fr;
-  }
-
-  .apx2car-floor-count,
-  .apx2car-section-head .apx2car-card-sub {
-    white-space: normal;
-  }
-
-  .apx2car-floor-actions .apx2car-pu-btn {
-    flex: 1 1 auto;
-  }
-}
-
-/* ============================================================
-   APEX201-UX-04-C2 — DEMAIS COMPONENTES MECÂNICOS
-   (Prancha 04.03 — Asa dianteira, Asa traseira, Radiadores,
-   Suspensão, Freios, Câmbio)
-   Escopo: .apx2car-mech-* apenas; reutiliza a gramática 04-C1
-   (apx2car-pu-card/-meter/-btn/-cond/-serial/-icon-inline e
-   apx2car-floor-stats/-stat/-actions/-readonly-tag).
-   ============================================================ */
-
-.apx2car-mech-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  gap: 12px;
-  min-width: 0;
-}
-
-.apx2car-mech-card {
-  gap: 8px;
-}
-
-.apx2car-mech-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
-}
-
-/* Imagem técnica canônica (contain — APEX-PORTRAIT-01 não se aplica
-   a peças, mas evita distorção/corte igualmente) */
-.apx2car-mech-media {
-  flex: none;
-  width: 64px;
-  height: 64px;
-  border-radius: 10px;
-  border: 1px solid var(--apx2car-border, #22354a);
-  background: var(--apx2car-panel, #0a1017);
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.apx2car-mech-media img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.apx2car-mech-head-info {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.apx2car-mech-name {
-  margin: 0;
-  font-size: 0.86rem;
-  font-weight: 800;
-  color: var(--apx2car-yellow, #ffd23f);
-  overflow-wrap: anywhere;
-}
-
-.apx2car-mech-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  width: fit-content;
-  margin-top: 2px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.58rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.apx2car-mech-badge.installed {
-  color: var(--apx2car-green, #3ddc84);
-  border: 1px solid rgba(61, 220, 132, 0.45);
-  background: rgba(61, 220, 132, 0.08);
-}
-
-.apx2car-mech-badge.bench {
-  color: var(--apx2car-muted, #8ba3b8);
-  border: 1px solid rgba(139, 163, 184, 0.4);
-  background: rgba(139, 163, 184, 0.08);
-}
-
-/* Estatísticas: 2×2 no desktop (reaproveita apx2car-floor-stat) */
-.apx2car-mech-stats {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.apx2car-mech-note {
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid rgba(245, 166, 35, 0.4);
-  background: rgba(245, 166, 35, 0.07);
-  border-radius: 10px;
-  font-size: 0.66rem;
-  line-height: 1.5;
-  color: var(--apx2car-amber, #f5a623);
-}
-
-/* ---------- Responsivo 360–430px: coluna única ---------- */
-@media (max-width: 640px) {
-  .apx2car-mech-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 430px) {
-  .apx2car-mech-card {
-    padding: 12px;
-  }
-
-  .apx2car-mech-media {
-    width: 56px;
-    height: 56px;
-  }
-
-  .apx2car-mech-stats {
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
-
-  .apx2car-mech-card .apx2car-floor-actions .apx2car-pu-btn {
-    flex: 1 1 auto;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .apx2car-mech-card .apx2car-pu-btn {
-    transition: none;
-  }
-}
-
-/* ============================================================
-   APEX201-UX-04-C3 — EVOLUÇÃO DA INTEGRIDADE (Prancha 04.03.M01)
-   Gráfico de linha do modal de histórico (corpo em
-   ComponentHistoryContent.tsx; SVG em
-   ComponentIntegrityTrendChart.tsx). Escopo exclusivo
-   .apx2car-hist-trend-* — não afeta PU, Visão Geral, banco de
-   motores nem os cartões 04-C2. Pontos = registros reais de
-   usage_history (conditionAfterPct); nada interpolado.
-   ============================================================ */
-
-.apx2car-hist-trend-card {
-  border-color: rgba(53, 214, 245, 0.35);
-}
-
-.apx2car-hist-trend {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.apx2car-hist-trend-svg {
-  display: block;
-  width: 100%;
-  height: 96px;
-  border-radius: 8px;
-  background: #06090d;
-  border: 1px solid rgba(34, 53, 74, 0.7);
-}
-
-/* Grade de referência fixa: 100 / 70 / 40 (limiares 70/40) */
-.apx2car-hist-trend-grid {
-  stroke: rgba(139, 163, 184, 0.25);
-  stroke-width: 0.4;
-  stroke-dasharray: 1.5 2;
-}
-
-.apx2car-hist-trend-grid.warn {
-  stroke: rgba(245, 166, 35, 0.35);
-}
-
-.apx2car-hist-trend-grid.danger {
-  stroke: rgba(255, 92, 108, 0.35);
-}
-
-.apx2car-hist-trend-line {
-  stroke-width: 1.4;
-  vector-effect: non-scaling-stroke;
-}
-
-.apx2car-hist-trend-area {
-  opacity: 0.16;
-}
-
-.apx2car-hist-trend-line.green,
-.apx2car-hist-trend-area.green {
-  stroke: var(--apx2car-green, #3ddc84);
-  fill: var(--apx2car-green, #3ddc84);
-}
-
-.apx2car-hist-trend-line.amber,
-.apx2car-hist-trend-area.amber {
-  stroke: var(--apx2car-amber, #f5a623);
-  fill: var(--apx2car-amber, #f5a623);
-}
-
-.apx2car-hist-trend-line.red,
-.apx2car-hist-trend-area.red {
-  stroke: var(--apx2car-red, #ff5c6c);
-  fill: var(--apx2car-red, #ff5c6c);
-}
-
-.apx2car-hist-trend-dot {
-  stroke: #06090d;
-  stroke-width: 0.8;
-}
-
-.apx2car-hist-trend-dot.green {
-  fill: var(--apx2car-green, #3ddc84);
-}
-
-.apx2car-hist-trend-dot.amber {
-  fill: var(--apx2car-amber, #f5a623);
-}
-
-.apx2car-hist-trend-dot.red {
-  fill: var(--apx2car-red, #ff5c6c);
-}
-
-/* Metadados: maior, menor e nº de eventos reais */
-.apx2car-hist-trend-meta {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 16px;
-  min-width: 0;
-}
-
-.apx2car-hist-trend-meta-item {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-}
-
-.apx2car-hist-trend-meta-item dt {
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--apx2car-muted, #8ba3b8);
-}
-
-.apx2car-hist-trend-meta-val {
-  font-size: 0.72rem;
-  font-weight: 800;
-  color: var(--apx2car-cyan, #35d6f5);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.apx2car-hist-trend-meta-val.red {
-  color: var(--apx2car-red, #ff5c6c);
-}
-
-@media (max-width: 430px) {
-  .apx2car-hist-trend-svg {
-    height: 84px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .apx2car-hist-trend-svg {
-    transition: none;
-  }
-}
-
-/* ============================================================
-   APEX201-UX-04-D — INVENTÁRIO HISTÓRICO (prancha 04.04)
-   Banner de modo histórico: ano consultado em destaque, tag
-   HISTÓRICO/SOMENTE LEITURA e comando de retorno à temporada
-   atual. Identidade do Grupo 04: grafite/azul-marinho, título
-   amarelo, ação ciano. Escopado a .apx2car-hist-banner-* — não
-   afeta os modos ativo (temporada corrente) nem outros módulos.
-   ============================================================ */
-
-.apx2car-hist-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 20px;
-  padding: 14px 18px;
-  border-radius: 16px;
-  border: 1px solid var(--apx2car-cyan, #35d6f5);
-  border-style: dashed;
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--apx2car-navy, #0a1526) 92%, transparent),
-    color-mix(in srgb, #06090d 94%, transparent)
-  );
-  box-shadow: inset 0 0 0 1px rgb(53 214 245 / 0.08);
-}
-
-.apx2car-hist-banner-main {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
-.apx2car-hist-year {
-  font-size: 1.9rem;
-  line-height: 1;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-  color: var(--apx2car-yellow, #ffd400);
-  letter-spacing: -0.02em;
-  flex-shrink: 0;
-}
-
-.apx2car-hist-banner-text {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.apx2car-hist-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 0.86rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--apx2car-yellow, #ffd400);
-}
-
-.apx2car-hist-icon {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-}
-
-.apx2car-hist-sub {
-  font-size: 0.68rem;
-  line-height: 1.5;
-  color: var(--apx2car-muted, #8ba3b8);
-  max-width: 62ch;
-}
-
-.apx2car-hist-banner-side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.apx2car-hist-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid rgb(53 214 245 / 0.4);
-  color: var(--apx2car-cyan, #35d6f5);
-  background: rgb(53 214 245 / 0.08);
-  white-space: nowrap;
-}
-
-.apx2car-hist-back {
-  background: var(--apx2car-cyan, #35d6f5);
-  border: none;
-  color: #06090d;
-  font-weight: 800;
-  font-size: 0.72rem;
-  letter-spacing: 0.02em;
-}
-
-.apx2car-hist-back:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--apx2car-cyan, #35d6f5) 85%, white);
-}
-
-/* 360–430px: banner empilha sem rolagem horizontal */
-@media (max-width: 430px) {
-  .apx2car-hist-banner {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 12px 14px;
-  }
-
-  .apx2car-hist-banner-main {
-    flex-direction: row;
-    align-items: flex-start;
-    gap: 10px;
-  }
-
-  .apx2car-hist-year {
-    font-size: 1.5rem;
-  }
-
-  .apx2car-hist-sub {
-    max-width: none;
-  }
-
-  .apx2car-hist-banner-side {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-}
-
-/* ======================================================================
-   APEX 2.01 — Etapa A (prancha 04.03-R): cartões padronizados dos 8
-   componentes de Chassi & Transmissão (.apx2car-r-*). Apêndice escopado —
-   não toca regras dos modos ativos anteriores.
-   ====================================================================== */
-
-.apx2car-r-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 16px;
-}
-
-.apx2car-r-card {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border-radius: 14px;
-  border: 1px solid rgb(255 255 255 / 0.08);
-  background: rgb(13 17 23 / 0.92);
+/* ============================================================================
+   APEX 2.01 — Engenharia V2, Etapa C2 (prancha 04.03.M02-N): ficha técnica e
+   banco do componente — apêndice escopado a .apx2car-bank-*, consumido por
+   ComponentBankSheet.tsx dentro de um DialogContent existente. A ficha tem
+   UMA única área de rolagem vertical (max-height + overflow-y: auto, sem
+   overflow-x). Paleta da prancha 04.03.M02-N: fundo grafite/azul-marinho,
+   títulos amarelos, ações ciano, barras condicionais verde/âmbar/vermelho.
+   ========================================================================== */
+
+.apx2car-bank-modal {
+  background: linear-gradient(150deg, #131a26 0%, #0b111b 100%);
+  border: 1px solid rgb(53 214 245 / 0.22);
   color: #e8edf2;
 }
 
-.apx2car-r-card.empty {
-  padding: 16px;
-  gap: 8px;
+.apx2car-bank-modal-title {
+  font-size: 1rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #ffd94a;
 }
 
-.apx2car-r-media {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  background: hsl(var(--ds-bg, 220 15% 8%));
-  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+.apx2car-bank-modal-sub {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: rgb(232 237 242 / 0.6);
 }
 
-.apx2car-r-media img {
+.apx2car-bank-modal-footer {
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+  padding-top: 10px;
+}
+
+/* ÚNICA área de rolagem vertical da ficha — 360–430px incluídos. */
+.apx2car-bank {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: min(62vh, 560px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  color: #e8edf2;
+  scrollbar-width: thin;
+}
+
+/* ---------- 1. Identificação técnica ---------- */
+.apx2car-bank-tech {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgb(24 30 42 / 0.92), rgb(14 18 28 / 0.94));
+  border: 1px solid rgb(53 214 245 / 0.22);
+}
+
+.apx2car-bank-media {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 10px;
+  background: hsl(var(--ds-bg, 220 25% 8%));
+  border: 1px solid rgb(255 255 255 / 0.08);
+  overflow: hidden;
+}
+
+.apx2car-bank-media img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   object-position: center;
 }
 
-.apx2car-r-badge {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  font-size: 0.6rem;
+.apx2car-bank-tech-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.apx2car-bank-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #ffd94a;
+}
+
+.apx2car-bank-desc {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.55;
+  color: rgb(232 237 242 / 0.72);
+}
+
+.apx2car-bank-tech-stats {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+
+.apx2car-bank-tech-stat dt {
+  font-size: 0.58rem;
   font-weight: 800;
-  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--apx2car-yellow, #ffd84d);
-  background: rgb(6 9 13 / 0.85);
-  border: 1px solid rgb(255 216 77 / 0.4);
+  letter-spacing: 0.06em;
+  color: rgb(232 237 242 / 0.5);
 }
 
-.apx2car-r-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px 16px;
-  flex: 1;
-}
-
-.apx2car-r-title {
-  font-size: 1rem;
+.apx2car-bank-tech-stat dd {
+  margin: 0;
+  font-size: 0.72rem;
   font-weight: 800;
-  letter-spacing: 0.01em;
-  color: var(--apx2car-yellow, #ffd84d);
-  margin: 0;
+  color: #e8edf2;
 }
 
-.apx2car-r-desc {
-  font-size: 0.8rem;
-  line-height: 1.5;
-  color: rgb(232 237 242 / 0.86);
-  margin: 0;
-}
-
-.apx2car-r-influence {
-  font-size: 0.74rem;
-  line-height: 1.5;
-  color: rgb(232 237 242 / 0.66);
-  margin: 0;
-}
-
-.apx2car-r-influence strong {
-  color: var(--apx2car-cyan, #35d6f5);
-  font-weight: 700;
-}
-
-/* Integridade condicional (verde/âmbar/vermelho) */
-.apx2car-r-meter {
+/* ---------- 2. Seções (instalados / banco de reservas) ---------- */
+.apx2car-bank-section {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgb(20 26 38 / 0.96);
+  border: 1px solid rgb(255 255 255 / 0.1);
 }
 
-.apx2car-r-meter-track {
+.apx2car-bank-section-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #ffd94a;
+}
+
+.apx2car-bank-section-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--apx2car-cyan, #35d6f5);
+}
+
+.apx2car-bank-section-sub {
+  margin: 0;
+  font-size: 0.66rem;
+  line-height: 1.5;
+  color: rgb(232 237 242 / 0.55);
+}
+
+/* Instalados: duas colunas (Carro 1 / Carro 2), uma por linha em 360px */
+.apx2car-bank-installed-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.apx2car-bank-installed-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.apx2car-bank-col-label {
+  font-size: 0.62rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgb(232 237 242 / 0.55);
+}
+
+.apx2car-bank-empty-note {
+  margin: 0;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px dashed rgb(255 255 255 / 0.2);
+  font-size: 0.66rem;
+  line-height: 1.5;
+  color: rgb(232 237 242 / 0.6);
+}
+
+/* Reservas: grade fluida, 1 coluna em 360–430px, sem rolagem horizontal */
+.apx2car-bank-reserve-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+/* ---------- 3. Cartão de uma unidade ---------- */
+.apx2car-bank-unit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgb(14 18 28 / 0.92);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  min-width: 0;
+}
+
+.apx2car-bank-unit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.apx2car-bank-unit-serial {
+  font-size: 0.68rem;
+  font-weight: 800;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #e8edf2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apx2car-bank-unit-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  font-size: 0.58rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.apx2car-bank-unit-usage {
+  font-size: 0.56rem;
+  font-weight: 700;
+  color: rgb(232 237 242 / 0.6);
+}
+
+.apx2car-bank-unit-state.tone-green {
+  color: #34d399;
+}
+
+.apx2car-bank-unit-state.tone-amber {
+  color: #ffb020;
+}
+
+.apx2car-bank-unit-state.tone-red {
+  color: #ff5a5a;
+}
+
+/* Estado por categoria — eco discreto do rótulo, mesma paleta */
+.apx2car-bank-unit.cat-available_stock {
+  border-color: rgb(52 211 153 / 0.3);
+}
+
+.apx2car-bank-unit.cat-unavailable {
+  border-color: rgb(255 176 32 / 0.35);
+}
+
+.apx2car-bank-unit.cat-retired,
+.apx2car-bank-unit.cat-archived {
+  border-color: rgb(255 255 255 / 0.14);
+  opacity: 0.85;
+}
+
+.apx2car-bank-unit.cat-installed_car_1,
+.apx2car-bank-unit.cat-installed_car_2 {
+  border-color: rgb(53 214 245 / 0.3);
+}
+
+.apx2car-bank-unit-stats {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+
+.apx2car-bank-unit-stat dt {
+  font-size: 0.55rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgb(232 237 242 / 0.5);
+}
+
+.apx2car-bank-unit-stat dd {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #e8edf2;
+  overflow-wrap: anywhere;
+}
+
+/* Barra de integridade condicional (verde/âmbar/vermelho) */
+.apx2car-bank-unit-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.apx2car-bank-unit-meter-track {
   display: block;
+  width: 100%;
   height: 6px;
   border-radius: 999px;
   background: rgb(255 255 255 / 0.08);
   overflow: hidden;
 }
 
-.apx2car-r-meter-fill {
+.apx2car-bank-unit-meter-fill {
   display: block;
   height: 100%;
   border-radius: 999px;
-  transition: width 0.3s ease;
+  transition: width 0.2s ease;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .apx2car-r-meter-fill {
-    transition: none;
-  }
+.apx2car-bank-unit-meter-fill.green {
+  background: #34d399;
 }
 
-.apx2car-r-meter-fill.green {
-  background: #35d07f;
-}
-
-.apx2car-r-meter-fill.amber {
+.apx2car-bank-unit-meter-fill.amber {
   background: #ffb020;
 }
 
-.apx2car-r-meter-fill.red {
-  background: #ff4d5e;
+.apx2car-bank-unit-meter-fill.red {
+  background: #ff5a5a;
 }
 
-.apx2car-r-meter-text {
-  font-size: 0.68rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: rgb(232 237 242 / 0.78);
-}
-
-/* Estatísticas (km, versão, reservas, estado, fabricação) */
-.apx2car-r-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 12px;
-  margin: 0;
-  padding-top: 10px;
-  border-top: 1px solid rgb(255 255 255 / 0.07);
-}
-
-.apx2car-r-stat {
-  min-width: 0;
-}
-
-.apx2car-r-stat.wide {
-  grid-column: 1 / -1;
-}
-
-.apx2car-r-stat dt {
+.apx2car-bank-unit-meter-text {
   font-size: 0.6rem;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgb(232 237 242 / 0.5);
+  color: rgb(232 237 242 / 0.6);
 }
 
-.apx2car-r-stat dd {
-  margin: 2px 0 0;
-  font-size: 0.8rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: #e8edf2;
-  overflow-wrap: anywhere;
-}
-
-.apx2car-r-stat-note {
-  display: block;
-  font-size: 0.62rem;
-  font-weight: 500;
-  color: rgb(232 237 242 / 0.55);
-}
-
-.apx2car-r-empty-note {
-  font-size: 0.76rem;
-  line-height: 1.5;
-  color: rgb(232 237 242 / 0.55);
-  margin: 0;
-}
-
-/* Comandos: Gerenciar em ciano; Revisar/Histórico ghost */
-.apx2car-r-actions {
+.apx2car-bank-unit-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: auto;
-  padding-top: 10px;
 }
 
-.apx2car-r-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border-radius: 8px;
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition:
-    filter 0.15s ease,
-    background 0.15s ease;
-}
-
-.apx2car-r-btn:focus-visible {
-  outline: 2px solid var(--apx2car-cyan, #35d6f5);
-  outline-offset: 2px;
-}
-
-.apx2car-r-btn.manage {
-  background: var(--apx2car-cyan, #35d6f5);
-  color: #06090d;
-}
-
-.apx2car-r-btn.ghost {
-  background: transparent;
-  border-color: rgb(53 214 245 / 0.4);
-  color: var(--apx2car-cyan, #35d6f5);
-}
-
-.apx2car-r-btn.ghost:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.apx2car-r-btn:hover:not(:disabled) {
-  filter: brightness(1.12);
-}
-
-.apx2car-r-icon {
-  width: 14px;
-  height: 14px;
-}
-
-.apx2car-r-readonly {
-  font-size: 0.62rem;
-  font-weight: 700;
-  color: #ffb020;
-  letter-spacing: 0.04em;
-}
-
-/* 360–430px: cartão em coluna única, sem sobreposição/rolagem lateral */
-@media (max-width: 430px) {
-  .apx2car-r-grid {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-
-  .apx2car-r-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .apx2car-r-actions {
-    flex-wrap: wrap;
-  }
-}
-
-/* ============================================================================
-   APEX 2.01 — Engenharia V2, Etapa C1 (prancha 04.05-N): aba "Estoque da
-   Equipe" — apêndice escopado a .apx2car-est-*; sem tocar as regras das abas
-   anteriores. Fundo grafite/azul-marinho, cartões opacos, títulos amarelos,
-   comandos ciano, barras condicionais verde/âmbar/vermelho.
-   ========================================================================== */
-
-.apx2car-est {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  color: #e8edf2;
-}
-
-/* Escopo da consulta: EQUIPE · CARROS 1 + 2 · Peças compartilhadas */
-.apx2car-est-scope {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, rgb(24 30 42 / 0.92), rgb(14 18 28 / 0.94));
-  border: 1px solid rgb(53 214 245 / 0.22);
-}
-
-.apx2car-est-scope-label {
-  font-size: 0.6rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgb(232 237 242 / 0.5);
-}
-
-.apx2car-est-scope-title {
-  font-size: 1rem;
-  font-weight: 900;
-  color: #ffd94a;
-}
-
-.apx2car-est-scope-sub {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: rgb(232 237 242 / 0.68);
-}
-
-/* Indicadores superiores (4 cartões) */
-.apx2car-est-indicators {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.apx2car-est-indicator {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: rgb(20 26 38 / 0.96);
-  border: 1px solid rgb(255 255 255 / 0.08);
-  min-width: 0;
-}
-
-.apx2car-est-indicator-label {
-  font-size: 0.6rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgb(232 237 242 / 0.55);
-}
-
-.apx2car-est-indicator-value {
-  font-size: 1.5rem;
-  font-weight: 900;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-  color: #e8edf2;
-  overflow-wrap: anywhere;
-}
-
-.apx2car-est-indicator-value.indisp {
-  color: rgb(232 237 242 / 0.45);
-}
-
-.apx2car-est-indicator-sub {
-  font-size: 0.64rem;
-  font-weight: 600;
-  line-height: 1.4;
-  color: rgb(232 237 242 / 0.6);
-  overflow-wrap: anywhere;
-}
-
-/* Seção do inventário compartilhado */
-.apx2car-est-section {
-  padding: 16px;
-  border-radius: 14px;
-  background: rgb(16 21 32 / 0.96);
-  border: 1px solid rgb(255 255 255 / 0.08);
-}
-
-.apx2car-est-section-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 4px;
-  font-size: 0.95rem;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  color: #ffd94a;
-}
-
-.apx2car-est-section-icon {
-  width: 16px;
-  height: 16px;
-  color: #ffd94a;
-}
-
-.apx2car-est-section-sub {
-  margin: 0 0 12px;
-  font-size: 0.72rem;
-  line-height: 1.5;
-  color: rgb(232 237 242 / 0.6);
-}
-
-/* Matriz consolidada (desktop): Componente · Carro 1 · Carro 2 · V1 · V2 · custo */
-.apx2car-est-matrix-wrap {
-  overflow-x: auto;
-}
-
-.apx2car-est-matrix {
-  width: 100%;
-  min-width: 560px;
-  border-collapse: collapse;
-  font-size: 0.74rem;
-}
-
-.apx2car-est-matrix thead th {
-  padding: 8px 10px;
-  text-align: left;
-  font-size: 0.6rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: rgb(232 237 242 / 0.55);
-  border-bottom: 1px solid rgb(255 255 255 / 0.12);
-  white-space: nowrap;
-}
-
-.apx2car-est-matrix tbody th,
-.apx2car-est-matrix tbody td {
-  padding: 9px 10px;
-  border-bottom: 1px solid rgb(255 255 255 / 0.06);
-  text-align: left;
-  vertical-align: middle;
-}
-
-.apx2car-est-matrix-family {
-  min-width: 150px;
-}
-
-.apx2car-est-family-name {
-  display: block;
-  font-weight: 800;
-  color: #e8edf2;
-}
-
-.apx2car-est-unavail {
-  display: block;
-  font-size: 0.6rem;
-  font-weight: 700;
-  color: #ffb020;
-}
-
-.apx2car-est-chip {
-  display: inline-block;
-  padding: 3px 8px;
-  border-radius: 999px;
-  font-size: 0.66rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  border: 1px solid rgb(255 255 255 / 0.14);
-  background: rgb(255 255 255 / 0.04);
-  color: rgb(232 237 242 / 0.7);
-  white-space: nowrap;
-}
-
-.apx2car-est-chip.green {
-  color: #4ade80;
-  border-color: rgb(74 222 128 / 0.4);
-  background: rgb(74 222 128 / 0.08);
-}
-
-.apx2car-est-chip.amber {
-  color: #ffb020;
-  border-color: rgb(255 176 32 / 0.4);
-  background: rgb(255 176 32 / 0.08);
-}
-
-.apx2car-est-chip.red {
-  color: #fb7185;
-  border-color: rgb(251 113 133 / 0.4);
-  background: rgb(251 113 133 / 0.08);
-}
-
-.apx2car-est-matrix-num {
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: #e8edf2;
-  white-space: nowrap;
-}
-
-.apx2car-est-matrix-nospec {
-  font-size: 0.62rem;
-  font-weight: 600;
-  color: rgb(232 237 242 / 0.55);
-}
-
-.apx2car-est-matrix-cost {
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: #e8edf2;
-  white-space: nowrap;
-}
-
-.apx2car-est-matrix-cost-total {
-  display: block;
-  font-size: 0.6rem;
-  font-weight: 600;
-  color: rgb(232 237 242 / 0.55);
-  white-space: normal;
-}
-
-/* Cartões por família (mobile 360–430px) */
-.apx2car-est-cards {
-  display: none;
-}
-
-.apx2car-est-card {
-  padding: 12px;
-  border-radius: 12px;
-  background: rgb(24 30 42 / 0.95);
-  border: 1px solid rgb(255 255 255 / 0.1);
-}
-
-.apx2car-est-card-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.apx2car-est-card-img {
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-
-.apx2car-est-card-title-wrap {
-  min-width: 0;
-}
-
-.apx2car-est-card-title {
-  margin: 0;
-  font-size: 0.84rem;
-  font-weight: 900;
-  color: #ffd94a;
-  overflow-wrap: anywhere;
-}
-
-.apx2car-est-card-cost {
-  display: block;
-  font-size: 0.64rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--apx2car-cyan, #35d6f5);
-}
-
-.apx2car-est-card-body {
-  margin: 10px 0 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.apx2car-est-card-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  min-width: 0;
-}
-
-.apx2car-est-card-row dt {
-  flex-shrink: 0;
-  font-size: 0.6rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: rgb(232 237 242 / 0.5);
-}
-
-.apx2car-est-card-row dd {
-  margin: 0;
-  min-width: 0;
-  text-align: right;
-  font-size: 0.74rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: #e8edf2;
-  overflow-wrap: anywhere;
-}
-
-.apx2car-est-card-sub {
-  display: block;
-  font-size: 0.6rem;
-  font-weight: 600;
-  color: rgb(232 237 242 / 0.55);
-}
-
-/* Rodapé estilo prancha */
-.apx2car-est-footer {
-  padding-top: 12px;
-  border-top: 1px solid rgb(255 255 255 / 0.1);
-}
-
-.apx2car-est-footer-main {
-  margin: 0;
-  font-size: 0.76rem;
-  font-weight: 800;
-  color: #e8edf2;
-}
-
-.apx2car-est-footer-note {
-  margin: 4px 0 0;
-  font-size: 0.64rem;
-  font-weight: 500;
-  color: rgb(232 237 242 / 0.55);
-}
-
-/* Estados: vazio e alerta — visualmente distintos entre si e do carregamento */
-.apx2car-est-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 20px;
-  border-radius: 14px;
-  background: rgb(20 26 38 / 0.96);
-  border: 1px dashed rgb(255 255 255 / 0.2);
-}
-
-.apx2car-est-empty-icon {
-  width: 22px;
-  height: 22px;
-  color: rgb(232 237 242 / 0.5);
-}
-
-.apx2car-est-empty-title {
-  margin: 0;
-  font-size: 0.9rem;
-  font-weight: 900;
-  color: #ffd94a;
-}
-
-.apx2car-est-empty-note {
-  margin: 0;
-  font-size: 0.74rem;
-  line-height: 1.55;
-  color: rgb(232 237 242 / 0.6);
-}
-
-.apx2car-est-state {
+/* ---------- 4. Estados (carregando / vazio / erro) ---------- */
+.apx2car-bank-state {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgb(255 176 32 / 0.08);
-  border: 1px solid rgb(255 176 32 / 0.35);
-  font-size: 0.72rem;
+  background: rgb(255 255 255 / 0.04);
+  border: 1px dashed rgb(255 255 255 / 0.2);
+  font-size: 0.7rem;
   font-weight: 600;
   line-height: 1.5;
-  color: #ffb020;
-  margin-bottom: 12px;
+  color: rgb(232 237 242 / 0.7);
 }
 
-.apx2car-est-state-icon {
+.apx2car-bank-state-icon {
   width: 14px;
   height: 14px;
   flex-shrink: 0;
   margin-top: 2px;
+  color: rgb(232 237 242 / 0.5);
 }
 
-/* 360–430px: indicadores 2×2 e cartões por família substituem a matriz */
+.apx2car-bank-state.error {
+  background: rgb(255 90 90 / 0.08);
+  border: 1px solid rgb(255 90 90 / 0.4);
+  color: #ff8a8a;
+}
+
+.apx2car-bank-state.error .apx2car-bank-state-icon {
+  color: #ff8a8a;
+}
+
+/* ---------- 5. Indicadores ---------- */
+.apx2car-bank-indicators {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.apx2car-bank-indicator {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgb(24 30 42 / 0.92), rgb(14 18 28 / 0.94));
+  border: 1px solid rgb(255 255 255 / 0.1);
+}
+
+.apx2car-bank-indicator-label {
+  font-size: 0.56rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgb(232 237 242 / 0.5);
+}
+
+.apx2car-bank-indicator-value {
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: #ffd94a;
+}
+
+/* ---------- 6. Rodapé ---------- */
+.apx2car-bank-footer {
+  padding-top: 8px;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+
+.apx2car-bank-footer-note {
+  margin: 0;
+  font-size: 0.62rem;
+  line-height: 1.5;
+  color: rgb(232 237 242 / 0.55);
+}
+
+/* ---------- 7. Botão "Abrir Banco" da aba Estoque (herda a paleta) ---------- */
+.apx2car-est-matrix-action-cell {
+  padding: 6px 10px;
+}
+
+.apx2car-est-matrix-action,
+.apx2car-est-card-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid rgb(53 214 245 / 0.4);
+  color: var(--apx2car-cyan, #35d6f5);
+  transition: filter 0.15s ease;
+  white-space: nowrap;
+}
+
+.apx2car-est-matrix-action:focus-visible,
+.apx2car-est-card-action:focus-visible {
+  outline: 2px solid var(--apx2car-cyan, #35d6f5);
+  outline-offset: 2px;
+}
+
+.apx2car-est-matrix-action:hover,
+.apx2car-est-card-action:hover {
+  filter: brightness(1.12);
+}
+
+/* ---------- 8. Responsivo 360–430px ---------- */
 @media (max-width: 430px) {
-  .apx2car-est-indicators {
+  .apx2car-bank-tech {
+    flex-direction: column;
+  }
+
+  .apx2car-bank-media {
+    width: 100%;
+    height: 110px;
+  }
+
+  .apx2car-bank-installed-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .apx2car-bank-reserve-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .apx2car-bank-indicators {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .apx2car-est-matrix-wrap {
+  .apx2car-bank-unit-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .apx2car-est-matrix-action-cell {
     display: none;
-  }
-
-  .apx2car-est-cards {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .apx2car-est-card-row {
-    align-items: flex-start;
   }
 }

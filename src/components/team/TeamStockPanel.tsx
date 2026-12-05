@@ -15,6 +15,9 @@
 
 import { AlertTriangle, Boxes, Layers } from 'lucide-react'
 import type { CarComponentRecord } from '@/services/teamManagement'
+// APEX 2.01 — Etapa C2 (prancha 04.03.M02-N): abre a MESMA ficha da aba
+// Chassi & Transmissão — a TeamCarPage hospedeira mantém o estado e o Dialog.
+import type { ComponentBankSpec } from '@/components/team/ComponentBankSheet'
 import {
   PHYSICAL_INVENTORY_COMPONENT_TYPES,
   organizePhysicalInventory,
@@ -32,6 +35,8 @@ interface TeamStockPanelProps {
   components: CarComponentRecord[]
   /** Nenhum registro não-PU organizável para esta equipe/temporada. */
   hasAnyPhysicalRecord: boolean
+  /** Etapa C2: abre a ficha técnica/banco da família (Dialog da hospedeira). */
+  onOpenBank: (spec: ComponentBankSpec) => void
 }
 
 /** Verde ≥70, âmbar 40–69, vermelho <40 — mesma régua canônica da página. */
@@ -74,6 +79,8 @@ interface FamilyRow {
   unavailableCount: number
   unitCost: number
   totalReserveCost: number
+  /** Etapa C2: spec canônica da família para abrir a ficha na hospedeira. */
+  bankSpec: ComponentBankSpec | null
 }
 
 export function TeamStockPanel({
@@ -82,6 +89,7 @@ export function TeamStockPanel({
   seasonYear,
   components,
   hasAnyPhysicalRecord,
+  onOpenBank,
 }: TeamStockPanelProps) {
   const inventory = organizePhysicalInventory({
     records: components,
@@ -130,6 +138,9 @@ export function TeamStockPanel({
       unavailableCount,
       unitCost,
       totalReserveCost: availableCount * unitCost,
+      // Etapa C2: spec canônica da família para abrir a ficha na hospedeira.
+      // A lista de tipos da camada B2 é exatamente a do catálogo 04.03-R.
+      bankSpec: spec ?? null,
     }
   })
 
@@ -296,6 +307,18 @@ export function TeamStockPanel({
                         </span>
                       )}
                     </td>
+                    <td className="apx2car-est-matrix-action-cell">
+                      {row.bankSpec && (
+                        <button
+                          type="button"
+                          className="apx2car-est-matrix-action"
+                          onClick={() => onOpenBank(row.bankSpec!)}
+                          aria-label={`Abrir banco do componente ${row.name}`}
+                        >
+                          Abrir Banco
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 )
               })}
@@ -376,6 +399,16 @@ export function TeamStockPanel({
                   <dd>{row.totalReserveCost > 0 ? formatNominal(row.totalReserveCost) : '—'}</dd>
                 </div>
               </dl>
+              {row.bankSpec && (
+                <button
+                  type="button"
+                  className="apx2car-est-card-action"
+                  onClick={() => onOpenBank(row.bankSpec!)}
+                  aria-label={`Abrir banco do componente ${row.name}`}
+                >
+                  Abrir Banco
+                </button>
+              )}
             </article>
           ))}
         </div>

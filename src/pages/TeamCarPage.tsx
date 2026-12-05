@@ -67,6 +67,8 @@ import {
 } from '@/components/team/ComponentHistoryContent'
 // APEX 2.01 — Etapa C1 (prancha 04.05-N): 4ª aba "Estoque da Equipe" (consulta)
 import { TeamStockPanel } from '@/components/team/TeamStockPanel'
+// APEX 2.01 — Etapa C2 (prancha 04.03.M02-N): ficha técnica e banco do componente
+import { ComponentBankSheet, type ComponentBankSpec } from '@/components/team/ComponentBankSheet'
 
 /**
  * Etapa A (prancha 04.03-R): imagens técnicas canônicas e descrições dos 8
@@ -153,6 +155,10 @@ export function TeamCarPage() {
     null,
   )
   const [loadingHistory, setLoadingHistory] = useState(false)
+  // Etapa C2: ficha técnica/banco do componente aberta (Gerenciar ou Abrir Banco)
+  const [bankSheetSpec, setBankSheetSpec] = useState<ComponentBankSpec | null>(null)
+  // Etapa C2: falha real no carregamento do inventário (distinta de "sem reservas")
+  const [componentsLoadFailed, setComponentsLoadFailed] = useState(false)
   const [isParcFerme, setIsParcFerme] = useState(false)
   const [isSessionInProgress, setIsSessionInProgress] = useState(false)
   const [rdProjects, setRdProjects] = useState<RdProjectRecord[]>([])
@@ -188,6 +194,7 @@ export function TeamCarPage() {
   const loadData = async () => {
     try {
       setLoading(true)
+      setComponentsLoadFailed(false)
       const activeCareer = await careerService.getActiveCareer()
       if (activeCareer) {
         const c = activeCareer
@@ -262,6 +269,7 @@ export function TeamCarPage() {
         }
       }
     } catch {
+      setComponentsLoadFailed(true)
       toast.error('Erro ao carregar dados do carro')
     } finally {
       setLoading(false)
@@ -431,6 +439,25 @@ export function TeamCarPage() {
     engines.find((e) => e.id === CANONICAL_TEAM_ENGINES[career.managed_team_id])?.nome ??
     '—'
   const nextEventLabel = nextEvent ? `Etapa ${nextEvent.round} · ${nextEvent.track_name}` : '—'
+
+  // Etapa C2 (prancha 04.03.M02-N): pilotos reais dos dois cockpits (driver_contracts
+  // ACTIVE) para a ficha do banco — sem fallback ilustrativo.
+  const bankCarDriverNames = (() => {
+    const forRole = (role: 'PRIMARY_1' | 'PRIMARY_2') => {
+      const contract = activePrimaryContract(role)
+      return resolveTeamDriver(contract?.driver_id)?.nome ?? null
+    }
+    return { 1: forRole('PRIMARY_1'), 2: forRole('PRIMARY_2') }
+  })()
+  // Família da ficha: registros REAIS da equipe/temporada ativa (mesma regra
+  // (season_year || current_year) === activeYear das demais abas da página).
+  const bankFamilyComponents = bankSheetSpec
+    ? managedTeamComponents.filter(
+        (c) =>
+          c.component_type === bankSheetSpec.type &&
+          (c.season_year || career.current_year) === activeYear,
+      )
+    : []
 
   // Estado operacional: só limiares já homologados (atenção < 60%, crítico < 30%)
   const lowestCondition = carComponents.length
@@ -1078,7 +1105,7 @@ export function TeamCarPage() {
                       activeCarTab={activeCarTab}
                       readOnly={isHistoricYear}
                       repairInFlight={repairingId === installedComp.id}
-                      onManage={() => handleOpenComponentHistory(installedComp)}
+                      onManage={() => setBankSheetSpec(spec)}
                       onRepair={() => handleRepair(installedComp)}
                     />
                   ) : (
@@ -1116,6 +1143,7 @@ export function TeamCarPage() {
               hasAnyPhysicalRecord={managedTeamComponents.some(
                 (c) => c.component_type !== 'engine',
               )}
+              onOpenBank={setBankSheetSpec}
             />
           )}
 
@@ -1270,6 +1298,52 @@ export function TeamCarPage() {
               </div>
             )}
           </div>
+
+          {/* APEX 2.01 — Etapa C2 (prancha 04.03.M02-N): ficha técnica e banco do
+              componente. Aberta pelo Gerenciar dos 8 cartões (aba Chassi &
+              Transmissão) e pelo Abrir Banco da aba Estoque da Equipe. Somente
+              consulta: o histórico individual reutiliza o Dialog existente —
+              a ficha fecha ANTES de o histórico abrir (sem modal sobreposto). */}
+          <Dialog open={!!bankSheetSpec} onOpenChange={(open) => !open && setBankSheetSpec(null)}>
+            <DialogContent className="apx2car-bank-modal">
+              <DialogHeader>
+                <DialogTitle className="apx2car-bank-modal-title">
+                  Ficha técnica — {bankSheetSpec?.name}
+                </DialogTitle>
+                <DialogDescription className="apx2car-bank-modal-sub">
+                  Consulta técnica e operacional do componente · Temporada {activeYear}
+                </DialogDescription>
+              </DialogHeader>
+
+              {bankSheetSpec && (
+                <ComponentBankSheet
+                  spec={bankSheetSpec}
+                  familyComponents={bankFamilyComponents}
+                  rdProjects={rdProjects}
+                  seasonYear={activeYear}
+                  activeYearIsHistoric={isHistoricYear}
+                  loading={loading}
+                  loadFailed={componentsLoadFailed}
+                  carDriverNames={bankCarDriverNames}
+                  onOpenHistory={(comp) => {
+                    // Fecha a ficha antes de abrir o histórico (sem sobreposição).
+                    setBankSheetSpec(null)
+                    handleOpenComponentHistory(comp)
+                  }}
+                />
+              )}
+
+              <DialogFooter className="apx2car-bank-modal-footer">
+                <button
+                  type="button"
+                  className="apx2car-pu-btn ghost"
+                  onClick={() => setBankSheetSpec(null)}
+                >
+                  Fechar
+                </button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
           {/* APEX201-UX-04-B2.3: Modal de Histórico de Instalação e Utilizações do Componente
               (mesmo Dialog para PU e demais componentes mecânicos; identidade da prancha
