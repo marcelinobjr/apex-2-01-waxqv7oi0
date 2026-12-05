@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronUp,
   Search,
+  Lock,
 } from 'lucide-react'
 import { careerService, CareerRecord, CareerStateRecord } from '@/services/career'
 import {
@@ -647,24 +648,37 @@ export function TeamCarPage() {
             </div>
           </div>
 
+          {/* APEX201-UX-04-D: banner de modo histórico (prancha 04.04) — ano consultado
+              em destaque, marcação HISTÓRICO/SOMENTE LEITURA e comando de retorno. */}
           {isHistoricYear && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs font-mono text-amber-300 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <History className="w-4 h-4 shrink-0" />
-                <span>
-                  <strong>Visualizando Inventário Histórico Arquivado ({activeYear}):</strong> Todas
-                  as peças e motores deste ano estão preservados com sua quilometragem e desgastes
-                  finais originais.
+            <div className="apx2car-hist-banner" role="status">
+              <div className="apx2car-hist-banner-main">
+                <span className="apx2car-hist-year" aria-hidden="true">
+                  {activeYear}
                 </span>
+                <div className="apx2car-hist-banner-text">
+                  <span className="apx2car-hist-title">
+                    <History className="apx2car-hist-icon" aria-hidden="true" />
+                    Inventário Histórico — Temporada {activeYear}
+                  </span>
+                  <span className="apx2car-hist-sub">
+                    Consulta de temporada encerrada. Componentes e unidades de potência preservados
+                    com integridade e quilometragem finais registradas. Nenhuma aquisição,
+                    instalação, substituição ou revisão é permitida neste modo.
+                  </span>
+                </div>
               </div>
-              <Button
-                size="sm"
-                variant="outline"
-                className="border-amber-500/40 text-amber-300 text-xs h-7"
-                onClick={() => setSelectedYear(career.current_year)}
-              >
-                Voltar para {career.current_year} (Atual)
-              </Button>
+              <div className="apx2car-hist-banner-side">
+                <span className="apx2car-hist-tag">Histórico · Somente leitura</span>
+                <Button
+                  size="sm"
+                  className="apx2car-hist-back"
+                  onClick={() => setSelectedYear(career.current_year)}
+                >
+                  <RotateCw className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+                  Retornar à Temporada {career.current_year} (Atual)
+                </Button>
+              </div>
             </div>
           )}
 
@@ -698,6 +712,7 @@ export function TeamCarPage() {
                 seasonYear={activeYear}
                 isSessionInProgress={isSessionInProgress}
                 isParcFerme={isParcFerme}
+                readOnly={isHistoricYear}
                 carFocus={activeCarTab}
                 onViewHistory={(comp) => handleOpenComponentHistory(comp)}
                 onEngineSubstituted={loadData}
@@ -898,11 +913,17 @@ export function TeamCarPage() {
 
                             {/* Ações da Oficina: Revisar PU e Instalar PU */}
                             <div className="flex flex-col gap-1.5">
+                              {/* APEX201-UX-04-D: no modo histórico todos os comandos de
+                                  escrita ficam desabilitados — revisão e instalação. */}
                               <Button
                                 size="sm"
                                 variant="outline"
                                 className="w-full text-xs"
-                                disabled={engComp.condition_pct >= 99 || repairingId === engComp.id}
+                                disabled={
+                                  isHistoricYear ||
+                                  engComp.condition_pct >= 99 ||
+                                  repairingId === engComp.id
+                                }
                                 onClick={() => handleRepair(engComp)}
                               >
                                 {repairingId === engComp.id ? 'Revisando...' : 'Revisar PU'}
@@ -912,6 +933,21 @@ export function TeamCarPage() {
                               {isInstalled ? (
                                 <div className="w-full py-1 text-center text-[11px] font-mono font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-md flex items-center justify-center gap-1">
                                   <CheckCircle2 className="w-3.5 h-3.5" /> Instalado neste Cockpit
+                                </div>
+                              ) : isHistoricYear ? (
+                                <div className="space-y-1">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled
+                                    className="w-full text-xs font-mono opacity-60 cursor-not-allowed border-border/50 text-muted-foreground"
+                                  >
+                                    <Lock className="w-3.5 h-3.5 mr-1 text-muted-foreground" />
+                                    Instalar PU
+                                  </Button>
+                                  <p className="text-[10px] font-mono text-amber-400/90 text-center leading-tight">
+                                    Temporada arquivada — somente leitura
+                                  </p>
                                 </div>
                               ) : eligibility.isEligible ? (
                                 <Button
@@ -960,6 +996,7 @@ export function TeamCarPage() {
                 activeCarTab={activeCarTab}
                 isSessionInProgress={isSessionInProgress}
                 isParcFerme={isParcFerme}
+                readOnly={isHistoricYear}
                 onViewHistory={(comp) => handleOpenComponentHistory(comp)}
                 onComponentSubstituted={loadData}
                 onRepairComponent={handleRepair}

@@ -11,6 +11,7 @@ import {
   Cpu,
   PlusCircle,
   Coins,
+  Lock,
 } from 'lucide-react'
 import { CarComponentRecord, ComponentUsageEvent } from '@/services/teamManagement'
 import { CareerRecord, CareerStateRecord } from '@/services/career'
