@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { fetchSpecificationsActivation, formatCost } from '@/components/team/rdProjectsViews'
+import {
+  fetchSpecificationsActivation,
+  formatCost,
+  SPECIFICATION_FAMILY_LABELS,
+  technicalImageUrl,
+} from '@/components/team/rdProjectsViews'
 import {
   CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS,
   type ChassisComponentCostKey,
 } from '@/config/economyComponentCosts'
-import { technicalImageUrl } from '@/services/assetsResolver'
 
 /**
  * Painel D2-B2 — Fabricação (informativo).
@@ -53,14 +57,14 @@ export function RdFabricationPanel({ careerId }: { careerId: string }) {
               <div className="apx2rd-fab__media">
                 <img
                   src={imageUrl}
-                  alt={`Imagem técnica original — ${key}`}
+                  alt={`Imagem técnica original — ${SPECIFICATION_FAMILY_LABELS[key] ?? key}`}
                   width={280}
                   height={160}
                   loading="lazy"
                 />
               </div>
               <div className="apx2rd-fab__body">
-                <h4 className="apx2rd-fab__name">{rdTargetComponentLabels[key] ?? key}</h4>
+                <h4 className="apx2rd-fab__name">{SPECIFICATION_FAMILY_LABELS[key] ?? key}</h4>
                 <p className="apx2rd-fab__cost">{formatCost(cost)}</p>
                 <p className="apx2rd-fab__cost-hint">custo nominal por unidade</p>
               </div>

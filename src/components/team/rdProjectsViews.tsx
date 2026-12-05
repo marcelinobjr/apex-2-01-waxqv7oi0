@@ -4,13 +4,42 @@ import {
   translateSpecificationPersistenceError,
   type ComponentSpecificationRecord,
 } from '@/services/componentSpecificationPersistence'
-import { technicalImageUrl } from '@/services/assetsResolver'
+import { RD_ATTRIBUTE_LABELS } from '@/data/rdConfig'
+import { buildAssetUrl } from '@/services/assetsResolver'
+import { SPECIFICATION_RELEASE_STATE_LABELS } from '@/services/componentSpecificationRegistry'
+import { INITIAL_STOCK_COMPONENT_LABELS } from '@/services/initialComponentStockPolicy'
 import {
   CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS,
   type ChassisComponentCostKey,
 } from '@/config/economyComponentCosts'
 
 export type { ComponentSpecificationRecord }
+
+/**
+ * Caminho canônico da imagem técnica da família na pasta `estruturas/` do repo
+ * canônico de assets (APEX-ASSET-CANON-01). Grafia conforme a pasta — a
+ * suspensão usa "Suspensao.jpg" (sem til), confirmando a pasta canônica.
+ */
+const SPECIFICATION_FAMILY_IMAGE_PATHS: Record<ChassisComponentCostKey, string> = {
+  floor: 'estruturas/Assoalho.jpg',
+  diffuser: 'estruturas/Difusor_traseiro.jpg',
+  brakes: 'estruturas/Freio.jpg',
+  front_wing: 'estruturas/Asa_Dianteira.jpg',
+  rear_wing: 'estruturas/Asa_Traseira.jpg',
+  gearbox: 'estruturas/Transmissao.jpg',
+  sidepods: 'estruturas/Laterais.jpg',
+  suspension: 'estruturas/Suspensao.jpg',
+}
+
+/** URL da imagem técnica canônica da família (repo canônico, pasta estruturas). */
+export function technicalImageUrl(family: ChassisComponentCostKey): string {
+  return buildAssetUrl(SPECIFICATION_FAMILY_IMAGE_PATHS[family] ?? `estruturas/${family}.jpg`)
+}
+
+/** Rótulos canônicos pt-BR das famílias (mesma terminologia da Etapa B1). */
+export const SPECIFICATION_FAMILY_LABELS: Record<ChassisComponentCostKey, string> = {
+  ...INITIAL_STOCK_COMPONENT_LABELS,
+}
 
 export type RdVersionsStatus = 'loading' | 'ready' | 'empty' | 'error'
 
@@ -20,22 +49,53 @@ export interface RdVersionsState {
   errorMessage: string
 }
 
-const INITIAL_STATE: RdVersionsState = {
-  status: 'loading',
-  specs: [],
-  errorMessage: '',
-}
-
 export function formatCost(value: number): string {
   return `Cr$ ${value.toLocaleString('pt-BR')}`
 }
 
+/**
+ * Rótulo legível de um atributo técnico. Usa os rótulos canônicos existentes
+ * (rdConfig + famílias) e cai na própria chave quando não há rótulo mapeado.
+ */
 export function attributeLabel(key: string): string {
-  return (
-    SPECIFICATION_ATTRIBUTE_LABELS[key] ??
-    rdTargetComponentLabels[key as ChassisComponentCostKey] ??
-    key
-  )
+  const labels = RD_ATTRIBUTE_LABELS as Record<string, string> | undefined
+  if (labels && typeof labels[key] === 'string') return labels[key]
+  if (typeof SPECIFICATION_FAMILY_LABELS[key as ChassisComponentCostKey] === 'string') {
+    return SPECIFICATION_FAMILY_LABELS[key as ChassisComponentCostKey]
+  }
+  return key
+}
+
+const EMPTY_RETRY_STATE: RdVersionsState = {
+  status: 'ready',
+  specs: [],
+  errorMessage: '',
+}
+
+/** Consulta REAL da coleção component_specifications (sem dados fictícios). */
+export async function fetchCareerSpecifications(params: {
+  careerId: string
+  teamId?: string
+  seasonYear?: number
+}): Promise<RdVersionsState> {
+  try {
+    const specs = await listSpecifications({
+      careerId: params.careerId,
+      teamId: params.teamId,
+      seasonYear: params.seasonYear,
+      sort: '-created',
+    })
+    if (specs.length === 0) {
+      return { status: 'empty', specs: [], errorMessage: '' }
+    }
+    return { status: 'ready', specs, errorMessage: '' }
+  } catch (err) {
+    return {
+      status: 'error',
+      specs: [],
+      errorMessage: translateSpecificationPersistenceError(err),
+    }
+  }
 }
 
 /**
@@ -88,38 +148,6 @@ export function describeTechnicalResult(result: Record<string, unknown> | null):
       return `${label}: ${valueText}`
     })
     .join(' · ')
-}
-
-const EMPTY_RETRY_STATE: RdVersionsState = {
-  status: 'ready',
-  specs: [],
-  errorMessage: '',
-}
-
-/** Consulta REAL da coleção component_specifications (sem dados fictícios). */
-export async function fetchCareerSpecifications(params: {
-  careerId: string
-  teamId?: string
-  seasonYear?: number
-}): Promise<RdVersionsState> {
-  try {
-    const specs = await listSpecifications({
-      careerId: params.careerId,
-      teamId: params.teamId,
-      seasonYear: params.seasonYear,
-      sort: '-created',
-    })
-    if (specs.length === 0) {
-      return { status: 'empty', specs: [], errorMessage: '' }
-    }
-    return { status: 'ready', specs, errorMessage: '' }
-  } catch (err) {
-    return {
-      status: 'error',
-      specs: [],
-      errorMessage: translateSpecificationPersistenceError(err),
-    }
-  }
 }
 
 /** Flag do ambiente consultada no backend — NUNCA a constante local. */

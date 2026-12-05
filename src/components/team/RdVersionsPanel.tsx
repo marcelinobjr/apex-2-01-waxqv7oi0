@@ -1,22 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import pb from '@/lib/pocketbase/client'
+import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { SPECIFICATION_RELEASE_STATE_LABELS } from '@/services/componentSpecificationRegistry'
-import { rdTargetComponentLabels } from '@/services/rdTargetComponentPolicy'
-import {
-  CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS,
-  type ChassisComponentCostKey,
-} from '@/config/economyComponentCosts'
-import { technicalImageUrl } from '@/services/assetsResolver'
 import {
   fetchCareerSpecifications,
-  fetchSpecificationsActivation,
-  formatCost,
   toViewSpec,
-  RdSpecsEmptyState,
-  RdSpecsErrorState,
-  RdSpecsLoadingState,
   type ComponentSpecificationRecord,
   type RdVersionsState,
 } from '@/components/team/rdProjectsViews'
@@ -42,44 +29,56 @@ export function RdVersionsPanel({
   })
   const [reloadToken, setReloadToken] = useState(0)
 
-  useEffect(() => {
-    let alive = true
+  const load = useCallback(() => {
     setState({ status: 'loading', specs: [], errorMessage: '' })
     fetchCareerSpecifications({ careerId, teamId, seasonYear })
-      .then((next) => {
-        if (alive) setState(next)
-      })
+      .then((next) => setState(next))
       .catch(() => {
-        if (alive) {
-          setState({
-            status: 'error',
-            specs: [],
-            errorMessage: 'Falha ao consultar especificações técnicas. Tente novamente.',
-          })
-        }
+        setState({
+          status: 'error',
+          specs: [],
+          errorMessage: 'Falha ao consultar especificações técnicas. Tente novamente.',
+        })
       })
-    return () => {
-      alive = false
-    }
-  }, [careerId, teamId, seasonYear, reloadToken])
+  }, [careerId, teamId, seasonYear])
+
+  useEffect(() => {
+    void load()
+  }, [load, reloadToken])
 
   if (state.status === 'loading') {
-    return <RdSpecsLoadingState message="Consultando especificações da carreira…" />
+    return (
+      <div className="apx2rd-state" role="status" aria-live="polite">
+        <p className="apx2rd-state__title">Carregando versões de projeto…</p>
+        <p className="apx2rd-state__text">Consultando especificações da carreira.</p>
+      </div>
+    )
   }
   if (state.status === 'error') {
     return (
-      <RdSpecsErrorState
-        message={state.errorMessage}
-        onRetry={() => setReloadToken((t) => t + 1)}
-      />
+      <div className="apx2rd-state apx2rd-state--error" role="alert">
+        <p className="apx2rd-state__title">Falha na consulta de especificações</p>
+        <p className="apx2rd-state__text">{state.errorMessage}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="apx2rd-state__retry"
+          onClick={() => setReloadToken((t) => t + 1)}
+        >
+          Tentar novamente
+        </Button>
+      </div>
     )
   }
   if (state.status === 'empty') {
     return (
-      <RdSpecsEmptyState
-        title="Nenhuma especificação registrada"
-        message="Os projetos de P&D desta carreira ainda não geraram versões técnicas de componentes."
-      />
+      <div className="apx2rd-state" role="status">
+        <p className="apx2rd-state__title">Nenhuma especificação registrada</p>
+        <p className="apx2rd-state__text">
+          Os projetos de P&amp;D desta carreira ainda não geraram versões técnicas de componentes.
+        </p>
+      </div>
     )
   }
   return (
@@ -130,7 +129,7 @@ export function SpecificationCard({ spec }: { spec: ComponentSpecificationRecord
           </div>
           <div>
             <dt>Custo nominal unitário de fabricação</dt>
-            <dd>{cost != null ? formatCost(cost) : 'Indisponível'}</dd>
+            <dd>{cost != null ? `Cr$ ${cost.toLocaleString('pt-BR')}` : 'Indisponível'}</dd>
           </div>
         </dl>
       </div>
