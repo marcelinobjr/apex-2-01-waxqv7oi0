@@ -1001,6 +1001,16 @@ routerAdd('POST', '/backend/v1/rd/complete-manufacturing', (c) => {
     gearbox: 'Transmissão',
     suspension: 'Suspensão',
   }
+  const RD_TARGET_FAMILIES = [
+    'floor',
+    'diffuser',
+    'brakes',
+    'front_wing',
+    'rear_wing',
+    'gearbox',
+    'sidepods',
+    'suspension',
+  ]
   const readStoredTargetComponent = (value) => {
     if (value === null || value === undefined) return null
     const raw = String(value).trim()
