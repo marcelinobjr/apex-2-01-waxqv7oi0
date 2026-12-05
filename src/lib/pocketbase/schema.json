@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T20:21:12.235Z",
+  "generatedAt": "2026-12-05T20:38:11.272Z",
   "collections": [
     {
       "name": "users",
@@ -4566,10 +4566,10 @@
       ],
       "indexes": [
         "CREATE UNIQUE INDEX idx_spec_origin_project ON component_specifications (origin_project_id) WHERE origin_project_id != ''",
-        "CREATE UNIQUE INDEX idx_spec_version_unique ON component_specifications (career_id, team_id, season_year, component_type, version_number) WHERE origin_project_id != ''",
         "CREATE INDEX idx_spec_career ON component_specifications (career_id)",
         "CREATE INDEX idx_spec_scope ON component_specifications (career_id, team_id, season_year, component_type)",
-        "CREATE INDEX idx_spec_key ON component_specifications (career_id, specification_id)"
+        "CREATE INDEX idx_spec_key ON component_specifications (career_id, specification_id)",
+        "CREATE UNIQUE INDEX `idx_spec_version_unique` ON `component_specifications` (career_id, team_id, season_year, component_type, version_number)"
       ]
     }
   ]

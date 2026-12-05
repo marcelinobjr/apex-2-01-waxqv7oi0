@@ -13,42 +13,48 @@
 //   (WHERE origin_project_id != ''), pois especificações de fábrica não têm
 //   projeto de origem (NULL/vazio não colide no índice parcial).
 //
-// Esta migração NÃO modifica o arquivo 0125 (já aplicado): é corretiva ADITIVA,
-// recriando apenas o índice idx_spec_version_unique em escopo pleno. Aplicada
-// SOMENTE no preview. Nada de dados é alterado (sem backfill, sem V1 fabricada
-// para lacunas históricas — regra D1/B1/B2 preservada).
+// A 0125 NÃO é modificada (já aplicada): esta migração é corretiva ADITIVA,
+// recriando apenas o índice idx_spec_version_unique em escopo pleno.
+// Usa EXCLUSIVAMENTE as APIs compatíveis com o JSVM do PocketBase
+// (removeIndex + addIndex + app.save — o mesmo padrão homologado das
+// migrações 0012 e 0013). Nada de dados é alterado (sem backfill, sem V1
+// fabricada para lacunas históricas — regra D1/B1/B2 preservada).
 
 migrate(
   (app) => {
     const col = app.findCollectionByNameOrId('component_specifications')
 
-    const indexes = []
-    for (const sql of col.indexes) {
-      // Remove a definição antiga (parcial) do índice de versão — será recriada.
-      if (sql.indexOf('idx_spec_version_unique') !== -1) continue
-      indexes.push(sql)
-    }
+    // Remove a definição antiga (parcial) do índice de versão — será recriada.
+    try {
+      col.removeIndex('idx_spec_version_unique')
+    } catch (_) {}
+
     // Índice único composto em ESCOPO PLENO: vale para TODAS as especificações
     // (P&D e originais de fábrica). Uma V1 por família por escopo; evolução
     // sempre cria versão NOVA (nunca sobrescreve).
-    indexes.push(
-      'CREATE UNIQUE INDEX idx_spec_version_unique ON component_specifications (career_id, team_id, season_year, component_type, version_number)',
+    // O índice de origin_project_id (idx_spec_origin_project) e os demais
+    // índices e regras de acesso da coleção NÃO são tocados.
+    col.addIndex(
+      'idx_spec_version_unique',
+      true,
+      'career_id, team_id, season_year, component_type, version_number',
+      '',
     )
-    col.set('indexes', indexes)
+
     app.save(col)
   },
   (app) => {
     // Reversão: restaura a definição parcial original da 0125.
     const col = app.findCollectionByNameOrId('component_specifications')
-    const indexes = []
-    for (const sql of col.indexes) {
-      if (sql.indexOf('idx_spec_version_unique') !== -1) continue
-      indexes.push(sql)
-    }
-    indexes.push(
-      "CREATE UNIQUE INDEX idx_spec_version_unique ON component_specifications (career_id, team_id, season_year, component_type, version_number) WHERE origin_project_id != ''",
+    try {
+      col.removeIndex('idx_spec_version_unique')
+    } catch (_) {}
+    col.addIndex(
+      'idx_spec_version_unique',
+      true,
+      'career_id, team_id, season_year, component_type, version_number',
+      "origin_project_id != ''",
     )
-    col.set('indexes', indexes)
     app.save(col)
   },
 )
