@@ -133,6 +133,7 @@ function UnitCard({
   driverName,
   isInstalled,
   readOnly,
+  onOpenHistory,
   onRequestSubstitution,
 }: {
   unit: PhysicalInventoryUnit
@@ -252,6 +253,7 @@ export function ComponentBankSheet({
   loading,
   loadFailed,
   carDriverNames,
+  onOpenHistory,
   onRequestSubstitution,
 }: ComponentBankSheetProps) {
   // Camada B2 pura: classifica as unidades REAIS — mesma fonte da aba Estoque.

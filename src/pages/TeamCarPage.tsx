@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Wrench,
@@ -69,8 +69,14 @@ import {
 import { TeamStockPanel } from '@/components/team/TeamStockPanel'
 // APEX 2.01 — Etapa C2 (prancha 04.03.M02-N): ficha técnica e banco do componente
 import { ComponentBankSheet, type ComponentBankSpec } from '@/components/team/ComponentBankSheet'
-import { ComponentSubstitutionDialog } from '@/components/team/ComponentSubstitutionDialog'
-import type { PhysicalInventoryUnit } from '@/services/physicalComponentInventory'
+import {
+  ComponentSubstitutionDialog,
+  type SubstitutionDialogSpec,
+} from '@/components/team/ComponentSubstitutionDialog'
+import {
+  organizePhysicalInventory,
+  type PhysicalInventoryUnit,
+} from '@/services/physicalComponentInventory'
 
 /**
  * Etapa A (prancha 04.03-R): imagens técnicas canônicas e descrições dos 8
@@ -480,16 +486,46 @@ export function TeamCarPage() {
     setSubstitutionSpec(null)
     if (spec) setBankSheetSpec(spec)
   }
-  // Instalada do cockpit de destino (mesma família/temporada) — para o modal C3.
+  // Etapa C3: unidades da família/temporada já CLASSIFICADAS pela camada B2
+  // (mesmo organizer da ficha — nenhuma contagem/classificação duplicada),
+  // consumidas pelo modal de confirmação para localizar a instalada do
+  // cockpit de destino e a do cockpit vizinho (bloqueio simultâneo).
+  // Const simples (sem hook): a página já tem early-return de carregamento
+  // acima — hooks aqui violariam rules-of-hooks.
+  const substitutionFamilyUnits = (() => {
+    if (!substitutionSpec) return []
+    const familyRecords = managedTeamComponents.filter(
+      (c) =>
+        c.component_type === substitutionSpec.type &&
+        (c.season_year || career.current_year) === activeYear,
+    )
+    const inventory = organizePhysicalInventory({ records: familyRecords })
+    return [
+      ...inventory.installedCar1,
+      ...inventory.installedCar2,
+      ...inventory.available,
+      ...inventory.unavailable,
+      ...inventory.retired,
+      ...inventory.archived,
+    ]
+  })()
+
+  // Instalada do cockpit de destino (mesma família/temporada) — para o modal C3,
+  // derivada das unidades já classificadas pelo organizer (dado real da B2).
   const substitutionTargetInstalled =
     substitutionUnit && substitutionSpec
-      ? (managedTeamComponents.find(
-          (c) =>
-            c.component_type === substitutionSpec.type &&
-            (c.season_year || career.current_year) === activeYear &&
-            c.is_installed &&
-            (c.car_index ?? 0) === (substitutionUnit.carIndex ?? 0),
+      ? (substitutionFamilyUnits.find(
+          (u) =>
+            u.isInstalled &&
+            u.carIndex === substitutionUnit.carIndex &&
+            u.componentType === substitutionSpec.type,
         ) ?? null)
+      : null
+
+  // Especificação do modal C3 — família canônica + reserva selecionada + temporada.
+  const substitutionDialogSpec: SubstitutionDialogSpec | null =
+    substitutionSpec && substitutionUnit
+      ? { family: substitutionSpec, seasonYear: activeYear, reserveUnit: substitutionUnit }
       : null
 
   // Estado operacional: só limiares já homologados (atenção < 60%, crítico < 30%)
@@ -1374,6 +1410,56 @@ export function TeamCarPage() {
                   onClick={() => setBankSheetSpec(null)}
                 >
                   Fechar
+                </button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* APEX 2.01 — Engenharia V2, Etapa C3 (prancha 04.03.M03-N): confirmação
+              de substituição. Aberta a partir da ficha do banco (botão Substituir
+              da unidade de reserva) — a ficha FECHA antes (handleRequestSubstitution)
+              e é REABERTA no retorno (handleCloseSubstitution/onBackToSheet):
+              nunca dois modais sobrepostos. Somente consulta operacional: o
+              comando de confirmação permanece BLOQUEADO (SUBSTITUTION_LOCKED_REASON). */}
+          <Dialog
+            open={!!substitutionDialogSpec}
+            onOpenChange={(open) => {
+              if (!open) handleCloseSubstitution()
+            }}
+          >
+            <DialogContent className="apx2car-bank-modal">
+              <DialogHeader>
+                <DialogTitle className="apx2car-bank-modal-title">
+                  Confirmação de substituição — {substitutionSpec?.name}
+                </DialogTitle>
+                <DialogDescription className="apx2car-bank-modal-sub">
+                  Comparação entre a unidade instalada e a reserva selecionada · Temporada{' '}
+                  {activeYear}
+                </DialogDescription>
+              </DialogHeader>
+
+              <ComponentSubstitutionDialog
+                open={!!substitutionDialogSpec}
+                spec={substitutionDialogSpec}
+                familyUnits={substitutionFamilyUnits}
+                carDriverNames={bankCarDriverNames}
+                readOnly={isHistoricYear}
+                isSessionInProgress={isSessionInProgress}
+                isParcFerme={isParcFerme}
+                installedInTarget={substitutionTargetInstalled}
+                onOpenChange={(open) => {
+                  if (!open) handleCloseSubstitution()
+                }}
+                onBackToSheet={handleCloseSubstitution}
+              />
+
+              <DialogFooter className="apx2car-bank-modal-footer">
+                <button
+                  type="button"
+                  className="apx2car-pu-btn ghost"
+                  onClick={handleCloseSubstitution}
+                >
+                  Voltar à ficha técnica
                 </button>
               </DialogFooter>
             </DialogContent>

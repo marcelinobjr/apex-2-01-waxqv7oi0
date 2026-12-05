@@ -29,6 +29,7 @@ import {
 import type { CarComponentRecord } from '@/services/teamManagement'
 import {
   assessSharedStockPhysicalEligibility,
+  type PhysicalComponentInput,
   type PhysicalInventoryUnit,
   type SharedStockPhysicalEligibility,
 } from '@/services/physicalComponentInventory'
@@ -63,6 +64,8 @@ export interface ComponentSubstitutionDialogProps {
   /** Restrições operacionais da página (sessão em curso / parque fechado). */
   isSessionInProgress: boolean
   isParcFerme: boolean
+  /** Unidade da família instalada no cockpit de DESTINO (dado real da página). */
+  installedInTarget?: PhysicalInventoryUnit | null
   onOpenChange: (open: boolean) => void
   /** Retorno à ficha técnica: o hospedeiro fecha este modal ANTES de reabri-la. */
   onBackToSheet: () => void
@@ -170,6 +173,7 @@ export function ComponentSubstitutionDialog({
   readOnly,
   isSessionInProgress,
   isParcFerme,
+  installedInTarget,
   onOpenChange,
   onBackToSheet,
 }: ComponentSubstitutionDialogProps) {
@@ -207,6 +211,23 @@ export function ComponentSubstitutionDialog({
     )
   }, [familyUnits, reserveUnit, otherCar])
 
+  // Adaptação de CHAMADA (não de contrato): a B2 espera o registro em formato
+  // canônico (snake_case, PhysicalComponentInput) — conversão local da unidade
+  // já classificada pelo organizer; o contrato assessSharedStockPhysicalEligibility
+  // permanece intocado.
+  const toPhysicalComponentInput = (u: PhysicalInventoryUnit): PhysicalComponentInput => ({
+    id: u.id,
+    component_type: u.componentType,
+    career_id: u.careerId,
+    team_id: u.teamId,
+  })
+  const installedInTargetRecord = installedInTarget
+    ? toPhysicalComponentInput(installedInTarget)
+    : null
+  const installedInOtherRecord = installedInOther
+    ? toPhysicalComponentInput(installedInOther)
+    : null
+
   // Elegibilidade FÍSICA prévia (B2 — assessSharedStockPhysicalEligibility):
   // carreira, equipe, temporada, família, disponibilidade física e ausência de
   // instalação simultânea. Reavaliada por cockpit; nada é gravado aqui.
@@ -221,9 +242,10 @@ export function ComponentSubstitutionDialog({
         componentType: reserveUnit.componentType as ChassisComponentCostKey,
         targetCarIndex: targetCar,
       },
-      currentlyInstalledInOtherCockpit: installedInOther,
+      currentlyInstalledInTarget: installedInTargetRecord ?? null,
+      currentlyInstalledInOtherCockpit: installedInOtherRecord ?? null,
     })
-  }, [reserveUnit, family, seasonYear, targetCar, installedInOther])
+  }, [reserveUnit, family, seasonYear, targetCar, installedInTargetRecord, installedInOtherRecord])
 
   if (!open || !spec || !reserveUnit || !family) return null
 
