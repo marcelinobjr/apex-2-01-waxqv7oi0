@@ -76,7 +76,7 @@ async function main() {
 
   const { errors } = await compile()
   if (errors.length > 0) {
-    console.error('Erros de compilação TypeScript:')
+    console.error('Erros de compilação TypeScript (bloqueiam a suíte B2):')
     for (const d of errors) {
       const f = d.file ? `${d.file.fileName}` : '<sistema>'
       const { line, character } = d.file ? d.file.getLineAndCharacterOfPosition(d.start) : {}
