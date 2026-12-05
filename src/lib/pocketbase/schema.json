@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T22:54:05.460Z",
+  "generatedAt": "2026-12-05T23:26:29.727Z",
   "collections": [
     {
       "name": "users",
@@ -4576,6 +4576,295 @@
         "CREATE INDEX idx_spec_scope ON component_specifications (career_id, team_id, season_year, component_type)",
         "CREATE INDEX idx_spec_key ON component_specifications (career_id, specification_id)",
         "CREATE UNIQUE INDEX `idx_spec_version_unique` ON `component_specifications` (career_id, team_id, season_year, component_type, version_number)"
+      ]
+    },
+    {
+      "name": "industrial_orders",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "team_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "season_year",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "operation",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["FABRICATION", "REVISION", "EMERGENCY_FABRICATION"]
+        },
+        {
+          "name": "component_type",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "specification_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "physical_unit_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "quantity_requested",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "quantity_completed",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "unit_cost_authorized",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "total_cost_authorized",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "points_required",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "points_consumed",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "queue_priority",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "state",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "AGUARDANDO_AUTORIZACAO",
+            "NA_FILA",
+            "EM_EXECUCAO",
+            "CONCLUIDA",
+            "CANCELADA"
+          ]
+        },
+        {
+          "name": "finance_state",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["PENDENTE", "AUTORIZADA", "REJEITADA"]
+        },
+        {
+          "name": "finance_entry_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "request_gp_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "start_gp_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "completion_gp_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "unit_progress",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "history",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_ind_order_idem ON industrial_orders (idempotency_key)",
+        "CREATE UNIQUE INDEX idx_ind_order_revision_unit ON industrial_orders (career_id, team_id, season_year, physical_unit_id) WHERE operation = 'REVISION' AND state NOT IN ('CANCELADA')",
+        "CREATE UNIQUE INDEX idx_ind_order_emergency_gp ON industrial_orders (career_id, team_id, season_year, request_gp_id) WHERE operation = 'EMERGENCY_FABRICATION' AND state NOT IN ('CANCELADA')",
+        "CREATE INDEX idx_ind_orders_career ON industrial_orders (career_id)",
+        "CREATE INDEX idx_ind_orders_scope ON industrial_orders (career_id, team_id, season_year, state)"
+      ]
+    },
+    {
+      "name": "industrial_cycle_receipts",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "team_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "season_year",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "gp_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "cycle_key",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "capacity_points",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "consumed_points",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "idle_points",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "processed_order_ids",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "results",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_ind_cycle_key ON industrial_cycle_receipts (cycle_key)",
+        "CREATE UNIQUE INDEX idx_ind_cycle_gp ON industrial_cycle_receipts (career_id, team_id, season_year, gp_id)",
+        "CREATE INDEX idx_ind_cycle_career ON industrial_cycle_receipts (career_id)"
       ]
     }
   ]
