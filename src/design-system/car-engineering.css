@@ -2435,3 +2435,141 @@
     transition: none;
   }
 }
+
+/* ============================================================
+   APEX201-UX-04-C3 — EVOLUÇÃO DA INTEGRIDADE (Prancha 04.03.M01)
+   Gráfico de linha do modal de histórico (corpo em
+   ComponentHistoryContent.tsx; SVG em
+   ComponentIntegrityTrendChart.tsx). Escopo exclusivo
+   .apx2car-hist-trend-* — não afeta PU, Visão Geral, banco de
+   motores nem os cartões 04-C2. Pontos = registros reais de
+   usage_history (conditionAfterPct); nada interpolado.
+   ============================================================ */
+
+.apx2car-hist-trend-card {
+  border-color: rgba(53, 214, 245, 0.35);
+}
+
+.apx2car-hist-trend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.apx2car-hist-trend-svg {
+  display: block;
+  width: 100%;
+  height: 96px;
+  border-radius: 8px;
+  background: #06090d;
+  border: 1px solid rgba(34, 53, 74, 0.7);
+}
+
+/* Grade de referência fixa: 100 / 70 / 40 (limiares 70/40) */
+.apx2car-hist-trend-grid {
+  stroke: rgba(139, 163, 184, 0.25);
+  stroke-width: 0.4;
+  stroke-dasharray: 1.5 2;
+}
+
+.apx2car-hist-trend-grid.warn {
+  stroke: rgba(245, 166, 35, 0.35);
+}
+
+.apx2car-hist-trend-grid.danger {
+  stroke: rgba(255, 92, 108, 0.35);
+}
+
+.apx2car-hist-trend-line {
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.apx2car-hist-trend-area {
+  opacity: 0.16;
+}
+
+.apx2car-hist-trend-line.green,
+.apx2car-hist-trend-area.green {
+  stroke: var(--apx2car-green, #3ddc84);
+  fill: var(--apx2car-green, #3ddc84);
+}
+
+.apx2car-hist-trend-line.amber,
+.apx2car-hist-trend-area.amber {
+  stroke: var(--apx2car-amber, #f5a623);
+  fill: var(--apx2car-amber, #f5a623);
+}
+
+.apx2car-hist-trend-line.red,
+.apx2car-hist-trend-area.red {
+  stroke: var(--apx2car-red, #ff5c6c);
+  fill: var(--apx2car-red, #ff5c6c);
+}
+
+.apx2car-hist-trend-dot {
+  stroke: #06090d;
+  stroke-width: 0.8;
+}
+
+.apx2car-hist-trend-dot.green {
+  fill: var(--apx2car-green, #3ddc84);
+}
+
+.apx2car-hist-trend-dot.amber {
+  fill: var(--apx2car-amber, #f5a623);
+}
+
+.apx2car-hist-trend-dot.red {
+  fill: var(--apx2car-red, #ff5c6c);
+}
+
+/* Metadados: maior, menor e nº de eventos reais */
+.apx2car-hist-trend-meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  min-width: 0;
+}
+
+.apx2car-hist-trend-meta-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.apx2car-hist-trend-meta-item dt {
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--apx2car-muted, #8ba3b8);
+}
+
+.apx2car-hist-trend-meta-val {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--apx2car-cyan, #35d6f5);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.apx2car-hist-trend-meta-val.red {
+  color: var(--apx2car-red, #ff5c6c);
+}
+
+@media (max-width: 430px) {
+  .apx2car-hist-trend-svg {
+    height: 84px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apx2car-hist-trend-svg {
+    transition: none;
+  }
+}

@@ -5,6 +5,10 @@ import type {
   ComponentUsageEvent,
 } from '@/services/teamManagement'
 import { teamManagementService } from '@/services/teamManagement'
+import {
+  ComponentIntegrityTrendChart,
+  buildIntegrityTrendSeries,
+} from '@/components/team/ComponentIntegrityTrendChart'
 
 // ============================================================
 // APEX201-UX-04-B2.3 — HISTÓRICO DE UTILIZAÇÃO DA PU
@@ -18,7 +22,22 @@ import { teamManagementService } from '@/services/teamManagement'
 // Vocabulário visual: classes apx2car-pu-* do módulo Carro &
 // Engenharia (fundo opaco, títulos amarelos, advertências
 // âmbar, dados em ciano, integridade verde/âmbar/vermelho).
+// 04-C3 (Prancha 04.03.M01): rótulos neutros/masculinos quando
+// o componente NÃO é PU (chassi & transmissão) + nova seção
+// "Evolução da integridade" (gráfico de linha real-only).
 // ============================================================
+
+/** Rótulo pt-BR por tipo de componente (para vocabulário correto). */
+const COMPONENT_KIND_LABEL: Record<string, { single: string; article: 'o' | 'a' }> = {
+  engine: { single: 'unidade de potência', article: 'a' },
+  front_wing: { single: 'asa dianteira', article: 'a' },
+  rear_wing: { single: 'asa traseira', article: 'a' },
+  floor: { single: 'assoalho', article: 'o' },
+  diffuser: { single: 'difusor', article: 'o' },
+  suspension: { single: 'suspensão', article: 'a' },
+  brakes: { single: 'sistema de freios', article: 'o' },
+  gearbox: { single: 'câmbio/transmissão', article: 'o' },
+}
 
 /** Rótulo pt-BR do tipo de sessão registrada (sem inglês cru). */
 const USAGE_SESSION_LABEL: Record<string, string> = {
@@ -89,6 +108,12 @@ export function ComponentHistoryContent({
   const condition = comp.condition_pct
   const tone = conditionTone(condition)
 
+  // Vocabulário correto por tipo de componente (04-C3).
+  const kindLabel = COMPONENT_KIND_LABEL[comp.component_type] ?? {
+    single: 'componente mecânico',
+    article: 'o',
+  }
+
   // Histórico canônico de utilização em pista (só registros reais).
   const usageHistory = teamManagementService.getEngineUsageHistory(comp)
   const installHistory: ComponentInstallationEvent[] = Array.isArray(comp.installation_history)
@@ -99,15 +124,18 @@ export function ComponentHistoryContent({
   // Revisões/manutenções registradas (evento REPAIRED persistido).
   const repairEvents = installHistory.filter((evt) => evt.action === 'REPAIRED')
 
+  // 04-C3: evolução da integridade — somente registros reais.
+  const trendSeries = buildIntegrityTrendSeries(usageHistory)
+
   return (
     <div className="apx2car-pu-history-body" role="region" aria-live="polite">
       {loading && (
         <p className="apx2car-pu-history-note" aria-live="polite">
-          Carregando telemetria e histórico completo da unidade…
+          Carregando telemetria e histórico completo de {kindLabel.article} {kindLabel.single}…
         </p>
       )}
 
-      {/* ---------- 1. Identificação da unidade física ---------- */}
+      {/* ---------- 1. Identificação da peça física ---------- */}
       <div className="apx2car-pu-card">
         <div className="apx2car-pu-card-head">
           <span className="apx2car-pu-id">
@@ -156,9 +184,13 @@ export function ComponentHistoryContent({
             <dt>Situação</dt>
             <dd>
               {comp.is_installed
-                ? 'Instalada'
+                ? isEngine
+                  ? 'Instalada'
+                  : 'Instalado'
                 : comp.status === 'RETIRED'
-                  ? 'Aposentada'
+                  ? isEngine
+                    ? 'Aposentada'
+                    : 'Aposentado'
                   : 'Banco de reservas'}
             </dd>
           </div>
@@ -167,7 +199,9 @@ export function ComponentHistoryContent({
 
       {/* ---------- 2. Contadores acumulados (reais) ---------- */}
       <div className="apx2car-pu-card">
-        <span className="apx2car-pu-card-label">Totais da unidade</span>
+        <span className="apx2car-pu-card-label">
+          Totais {isEngine ? 'da unidade' : 'do componente'}
+        </span>
         <dl className="apx2car-pu-stats">
           <div className="apx2car-pu-stat">
             <dt>Integridade atual</dt>
@@ -183,6 +217,19 @@ export function ComponentHistoryContent({
           </div>
         </dl>
       </div>
+
+      {/* ---------- 2-b. Evolução da integridade (04-C3, Prancha 04.03.M01) ----------
+          Somente com registros reais: cada ponto é um evento persistido.
+          Com um único evento, apresenta o ponto isolado (sem curva fabricada). */}
+      {trendSeries && (
+        <div className="apx2car-pu-history apx2car-hist-trend-card">
+          <span className="apx2car-pu-history-title" id="apx2car-pu-hist-trend">
+            <Activity className="apx2car-pu-title-icon" aria-hidden="true" /> Evolução da
+            integridade ao longo da temporada
+          </span>
+          <ComponentIntegrityTrendChart series={trendSeries} />
+        </div>
+      )}
 
       {/* ---------- 3. Histórico de utilização por GP e sessão ---------- */}
       <div className="apx2car-pu-history">
@@ -247,7 +294,11 @@ export function ComponentHistoryContent({
           </div>
         ) : (
           <p className="apx2car-pu-history-empty">
-            Nenhuma utilização em pista registrada para esta unidade até o momento.
+            {isEngine
+              ? 'Nenhuma utilização em pista registrada para esta unidade até o momento.'
+              : `Nenhuma utilização em pista registrada para ${
+                  kindLabel.article
+                } ${kindLabel.single} até o momento.`}
           </p>
         )}
       </div>
@@ -308,8 +359,8 @@ export function ComponentHistoryContent({
       {/* ---------- Rodapé informativo ---------- */}
       <p className="apx2car-pu-history-note">
         <Activity className="apx2car-pu-icon-inline" aria-hidden="true" />
-        Registro físico real de {isEngine ? 'unidade de potência' : 'componente mecânico'} do
-        inventário da {managedTeamName} — sem dados estimados.
+        Registro físico real de {kindLabel.article} {kindLabel.single} do inventário da{' '}
+        {managedTeamName} — sem dados estimados.
       </p>
     </div>
   )
