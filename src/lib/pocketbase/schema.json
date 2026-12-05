@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T20:38:11.272Z",
+  "generatedAt": "2026-12-05T20:57:00.559Z",
   "collections": [
     {
       "name": "users",
@@ -2318,6 +2318,12 @@
             "FAILED",
             "CANCELLED"
           ]
+        },
+        {
+          "name": "target_component",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [

@@ -74,6 +74,61 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
     'driver_academy',
   ]
 
+  // APEX 2.01 — D2-B1: componente-alvo EXPLÍCITO (server-authoritative).
+  // Famílias canônicas não-PU e atributos-alvo de cada uma (mesmas regras de
+  // src/services/rdTargetComponentPolicy.ts — espelho obrigatório na JSVM).
+  const RD_TARGET_FAMILIES = [
+    'floor',
+    'diffuser',
+    'brakes',
+    'front_wing',
+    'rear_wing',
+    'gearbox',
+    'sidepods',
+    'suspension',
+  ]
+  const RD_FAMILY_ATTRIBUTES = {
+    floor: ['aeroDownforce', 'aeroEfficiency'],
+    diffuser: ['aeroDownforce', 'aeroEfficiency'],
+    front_wing: ['aeroDownforce', 'aeroEfficiency'],
+    rear_wing: ['aeroDownforce', 'aeroEfficiency'],
+    sidepods: ['aeroDownforce', 'thermalManagement'],
+    brakes: ['brakingPerformance'],
+    gearbox: ['mechanicalGrip', 'chassisReliability'],
+    suspension: ['mechanicalGrip', 'chassisBalance'],
+  }
+  function validateRdTargetComponent(cat, rawTarget) {
+    if (rawTarget === undefined || rawTarget === null) return null
+    const raw = String(rawTarget).trim()
+    if (raw === '') return null
+    if (!RD_TARGET_FAMILIES.includes(raw)) {
+      throw new BadRequestError(
+        'Família de componente-alvo inválida: ' +
+          raw +
+          '. Use uma das famílias canônicas não-PU (' +
+          RD_TARGET_FAMILIES.join(', ') +
+          ').',
+      )
+    }
+    const familyAttributes = RD_FAMILY_ATTRIBUTES[raw] || []
+    const categoryTargets = TARGETS[cat] || []
+    const compatible = familyAttributes.some((attr) => categoryTargets.includes(attr))
+    if (!compatible) {
+      throw new BadRequestError(
+        'Componente-alvo incompatível com a área de engenharia "' +
+          cat +
+          '": a família ' +
+          raw +
+          ' atua sobre (' +
+          familyAttributes.join(', ') +
+          ') e a área sobre (' +
+          categoryTargets.join(', ') +
+          '). Escolha uma família compatível.',
+      )
+    }
+    return raw
+  }
+
   function hash32(str) {
     let h = 2166136261
     for (let i = 0; i < str.length; i++) {
@@ -213,6 +268,10 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
     )
   }
   const targets = TARGETS[category]
+  // APEX 2.01 — D2-B1: componente-alvo EXPLÍCITO (opcional, server-authoritative).
+  // Validado contra as regras canônicas (família ∈ 8 não-PU × categoria);
+  // incompatível é rejeitado. Projetos legados (sem alvo) seguem intocados.
+  const targetComponent = validateRdTargetComponent(category, body.target_component)
   const cost = Math.max(0, Number(body.cost || 0))
   const durationRounds = Math.max(1, Math.min(24, parseInt(body.duration_rounds, 10) || 3))
   const strategy = String(body.risk_strategy || 'EQUILIBRADA')
@@ -278,6 +337,9 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
   project.set('status_canonical', 'RESERVED')
   project.set('target_attributes', JSON.stringify(targets))
   project.set('risk_strategy', strategy)
+  // D2-B1: componente-alvo explícito gravado ANTES do início da pesquisa e
+  // permanentemente associado ao projeto (vazio = projeto legado).
+  project.set('target_component', targetComponent || '')
   project.set('project_seed', projectSeed)
   project.set('spent_cash', 0)
   project.set('spend_cap_used', 0)
@@ -917,6 +979,47 @@ routerAdd('POST', '/backend/v1/rd/complete-manufacturing', (c) => {
   const options = COMPONENTS[category] || COMPONENTS.aero
   const rng = makeRng(String(project.get('project_seed') || '') + '_MF')
   const pick = options[Math.floor(rng() * options.length) % options.length]
+  // D2-B1: com a flag ATIVA e projeto COM componente-alvo
+  // explícito, o novo caminho NÃO sorteia: fabrica a família gravada.
+  // Flag desligada (default) ou projeto legado → sorteio legado preservado.
+  // D2-B1: leitura do controle de ativação do NOVO modelo (backend-authoritative,
+  // variável de ambiente RD_SPECIFICATIONS_ENABLED, default 'false' — o cliente
+  // não pode contornar). Com a flag DESLIGADA (default) o comportamento é
+  // idêntico ao legado em todos os projetos.
+  const rdSpecEnabled = (() => {
+    const raw = $os.getenv('RD_SPECIFICATIONS_ENABLED')
+    if (raw === undefined || raw === null) return false
+    return ['1', 'true', 'yes', 'on'].includes(String(raw).trim().toLowerCase())
+  })()
+  const RD_TARGET_COMPONENT_LABELS = {
+    floor: 'Assoalho',
+    diffuser: 'Difusor Traseiro',
+    front_wing: 'Asa Dianteira',
+    rear_wing: 'Asa Traseira',
+    sidepods: 'Laterais (Sidepods)',
+    brakes: 'Freios',
+    gearbox: 'Transmissão',
+    suspension: 'Suspensão',
+  }
+  const readStoredTargetComponent = (value) => {
+    if (value === null || value === undefined) return null
+    const raw = String(value).trim()
+    if (raw === '') return null
+    if (!RD_TARGET_FAMILIES.includes(raw)) return null
+    return raw
+  }
+  let pickFinal = pick
+  let pickSource = 'legacy_rng'
+  if (rdSpecEnabled) {
+    const storedTarget = readStoredTargetComponent(project.get('target_component'))
+    if (storedTarget) {
+      const label = RD_TARGET_COMPONENT_LABELS[storedTarget]
+      if (label) {
+        pickFinal = { type: storedTarget, name: label }
+        pickSource = 'explicit_target'
+      }
+    }
+  }
 
   const shortId = String(careerId).substring(0, 8)
   const seasonYear = Number(career.get('current_year') || 2026)
@@ -945,8 +1048,8 @@ routerAdd('POST', '/backend/v1/rd/complete-manufacturing', (c) => {
   created.set('user_id', userId)
   created.set('team_id', career.get('managed_team_id'))
   created.set('car_index', 1) // banco de peças associado ao carro de referência
-  created.set('component_type', pick.type)
-  created.set('component_name', pick.name + ' (' + project.get('name') + ')')
+  created.set('component_type', pickFinal.type)
+  created.set('component_name', pickFinal.name + ' (' + project.get('name') + ')')
   created.set('level', 1)
   created.set('condition_pct', conditionStart)
   created.set('physical_serial', serial)
@@ -967,8 +1070,8 @@ routerAdd('POST', '/backend/v1/rd/complete-manufacturing', (c) => {
   ])
   $app.save(created)
 
-  project.set('component_type', pick.type)
-  project.set('component_name', pick.name)
+  project.set('component_type', pickFinal.type)
+  project.set('component_name', pickFinal.name)
   project.set('component_serial', serial)
   project.set('manufactured_component_id', created.id)
 
