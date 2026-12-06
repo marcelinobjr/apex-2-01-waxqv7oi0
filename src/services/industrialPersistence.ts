@@ -48,6 +48,8 @@ export const INDUSTRIAL_CYCLE_PROCESS_ROUTE =
   '/backend/v1/engineering/industrial-orders/process-cycle'
 /** Rota de estado da ativação (gate). */
 export const INDUSTRIAL_ACTIVATION_ROUTE = '/backend/v1/engineering/industrial-orders/activation'
+/** Rota autorizada do servidor para cancelamento + estorno transacional (E3-A2). */
+export const INDUSTRIAL_ORDERS_CANCEL_ROUTE = '/backend/v1/engineering/industrial-orders/cancel'
 
 /** Estados operacionais canônicos (migração 0128, seção 3 da E2). */
 export { INDUSTRIAL_ORDER_STATES, INDUSTRIAL_FINANCE_STATES }
@@ -469,6 +471,80 @@ export async function processIndustrialCycleViaServer(params: {
         gp_id: params.gpId,
       } as Record<string, unknown>,
     })) as ProcessIndustrialCycleServerResult
+  } catch (err) {
+    throw new IndustrialPersistenceError(translateIndustrialPersistenceError(err))
+  }
+}
+
+/**
+ * Cancela uma ordem industrial ANTES DO INÍCIO via rota autorizada do SERVIDOR
+ * (E3-A2): bloqueio pós-início, estorno integral do valor EFETIVAMENTE pago
+ * (lido do recibo original FIN#<chave>), recibo compensatório EST#<chave>,
+ * recomposição de caixa e teto orçamentário e estado CANCELADA — tudo em UMA
+ * transação do PocketBase. O cliente NUNCA envia custos, valores de estorno ou
+ * estados financeiros: o servidor decide tudo a partir do ledger canônico.
+ * Reprocessar a mesma solicitação devolve o resultado original (idempotência
+ * pela chave EST# e pelo índice único do ledger).
+ */
+export interface CancelIndustrialOrderServerResult {
+  ok: boolean
+  disabled?: boolean
+  idempotent: boolean
+  cancelled: boolean
+  refunded?: boolean
+  refundedAmount?: number
+  reason?: string
+  order?: {
+    id: string
+    idempotencyKey: string
+    state: IndustrialOrderState
+    financeState: IndustrialFinanceState
+    totalCostAuthorized: number
+    pointsConsumed: number
+    quantityCompleted: number
+    financeEntryId: string
+  }
+  refundReceipt?: {
+    id: string
+    idempotencyKey: string
+    actionType: string
+    status: string
+  } | null
+  state?: {
+    cashBalance: number
+    costCapSpent: number
+    costCapBudget: number
+    reservedCash: number
+    reservedCostCap: number
+  }
+  message?: string
+}
+
+export async function cancelIndustrialOrderViaServer(params: {
+  careerId: string
+  teamId: string
+  seasonYear: number
+  orderId?: string
+  operation?: 'FABRICATION' | 'REVISION' | 'EMERGENCY_FABRICATION'
+  componentType?: ChassisComponentCostKey
+  physicalUnitId?: string
+  requestGpId?: string
+}): Promise<CancelIndustrialOrderServerResult> {
+  const client = await getClient()
+  try {
+    return (await client.send(INDUSTRIAL_ORDERS_CANCEL_ROUTE, {
+      method: 'POST',
+      body: {
+        career_id: params.careerId,
+        team_id: params.teamId,
+        season_year: params.seasonYear,
+        order_id: params.orderId,
+        operation: params.operation,
+        component_type: params.componentType,
+        physical_unit_id: params.physicalUnitId,
+        request_gp_id: params.requestGpId,
+      },
+    })) as CancelIndustrialOrderServerResult
   } catch (err) {
     throw new IndustrialPersistenceError(translateIndustrialPersistenceError(err))
   }
