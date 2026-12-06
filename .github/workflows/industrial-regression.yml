@@ -1,0 +1,202 @@
+# APEX 2.01 — APEX-QA-I-01 — Infraestrutura de homologação industrial via GitHub Actions.
+#
+# Executa as 11 suítes industrial/engenharia acumuladas em scripts/ (runners *.mjs,
+# padrão dos runners industriais). Nesta etapa executa SOMENTE testes independentes
+# de backend (simulações isoladas em memória); os testes funcionais com PocketBase
+# ficam para etapa posterior (E4).
+#
+# Segurança: não conecta a banco de produção, não usa credenciais, não ativa gates
+# (INDUSTRIAL_ORDERS_ENABLED e RD_SPECIFICATIONS_ENABLED sempre 'false').
+#
+# Disparo manual: aba Actions → "Regressão Industrial APEX 2.01" → Run workflow.
+
+name: Regressão Industrial APEX 2.01
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: industrial-regression-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CI: 'true'
+  # Gates industriais/P&D SEMPRE desligados na homologação (nunca ativos em CI).
+  INDUSTRIAL_ORDERS_ENABLED: 'false'
+  RD_SPECIFICATIONS_ENABLED: 'false'
+
+jobs:
+  base:
+    name: Base — lint, typecheck e sintaxe dos runners
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar pnpm (lockfile pnpm-lock.yaml, lockfileVersion 9.0)
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Instalar dependências conforme o lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint (oxlint)
+        run: pnpm lint
+
+      - name: Typecheck (tsc, projeto do app)
+        run: pnpm exec tsc -p tsconfig.app.json --noEmit
+
+      - name: Validar sintaxe dos runners (node --check)
+        run: |
+          set -e
+          for runner in \
+            run_industrial_policy_suite.mjs \
+            run_industrial_emergency_suite.mjs \
+            run_industrial_finance_suite.mjs \
+            run_industrial_persistence.mjs \
+            run_industrial_physical_delivery_suite.mjs \
+            run_industrial_cycle_recovery_suite.mjs \
+            run_initial_stock_suite.mjs \
+            run_floor_diffuser_suite.mjs \
+            run_physical_inventory_suite.mjs \
+            run_component_specification_suite.mjs \
+            run_component_specification_persistence_suite.mjs
+          do
+            test -f "scripts/$runner" || { echo "Runner ausente: scripts/$runner"; exit 1; }
+            node --check "scripts/$runner"
+            echo "Sintaxe OK: scripts/$runner"
+          done
+
+  suites:
+    name: Suítes industrial/engenharia (11)
+    needs: base
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Instalar dependências conforme o lockfile
+        run: pnpm install --frozen-lockfile
+
+      # Cada suíte roda de forma independente: o resultado INDIVIDUAL de cada uma é
+      # registrado e as demais prosseguem mesmo quando uma falha — sem
+      # continue-on-error: o código de saída de cada runner é capturado e o
+      # consolidado decide o resultado final do workflow.
+      - name: Executar as 11 suítes (resultado individual)
+        id: run
+        run: |
+          set -u
+          RESULTS="$PWD/industrial_suite_results.tsv"
+          : > "$RESULTS"
+
+          run_suite() {
+            local id="$1" runner="$2"
+            local code=0
+            echo "::group::Suíte $id — node scripts/$runner"
+            timeout 2400 node "scripts/$runner" || code=$?
+            echo "::endgroup::"
+            local result
+            case "$code" in
+              0) result="aprovado" ;;
+              1) result="reprovado" ;;
+              *) result="erro de execução" ;;  # inclui timeout (124) e falha de compilação TS (exit 2)
+            esac
+            printf '%s\t%s\t%s\t%s\n' "$id" "$runner" "$code" "$result" >> "$RESULTS"
+            echo "[$result] $id (exit $code) — scripts/$runner"
+          }
+
+          run_suite "E1-industrial-policy"              "run_industrial_policy_suite.mjs"
+          run_suite "E2-industrial-emergency"           "run_industrial_emergency_suite.mjs"
+          run_suite "E2-industrial-finance"             "run_industrial_finance_suite.mjs"
+          run_suite "E2-industrial-persistence"         "run_industrial_persistence.mjs"
+          run_suite "E2-industrial-physical-delivery"   "run_industrial_physical_delivery_suite.mjs"
+          run_suite "E3B2C-cycle-recovery"              "run_industrial_cycle_recovery_suite.mjs"
+          run_suite "B1-initial-stock"                  "run_initial_stock_suite.mjs"
+          run_suite "B2-floor-diffuser"                 "run_floor_diffuser_suite.mjs"
+          run_suite "B2-physical-inventory"             "run_physical_inventory_suite.mjs"
+          run_suite "D1-component-specification"        "run_component_specification_suite.mjs"
+          run_suite "D2B2-component-spec-persistence"   "run_component_specification_persistence_suite.mjs"
+
+          # Preserva o resultado individual mesmo se o job falhar adiante.
+          mkdir -p industrial-suite-results
+          cp "$RESULTS" industrial-suite-results/results.tsv
+
+          if awk -F'\t' '$4 != "aprovado"' "$RESULTS" | grep -q .; then
+            echo "Há suítes reprovadas ou com erro de execução (ver consolidado)."
+            exit 1
+          fi
+          echo "Todas as 11 suítes aprovadas."
+
+      # Sempre executa (mesmo com falhas acima) para publicar o consolidado real.
+      # NÃO mascara falhas: o workflow falha se houver qualquer reprovado/erro.
+      - name: Consolidado final
+        if: always()
+        run: |
+          set -u
+          RESULTS="$PWD/industrial_suite_results.tsv"
+          TOTAL=11
+          if [ ! -f "$RESULTS" ]; then
+            echo "ERRO: nenhum resultado registrado — as suítes não executaram."
+            exit 1
+          fi
+
+          aprov=$(awk -F'\t' '$4=="aprovado"'            "$RESULTS" | wc -l)
+          reprov=$(awk -F'\t' '$4=="reprovado"'          "$RESULTS" | wc -l)
+          erro=$(awk -F'\t' '$4=="erro de execução"'     "$RESULTS" | wc -l)
+          executadas=$(wc -l < "$RESULTS")
+          nao_exec=$(( TOTAL - executadas ))
+          backend=0   # reservado: suítes FUNCIONAL-REQUER BACKEND (etapa posterior, E4)
+
+          {
+            echo "## Consolidado — Regressão Industrial APEX 2.01"
+            echo ""
+            echo "| Suíte | Runner | Exit | Resultado |"
+            echo "|---|---|---|---|"
+            awk -F'\t' '{ gsub("|","\\|",$1); gsub("|","\\|",$2); print "| " $1 " | `" $2 "` | " $3 " | " $4 " |" }' "$RESULTS"
+            echo ""
+            echo "### Totais"
+            echo "- Aprovado: $aprov"
+            echo "- Reprovado: $reprov"
+            echo "- Erro de execução: $erro"
+            echo "- Não executado: $nao_exec"
+            echo "- Dependente de backend (não conta como aprovado): $backend"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          cat "$GITHUB_STEP_SUMMARY"
+
+          if [ "$reprov" -gt 0 ] || [ "$erro" -gt 0 ] || [ "$nao_exec" -gt 0 ]; then
+            echo "FALHA no consolidado: reprovados=$reprov erros=$erro nao_executados=$nao_exec"
+            exit 1
+          fi
+          echo "CONSOLIDADO: 11/11 suítes aprovadas."
+
+      - name: Publicar resultados individuais (artefato)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: industrial-suite-results
+          path: industrial-suite-results/results.tsv
+          if-no-files-found: warn
