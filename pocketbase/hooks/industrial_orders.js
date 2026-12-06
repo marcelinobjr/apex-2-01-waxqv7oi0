@@ -1459,11 +1459,26 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
       capLog.set('event_id', officialEventId)
       capLog.set('round', officialEvent.get('round') || 0)
       capLog.set('official_closed_at', officialEvent.get('official_closed_at') || '')
-      capLog.set('factory_level', Math.floor(Number(state.factoryLevel || 0)))
-      capLog.set(
-        'industrial_structure_level',
-        Math.floor(Number(state.industrialStructureLevel || 0)),
-      )
+      // E3-B2-B-R2A (correção): `state` é um Record de career_state — os níveis
+      // são lidos de facilities_state com os MESMOS aliases do computeCapacity
+      // (que já validou estes valores nesta transação, na janela). Record não
+      // expõe factoryLevel/industrialStructureLevel como propriedade direta.
+      const evFac = asObject(state.get('facilities_state'))
+      const evFactory = facilityLevel(evFac, ['factory', 'factoryLevel'])
+      const evIndustrial = facilityLevel(evFac, ['industrial_structure', 'industrialStructure'])
+      if (
+        evFactory === null ||
+        evIndustrial === null ||
+        capacity !== 2 + evFactory + evIndustrial
+      ) {
+        throw new BadRequestError(
+          'Ciclo industrial bloqueado ao registrar evidência de capacidade: os níveis de ' +
+            'Fábrica e Estrutura Industrial vigentes não são consistentes com a capacidade ' +
+            'comprovada nesta transação — nenhuma evidência parcial é gravada (rollback integral).',
+        )
+      }
+      capLog.set('factory_level', evFactory)
+      capLog.set('industrial_structure_level', evIndustrial)
       capLog.set('capacity_points', capacity)
       capLog.set('evidence_source', 'OFFICIAL_CLOSE_CAPTURE')
       capLog.set(
