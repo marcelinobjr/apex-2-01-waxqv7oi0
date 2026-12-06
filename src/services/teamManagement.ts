@@ -36,6 +36,9 @@ import {
   COMPONENT_EXPENSE_ACTION_TYPES,
 } from '@/config/economyComponentCosts'
 import { aiSolvencyService, authorizeAndDebitAiExpense } from './aiSolvencyService'
+// E3-B2-B: gatilho do ciclo industrial no encerramento oficial dos GPs.
+// Fire-and-forget: nunca lança, nunca altera o resultado esportivo homologado.
+import { triggerIndustrialCycleAfterOfficialClose } from './industrialCycleTrigger'
 
 export interface SeasonRecord {
   id: string
@@ -3253,6 +3256,18 @@ export const teamManagementService = {
         },
       })
 
+    // E3-B2-B — GATILHO INDUSTRIAL NO ENCERRAMENTO HOMOLOGADO (corrida suspensa
+    // encerrada oficialmente). Onde: logo após a persistência do evento com
+    // status COMPLETED + homologatedResult + RACE_TERMINATED. Fire-and-forget:
+    // o fechamento esportivo segue mesmo se o gatilho falhar. A saída
+    // idempotente no topo (alreadyExecuted/evento já COMPLETED) não dispara.
+    triggerIndustrialCycleAfterOfficialClose({
+      careerId: career.id,
+      teamId: career.managed_team_id,
+      seasonYear: season.year,
+      round: currentEvent.round,
+    })
+
     // Atualizar temporada
     const nextRound = season.current_round + 1
     // INJURY-SYSTEM-01: curar quem cumpriu a recuperação ANTES da próxima etapa.
@@ -3850,6 +3865,20 @@ export const teamManagementService = {
           console.warn('Aviso: falha ao limpar interactiveSessionState pós-GP:', cleanErr)
         })
     }
+
+    // E3-B2-B — GATILHO INDUSTRIAL NO ENCERRAMENTO OFICIAL.
+    // Onde: AQUI, depois de season_events estar persistido com status COMPLETED +
+    // results.homologatedResult (RESULT-AUTHORITY-01). Cobre a corrida interativa
+    // e a simulação automática — ambas passam por advanceNextRound.
+    // NÃO ligar em completeSprintRace (Sprint não fecha rodada — o fim de semana
+    // Sprint produz exatamente um ciclo, neste ponto). Fire-and-forget: o
+    // encerramento esportivo segue mesmo se o gatilho falhar.
+    triggerIndustrialCycleAfterOfficialClose({
+      careerId: career.id,
+      teamId: career.managed_team_id,
+      seasonYear: season.year,
+      round: currentEvent.round,
+    })
 
     // 6. Atualizar temporada
     const nextRound = season.current_round + 1
