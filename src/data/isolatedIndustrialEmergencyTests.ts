@@ -102,7 +102,9 @@ function expect(cond: boolean, message: string): void {
  * discriminada (eligible=true não possui `reason`).
  */
 function emergencyRejectionReason(decision: EmergencyFabricationDecision): string {
-  return decision.eligible ? '' : decision.reason
+  if (decision.eligible) return ''
+  if (!('reason' in decision)) return ''
+  return decision.reason
 }
 
 function scenario(
