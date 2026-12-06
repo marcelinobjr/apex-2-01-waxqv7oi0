@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T02:52:38.680Z",
+  "generatedAt": "2026-12-06T03:41:25.014Z",
   "collections": [
     {
       "name": "users",
@@ -2047,6 +2047,36 @@
           "type": "json",
           "required": false,
           "system": false
+        },
+        {
+          "name": "specification_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "industrial_order_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "industrial_order_key",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "industrial_unit_position",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "delivery_key",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -2056,7 +2086,8 @@
         "CREATE INDEX `idx_car_comp_driver_season` ON `car_components` (career_id, driver_id, season_year)",
         "CREATE INDEX `idx_car_comp_career_year_status` ON `car_components` (career_id, season_year, status)",
         "CREATE INDEX `idx_car_comp_pu_season` ON `car_components` (career_id, season_year, car_index, component_type, engine_unit_number)",
-        "CREATE INDEX IF NOT EXISTS idx_car_components_team_installed ON car_components (team_id, is_installed)"
+        "CREATE INDEX IF NOT EXISTS idx_car_components_team_installed ON car_components (team_id, is_installed)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_car_comp_delivery_key ON car_components (delivery_key) WHERE delivery_key != ''"
       ]
     },
     {

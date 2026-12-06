@@ -21,8 +21,13 @@
 // - Progresso das ordens e recibo do ciclo são gravados na MESMA transação
 //   (app.runInTransaction) — qualquer falha faz rollback integral.
 // - Identificador determinístico das unidades: <idempotency_key>#U<n>.
-//   NADA é criado em car_components; nenhuma entrega física ocorre (E3);
-//   nenhum lançamento financeiro é executado nesta etapa.
+//   E3-B1: a entrega física está INTEGRADA — cada unidade concluída de uma
+//   ordem paga cria EXATAMENTE UMA unidade física em car_components, com
+//   chave determinística `<chave-da-ordem>#U<n>` e idempotência garantida
+//   PELO BANCO (índice único idx_car_comp_delivery_key, migração 0129).
+//   A peça ingressa no estoque compartilhado da equipe (nunca instalada em
+//   cockpit) e NENHUM lançamento financeiro novo é executado aqui — o
+//   pagamento integral ocorreu na autorização financeira (E3-A).
 // - GATE: enquanto a integração financeira e a entrega física não existirem,
 //   as operações industriais reais permanecem DESATIVADAS (variável de
 //   ambiente INDUSTRIAL_ORDERS_ENABLED, default 'false'). A rota de ativação
@@ -50,9 +55,10 @@ routerAdd('GET', '/backend/v1/engineering/industrial-orders/activation', (c) => 
     return flag === 'true' || flag === '1'
   }
   const DISABLED_REASON =
-    'O novo modelo de ordens industriais está DESATIVADO nesta temporada: a integração ' +
-    'financeira e a entrega física (E3) ainda não existem. Nenhuma operação industrial ' +
-    'real é aceita nesta etapa.'
+    'O novo modelo de ordens industriais está DESATIVADO nesta temporada ' +
+    '(INDUSTRIAL_ORDERS_ENABLED=false): a entrega física E3-B1 já está integrada ao ' +
+    'process-cycle, mas nenhuma operação industrial real é aceita enquanto o sistema ' +
+    'permanecer desativado.'
   const enabled = industrialEnabled()
   return c.json(200, {
     ok: true,
@@ -113,8 +119,8 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
   const EMERGENCY_MULTIPLIER = 1.5
   const OPERATIONS = ['FABRICATION', 'REVISION', 'EMERGENCY_FABRICATION']
   const OPERATION_DISABLED_MSG =
-    'Operações industriais estão DESATIVADAS: a integração financeira e a entrega física ' +
-    '(E3) ainda não existem. Nenhuma ordem real é aceita nesta etapa.'
+    'Operações industriais estão DESATIVADAS nesta temporada: nenhuma ordem real é aceita ' +
+    'enquanto a Engenharia V2 permanecer desativada (INDUSTRIAL_ORDERS_ENABLED=false).'
 
   function industrialEnabled() {
     const flag = String($os.getenv('INDUSTRIAL_ORDERS_ENABLED') || 'false')
@@ -543,8 +549,9 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
     CANCELADA: [],
   }
   const OPERATION_DISABLED_MSG =
-    'O processamento do ciclo produtivo está DESATIVADO: a entrega física (E3) ainda não ' +
-    'existe. Nenhuma operação industrial real é aceita nesta etapa.'
+    'O processamento do ciclo produtivo está DESATIVADO nesta temporada: nenhuma operação ' +
+    'industrial real é aceita enquanto a Engenharia V2 permanecer desativada ' +
+    '(INDUSTRIAL_ORDERS_ENABLED=false).'
   function industrialEnabled() {
     const flag = String($os.getenv('INDUSTRIAL_ORDERS_ENABLED') || 'false')
       .trim()
