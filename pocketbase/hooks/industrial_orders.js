@@ -1,0 +1,829 @@
+// pocketbase/hooks/industrial_orders.js
+// APEX 2.01 — Engenharia V2, Etapa E2-R2: BACKEND TRANSACIONAL INDUSTRIAL.
+//
+// Rotas (mesmo padrão das rotas de especificações /backend/v1/engineering/...):
+// - GET  /backend/v1/engineering/industrial-orders/activation     → estado do gate
+// - POST /backend/v1/engineering/industrial-orders/create         → registro idempotente
+// - POST /backend/v1/engineering/industrial-orders/process-cycle  → ciclo produtivo transacional
+//
+// Regras fundamentais (Política Industrial V1 — espelho da E1):
+// - O cliente NUNCA informa custos, pontos, progresso, capacidade, estados
+//   financeiros ou quantidades concluídas: TUDO é derivado no servidor das
+//   tabelas canônicas (espelho obrigatório de industrialPolicy.ts /
+//   economyComponentCosts.ts — equivalência garantida pela suíte E1/E2).
+// - Idempotência REAL no banco: índices únicos da migração 0128
+//   (idempotency_key; revisão ativa por unidade; emergencial por equipe+GP;
+//   recibo por carreira+equipe+temporada+GP). Requisições repetidas devolvem
+//   o registro existente — nunca duplicam.
+// - Progresso das ordens e recibo do ciclo são gravados na MESMA transação
+//   (app.runInTransaction) — qualquer falha faz rollback integral.
+// - Identificador determinístico das unidades: <idempotency_key>#U<n>.
+//   NADA é criado em car_components; nenhuma entrega física ocorre (E3);
+//   nenhum lançamento financeiro é executado nesta etapa.
+// - GATE: enquanto a integração financeira e a entrega física não existirem,
+//   as operações industriais reais permanecem DESATIVADAS (variável de
+//   ambiente INDUSTRIAL_ORDERS_ENABLED, default 'false'). A rota de ativação
+//   responde EXPLICITAMENTE o estado (o cliente não precisa mais cair no
+//   fallback conservador por falha de rota). Nenhuma rota contorna o bloqueio.
+// - O processamento do ciclo NÃO está conectado ao encerramento oficial dos
+//   GPs nesta etapa; o cliente não pode invocar o avanço da produção
+//   arbitrariamente (gate + exigência de confirmação server-side).
+//
+// Observação de plataforma: a JSVM executa cada callback em pool separado —
+// todos os helpers e tabelas estão declarados DENTRO de cada callback.
+// APIs homologadas: removeIndex/addIndex/save/findRecordsByFilter/
+// runInTransaction — nunca col.set('indexes', ...).
+
+// ============================================================
+// GET /backend/v1/engineering/industrial-orders/activation
+// ============================================================
+routerAdd('GET', '/backend/v1/engineering/industrial-orders/activation', (c) => {
+  function industrialEnabled() {
+    const flag = String($os.getenv('INDUSTRIAL_ORDERS_ENABLED') || 'false')
+      .trim()
+      .toLowerCase()
+    return flag === 'true' || flag === '1'
+  }
+  const DISABLED_REASON =
+    'O novo modelo de ordens industriais está DESATIVADO nesta temporada: a integração ' +
+    'financeira e a entrega física (E3) ainda não existem. Nenhuma operação industrial ' +
+    'real é aceita nesta etapa.'
+  const enabled = industrialEnabled()
+  return c.json(200, {
+    ok: true,
+    enabled: enabled,
+    reason: enabled ? '' : DISABLED_REASON,
+  })
+})
+
+// ============================================================
+// POST /backend/v1/engineering/industrial-orders/create
+// Registro IDEMPOTENTE de ordem (FABRICATION | REVISION | EMERGENCY_FABRICATION).
+// ============================================================
+routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
+  // --- tabelas canônicas (espelho EXATO de industrialPolicy.ts / economyComponentCosts.ts) ---
+  const FAMILIES = [
+    'floor',
+    'diffuser',
+    'brakes',
+    'front_wing',
+    'rear_wing',
+    'gearbox',
+    'sidepods',
+    'suspension',
+  ]
+  const FAB_COSTS = {
+    floor: 300000,
+    diffuser: 300000,
+    brakes: 100000,
+    front_wing: 150000,
+    rear_wing: 120000,
+    gearbox: 450000,
+    sidepods: 200000,
+    suspension: 180000,
+  }
+  const FAB_POINTS = {
+    floor: 4,
+    diffuser: 3,
+    brakes: 1,
+    front_wing: 2,
+    rear_wing: 2,
+    gearbox: 6,
+    sidepods: 3,
+    suspension: 2,
+  }
+  // Pontos de UMA revisão = teto(pontos de fabricação / 2).
+  const REV_POINTS = {
+    floor: 2,
+    diffuser: 2,
+    brakes: 1,
+    front_wing: 1,
+    rear_wing: 1,
+    gearbox: 3,
+    sidepods: 2,
+    suspension: 1,
+  }
+  const REVISION_COST_BASE_RATE = 0.1
+  const REVISION_COST_WEAR_RATE = 0.8
+  const EMERGENCY_MULTIPLIER = 1.5
+  const OPERATIONS = ['FABRICATION', 'REVISION', 'EMERGENCY_FABRICATION']
+  const OPERATION_DISABLED_MSG =
+    'Operações industriais estão DESATIVADAS: a integração financeira e a entrega física ' +
+    '(E3) ainda não existem. Nenhuma ordem real é aceita nesta etapa.'
+
+  function industrialEnabled() {
+    const flag = String($os.getenv('INDUSTRIAL_ORDERS_ENABLED') || 'false')
+      .trim()
+      .toLowerCase()
+    return flag === 'true' || flag === '1'
+  }
+  function asObject(v) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v
+    try {
+      const p = JSON.parse(String(v || '{}'))
+      return p && typeof p === 'object' && !Array.isArray(p) ? p : {}
+    } catch (_) {
+      return {}
+    }
+  }
+  function asArray(v) {
+    if (Array.isArray(v)) return v
+    try {
+      const p = JSON.parse(String(v || '[]'))
+      return Array.isArray(p) ? p : []
+    } catch (_) {
+      return []
+    }
+  }
+  function facilityLevel(fac, aliases) {
+    for (let i = 0; i < aliases.length; i++) {
+      const n = Number(fac[aliases[i]])
+      if (Number.isFinite(n)) {
+        const r = Math.round(n)
+        if (r >= 1 && r <= 5) return r
+      }
+    }
+    return 3 // nível neutro (mesmo default da facilityLevelService)
+  }
+  // Capacidade canônica da E1: C = 2 + Fábrica + Estrutura Industrial.
+  // facilities_state é válido APENAS para a equipe gerenciada (já garantido).
+  function computeCapacity(stateRec) {
+    const fac = asObject(stateRec.get('facilities_state'))
+    const factory = facilityLevel(fac, ['factory', 'factoryLevel'])
+    const industrial = facilityLevel(fac, ['industrial_structure', 'industrialStructure'])
+    return 2 + factory + industrial
+  }
+  function loadCareer(app, cid, uid) {
+    const career = app.findRecordById('careers', cid)
+    if (!career || career.get('user_id') !== uid) {
+      throw new ForbiddenError('Acesso não autorizado a esta carreira.')
+    }
+    return career
+  }
+  function loadState(app, cid) {
+    const states = app.findRecordsByFilter('career_state', 'career_id = {:cid}', '', 1, 0, {
+      cid: cid,
+    })
+    if (states.length === 0) {
+      throw new NotFoundError('Estado da carreira (career_state) não encontrado.')
+    }
+    return states[0]
+  }
+  function orderDto(rec) {
+    return {
+      id: rec.get('id'),
+      idempotencyKey: String(rec.get('idempotency_key') || ''),
+      state: String(rec.get('state') || ''),
+      financeState: String(rec.get('finance_state') || ''),
+      unitCostAuthorized: Number(rec.get('unit_cost_authorized') || 0),
+      totalCostAuthorized: Number(rec.get('total_cost_authorized') || 0),
+      pointsRequired: Number(rec.get('points_required') || 0),
+      unitProgress: asArray(rec.get('unit_progress')),
+    }
+  }
+
+  const authRecord = c.auth
+  if (!authRecord) throw new UnauthorizedError('Usuário não autenticado.')
+  const userId = authRecord.id
+  const body = c.requestInfo().body || {}
+  const careerId = String(body.career_id || '').trim()
+  const teamId = String(body.team_id || '').trim()
+  const seasonYear = Math.floor(Number(body.season_year || 0))
+  const operation = String(body.operation || '')
+    .trim()
+    .toUpperCase()
+  const componentType = String(body.component_type || '').trim()
+  const specificationId = String(body.specification_id || '').trim()
+  const physicalUnitId = String(body.physical_unit_id || '').trim()
+  const requestGpId = String(body.request_gp_id || '').trim()
+  if (!careerId) throw new BadRequestError('career_id é obrigatório.')
+  if (!teamId) throw new BadRequestError('team_id é obrigatório.')
+  if (!Number.isInteger(seasonYear) || seasonYear <= 0) {
+    throw new BadRequestError('season_year deve ser um ano inteiro válido.')
+  }
+  if (OPERATIONS.indexOf(operation) < 0) {
+    throw new BadRequestError(
+      'Operação industrial inválida: use FABRICATION, REVISION ou EMERGENCY_FABRICATION.',
+    )
+  }
+  if (FAMILIES.indexOf(componentType) < 0) {
+    throw new BadRequestError(
+      'Família inválida ou fora da Política Industrial V1 (PU excluídas): ' + componentType + '.',
+    )
+  }
+
+  // GATE — nenhuma operação industrial real é aceita enquanto desativado.
+  if (!industrialEnabled()) {
+    throw new BadRequestError(OPERATION_DISABLED_MSG)
+  }
+
+  const career = loadCareer($app, careerId, userId)
+  // Equipe autorizada: somente a equipe gerenciada da carreira.
+  if (String(career.get('managed_team_id') || '') !== teamId) {
+    throw new ForbiddenError(
+      'Equipe não autorizada para operações industriais: somente a equipe gerenciada pela carreira pode solicitar ordens.',
+    )
+  }
+  // Temporada operacional: somente a temporada corrente da carreira.
+  if (Number(career.get('current_year') || 0) !== seasonYear) {
+    throw new BadRequestError(
+      'Temporada informada (' +
+        seasonYear +
+        ') não é a temporada operacional da carreira (' +
+        Number(career.get('current_year') || 0) +
+        ').',
+    )
+  }
+
+  let quantity = Math.floor(Number(body.quantity || 1))
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 24) {
+    throw new BadRequestError('Quantidade inválida: solicite de 1 a 24 unidades por ordem.')
+  }
+  if (operation === 'REVISION' || operation === 'EMERGENCY_FABRICATION') {
+    quantity = 1 // revisão e emergencial são SEMPRE 1 unidade
+  }
+  if (operation === 'EMERGENCY_FABRICATION' && !requestGpId) {
+    throw new BadRequestError(
+      'Fabricação emergencial exige o identificador canônico do GP (request_gp_id).',
+    )
+  }
+
+  let queuePriority = Math.floor(Number(body.queue_priority || 100))
+  if (!Number.isInteger(queuePriority)) queuePriority = 100
+
+  // Chave canônica de idempotência (mesma normalização de buildIndustrialOrderKey).
+  const gpSegment = requestGpId || 'NOROUND'
+  const shortCareer = careerId.substring(0, 8)
+  const shortTeam = teamId.substring(0, 6).toUpperCase()
+  const cycleSegment =
+    'IND-' + shortCareer + '-' + seasonYear + '-' + shortTeam + '-' + gpSegment.trim().toUpperCase()
+  const keyParts = [cycleSegment, operation, componentType]
+  if (physicalUnitId) keyParts.push(physicalUnitId)
+  const idempotencyKey = keyParts.join('#')
+
+  const now = new Date().toISOString()
+  const ordersCol = $app.findCollectionByNameOrId('industrial_orders')
+
+  let response = null
+  $app.runInTransaction(function (txApp) {
+    // IDEMPOTÊNCIA: mesma solicitação devolve a ordem existente (nunca duplica).
+    const existing = txApp.findRecordsByFilter(
+      'industrial_orders',
+      'idempotency_key = {:k}',
+      '',
+      1,
+      0,
+      { k: idempotencyKey },
+    )
+    if (existing.length > 0) {
+      response = { ok: true, idempotent: true, order: orderDto(existing[0]) }
+      return
+    }
+
+    // REVISÃO: unidade física elegível (serial preservado; integridade do BANCO).
+    let integrityPct = 100
+    if (operation === 'REVISION') {
+      if (!physicalUnitId) {
+        throw new BadRequestError('Revisão exige a unidade física (physical_unit_id/serial).')
+      }
+      const units = txApp.findRecordsByFilter(
+        'car_components',
+        'career_id = {:cid} && physical_serial = {:ser}',
+        '',
+        1,
+        0,
+        { cid: careerId, ser: physicalUnitId },
+      )
+      if (units.length === 0) {
+        throw new NotFoundError('Unidade física não encontrada nesta carreira (serial inválido).')
+      }
+      const unit = units[0]
+      if (String(unit.get('component_type') || '') !== componentType) {
+        throw new BadRequestError(
+          'A unidade física não pertence à família informada (' + componentType + ').',
+        )
+      }
+      if (String(unit.get('status') || '') === 'RETIRED') {
+        throw new BadRequestError('Unidade aposentada — não pode ser revisada.')
+      }
+      integrityPct = Math.min(
+        100,
+        Math.max(0, Number(unit.get('condition_pct') == null ? 100 : unit.get('condition_pct'))),
+      )
+      if (integrityPct >= 100) {
+        throw new BadRequestError('Unidade com 100% de integridade — não necessita revisão.')
+      }
+      // Uma única revisão ATIVA por unidade (índice parcial da 0128 no banco).
+      const activeRev = txApp.findRecordsByFilter(
+        'industrial_orders',
+        "career_id = {:cid} && team_id = {:tid} && season_year = {:sy} && operation = 'REVISION' && physical_unit_id = {:uid} && state != 'CANCELADA'",
+        '',
+        1,
+        0,
+        { cid: careerId, tid: teamId, sy: seasonYear, uid: physicalUnitId },
+      )
+      if (activeRev.length > 0) {
+        throw new BadRequestError(
+          'Já existe uma revisão ativa para esta unidade física — revisões simultâneas da mesma peça não são permitidas.',
+        )
+      }
+    }
+
+    // ESPECIFICAÇÃO LIBERADA (quando informada; obrigatória na emergencial).
+    if (specificationId || operation === 'EMERGENCY_FABRICATION') {
+      if (!specificationId) {
+        throw new BadRequestError(
+          'Fabricação emergencial exige a especificação técnica previamente liberada.',
+        )
+      }
+      const specs = txApp.findRecordsByFilter(
+        'component_specifications',
+        'career_id = {:cid} && specification_id = {:sid}',
+        '',
+        1,
+        0,
+        { cid: careerId, sid: specificationId },
+      )
+      if (specs.length === 0) {
+        throw new NotFoundError('Especificação técnica não encontrada nesta carreira.')
+      }
+      const spec = specs[0]
+      if (
+        String(spec.get('team_id') || '') !== teamId ||
+        Number(spec.get('season_year') || 0) !== seasonYear
+      ) {
+        throw new BadRequestError('A especificação não pertence a esta equipe/temporada.')
+      }
+      if (String(spec.get('component_type') || '') !== componentType) {
+        throw new BadRequestError('A especificação não pertence à família informada.')
+      }
+      if (String(spec.get('release_state') || '') !== 'LIBERADA') {
+        throw new BadRequestError('A especificação não está liberada para fabricação.')
+      }
+    }
+
+    // EMERGENCIAL: 1 por equipe por GP (índice parcial da 0128 no banco).
+    if (operation === 'EMERGENCY_FABRICATION') {
+      const used = txApp.findRecordsByFilter(
+        'industrial_orders',
+        "career_id = {:cid} && team_id = {:tid} && season_year = {:sy} && operation = 'EMERGENCY_FABRICATION' && request_gp_id = {:gp} && state != 'CANCELADA'",
+        '',
+        1,
+        0,
+        { cid: careerId, tid: teamId, sy: seasonYear, gp: requestGpId },
+      )
+      if (used.length > 0) {
+        throw new BadRequestError(
+          'A equipe já utilizou sua fabricação emergencial neste GP (limite de 1 por GP).',
+        )
+      }
+    }
+
+    // Custos e pontos — SEMPRE derivados no servidor (nunca do cliente).
+    const fabCost = FAB_COSTS[componentType]
+    let unitCost = 0
+    let unitPoints = 0
+    if (operation === 'REVISION') {
+      const wear = Math.min(1, Math.max(0, (100 - integrityPct) / 100))
+      unitCost = Math.round(fabCost * (REVISION_COST_BASE_RATE + REVISION_COST_WEAR_RATE * wear))
+      unitPoints = REV_POINTS[componentType]
+    } else if (operation === 'EMERGENCY_FABRICATION') {
+      unitCost = Math.round(fabCost * EMERGENCY_MULTIPLIER)
+      unitPoints = FAB_POINTS[componentType]
+    } else {
+      unitCost = fabCost
+      unitPoints = FAB_POINTS[componentType]
+    }
+    const totalCost = unitCost * quantity
+    const pointsRequired = unitPoints * quantity
+
+    // Progresso individual por unidade: <idempotency_key>#U<n>.
+    const unitProgress = []
+    for (let i = 1; i <= quantity; i++) {
+      unitProgress.push({
+        unitKey: idempotencyKey + '#U' + i,
+        position: i,
+        pointsRequired: unitPoints,
+        pointsDone: 0,
+        workCompleted: false,
+        delivered: false, // entrega física é a E3 — SEMPRE false aqui
+      })
+    }
+
+    const order = new Record(ordersCol)
+    order.set('career_id', careerId)
+    order.set('user_id', userId)
+    order.set('team_id', teamId)
+    order.set('season_year', seasonYear)
+    order.set('idempotency_key', idempotencyKey)
+    order.set('operation', operation)
+    order.set('component_type', componentType)
+    order.set('specification_id', specificationId)
+    order.set('physical_unit_id', physicalUnitId)
+    order.set('quantity_requested', quantity)
+    order.set('quantity_completed', 0)
+    order.set('unit_cost_authorized', unitCost)
+    order.set('total_cost_authorized', totalCost)
+    order.set('points_required', pointsRequired)
+    order.set('points_consumed', 0)
+    order.set('queue_priority', queuePriority)
+    order.set('state', 'AGUARDANDO_AUTORIZACAO')
+    order.set('finance_state', 'PENDENTE') // execução financeira é a E3 — nada é simulado
+    order.set('finance_entry_id', '')
+    order.set('request_gp_id', requestGpId)
+    order.set('start_gp_id', '')
+    order.set('completion_gp_id', '')
+    order.set('unit_progress', unitProgress)
+    order.set('history', [
+      {
+        at: now,
+        kind: 'ORDER_CREATED',
+        description:
+          'Ordem industrial registrada via rota autorizada (E2): ' +
+          operation +
+          ' — ' +
+          componentType +
+          ' × ' +
+          quantity +
+          '.',
+        gpId: requestGpId || undefined,
+      },
+    ])
+    try {
+      txApp.save(order)
+    } catch (saveErr) {
+      // Corrida concorrente: o índice único da 0128 decidiu — devolve a existente.
+      const raced = txApp.findRecordsByFilter(
+        'industrial_orders',
+        'idempotency_key = {:k}',
+        '',
+        1,
+        0,
+        { k: idempotencyKey },
+      )
+      if (raced.length > 0) {
+        response = { ok: true, idempotent: true, order: orderDto(raced[0]) }
+        return
+      }
+      throw saveErr
+    }
+    response = { ok: true, idempotent: false, order: orderDto(order) }
+  })
+
+  return c.json(200, response)
+})
+
+// ============================================================
+// POST /backend/v1/engineering/industrial-orders/process-cycle
+// Ciclo produtivo TRANSACIONAL por GP (ordens + recibo na MESMA transação).
+// ============================================================
+routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c) => {
+  const FAMILIES = [
+    'floor',
+    'diffuser',
+    'brakes',
+    'front_wing',
+    'rear_wing',
+    'gearbox',
+    'sidepods',
+    'suspension',
+  ]
+  const FAB_POINTS = {
+    floor: 4,
+    diffuser: 3,
+    brakes: 1,
+    front_wing: 2,
+    rear_wing: 2,
+    gearbox: 6,
+    sidepods: 3,
+    suspension: 2,
+  }
+  const REV_POINTS = {
+    floor: 2,
+    diffuser: 2,
+    brakes: 1,
+    front_wing: 1,
+    rear_wing: 1,
+    gearbox: 3,
+    sidepods: 2,
+    suspension: 1,
+  }
+  // Máquina de estados canônica (espelho de industrialStates.ts).
+  const TRANSITIONS = {
+    AGUARDANDO_AUTORIZACAO: ['NA_FILA', 'CANCELADA'],
+    NA_FILA: ['EM_EXECUCAO', 'CANCELADA'],
+    EM_EXECUCAO: ['CONCLUIDA', 'CANCELADA'],
+    CONCLUIDA: [],
+    CANCELADA: [],
+  }
+  const OPERATION_DISABLED_MSG =
+    'O processamento do ciclo produtivo está DESATIVADO: a integração financeira e a ' +
+    'entrega física (E3) ainda não existem e o avanço NÃO está conectado ao encerramento ' +
+    'oficial dos GPs nesta etapa.'
+  const NOT_OFFICIAL_CLOSE_MSG =
+    'O ciclo produtivo só é processado após o encerramento OFICIAL do GP — a integração ' +
+    'com o fechamento oficial ainda não existe nesta etapa.'
+
+  function industrialEnabled() {
+    const flag = String($os.getenv('INDUSTRIAL_ORDERS_ENABLED') || 'false')
+      .trim()
+      .toLowerCase()
+    return flag === 'true' || flag === '1'
+  }
+  function asObject(v) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v
+    try {
+      const p = JSON.parse(String(v || '{}'))
+      return p && typeof p === 'object' && !Array.isArray(p) ? p : {}
+    } catch (_) {
+      return {}
+    }
+  }
+  function asArray(v) {
+    if (Array.isArray(v)) return v
+    try {
+      const p = JSON.parse(String(v || '[]'))
+      return Array.isArray(p) ? p : []
+    } catch (_) {
+      return []
+    }
+  }
+  function facilityLevel(fac, aliases) {
+    for (let i = 0; i < aliases.length; i++) {
+      const n = Number(fac[aliases[i]])
+      if (Number.isFinite(n)) {
+        const r = Math.round(n)
+        if (r >= 1 && r <= 5) return r
+      }
+    }
+    return 3
+  }
+  function computeCapacity(stateRec) {
+    const fac = asObject(stateRec.get('facilities_state'))
+    return (
+      2 +
+      facilityLevel(fac, ['factory', 'factoryLevel']) +
+      facilityLevel(fac, ['industrial_structure', 'industrialStructure'])
+    )
+  }
+  function loadCareer(app, cid, uid) {
+    const career = app.findRecordById('careers', cid)
+    if (!career || career.get('user_id') !== uid) {
+      throw new ForbiddenError('Acesso não autorizado a esta carreira.')
+    }
+    return career
+  }
+  function loadState(app, cid) {
+    const states = app.findRecordsByFilter('career_state', 'career_id = {:cid}', '', 1, 0, {
+      cid: cid,
+    })
+    if (states.length === 0) {
+      throw new NotFoundError('Estado da carreira (career_state) não encontrado.')
+    }
+    return states[0]
+  }
+  function receiptDto(rec) {
+    return {
+      id: rec.get('id'),
+      cycleKey: String(rec.get('cycle_key') || ''),
+      capacityPoints: Number(rec.get('capacity_points') || 0),
+      consumedPoints: Number(rec.get('consumed_points') || 0),
+      idlePoints: Number(rec.get('idle_points') || 0),
+      processedOrderIds: asArray(rec.get('processed_order_ids')).map(String),
+    }
+  }
+  function appendHistory(current, event) {
+    const history = asArray(current)
+    history.push(event)
+    return history
+  }
+
+  const authRecord = c.auth
+  if (!authRecord) throw new UnauthorizedError('Usuário não autenticado.')
+  const userId = authRecord.id
+  const body = c.requestInfo().body || {}
+  const careerId = String(body.career_id || '').trim()
+  const teamId = String(body.team_id || '').trim()
+  const seasonYear = Math.floor(Number(body.season_year || 0))
+  const gpId = String(body.gp_id || '')
+    .trim()
+    .toUpperCase()
+  if (!careerId) throw new BadRequestError('career_id é obrigatório.')
+  if (!teamId) throw new BadRequestError('team_id é obrigatório.')
+  if (!Number.isInteger(seasonYear) || seasonYear <= 0) {
+    throw new BadRequestError('season_year deve ser um ano inteiro válido.')
+  }
+  if (!gpId) throw new BadRequestError('gp_id é obrigatório (identificador canônico do GP).')
+
+  // GATE — o cliente NUNCA pode invocar o avanço da produção arbitrariamente.
+  if (!industrialEnabled()) {
+    throw new BadRequestError(OPERATION_DISABLED_MSG)
+  }
+  // Encerramento oficial do GP (confirmação server-side; a conexão com o
+  // fechamento oficial ainda NÃO existe — nenhum cliente a contorna).
+  if (body.official_close !== true) {
+    throw new BadRequestError(NOT_OFFICIAL_CLOSE_MSG)
+  }
+
+  const career = loadCareer($app, careerId, userId)
+  if (String(career.get('managed_team_id') || '') !== teamId) {
+    throw new ForbiddenError(
+      'Equipe não autorizada para o ciclo produtivo industrial: somente a equipe gerenciada.',
+    )
+  }
+  if (Number(career.get('current_year') || 0) !== seasonYear) {
+    throw new BadRequestError(
+      'Temporada informada não é a temporada operacional da carreira (' +
+        Number(career.get('current_year') || 0) +
+        ').',
+    )
+  }
+  const state = loadState($app, careerId)
+
+  const shortCareer = careerId.substring(0, 8)
+  const shortTeam = teamId.substring(0, 6).toUpperCase()
+  const cycleKey =
+    'IND-' + shortCareer + '-' + seasonYear + '-' + shortTeam + '-' + gpId.toUpperCase()
+
+  const now = new Date().toISOString()
+  const receiptsCol = $app.findCollectionByNameOrId('industrial_cycle_receipts')
+
+  let response = null
+  $app.runInTransaction(function (txApp) {
+    // IDEMPOTÊNCIA DO CICLO (índice único carreira+equipe+temporada+GP):
+    // reprocessar o MESMO GP devolve o recibo existente SEM capacidade nova.
+    const existing = txApp.findRecordsByFilter(
+      'industrial_cycle_receipts',
+      'cycle_key = {:k}',
+      '',
+      1,
+      0,
+      { k: cycleKey },
+    )
+    if (existing.length > 0) {
+      response = {
+        ok: true,
+        idempotent: true,
+        noopReason:
+          'Ciclo produtivo deste GP já foi processado — recibo existente devolvido intacto.',
+        receipt: receiptDto(existing[0]),
+        orders: [],
+      }
+      return
+    }
+
+    // Capacidade efetiva canônica da E1: C = 2 + Fábrica + Estrutura Industrial.
+    const capacity = computeCapacity(state)
+    let remaining = capacity
+    let consumedTotal = 0
+
+    // Fila autorizada: SEM autorização financeira a ordem NÃO consome
+    // capacidade (finance_state = AUTORIZADA — nada é simulado na E2).
+    const orders = txApp.findRecordsByFilter(
+      'industrial_orders',
+      "career_id = {:cid} && team_id = {:tid} && season_year = {:sy} && finance_state = 'AUTORIZADA' && (state = 'NA_FILA' || state = 'EM_EXECUCAO')",
+      'queue_priority,id',
+      500,
+      0,
+      { cid: careerId, tid: teamId, sy: seasonYear },
+    )
+
+    const processedIds = []
+    const resultsOut = []
+    const orderSummaries = []
+
+    for (let idx = 0; idx < orders.length; idx++) {
+      const ord = orders[idx]
+      const orderId = ord.get('id')
+      const op = String(ord.get('operation') || '')
+      const componentType = String(ord.get('component_type') || '')
+      if (FAMILIES.indexOf(componentType) < 0) {
+        throw new BadRequestError(
+          'Ordem industrial corrompida (família inválida): ' + componentType + '.',
+        )
+      }
+      const kind = op === 'REVISION' ? 'REVISION' : 'FABRICATION'
+      const unitPoints = kind === 'REVISION' ? REV_POINTS[componentType] : FAB_POINTS[componentType]
+      const qty = Math.max(1, Math.floor(Number(ord.get('quantity_requested') || 1)))
+      const pointsRequiredTotal = Number(ord.get('points_required') || unitPoints * qty)
+      const consumedBefore = Math.max(0, Math.floor(Number(ord.get('points_consumed') || 0)))
+      const orderRemaining = pointsRequiredTotal - consumedBefore
+      if (orderRemaining <= 0) continue
+
+      const consume = Math.min(orderRemaining, Math.max(0, remaining))
+      const consumedAfter = consumedBefore + consume
+      remaining -= consume
+      consumedTotal += consume
+
+      const prevState = String(ord.get('state') || '')
+      let newState = prevState
+      if (consume > 0 && prevState === 'NA_FILA') newState = 'EM_EXECUCAO'
+      const finished = orderRemaining - consume === 0
+      if (finished) newState = 'CONCLUIDA'
+      if (newState !== prevState) {
+        const allowed = (TRANSITIONS[prevState] || []).indexOf(newState) >= 0
+        if (!allowed) {
+          throw new BadRequestError(
+            'Transição de estado industrial proibida: ' + prevState + ' → ' + newState + '.',
+          )
+        }
+      }
+
+      // Progresso individual por unidade (identificador determinístico preservado).
+      const unitProgress = asArray(ord.get('unit_progress'))
+      let completedUnits
+      if (kind === 'REVISION') {
+        completedUnits = finished ? 1 : 0
+        if (consume > 0 && unitProgress.length > 0) {
+          const up = unitProgress[0]
+          up.pointsDone = consume
+          up.workCompleted = finished
+        }
+      } else {
+        const doneBefore = Math.floor(consumedBefore / unitPoints)
+        const doneAfter = Math.floor(consumedAfter / unitPoints)
+        for (let u = doneBefore; u < doneAfter; u++) {
+          if (unitProgress[u]) {
+            unitProgress[u].pointsDone = unitPoints
+            unitProgress[u].workCompleted = true
+          }
+        }
+        const partial = consumedAfter % unitPoints
+        if (partial > 0 && unitProgress[doneAfter]) {
+          unitProgress[doneAfter].pointsDone = partial
+        }
+        completedUnits = doneAfter
+      }
+
+      const history = appendHistory(ord.get('history'), {
+        at: now,
+        kind: finished ? 'ORDER_COMPLETED' : 'CYCLE_PROGRESS',
+        description: finished
+          ? 'Ordem CONCLUÍDA no ciclo do GP ' + gpId + ' (' + consume + ' pontos neste ciclo).'
+          : 'Progresso no ciclo do GP ' + gpId + ': ' + consume + ' pontos consumidos.',
+        gpId: gpId,
+      })
+
+      ord.set('points_consumed', consumedAfter)
+      ord.set('quantity_completed', completedUnits)
+      ord.set('state', newState)
+      ord.set('unit_progress', unitProgress)
+      ord.set('history', history)
+      if (prevState === 'NA_FILA' && newState === 'EM_EXECUCAO') {
+        ord.set('start_gp_id', gpId)
+      }
+      if (finished) {
+        ord.set('completion_gp_id', gpId)
+      }
+      txApp.save(ord)
+
+      if (consume > 0 && processedIds.indexOf(orderId) < 0) processedIds.push(orderId)
+      resultsOut.push({
+        orderId: orderId,
+        kind: kind,
+        componentType: componentType,
+        requestedPoints: pointsRequiredTotal,
+        consumedPoints: consume,
+        pendingPoints: orderRemaining - consume,
+        completedUnits: completedUnits,
+        completed: finished,
+        reason: finished
+          ? undefined
+          : consume === 0
+            ? 'Capacidade do ciclo esgotada antes desta ordem — permanece na fila.'
+            : 'Progresso parcial: a ordem continua no próximo ciclo com os pontos restantes.',
+      })
+      orderSummaries.push({
+        id: orderId,
+        state: newState,
+        pointsConsumed: consumedAfter,
+        pointsRequired: pointsRequiredTotal,
+        completedUnits: completedUnits,
+      })
+    }
+
+    // RECIBO do ciclo — MESMA transação das ordens (rollback integral em falha).
+    const receipt = new Record(receiptsCol)
+    receipt.set('career_id', careerId)
+    receipt.set('user_id', userId)
+    receipt.set('team_id', teamId)
+    receipt.set('season_year', seasonYear)
+    receipt.set('gp_id', gpId)
+    receipt.set('cycle_key', cycleKey)
+    receipt.set('capacity_points', capacity)
+    receipt.set('consumed_points', consumedTotal)
+    receipt.set('idle_points', Math.max(0, capacity - consumedTotal))
+    receipt.set('processed_order_ids', processedIds)
+    receipt.set('results', resultsOut)
+    txApp.save(receipt)
+
+    response = {
+      ok: true,
+      idempotent: false,
+      receipt: receiptDto(receipt),
+      orders: orderSummaries,
+    }
+  })
+
+  return c.json(200, response)
+})
