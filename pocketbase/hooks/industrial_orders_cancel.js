@@ -316,6 +316,59 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/cancel', (c) => {
     }
 
     // ---------------------------------------------------------------
+    // 2.1) E3-B1-R1 — REVISÃO: devolução da unidade À MESMA transação
+    //    do cancelamento/estorno. O status MAINTENANCE é restaurado para
+    //    o estado anterior (AVAILABLE_BENCH) APENAS quando a causa da
+    //    indisponibilidade é ESTA ordem — provada pelo evento
+    //    MAINTENANCE_STARTED no usage_history com orderKey igual à chave
+    //    da ordem (gravado pela autorização). Indisponibilidade por
+    //    outro motivo (outra ordem, avaria, bloco manual) NUNCA é
+    //    liberada aqui. CANCELADA é terminal: se a unidade já foi
+    //    devolvida por um cancelamento anterior, nada é feito (não há
+    //    segunda devolução — o evento MAINTENANCE_STARTED não existe
+    //    mais de uma vez com a mesma orderKey).
+    // ---------------------------------------------------------------
+    if (operation === 'REVISION' && physicalUnitId) {
+      const cancelUnits = txApp.findRecordsByFilter(
+        'car_components',
+        'career_id = {:cid} && physical_serial = {:ser}',
+        '',
+        1,
+        0,
+        { cid: careerId, ser: physicalUnitId },
+      )
+      if (cancelUnits.length > 0) {
+        const cancelUnit = cancelUnits[0]
+        const cancelUsage = asArray(cancelUnit.get('usage_history'))
+        let causedByThisOrder = false
+        for (let uh = 0; uh < cancelUsage.length; uh++) {
+          const ev = cancelUsage[uh] || {}
+          if (
+            String(ev.action || '') === 'MAINTENANCE_STARTED' &&
+            String(ev.orderKey || '') === idempotencyKey
+          ) {
+            causedByThisOrder = true
+            break
+          }
+        }
+        if (causedByThisOrder && String(cancelUnit.get('status') || '') === 'MAINTENANCE') {
+          cancelUsage.push({
+            action: 'MAINTENANCE_CANCELLED',
+            timestamp: now,
+            orderKey: idempotencyKey,
+            description:
+              'Cancelamento ANTES DO INÍCIO da ordem ' +
+              idempotencyKey +
+              ': manutenção da revisão liberada, unidade devolvida ao estoque disponível.',
+          })
+          cancelUnit.set('status', 'AVAILABLE_BENCH')
+          cancelUnit.set('usage_history', cancelUsage)
+          txApp.save(cancelUnit)
+        }
+      }
+    }
+
+    // ---------------------------------------------------------------
     // 3) Recibo de pagamento ORIGINAL — fonte EXCLUSIVA do valor do
     //    estorno (nunca recálculo de custo, nunca valor do cliente).
     // ---------------------------------------------------------------

@@ -403,6 +403,31 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
         if (String(unit.get('status') || '') === 'RETIRED') {
           throw new BadRequestError('Unidade aposentada — não pode ser revisada.')
         }
+        if (unit.getBool('is_installed')) {
+          throw new BadRequestError(
+            'Revisão recusada: a unidade física ' +
+              physicalUnitId +
+              ' está INSTALADA em um chassi. Desinstale-a antes de autorizar a revisão.',
+          )
+        }
+        if (String(unit.get('status') || '') === 'MAINTENANCE') {
+          throw new BadRequestError(
+            'Revisão recusada: a unidade física ' +
+              physicalUnitId +
+              ' já está EM MANUTENÇÃO (indisponível). Aguarde a liberação para nova revisão.',
+          )
+        }
+        const unitCondition = Math.min(
+          100,
+          Math.max(0, Number(unit.get('condition_pct') == null ? 100 : unit.get('condition_pct'))),
+        )
+        if (unitCondition <= 0) {
+          throw new BadRequestError(
+            'Revisão recusada: a unidade física ' +
+              physicalUnitId +
+              ' está DESTRUÍDA (integridade 0%) — entrega bloqueada.',
+          )
+        }
         // Integridade SEMPRE do banco — o valor do cliente é ignorado.
         integrityPct = Math.min(
           100,
@@ -542,6 +567,57 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
     state.set('cash_balance', newCash)
     state.set('cost_cap_spent', newCapSpent)
     txApp.save(state)
+
+    // ---------------------------------------------------------------
+    // 3.1) E3-B1-R1 — REVISÃO: indisponibilidade física da unidade na
+    //    MESMA transação (após o débito, antes do save da ordem).
+    //    status → MAINTENANCE + evento no usage_history. Qualquer falha
+    //    aqui reverte TAMBÉM o débito (rollback integral). A leitura é
+    //    refeita DENTRO da transação nos dois caminhos (ordem nova e
+    //    re-autorização).
+    // ---------------------------------------------------------------
+    if (operation === 'REVISION') {
+      const revUnits = txApp.findRecordsByFilter(
+        'car_components',
+        'career_id = {:cid} && physical_serial = {:ser}',
+        '',
+        1,
+        0,
+        { cid: careerId, ser: physicalUnitId },
+      )
+      if (revUnits.length === 0) {
+        throw new NotFoundError(
+          'Unidade física da revisão não encontrada nesta carreira (' +
+            physicalUnitId +
+            ') — autorização bloqueada.',
+        )
+      }
+      const revUnit = revUnits[0]
+      if (revUnit.getBool('is_installed')) {
+        throw new BadRequestError(
+          'Revisão recusada: a unidade física ' +
+            physicalUnitId +
+            ' está INSTALADA em um chassi — autorização bloqueada.',
+        )
+      }
+      if (String(revUnit.get('status') || '') === 'MAINTENANCE') {
+        throw new BadRequestError(
+          'Revisão recusada: a unidade física ' +
+            physicalUnitId +
+            ' já está EM MANUTENÇÃO — autorização bloqueada.',
+        )
+      }
+      const revUsage = appendHistory(revUnit.get('usage_history'), {
+        action: 'MAINTENANCE_STARTED',
+        timestamp: now,
+        orderKey: idempotencyKey,
+        description:
+          'Revisão industrial autorizada: unidade indisponível (MAINTENANCE) até a conclusão da ordem.',
+      })
+      revUnit.set('status', 'MAINTENANCE')
+      revUnit.set('usage_history', revUsage)
+      txApp.save(revUnit)
+    }
 
     // ---------------------------------------------------------------
     // 4) ORDEM: cria (nova) ou autoriza (pendente) — finance_state

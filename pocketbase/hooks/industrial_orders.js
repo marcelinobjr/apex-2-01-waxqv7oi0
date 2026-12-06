@@ -864,7 +864,11 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
       if (consume > 0 && prevState === 'NA_FILA') newState = 'EM_EXECUCAO'
       const finished = orderRemaining - consume === 0
       if (finished) newState = 'CONCLUIDA'
-      if (kind === 'REVISION' && finished && !physicalUnitId) {
+      // E3-B1-R1 (CORREÇÃO CRÍTICA): o guard usa ordUnitId (physical_unit_id DA
+      // ORDEM, lido abaixo no bloco de entrega). A variável physicalUnitId NÃO
+      // existe no escopo do process-cycle — referenciá-la lançava ReferenceError
+      // em toda revisão concluída em runtime.
+      if (kind === 'REVISION' && finished && !String(ord.get('physical_unit_id') || '')) {
         throw new BadRequestError(
           'Ordem de revisão sem unidade física vinculada — entrega bloqueada.',
         )

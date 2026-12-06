@@ -148,6 +148,25 @@ onRecordUpdateRequest((e) => {
   const seasonYear = e.record.get('season_year') || 2026
   const recordId = e.record.id
 
+  // ---------------------------------------------------------------
+  // E3-B1-R1 — BLOQUEIO B2 SERVER-SIDE (integridade física):
+  // unidade EM MANUTENÇÃO (status MAINTENANCE, indisponível pelo
+  // inventário físico B2) NUNCA pode ser instalada em chassi.
+  // A checagem é feita no REGISTRO PERSISTIDO (e.record.original()),
+  // não no payload do cliente — instalar e remover manutenção no MESMO
+  // payload não contorna o bloqueio. Antes das checagens de engine para
+  // que se aplique a TODAS as famílias do estoque compartilhado.
+  // Comportamento legado preservado: unidades que NÃO estão de fato em
+  // manutenção continuam fluindo exatamente como antes.
+  // ---------------------------------------------------------------
+  if (isInstalled && String(e.record.original().get('status') || '') === 'MAINTENANCE') {
+    throw new BadRequestError(
+      'Bloqueio de Manutenção: a unidade física ' +
+        (physicalSerial || recordId) +
+        ' está EM MANUTENÇÃO (indisponível) e não pode ser instalada em chassi até a liberação da manutenção.',
+    )
+  }
+
   if (compType === 'engine' && isInstalled) {
     // Verificar se outra unidade física com o mesmo serial já está instalada
     if (physicalSerial) {
