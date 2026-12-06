@@ -114,6 +114,10 @@ export interface SeasonEventRecord {
   }
   weekend_format?: 'CONVENTIONAL' | 'SPRINT'
   sessions_planned?: import('./calendarService').SessionContractMeta[]
+  // E3-B2-B-R1: instante oficial do encerramento (relógio do SERVIDOR, gravado
+  // no mesmo update do fechamento homologado). Evidência temporal canônica do
+  // ciclo industrial; vazio em eventos ainda não encerrados oficialmente.
+  official_closed_at?: string
   created: string
   updated: string
 }
@@ -3217,6 +3221,11 @@ export const teamManagementService = {
       .collection('season_events')
       .update<SeasonEventRecord>(currentEvent.id, {
         status: 'COMPLETED',
+        // E3-B2-B-R1: INSTANTE OFICIAL DO ENCERRAMENTO, gravado no MESMO update
+        // do fechamento homologado — evidência temporal canônica do ciclo
+        // industrial (o relógio do SERVIDOR, jamais horário informado pelo
+        // cliente e jamais o campo `updated`).
+        officialClosedAt: new Date().toISOString(),
         results: {
           ...currentResults,
           // §5: pendencia de reconciliacao (null quando substituiu).
@@ -3803,6 +3812,11 @@ export const teamManagementService = {
       .collection('season_events')
       .update<SeasonEventRecord>(currentEvent.id, {
         status: 'COMPLETED',
+        // E3-B2-B-R1: INSTANTE OFICIAL DO ENCERRAMENTO, gravado no MESMO update
+        // do fechamento homologado — evidência temporal canônica do ciclo
+        // industrial (o relógio do SERVIDOR, jamais horário informado pelo
+        // cliente e jamais o campo `updated`).
+        officialClosedAt: new Date().toISOString(),
         results: {
           ...persistedResults,
           // §5: pendencia de reconciliacao (null quando substituiu).

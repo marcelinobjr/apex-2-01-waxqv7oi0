@@ -759,10 +759,59 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
           'ciclo produtivo.',
       )
     }
-    return ev
+    return { ev: ev, seasonId: seasonId, roundNo: roundNo }
   }
-  const officialEvent = homologationOfficial($app, careerId, seasonYear, gpId)
+  const homologation = homologationOfficial($app, careerId, seasonYear, gpId)
+  const officialEvent = homologation.ev
+  const officialSeasonId = homologation.seasonId
+  const officialRoundNo = homologation.roundNo
   const officialEventId = String(officialEvent.get('id') || '')
+
+  // -----------------------------------------------------------------
+  // E3-B2-B-R1 — PROTEÇÕES TEMPORAIS DO CICLO INDUSTRIAL (helpers).
+  // Toda a evidência temporal vem de registros PERSISTIDOS gravados pelo
+  // SERVIDOR: nunca o campo `updated`, nunca horário informado pelo cliente.
+  // -----------------------------------------------------------------
+  function parseInstant(v) {
+    if (v === null || v === undefined) return null
+    let s = String(v).trim()
+    if (!s) return null
+    // DateTime do PocketBase serializa com espaço: normalizar para ISO parseável.
+    if (/^\d{4}-\d{2}-\d{2} /.test(s)) s = s.replace(' ', 'T')
+    const t = Date.parse(s)
+    return Number.isFinite(t) ? t : null
+  }
+  // Instante OFICIAL persistido do encerramento do GP (season_events).
+  function officialCloseInstant(ev) {
+    return parseInstant(ev.get('official_closed_at'))
+  }
+  // Registro canônico da AUTORIZAÇÃO FINANCEIRA da ordem, em ordem de
+  // preferência:
+  //   1) evento FINANCE_AUTHORIZED do histórico da ordem — gravado pelo
+  //      SERVIDOR na autorização E3-A1, na MESMA transação do débito;
+  //   2) recibo canônico career_receipts (finance_entry_id → created, que é
+  //      autodate do SERVIDOR no ato da autorização).
+  // Nunca `updated` (mutável) e nunca parâmetro do cliente.
+  function authorizedInstant(app, ord) {
+    const hist = asArray(ord.get('history'))
+    for (let i = hist.length - 1; i >= 0; i--) {
+      const e = hist[i]
+      if (e && e.kind === 'FINANCE_AUTHORIZED' && parseInstant(e.at) !== null) {
+        return { at: parseInstant(e.at), source: 'history:FINANCE_AUTHORIZED' }
+      }
+    }
+    const entryId = String(ord.get('finance_entry_id') || '')
+    if (entryId) {
+      const recs = app.findRecordsByFilter('career_receipts', 'idempotency_key = {:k}', '', 1, 0, {
+        k: entryId,
+      })
+      if (recs.length > 0) {
+        const t = parseInstant(recs[0].get('created'))
+        if (t !== null) return { at: t, source: 'career_receipts.created' }
+      }
+    }
+    return null
+  }
 
   const state = loadState($app, careerId)
 
@@ -798,8 +847,153 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
       return
     }
 
+    // ===================================================================
+    // E3-B2-B-R1 — PROTEÇÕES TEMPORAIS DO CICLO (DENTRO DA TRANSAÇÃO).
+    // Toda verificação temporal/sequencial acontece na MESMA transação do
+    // processamento (rollback integral em qualquer bloqueio) e usa apenas
+    // registros persistidos gravados pelo SERVIDOR — chamada manual ao
+    // endpoint não contorna nenhuma delas.
+    // ===================================================================
+
+    // [PROTEÇÃO 2 — MARCO DE ATIVAÇÃO] Escopo carreira+equipe+temporada,
+    // persistido e escrito EXCLUSIVAMENTE pelo servidor (RLS de escrita nula).
+    // A simples existência de evento COMPLETED com resultado homologado NÃO
+    // autoriza recuperação de capacidade de época em que a Engenharia V2
+    // estava DESATIVADA: sem marco vigente, o ciclo é bloqueado.
+    const marks = txApp.findRecordsByFilter(
+      'industrial_activation_marks',
+      'career_id = {:cid} && team_id = {:tid} && season_year = {:sy}',
+      '-activated_at',
+      1,
+      0,
+      { cid: careerId, tid: teamId, sy: seasonYear },
+    )
+    if (marks.length === 0) {
+      console.log(
+        '[IND-TEMPORAL] Inconsistência registrada: ciclo do GP ' +
+          gpId +
+          ' sem MARCO DE ATIVAÇÃO persistido (carreira ' +
+          shortCareer +
+          ').',
+      )
+      throw new BadRequestError(
+        'Ciclo industrial bloqueado: a Engenharia V2 não possui MARCO DE ATIVAÇÃO ' +
+          'persistido para esta carreira/equipe/temporada. GPs encerrados antes da ' +
+          'ativação não podem ser processados retroativamente — a existência de ' +
+          'resultado homologado não autoriza a recuperação de capacidade de época ' +
+          'em que o sistema estava desativado.',
+      )
+    }
+    const activationAt = parseInstant(marks[0].get('activated_at'))
+
+    // [PROTEÇÃO 1 — BLOQUEIO DE PRODUÇÃO RETROATIVA] O instante oficial do
+    // encerramento vem de season_events.official_closed_at (gravado pelo
+    // SERVIDOR no fechamento homologado — nunca `updated`, nunca horário do
+    // cliente). Sem evidência temporal válida: bloqueio + inconsistência
+    // registrada em pt-BR.
+    const officialCloseAt = officialCloseInstant(officialEvent)
+    if (officialCloseAt === null) {
+      console.log(
+        '[IND-TEMPORAL] Inconsistência registrada: GP ' +
+          gpId +
+          ' encerrado sem INSTANTE OFICIAL persistido (official_closed_at vazio).',
+      )
+      throw new BadRequestError(
+        'Ciclo industrial bloqueado: o encerramento oficial do GP ' +
+          gpId +
+          ' não possui INSTANTE OFICIAL persistido (season_events.official_closed_at). ' +
+          'Na ausência de evidência temporal válida o processamento é recusado e a ' +
+          'inconsistência fica registrada — produção retroativa não é permitida.',
+      )
+    }
+    if (activationAt === null || officialCloseAt < activationAt) {
+      throw new BadRequestError(
+        'Ciclo industrial bloqueado: o GP ' +
+          gpId +
+          ' foi encerrado oficialmente ANTES ' +
+          'do marco de ativação da Engenharia V2 desta temporada — processamento ' +
+          'retroativo de época desativada é proibido.',
+      )
+    }
+
+    // [PROTEÇÃO 3 — SEQUÊNCIA CRONOLÓGICA] Um ciclo posterior não pode
+    // ultrapassar um ciclo anterior oficialmente encerrado, elegível (dentro
+    // do marco de ativação) e ainda PENDENTE (sem recibo industrial). Escopo
+    // da mesma temporada (transição entre temporadas não é escopo desta
+    // entrega). O recibo — não localStorage — é a autoridade de pendências.
+    // O ÚLTIMO GP da temporada não é impedido: o guard só compara rodadas
+    // ESTRITAMENTE anteriores à rodada atual.
+    let blockedByRound = null
+    const roundMatch = /^R(\d+)$/i.exec(String(gpId || ''))
+    const currentRoundNo = roundMatch ? parseInt(roundMatch[1], 10) : NaN
+    if (Number.isInteger(currentRoundNo) && currentRoundNo > 1) {
+      const closedEvents = txApp.findRecordsByFilter(
+        'season_events',
+        "career_id = {:cid} && season_id = {:sid} && status = 'COMPLETED' && round < {:r} && official_closed_at != ''",
+        'round',
+        250,
+        0,
+        { cid: careerId, sid: officialSeasonId, r: currentRoundNo },
+      )
+      for (let e = 0; e < closedEvents.length; e++) {
+        const ev = closedEvents[e]
+        const evClose = parseInstant(ev.get('official_closed_at'))
+        if (evClose === null) continue
+        if (activationAt !== null && evClose < activationAt) continue // pré-ativação: elegível nunca mais
+        const evGp = 'R' + Math.floor(Number(ev.get('round') || 0))
+        const done = txApp.findRecordsByFilter(
+          'industrial_cycle_receipts',
+          'career_id = {:cid} && team_id = {:tid} && season_year = {:sy} && gp_id = {:gp}',
+          '',
+          1,
+          0,
+          { cid: careerId, tid: teamId, sy: seasonYear, gp: evGp },
+        )
+        if (done.length === 0) {
+          blockedByRound = evGp
+          break
+        }
+      }
+    }
+    if (blockedByRound !== null) {
+      throw new BadRequestError(
+        'Ciclo industrial fora de ordem: o GP ' +
+          blockedByRound +
+          ' já foi encerrado ' +
+          'oficialmente e continua PENDENTE de ciclo industrial. Recupere primeiro o ' +
+          'ciclo de ' +
+          blockedByRound +
+          ' — um ciclo posterior não pode ultrapassar um ' +
+          'ciclo anterior oficialmente encerrado, elegível e ainda pendente.',
+      )
+    }
+
     // Capacidade efetiva canônica da E1: C = 2 + Fábrica + Estrutura Industrial.
     const capacity = computeCapacity(state)
+
+    // [PROTEÇÃO 4 — CAPACIDADE HISTÓRICA] LACUNA DECLARADA EXPRESSAMENTE:
+    // não existe hoje mecanismo persistido que comprove os níveis de Fábrica/
+    // Estrutura Industrial vigentes NO INSTANTE do encerramento de um GP
+    // recuperado tardiamente (team_attributes é estado corrente; `updated` é
+    // mutável e proibido como evidência). Para NÃO INVENTAR valores históricos:
+    //   - ciclo processado na janela do encerramento (≤ 5 min): a capacidade
+    //     corrente É a capacidade do encerramento — evidência registrada em
+    //     industrial_cycle_capacity_logs (contrato da migração 0131);
+    //   - ciclo RECUPERADO tardiamente: a capacidade corrente é usada, MAS a
+    //     resposta declara capacityProvenance=CURRENT_AT_PROCESSING e a lacuna
+    //     fica registrada — o registro histórico NÃO é gravado (nunca forjar
+    //     evidência). A captura histórica real (escrita no encerramento, antes
+    //     do processamento) é o contrato da E3-B2-B-R2.
+    const PROCESSING_WINDOW_MS = 5 * 60 * 1000
+    const processedAt = Date.parse(now)
+    const delayedRecovery = processedAt - officialCloseAt > PROCESSING_WINDOW_MS
+    const capacityProvenance = delayedRecovery
+      ? 'CURRENT_AT_PROCESSING — LACUNA: capacidade vigente no encerramento do GP ' +
+        gpId +
+        ' não comprovada por registro persistido (contrato ' +
+        'industrial_cycle_capacity_logs a capturar no fechamento oficial — E3-B2-B-R2).'
+      : 'CURRENT_AT_OFFICIAL_CLOSE — processado na janela do encerramento oficial; ' +
+        'níveis vigentes registrados em industrial_cycle_capacity_logs.'
     let remaining = capacity
     let consumedTotal = 0
 
@@ -837,6 +1031,57 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
         throw new BadRequestError(
           'Ordem industrial corrompida (família inválida): ' + componentType + '.',
         )
+      }
+      // [PROTEÇÃO 1 — por ordem] A ordem só consome a capacidade deste GP se a
+      // AUTORIZAÇÃO FINANCEIRA for ANTERIOR ao encerramento oficial dele
+      // (registro canônico: history.FINANCE_AUTHORIZED gravado pelo SERVIDOR na
+      // E3-A1, ou career_receipts.created — nunca `updated`, nunca o cliente).
+      const authEvidence = authorizedInstant(txApp, ord)
+      if (authEvidence === null) {
+        console.log(
+          '[IND-TEMPORAL] Inconsistência registrada: ordem ' +
+            orderId +
+            ' sem registro canônico de autorização financeira.',
+        )
+        throw new BadRequestError(
+          'Ordem industrial ' +
+            orderId +
+            ' sem registro canônico de autorização ' +
+            'financeira (histórico FINANCE_AUTHORIZED ou recibo career_receipts). ' +
+            'Sem evidência temporal válida a ordem não pode participar do ciclo — ' +
+            'inconsistência registrada e processamento bloqueado (rollback integral).',
+        )
+      }
+      if (authEvidence.at >= officialCloseAt) {
+        // Ordem autorizada APÓS o encerramento do GP: NÃO consome a capacidade
+        // deste ciclo (ex.: nova fabricação autorizada depois de Mônaco
+        // encerrado não pode consumir a capacidade de Mônaco). Permanece na
+        // fila para o próximo GP elegível. Recibo definitivo segue com
+        // produção zero — capacidade ociosa não é reprocessável depois.
+        resultsOut.push({
+          orderId: orderId,
+          kind: op === 'REVISION' ? 'REVISION' : 'FABRICATION',
+          componentType: componentType,
+          requestedPoints: 0,
+          consumedPoints: 0,
+          pendingPoints: 0,
+          completedUnits: 0,
+          completed: false,
+          skipped: true,
+          reason:
+            'Autorizada financeiramente APÓS o encerramento oficial do GP ' +
+            gpId +
+            ' — não consome a capacidade deste ciclo; permanece na fila para o ' +
+            'próximo GP elegível.',
+        })
+        orderSummaries.push({
+          id: orderId,
+          state: String(ord.get('state') || ''),
+          pointsConsumed: Math.max(0, Math.floor(Number(ord.get('points_consumed') || 0))),
+          pointsRequired: Math.max(0, Math.floor(Number(ord.get('points_required') || 0))),
+          completedUnits: Math.max(0, Math.floor(Number(ord.get('quantity_completed') || 0))),
+        })
+        continue
       }
       const kind = op === 'REVISION' ? 'REVISION' : 'FABRICATION'
       const unitPoints = kind === 'REVISION' ? REV_POINTS[componentType] : FAB_POINTS[componentType]
@@ -1108,12 +1353,54 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
     receipt.set('results', resultsOut)
     txApp.save(receipt)
 
+    // [PROTEÇÃO 4 — evidência de capacidade] Gravada APENAS para ciclo
+    // processado na janela do encerramento (nível corrente = nível do
+    // encerramento). Recuperação tardia NUNCA grava evidência (não inventar
+    // histórico — lacuna declarada acima, contrato da E3-B2-B-R2).
+    if (!delayedRecovery) {
+      try {
+        const facState = asObject(state.get('facilities_state'))
+        const facFactory = facilityLevel(facState, ['factory', 'factoryLevel'])
+        const facIndustrial = facilityLevel(facState, [
+          'industrial_structure',
+          'industrialStructure',
+        ])
+        const capCol = txApp.findCollectionByNameOrId('industrial_cycle_capacity_logs')
+        const capLog = new Record(capCol)
+        capLog.set('career_id', careerId)
+        capLog.set('user_id', userId)
+        capLog.set('team_id', teamId)
+        capLog.set('season_year', seasonYear)
+        capLog.set('gp_id', gpId)
+        capLog.set('round', Number.isInteger(currentRoundNo) ? currentRoundNo : 0)
+        capLog.set('factory_level', facFactory === null ? 0 : facFactory)
+        capLog.set('industrial_structure_level', facIndustrial === null ? 0 : facIndustrial)
+        capLog.set('capacity_points', capacity)
+        capLog.set('evidence_source', 'PROCESS_CYCLE_AT_OFFICIAL_CLOSE')
+        capLog.set('captured_at', now)
+        txApp.save(capLog)
+      } catch (capErr) {
+        // Evidência é best-effort: falha de telemetria não derruba o ciclo
+        // já processado (ordens, entregas e recibo permanecem intactos).
+        console.warn(
+          '[IND-TEMPORAL] Falha ao registrar evidência de capacidade do ciclo ' + cycleKey + ':',
+          capErr,
+        )
+      }
+    }
+
     response = {
       ok: true,
       idempotent: false,
       officialEventId: officialEventId,
       homologation:
         'Comprovada no servidor via season_events (status COMPLETED + homologatedResult).',
+      officialClosedAt: officialEvent.get('official_closed_at') || '',
+      temporalProtections:
+        'E3-B2-B-R1: marco de ativação + bloqueio de produção retroativa + ' +
+        'sequência cronológica verificados nesta transação.',
+      capacityProvenance: capacityProvenance,
+      historicalCapacityGap: delayedRecovery,
       receipt: receiptDto(receipt),
       orders: orderSummaries,
     }
