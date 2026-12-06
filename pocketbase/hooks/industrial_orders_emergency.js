@@ -192,7 +192,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/emergency', (c) => 
       id: rec.get('id'),
       physicalSerial: String(rec.get('physical_serial') || ''),
       componentType: String(rec.get('component_type') || ''),
-      componentVersion: String(rec.get('component_version') || ''),
       specificationId: String(rec.get('specification_id') || ''),
       conditionPct: Number(rec.get('condition_pct') || 0),
       mileageKm: Number(rec.get('mileage_km') || 0),
@@ -320,15 +319,35 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/emergency', (c) => 
       const storedFamily = String(order.get('component_type') || '')
       const storedSpec = String(order.get('specification_id') || '')
       const storedGp = String(order.get('request_gp_id') || '')
+      // CORREÇÃO 4 (E3-B2-A-R1): a correspondência da chave de idempotência
+      // NÃO basta — a ordem recuperada só é devolvida se TODOS os campos do
+      // escopo conferem com a solicitação atual: carreira, usuário
+      // proprietário, equipe, temporada, operação, família, especificação,
+      // GP e quantidade = 1. Divergência em QUALQUER campo é REJEITADA
+      // (pt-BR) — nunca se devolvem dados de outro escopo.
+      const storedCareer = String(order.get('career_id') || '')
+      const storedUser = String(order.get('user_id') || '')
+      const storedTeam = String(order.get('team_id') || '')
+      const storedSeason = Math.floor(Number(order.get('season_year') || 0))
+      const storedQty = Math.floor(Number(order.get('quantity_requested') || 0))
+      if (storedCareer !== careerId || storedUser !== userId || storedTeam !== teamId) {
+        throw new ForbiddenError(
+          'A chave de idempotência corresponde a uma ordem emergencial de OUTRO escopo ' +
+            '(carreira, usuário proprietário ou equipe). Solicitação rejeitada — nenhum ' +
+            'dado de outro escopo é devolvido.',
+        )
+      }
       if (
         storedOp !== 'EMERGENCY_FABRICATION' ||
         storedFamily !== componentType ||
         storedSpec !== specificationId ||
-        storedGp.toUpperCase() !== requestGpId.toUpperCase()
+        storedGp.toUpperCase() !== requestGpId.toUpperCase() ||
+        storedSeason !== seasonYear ||
+        storedQty !== 1
       ) {
         throw new BadRequestError(
           'A chave de idempotência corresponde a uma ordem emergencial com parâmetros ' +
-            'diferentes (família, especificação ou GP). Solicitação rejeitada.',
+            'diferentes (temporada, família, especificação, GP ou quantidade). Solicitação rejeitada.',
         )
       }
       const storedState = String(order.get('state') || '')
@@ -349,6 +368,23 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/emergency', (c) => 
               ') — integridade do ledger comprometida.',
           )
         }
+        // Correspondência do RECIBO financeiro: deve ser da MESMA carreira,
+        // do MESMO usuário e da MESMA operação — divergência bloqueia.
+        const receiptCareer = String(receipts[0].get('career_id') || '')
+        const receiptUser = String(receipts[0].get('user_id') || '')
+        const receiptAction = String(receipts[0].get('action_type') || '')
+        if (receiptCareer !== careerId || receiptUser !== userId) {
+          throw new ForbiddenError(
+            'O recibo financeiro correspondente pertence a OUTRO escopo (carreira/usuário) ' +
+              '— integridade do ledger comprometida. Solicitação rejeitada.',
+          )
+        }
+        if (receiptAction !== 'INDUSTRIAL_ORDER_AUTHORIZED') {
+          throw new BadRequestError(
+            'O recibo financeiro correspondente não é da operação industrial esperada ' +
+              '(INDUSTRIAL_ORDER_AUTHORIZED) — integridade do ledger comprometida.',
+          )
+        }
         const deliveredUnits = txApp.findRecordsByFilter(
           'car_components',
           'delivery_key = {:dk}',
@@ -362,6 +398,33 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/emergency', (c) => 
             'Ordem emergencial CONCLUÍDA sem unidade física correspondente (' +
               deliveryKey +
               ') — integridade da entrega física comprometida.',
+          )
+        }
+        // Correspondência da UNIDADE física recuperada: deve ser da MESMA
+        // carreira, usuário, equipe, família, temporada, ordem e chave de
+        // entrega — divergência bloqueia (nunca se devolvem dados de outro
+        // escopo).
+        const unit = deliveredUnits[0]
+        const unitCareer = String(unit.get('career_id') || '')
+        const unitUser = String(unit.get('user_id') || '')
+        const unitTeam = String(unit.get('team_id') || '')
+        const unitFamily = String(unit.get('component_type') || '')
+        const unitSeason = Math.floor(Number(unit.get('season_year') || 0))
+        const unitOrderKey = String(unit.get('industrial_order_key') || '')
+        const unitDeliveryKey = String(unit.get('delivery_key') || '')
+        if (
+          unitCareer !== careerId ||
+          unitUser !== userId ||
+          unitTeam !== teamId ||
+          unitFamily !== componentType ||
+          unitSeason !== seasonYear ||
+          unitOrderKey !== idempotencyKey ||
+          unitDeliveryKey !== deliveryKey
+        ) {
+          throw new ForbiddenError(
+            'A unidade física correspondente pertence a OUTRO escopo (carreira, usuário, ' +
+              'equipe, família, temporada ou ordem) — integridade da entrega física ' +
+              'comprometida. Solicitação rejeitada.',
           )
         }
         response = {
@@ -449,11 +512,58 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/emergency', (c) => 
           ', derivado do estado persistido). O cliente não pode escolher GP anterior/futuro.',
       )
     }
+
+    // CORREÇÃO 3 (E3-B2-A-R1): a JANELA OPERACIONAL é provada EXCLUSIVAMENTE
+    // por dados PERSISTIDOS — a ausência de homologação (homologatedResult)
+    // NÃO comprova janela aberta (resultado homologado existe só DEPOIS do
+    // parque fechado; durante treinos/classificação/Sprint ele ainda não
+    // existe e a janela JÁ está fechada). Evidências examinadas, todas dentro
+    // da transação:
+    //   - seasons.current_round: a rodada atual da temporada em andamento
+    //     (status IN_PROGRESS) deve corresponder ao evento corrente;
+    //   - season_events.status: o evento corrente não pode estar COMPLETED;
+    //   - results.weekendProgress (estado persistido do fim de semana):
+    //     currentStage, briefingCompleted e stagesHistory provam em QUE estágio
+    //     o fim de semana está. A janela emergencial existe EXCLUSIVAMENTE
+    //     ANTES do início do fim de semana: sem weekendProgress persistido
+    //     OU currentStage 'BRIEFING' ainda NÃO concluído (briefingCompleted
+    //     false e sem registro do estágio em stagesHistory). A partir do
+    //     briefing concluído (treinos, classificação, Sprint, corrida ou
+    //     parque fechado) a janela está FECHADA.
+    //   - Checkpoints/resultados de sessão persistidos (homologatedResult,
+    //     homologatedSprintResult, freePracticeData, qualifyingData,
+    //     sprintResult, officialGrid): qualquer evidência de sessão executada
+    //     FECHA a janela, mesmo que o weekendProgress esteja ausente/incompleto.
+    // Sem evidências válidas de elegibilidade ⇒ BLOQUEAR (pt-BR). Nunca
+    // considerar a janela aberta só porque o GP não foi concluído.
+    const seasonStatus = String(seasons[0].get('status') || '')
+    if (seasonStatus !== 'IN_PROGRESS') {
+      throw new BadRequestError(
+        'A temporada ' +
+          seasonYear +
+          ' não está em andamento (status atual: ' +
+          (seasonStatus || '—') +
+          ') — fabricação emergencial bloqueada (sem janela operacional válida).',
+      )
+    }
+    const seasonCurrentRound = Math.floor(Number(seasons[0].get('current_round') || 0))
+    if (seasonCurrentRound !== currentRound) {
+      throw new BadRequestError(
+        'A rodada atual da temporada (' +
+          seasonCurrentRound +
+          ') não corresponde ao GP operacional efetivo (' +
+          currentGpId +
+          ', rodada ' +
+          currentRound +
+          ') — fabricação emergencial bloqueada (sem janela operacional válida).',
+      )
+    }
     if (String(currentEvent.get('status') || '') === 'COMPLETED') {
       throw new BadRequestError(
         'O GP ' + currentGpId + ' já foi encerrado oficialmente — janela emergencial fechada.',
       )
     }
+
     const evResults = asObject(currentEvent.get('results'))
     const evHomologated = asObject(evResults.homologatedResult)
     if (Object.keys(evHomologated).length > 0) {
@@ -463,6 +573,96 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/emergency', (c) => 
           ' já registrou homologação oficial de resultado (parque fechado) — fabricação emergencial bloqueada nesta janela.',
       )
     }
+
+    // Progresso persistido do fim de semana (weekendProgress em results).
+    const wp = asObject(evResults.weekendProgress)
+    const wpCurrentStage = String(wp.currentStage || '')
+    const wpBriefingCompleted = wp.briefingCompleted === true
+    const wpStagesHistory = Array.isArray(wp.stagesHistory) ? wp.stagesHistory : []
+
+    // Evidências de sessão executada fora do weekendProgress (checkpoints de
+    // resultados persistidos no próprio results do evento).
+    const sessionEvidenceKeys = [
+      'homologatedResult',
+      'homologatedSprintResult',
+      'sprintResult',
+      'qualifyingResults',
+      'officialGrid',
+    ]
+    let hasSessionEvidence = Object.keys(evHomologated).length > 0
+    if (!hasSessionEvidence) {
+      for (let i = 0; i < sessionEvidenceKeys.length; i++) {
+        const ev = evResults[sessionEvidenceKeys[i]]
+        if (
+          ev &&
+          (!Array.isArray(ev) || ev.length > 0) &&
+          Object.keys(asObject(ev) || {}).length >= 0
+        ) {
+          // valor presente e não vazio (array vazio ou objeto vazio não contam)
+          const isEmptyArray = Array.isArray(ev) && ev.length === 0
+          const isEmptyObject =
+            !Array.isArray(ev) && typeof ev === 'object' && Object.keys(ev).length === 0
+          if (!isEmptyArray && !isEmptyObject) {
+            hasSessionEvidence = true
+            break
+          }
+        }
+      }
+    }
+    // TL1..TL3 com dados persistidos também provam sessão executada.
+    if (!hasSessionEvidence) {
+      const freePractice = asObject(wp.freePracticeData)
+      const qualifying = asObject(wp.qualifyingData)
+      const practiceStages = ['TL1', 'TL2', 'TL3']
+      for (let i = 0; i < practiceStages.length; i++) {
+        const stageData = asObject(freePractice[practiceStages[i]])
+        const hasStints =
+          Array.isArray(stageData.stintsHistory) && stageData.stintsHistory.length > 0
+        const hasLeaderboard =
+          Array.isArray(stageData.leaderboard) && stageData.leaderboard.length > 0
+        if (hasStints || hasLeaderboard) {
+          hasSessionEvidence = true
+          break
+        }
+      }
+      if (!hasSessionEvidence) {
+        const qualiStages = ['Q1', 'Q2', 'Q3', 'SQ1', 'SQ2', 'SQ3']
+        for (let i = 0; i < qualiStages.length; i++) {
+          if (
+            asObject(qualifying[qualiStages[i]]) &&
+            Object.keys(asObject(qualifying[qualiStages[i]])).length > 0
+          ) {
+            hasSessionEvidence = true
+            break
+          }
+        }
+      }
+    }
+
+    // Decisão da janela — conservadora: qualquer evidência de fim de semana
+    // em andamento ou já executado FECHA a janela emergencial.
+    if (hasSessionEvidence || wpBriefingCompleted || wpStagesHistory.length > 0) {
+      throw new BadRequestError(
+        'O GP ' +
+          currentGpId +
+          ' já está em andamento (fim de semana iniciado: briefing/treinos/' +
+          'classificação/Sprint/corrida) — a janela emergencial existe EXCLUSIVAMENTE ' +
+          'ANTES do início do fim de semana. Fabricação emergencial bloqueada nesta janela.',
+      )
+    }
+    if (wpCurrentStage && wpCurrentStage !== 'BRIEFING') {
+      throw new BadRequestError(
+        'O GP ' +
+          currentGpId +
+          ' está no estágio "' +
+          wpCurrentStage +
+          '" (parque fechado ou sessão em curso) — a janela emergencial existe ' +
+          'EXCLUSIVAMENTE ANTES do início do fim de semana. Fabricação emergencial bloqueada.',
+      )
+    }
+    // Janela aberta comprovada: sem weekendProgress persistido OU estágio
+    // BRIEFING ainda NÃO concluído. Qualquer outra combinação já foi barrada
+    // acima — chegando aqui, a janela ANTERIOR ao fim de semana está aberta.
 
     const specs = txApp.findRecordsByFilter(
       'component_specifications',
@@ -490,29 +690,60 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/emergency', (c) => 
         'Fabricação emergencial bloqueada: a especificação técnica não está LIBERADA para fabricação.',
       )
     }
-    const specVersion = String(spec.get('component_version') || '')
-    if (!specVersion) {
+    // CORREÇÃO 1 (E3-B2-A-R1): a migração 0125 define o contrato REAL da
+    // especificação: version_number (número inteiro, obrigatório) e
+    // version_label (texto, opcional). O campo component_version NÃO existe
+    // na coleção — ler spec.get('component_version') sempre devolvia vazio e
+    // bloqueava indevidamente. A versão lida aqui deriva SEMPRE do registro.
+    const specVersionNumber = Math.floor(Number(spec.get('version_number') || 0))
+    const specVersionLabel = String(spec.get('version_label') || '').trim()
+    // Rótulo canônico da versão: version_label quando registrado; caso
+    // contrário, deriva determinístico do version_number ('V<n>'), sem
+    // inferência de origem técnica (unidade legada NUNCA recebe V1 aqui —
+    // a spec é obrigatória e liberada antes de qualquer fabricação).
+    const specVersion = specVersionLabel || (specVersionNumber > 0 ? 'V' + specVersionNumber : '')
+    if (!specVersionNumber || !specVersion) {
       throw new BadRequestError(
-        'Especificação sem versão registrada — fabricação emergencial bloqueada ' +
+        'Especificação sem version_number válido — fabricação emergencial bloqueada ' +
           '(nunca há especificação/versão por inferência).',
       )
     }
 
+    // CORREÇÃO 2 (E3-B2-A-R1): RESERVA ELEGÍVEL com os critérios canônicos do
+    // B2 (espelho de physicalComponentInventory.ts / classifyPhysicalUnit):
+    // mesma carreira, mesma equipe, mesma temporada, mesma família,
+    // AVAILABLE_BENCH, NÃO instalada e integridade (%) ESTRITAMENTE acima do
+    // limite canônico PHYSICAL_INVENTORY_MIN_CONDITION_PCT (= 25). Peças
+    // arquivadas (registro legado sem status), avariadas (integridade ≤ 25%),
+    // aposentadas (RETIRED) ou em manutenção (MAINTENANCE) NUNCA bloqueiam a
+    // fabricação emergencial. Limitado a 1 (bastam duas candidatas para
+    // bloquear; a mensagem informa a primeira elegível).
+    const EMERGENCY_MIN_CONDITION_PCT = 25 // PHYSICAL_INVENTORY_MIN_CONDITION_PCT
     const eligibleReserve = txApp.findRecordsByFilter(
       'car_components',
-      "career_id = {:cid} && team_id = {:tid} && component_type = {:ct} && status = 'AVAILABLE_BENCH' && is_installed = false",
+      "career_id = {:cid} && team_id = {:tid} && season_year = {:sy} && component_type = {:ct} && status = 'AVAILABLE_BENCH' && is_installed = false && condition_pct > {:mincond}",
       '',
       1,
       0,
-      { cid: careerId, tid: teamId, ct: componentType },
+      {
+        cid: careerId,
+        tid: teamId,
+        sy: seasonYear,
+        ct: componentType,
+        mincond: EMERGENCY_MIN_CONDITION_PCT,
+      },
     )
     if (eligibleReserve.length > 0) {
       throw new BadRequestError(
         'Fabricação emergencial bloqueada: a equipe já possui uma RESERVA ELEGÍVEL da família ' +
           componentType +
-          ' no estoque compartilhado (serial ' +
+          ' no estoque compartilhado da temporada ' +
+          seasonYear +
+          ' (serial ' +
           String(eligibleReserve[0].get('physical_serial') || '') +
-          '). A modalidade só existe quando não há reserva disponível.',
+          ', integridade acima de ' +
+          EMERGENCY_MIN_CONDITION_PCT +
+          '%). A modalidade só existe quando não há reserva disponível.',
       )
     }
 
@@ -717,7 +948,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/emergency', (c) => 
     unit.set('car_index', 1)
     unit.set('component_type', componentType)
     unit.set('component_name', FAMILY_LABELS[componentType] || componentType)
-    unit.set('component_version', specVersion)
     unit.set('level', 1)
     unit.set('condition_pct', 100)
     unit.set('physical_serial', serial)
