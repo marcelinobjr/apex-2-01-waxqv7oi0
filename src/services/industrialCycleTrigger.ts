@@ -1,4 +1,4 @@
-// APEX 2.01 — Engenharia V2, Etapa E3-B2-B: GATILHO DO CICLO INDUSTRIAL
+// APEX 2.01 — Engenharia V2, Etapa E3-B2-B-R2B.2: GATILHO DO CICLO INDUSTRIAL
 // NO ENCERRAMENTO OFICIAL DOS GPs.
 //
 // Onde entra: logo após a persistência do resultado homologado
@@ -8,52 +8,34 @@
 // comprova a homologação (industrial_orders.js, E3-A3-R1); este módulo só
 // AVISA o backend de que o encerramento acabou de ser concluído.
 //
+// R2B.2 — SEM LOCALSTORAGE: o servidor é a AUTORIDADE da recuperação. O job
+// PocketBase industrial_cycle_recovery.js (cronAdd, 1 minuto) identifica os
+// ciclos pendentes diretamente dos registros persistidos
+// (industrial_event_close_evidence, industrial_activation_marks,
+// industrial_cycle_receipts, season_events) e os processa via núcleo
+// compartilhado processIndustrialCycle — sem navegador, sem sessão de jogador
+// e sem depender de requisição HTTP. Este gatilho é APENAS uma NOTIFICAÇÃO
+// best-effort para antecipar o ciclo do GP recém-encerrado: o jogador pode
+// fechar o navegador, trocar de computador ou ficar offline sem perder a
+// capacidade devida — o job do servidor completa o ciclo do mesmo jeito.
+// Nenhuma pendência é mais rastreada localmente: não existe mais estado em
+// localStorage neste módulo (nem em teamManagement.ts).
+//
 // Garantias:
 // - NUNCA lança e NUNCA bloqueia o fechamento esportivo: toda falha vira
-//   console.warn e pendência persistida (localStorage) para reprocessamento.
+//   console.warn — a recuperação é responsabilidade do servidor.
 // - O servidor (process-cycle) é transacional e idempotente por
 //   carreira+equipe+temporada+GP (índice único de industrial_cycle_receipts):
 //   repetir a chamada devolve o recibo original — nunca duplica capacidade,
-//   progresso, unidades físicas ou lançamentos financeiros.
+//   progresso, unidades físicas ou lançamentos financeiros. O job e este
+//   gatilho disputam o mesmo ciclo sem risco de processamento duplo.
 // - GATE: antes de qualquer chamada, consulta a rota de ativação. Com
 //   INDUSTRIAL_ORDERS_ENABLED=false a chamada é simplesmente omitida —
 //   encerramento, treinos, classificação, Sprint e salvamentos intermediários
 //   não geram recibo, despesa nem qualquer efeito industrial.
 // - A fabricação emergencial NÃO participa deste gatilho (ela já é CONCLUÍDA
 //   na própria rota /emergency, na autorização).
-// - Pendências: se o process-cycle falhar (rede, queda de conexão), o GP fica
-//   registrado como pendência industrial da carreira e é reprocessado no
-//   próximo gatilho bem-sucedido — a capacidade devida ao GP não se perde,
-//   porque o servidor só aceita o ciclo de um evento oficialmente encerrado
-//   (evidência persistida em season_events, que sobrevive a recarregamento).
 import pb from '@/lib/pocketbase/client'
-
-const PENDING_PREFIX = 'apex_industrial_pending_'
-
-interface IndustrialPendingEntry {
-  season_year: number
-  gp_id: string
-  since: string
-}
-
-function readPending(careerId: string): IndustrialPendingEntry[] {
-  try {
-    const raw = localStorage.getItem(PENDING_PREFIX + careerId)
-    const parsed = raw ? (JSON.parse(raw) as unknown) : []
-    return Array.isArray(parsed) ? (parsed as IndustrialPendingEntry[]) : []
-  } catch {
-    return []
-  }
-}
-
-function writePending(careerId: string, entries: IndustrialPendingEntry[]) {
-  try {
-    if (entries.length === 0) localStorage.removeItem(PENDING_PREFIX + careerId)
-    else localStorage.setItem(PENDING_PREFIX + careerId, JSON.stringify(entries))
-  } catch {
-    // armazenamento indisponível: segue sem pendência local
-  }
-}
 
 async function industrialEnabled(): Promise<boolean> {
   try {
@@ -63,7 +45,8 @@ async function industrialEnabled(): Promise<boolean> {
     )
     return res?.enabled === true
   } catch {
-    // rota indisponível = comportamento conservador do legado: nada a fazer.
+    // rota indisponível = comportamento conservador do legado: nada a fazer;
+    // o job server-side cobre a recuperação de qualquer pendência.
     return false
   }
 }
@@ -86,10 +69,12 @@ async function callProcessCycle(
 }
 
 /**
- * Dispara o ciclo industrial do GP oficialmente encerrado.
+ * Notifica o backend do ciclo industrial do GP oficialmente encerrado.
  * Chamado SEMPRE depois da persistência do recibo oficial do fechamento
  * (RACE_OFFICIAL em advanceNextRound; RACE_TERMINATED em
  * terminateAndHomologateSuspendedRound). Fire-and-forget: nunca propaga erro.
+ * Best-effort: se falhar, o job server-side de recuperação (1 min) processa
+ * o ciclo pendente — o fechamento esportivo jamais é afetado.
  */
 export function triggerIndustrialCycleAfterOfficialClose(params: {
   careerId: string
@@ -106,51 +91,22 @@ export function triggerIndustrialCycleAfterOfficialClose(params: {
     try {
       if (!(await industrialEnabled())) return // gates desativados: nenhum efeito
 
-      // 1. Reprocessa pendências anteriores da carreira (GP anterior cujo
-      //    processamento falhou). Idempotência do servidor garante que uma
-      //    repetição devolve o recibo original sem novo consumo.
-      let pending = readPending(careerId)
-      const stillPending: IndustrialPendingEntry[] = []
-      for (const entry of pending) {
-        try {
-          await callProcessCycle(careerId, teamId, entry.season_year, entry.gp_id)
-        } catch (retryErr) {
-          console.warn(
-            `[IND-CYCLE-TRIGGER] Pendência industrial mantida (${entry.gp_id}):`,
-            retryErr,
-          )
-          stillPending.push(entry)
-        }
-      }
-
-      // 2. Ciclo do GP recém-encerrado.
+      // Ciclo do GP recém-encerrado — apenas antecipação: o servidor, via job,
+      // garante o processamento mesmo sem esta chamada.
       try {
         await callProcessCycle(careerId, teamId, seasonYear, gpId)
       } catch (cycleErr) {
+        // Sem pendência local: o job server-side de recuperação identifica o
+        // ciclo pendente pelos registros persistidos e o processa em ≤1 min.
         console.warn(
           `[IND-CYCLE-TRIGGER] Falha ao processar o ciclo industrial do GP ${gpId} ` +
-            '— resultado esportivo preservado; pendência registrada para reprocessamento:',
+            '— resultado esportivo preservado; recuperação automática do servidor assume:',
           cycleErr,
         )
-        const jáListada = stillPending.some((p) => p.gp_id === gpId && p.season_year === seasonYear)
-        if (!jáListada) {
-          stillPending.push({
-            season_year: seasonYear,
-            gp_id: gp_idParam(gpId),
-            since: new Date().toISOString(),
-          })
-        }
       }
-
-      writePending(careerId, stillPending)
     } catch (outerErr) {
       // O gatilho jamais derruba o fechamento esportivo já homologado.
       console.warn('[IND-CYCLE-TRIGGER] falha inesperada no gatilho industrial:', outerErr)
     }
   })()
-}
-
-// gpId já chega normalizado ("R<n>") — mantido como função para clareza da chave.
-function gp_idParam(gpId: string): string {
-  return gpId
 }
