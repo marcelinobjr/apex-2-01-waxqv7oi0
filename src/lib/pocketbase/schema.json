@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T13:20:28.698Z",
+  "generatedAt": "2026-12-06T13:41:06.185Z",
   "collections": [
     {
       "name": "users",
@@ -5075,6 +5075,92 @@
       ],
       "indexes": [
         "CREATE UNIQUE INDEX idx_ind_cap_log_cycle ON industrial_cycle_capacity_logs (career_id, team_id, season_year, gp_id)"
+      ]
+    },
+    {
+      "name": "industrial_event_close_evidence",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'SUPERADMIN' || @request.auth.role = 'admin' || @request.auth.role = 'ADMIN' || user_id = @request.auth.id)",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "career_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "careers"
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "season_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "event_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "season_year",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "round",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "gp_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "official_closed_at",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "evidence_source",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_ind_close_evidence_event ON industrial_event_close_evidence (event_id)"
       ]
     }
   ]

@@ -968,32 +968,138 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
       )
     }
 
-    // Capacidade efetiva canônica da E1: C = 2 + Fábrica + Estrutura Industrial.
-    const capacity = computeCapacity(state)
-
-    // [PROTEÇÃO 4 — CAPACIDADE HISTÓRICA] LACUNA DECLARADA EXPRESSAMENTE:
-    // não existe hoje mecanismo persistido que comprove os níveis de Fábrica/
-    // Estrutura Industrial vigentes NO INSTANTE do encerramento de um GP
-    // recuperado tardiamente (team_attributes é estado corrente; `updated` é
-    // mutável e proibido como evidência). Para NÃO INVENTAR valores históricos:
-    //   - ciclo processado na janela do encerramento (≤ 5 min): a capacidade
-    //     corrente É a capacidade do encerramento — evidência registrada em
-    //     industrial_cycle_capacity_logs (contrato da migração 0131);
-    //   - ciclo RECUPERADO tardiamente: a capacidade corrente é usada, MAS a
-    //     resposta declara capacityProvenance=CURRENT_AT_PROCESSING e a lacuna
-    //     fica registrada — o registro histórico NÃO é gravado (nunca forjar
-    //     evidência). A captura histórica real (escrita no encerramento, antes
-    //     do processamento) é o contrato da E3-B2-B-R2.
+    // [PROTEÇÃO 4 — CAPACIDADE HISTÓRICA] E3-B2-B-R2A: o fallback de capacidade
+    // corrente em recuperação tardia foi ELIMINADO. A capacidade consumida por
+    // um ciclo é EXCLUSIVAMENTE a comprovada por registro persistido gravado
+    // pelo SERVIDOR em industrial_cycle_capacity_logs (migração 0131):
+    //   - log com evidência válida (OFFICIAL_CLOSE_CAPTURE ou
+    //     PROCESS_CYCLE_AT_OFFICIAL_CLOSE): sua capacidade é IMUTÁVEL —
+    //     ampliações posteriores de instalações, reprocessamento, recarga de
+    //     página, retomada da carreira ou outro dispositivo NÃO a alteram;
+    //   - log de capacidade gravado pelo SERVIDOR NO ATO do encerramento
+    //     oficial (OFFICIAL_CLOSE_CAPTURE, industrial_capacity_capture.js):
+    //     sua capacidade é IMUTÁVEL — ampliações posteriores de instalações,
+    //     reprocessamento, recarga de página, retomada da carreira ou outro
+    //     dispositivo NÃO a alteram;
+    //   - ciclo processado NA JANELA do encerramento (≤ 5 min), prova real
+    //     gravada e log ainda não capturado: a capacidade corrente É a do
+    //     encerramento e o próprio ciclo a registra como evidência;
+    //   - ciclo RECUPERADO SEM log histórico válido: BLOQUEIO INTEGRAL —
+    //     nenhuma suposição, nenhum nível inventado, nenhum ponto consumido,
+    //     nenhuma movimentação física, nenhum recibo definitivo. A pendência
+    //     permanece e a inconsistência é registrada em pt-BR.
     const PROCESSING_WINDOW_MS = 5 * 60 * 1000
     const processedAt = Date.parse(now)
     const delayedRecovery = processedAt - officialCloseAt > PROCESSING_WINDOW_MS
-    const capacityProvenance = delayedRecovery
-      ? 'CURRENT_AT_PROCESSING — LACUNA: capacidade vigente no encerramento do GP ' +
+
+    // [E3-B2-B-R2A — PROVA REAL DE ENCERRAMENTO] O instante oficial só é
+    // evidência quando acompanhado do registro de prova (migração 0132),
+    // gravado pelo SERVIDOR na primeira fixação de official_closed_at.
+    // Eventos preenchidos pelo backfill da 0130 (instante da MIGRAÇÃO, não do
+    // encerramento real) NÃO têm prova → INELEGÍVEIS para produção retroativa.
+    const closeEvidence = txApp.findRecordsByFilter(
+      'industrial_event_close_evidence',
+      'event_id = {:eid}',
+      '',
+      1,
+      0,
+      { eid: officialEventId },
+    )
+    if (closeEvidence.length === 0) {
+      console.log(
+        '[IND-TEMPORAL] Inconsistência registrada: GP ' +
+          gpId +
+          ' (carreira ' +
+          shortCareer +
+          ') sem PROVA REAL de encerramento (industrial_event_close_evidence) — ' +
+          'instante proveniente de backfill da migração 0130 não é evidência do ' +
+          'encerramento real; evento INELEGÍVEL para produção retroativa.',
+      )
+      throw new BadRequestError(
+        'Ciclo industrial bloqueado: o GP ' +
+          gpId +
+          ' não possui PROVA REAL de encerramento oficial registrada pelo servidor ' +
+          '(industrial_event_close_evidence). O instante persistido em ' +
+          'season_events.official_closed_at provém do backfill da migração 0130 e NÃO ' +
+          'comprova o encerramento real do GP — sem evidência suficiente, o evento é ' +
+          'INELEGÍVEL para produção retroativa: nenhum ponto é consumido, nenhum ' +
+          'componente é movimentado e nenhum recibo definitivo é registrado. O ' +
+          'resultado esportivo homologado segue intacto.',
+      )
+    }
+
+    const capLogs = txApp.findRecordsByFilter(
+      'industrial_cycle_capacity_logs',
+      'career_id = {:cid} && team_id = {:tid} && season_year = {:sy} && gp_id = {:gp}',
+      '-created',
+      1,
+      0,
+      { cid: careerId, tid: teamId, sy: seasonYear, gp: gpId },
+    )
+    const histLog = capLogs.length > 0 ? capLogs[0] : null
+    let histCapacity = 0
+    if (histLog !== null) {
+      const fl = Math.floor(Number(histLog.get('factory_level') || 0))
+      const il = Math.floor(Number(histLog.get('industrial_structure_level') || 0))
+      const logCap = Math.floor(Number(histLog.get('capacity_points') || 0))
+      // Validade integral: níveis registrados 1..5 e capacidade compatível com a
+      // fórmula canônica C = 2 + Fábrica + Estrutura Industrial. Registro sem
+      // níveis válidos (nunca deveria existir) NÃO é evidência.
+      const formula = 2 + fl + il
+      if (fl >= 1 && fl <= 5 && il >= 1 && il <= 5 && logCap > 0 && logCap === formula) {
+        histCapacity = logCap
+      }
+    }
+    let capacity = 0
+    let capacityProvenance = ''
+    if (histCapacity > 0) {
+      // Capacidade HISTÓRICA comprovada — o estado corrente das instalações é
+      // IRRELEVANTE para este ciclo (imutabilidade da evidência).
+      capacity = histCapacity
+      const evSource = String(histLog.get('evidence_source') || '')
+      capacityProvenance =
+        'HISTORICAL_EVIDENCE (' +
+        (evSource || 'registro persistido') +
+        ') — capacidade vigente NO encerramento oficial do GP ' +
         gpId +
-        ' não comprovada por registro persistido (contrato ' +
-        'industrial_cycle_capacity_logs a capturar no fechamento oficial — E3-B2-B-R2).'
-      : 'CURRENT_AT_OFFICIAL_CLOSE — processado na janela do encerramento oficial; ' +
-        'níveis vigentes registrados em industrial_cycle_capacity_logs.'
+        ', registrada pelo servidor em industrial_cycle_capacity_logs; imutável a ' +
+        'ampliações posteriores de instalações, reprocessamento ou recuperação.'
+    } else if (!delayedRecovery) {
+      // Janela do encerramento, com prova real gravada: a capacidade corrente É
+      // a do encerramento. O ciclo registra essa evidência adiante (antes do
+      // recibo), completando a captura que a gravação do evento não fez.
+      capacity = computeCapacity(state)
+      capacityProvenance =
+        'CURRENT_AT_OFFICIAL_CLOSE — processado na janela do encerramento oficial ' +
+        '(prova real gravada); níveis vigentes registrados em ' +
+        'industrial_cycle_capacity_logs nesta transação.'
+    } else {
+      // Recuperação tardia SEM evidência histórica válida — BLOQUEIO INTEGRAL.
+      // Nada é consumido, movimentado ou recebido; a transação é revertida e a
+      // pendência industrial permanece para reprocessamento com evidência.
+      console.log(
+        '[IND-TEMPORAL] Inconsistência registrada: ciclo do GP ' +
+          gpId +
+          ' (carreira ' +
+          shortCareer +
+          ') sem LOG HISTÓRICO de capacidade válido — recuperação tardia bloqueada ' +
+          'sem fallback de capacidade corrente (E3-B2-B-R2A).',
+      )
+      throw new BadRequestError(
+        'Ciclo industrial bloqueado: o GP ' +
+          gpId +
+          ' não possui LOG HISTÓRICO de capacidade registrado pelo servidor ' +
+          '(industrial_cycle_capacity_logs) comprovando os níveis de Fábrica e ' +
+          'Estrutura Industrial vigentes no instante do encerramento oficial. Sem ' +
+          'essa evidência a capacidade histórica NÃO é assumida por suposição: ' +
+          'nenhum ponto é consumido, nenhum componente é movimentado e nenhum ' +
+          'recibo definitivo é registrado. A pendência permanece e o resultado ' +
+          'esportivo homologado segue intacto. (Se o encerramento ocorreu com a ' +
+          'Engenharia V2 desativada ou antes da captura automática, o evento é ' +
+          'INELEGÍVEL para produção retroativa.)',
+      )
+    }
+    const capacityEvidenceAtClose = histCapacity > 0
     let remaining = capacity
     let consumedTotal = 0
 
@@ -1338,6 +1444,35 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
       })
     }
 
+    // [PROTEÇÃO 4 — EVIDÊNCIA NA JANELA] Ciclo processado na janela do
+    // encerramento sem log de captura: esta MESMA transação grava os níveis
+    // vigentes como evidência histórica (OFFICIAL_CLOSE_CAPTURE), imutável —
+    // preserva a prova mesmo se a captura do fechamento não rodou.
+    if (!capacityEvidenceAtClose && capacity > 0) {
+      const capLogCol = txApp.findCollectionByNameOrId('industrial_cycle_capacity_logs')
+      const capLog = new Record(capLogCol)
+      capLog.set('career_id', careerId)
+      capLog.set('user_id', userId)
+      capLog.set('team_id', teamId)
+      capLog.set('season_year', seasonYear)
+      capLog.set('gp_id', gpId)
+      capLog.set('event_id', officialEventId)
+      capLog.set('round', officialEvent.get('round') || 0)
+      capLog.set('official_closed_at', officialEvent.get('official_closed_at') || '')
+      capLog.set('factory_level', Math.floor(Number(state.factoryLevel || 0)))
+      capLog.set(
+        'industrial_structure_level',
+        Math.floor(Number(state.industrialStructureLevel || 0)),
+      )
+      capLog.set('capacity_points', capacity)
+      capLog.set('evidence_source', 'OFFICIAL_CLOSE_CAPTURE')
+      capLog.set(
+        'evidence_note',
+        'Captura registrada na transação do process-cycle dentro da janela do encerramento oficial.',
+      )
+      txApp.save(capLog)
+    }
+
     // RECIBO do ciclo — MESMA transação das ordens (rollback integral em falha).
     const receipt = new Record(receiptsCol)
     receipt.set('career_id', careerId)
@@ -1353,41 +1488,11 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
     receipt.set('results', resultsOut)
     txApp.save(receipt)
 
-    // [PROTEÇÃO 4 — evidência de capacidade] Gravada APENAS para ciclo
-    // processado na janela do encerramento (nível corrente = nível do
-    // encerramento). Recuperação tardia NUNCA grava evidência (não inventar
-    // histórico — lacuna declarada acima, contrato da E3-B2-B-R2).
-    if (!delayedRecovery) {
-      try {
-        const facState = asObject(state.get('facilities_state'))
-        const facFactory = facilityLevel(facState, ['factory', 'factoryLevel'])
-        const facIndustrial = facilityLevel(facState, [
-          'industrial_structure',
-          'industrialStructure',
-        ])
-        const capCol = txApp.findCollectionByNameOrId('industrial_cycle_capacity_logs')
-        const capLog = new Record(capCol)
-        capLog.set('career_id', careerId)
-        capLog.set('user_id', userId)
-        capLog.set('team_id', teamId)
-        capLog.set('season_year', seasonYear)
-        capLog.set('gp_id', gpId)
-        capLog.set('round', Number.isInteger(currentRoundNo) ? currentRoundNo : 0)
-        capLog.set('factory_level', facFactory === null ? 0 : facFactory)
-        capLog.set('industrial_structure_level', facIndustrial === null ? 0 : facIndustrial)
-        capLog.set('capacity_points', capacity)
-        capLog.set('evidence_source', 'PROCESS_CYCLE_AT_OFFICIAL_CLOSE')
-        capLog.set('captured_at', now)
-        txApp.save(capLog)
-      } catch (capErr) {
-        // Evidência é best-effort: falha de telemetria não derruba o ciclo
-        // já processado (ordens, entregas e recibo permanecem intactos).
-        console.warn(
-          '[IND-TEMPORAL] Falha ao registrar evidência de capacidade do ciclo ' + cycleKey + ':',
-          capErr,
-        )
-      }
-    }
+    // [PROTEÇÃO 4 — evidência de capacidade] E3-B2-B-R2A: o process-cycle NÃO
+    // grava mais log de capacidade. A ÚNICA fonte de evidência histórica é a
+    // captura server-side NO ATO do encerramento oficial
+    // (industrial_capacity_capture.js — evidência OFFICIAL_CLOSE_CAPTURE),
+    // lida e validada no início desta transação. Nada é inventado aqui.
 
     response = {
       ok: true,
@@ -1397,10 +1502,9 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
         'Comprovada no servidor via season_events (status COMPLETED + homologatedResult).',
       officialClosedAt: officialEvent.get('official_closed_at') || '',
       temporalProtections:
-        'E3-B2-B-R1: marco de ativação + bloqueio de produção retroativa + ' +
-        'sequência cronológica verificados nesta transação.',
+        'E3-B2-B-R2A: marco de ativação + bloqueio de produção retroativa + ' +
+        'sequência cronológica + capacidade HISTÓRICA comprovada verificados nesta transação.',
       capacityProvenance: capacityProvenance,
-      historicalCapacityGap: delayedRecovery,
       receipt: receiptDto(receipt),
       orders: orderSummaries,
     }

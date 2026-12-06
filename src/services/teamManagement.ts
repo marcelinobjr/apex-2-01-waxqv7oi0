@@ -3225,7 +3225,9 @@ export const teamManagementService = {
         // do fechamento homologado — evidência temporal canônica do ciclo
         // industrial (o relógio do SERVIDOR, jamais horário informado pelo
         // cliente e jamais o campo `updated`).
-        officialClosedAt: new Date().toISOString(),
+        // E3-B2-B-R2A: idempotente — reprocessamento/reabertura NUNCA move o
+        // instante original (o hook server-side preserva o primeiro valor).
+        officialClosedAt: currentEvent.official_closed_at || new Date().toISOString(),
         results: {
           ...currentResults,
           // §5: pendencia de reconciliacao (null quando substituiu).
@@ -3816,7 +3818,9 @@ export const teamManagementService = {
         // do fechamento homologado — evidência temporal canônica do ciclo
         // industrial (o relógio do SERVIDOR, jamais horário informado pelo
         // cliente e jamais o campo `updated`).
-        officialClosedAt: new Date().toISOString(),
+        // E3-B2-B-R2A: idempotente — reprocessamento/reabertura NUNCA move o
+        // instante original (o hook server-side preserva o primeiro valor).
+        officialClosedAt: currentEvent.official_closed_at || new Date().toISOString(),
         results: {
           ...persistedResults,
           // §5: pendencia de reconciliacao (null quando substituiu).
