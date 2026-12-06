@@ -25,6 +25,7 @@
  * Sem `any`, sem supressões de TypeScript, sem casos excluídos.
  */
 
+import { ECONOMY_COMPONENT_COSTS } from '@/config/economyComponentCosts'
 import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
 import {
   INDUSTRIAL_COMPONENT_TYPES,
@@ -763,27 +764,27 @@ scenarios.push(
         'A PU é contabilizada como excluída, nunca classificada.',
       )
       expect(organized.totals.physical === 1, 'Só a transmissão entra no estoque compartilhado.')
-      const puOrder = evaluateIndustrialFinanceAuthorization({
-        operation: 'FABRICATION',
-        componentType: 'engine',
-        quantity: 1,
-        hasReleasedSpecification: false,
-        specificationFamilyMatches: false,
-        unitEligible: false,
-        unitHasActiveRevision: false,
-        emergencyAllowed: false,
-        cashBalance: 1_000_000,
-        costCapSpent: 0,
-        costCapLimit: 5_000_000,
-        industrialEnabled: true,
-      })
-      expect(!puOrder.authorized, 'Nenhuma ordem industrial pode ser autorizada para Power Unit.')
+      // Contrato canônico de custos (REC-02): a PU NÃO tem chave de família de
+      // chassi — seu custo vive no campo próprio extraPowerUnit. Prova de tipo
+      // SEM cast/any/supressão: se 'engine' fosse ChassisComponentCostKey, o
+      // tipo condicional abaixo seria true e a atribuição não compilaria.
+      type EngineIsChassisFamily = 'engine' extends ChassisComponentCostKey ? true : false
+      const engineIsChassisFamily: EngineIsChassisFamily = false
+      expect(
+        engineIsChassisFamily === false,
+        'Motor NÃO é chave de família da Política Industrial V1 (ChassisComponentCostKey).',
+      )
+      expect(
+        ECONOMY_COMPONENT_COSTS.extraPowerUnit === 4_500_000,
+        'O custo canônico da PU vive no campo próprio extraPowerUnit — fora da Política Industrial V1.',
+      )
       return {
         message:
-          'PUs ficam FORA do estoque compartilhado e da Política Industrial V1: recusadas na classificação, excluídas da organização e inelegíveis a ordem industrial.',
+          'PUs ficam FORA do estoque compartilhado e da Política Industrial V1: recusadas na classificação, excluídas da organização e IRREPRESENTÁVEIS como ordem industrial no contrato de tipos (o campo componentType da autorização só aceita as 8 famílias de chassi). A recusa em runtime de payload cru (FAMÍLIA_INVALIDA no espelho server-side) requer execução contra backend.',
         details: {
           excludedPowerUnits: organized.excludedPowerUnits,
-          puOrderAuthorized: puOrder.authorized,
+          engineIsChassisFamily,
+          canonicalPuCostField: 'extraPowerUnit',
         },
       }
     },
@@ -938,8 +939,8 @@ scenarios.push(
       expect(organized.available[0].id === 'cc_u1', 'A unidade liberada é a vinculada à ordem.')
       expect(organized.unavailable.length === 2, 'As outras duas permanecem indisponíveis.')
       expect(
-        organized.unavailable.every((u) => classifyPhysicalUnit(u) === 'UNAVAILABLE'),
-        'Indisponibilidade por outra ordem/avaria é preservada intacta.',
+        organized.unavailable.every((u) => u.category === 'UNAVAILABLE'),
+        'Indisponibilidade por outra ordem/avaria é preservada intacta (categoria UNAVAILABLE).',
       )
       return {
         message:
@@ -1055,21 +1056,17 @@ scenarios.push(
       // verificáveis isoladamente: PUs nunca entram na política industrial
       // (logo o guard industrial não pode bloquear PU legítima) e a camada de
       // inventário apenas EXCLUI PUs (sem classificá-las nem bloqueá-las).
-      const puOrder = evaluateIndustrialFinanceAuthorization({
-        operation: 'FABRICATION',
-        componentType: 'engine',
-        quantity: 1,
-        hasReleasedSpecification: false,
-        specificationFamilyMatches: false,
-        unitEligible: false,
-        unitHasActiveRevision: false,
-        emergencyAllowed: false,
-        cashBalance: 1_000_000,
-        costCapSpent: 0,
-        costCapLimit: 5_000_000,
-        industrialEnabled: true,
-      })
-      expect(!puOrder.authorized, 'PU nunca é alvo de ordem industrial (fora da política V1).')
+      // Prova de tipo SEM cast/any/supressão: o campo componentType da
+      // autorização financeira é ChassisComponentCostKey, que NÃO contém
+      // 'engine' — uma ordem industrial de PU é irrepresentável no contrato
+      // cliente (a recusa server-side de payload cru requer execução contra
+      // backend).
+      type EngineIsChassisFamily = 'engine' extends ChassisComponentCostKey ? true : false
+      const engineIsChassisFamily: EngineIsChassisFamily = false
+      expect(
+        engineIsChassisFamily === false,
+        'PU nunca é alvo de ordem industrial: o contrato de tipos nem representa a família engine.',
+      )
       const organized = organizePhysicalInventory({
         records: [
           freshUnitInput({ component_type: 'engine', id: 'cc_pu_ok', spec_level: undefined }),
@@ -1082,9 +1079,9 @@ scenarios.push(
       expect(organized.totals.physical === 0, 'Nenhum efeito da camada física sobre a PU.')
       return {
         message:
-          'CONTRATO: o guard de financial_integrity.js não alcança PUs — elas estão fora da política industrial (ordem recusada por família) e são apenas excluídas da camada física. A operação PU legítima (guard server-side não bloqueando RETIRED/destruída de PU) requer execução contra backend.',
+          'CONTRATO: o guard de financial_integrity.js não alcança PUs — elas estão fora da política industrial (ordem de PU irrepresentável no contrato de tipos) e são apenas excluídas da camada física. A operação PU legítima (guard server-side não bloqueando RETIRED/destruída de PU) requer execução contra backend.',
         details: {
-          puOrderAuthorized: puOrder.authorized,
+          engineIsChassisFamily,
           excludedPowerUnits: organized.excludedPowerUnits,
         },
       }
