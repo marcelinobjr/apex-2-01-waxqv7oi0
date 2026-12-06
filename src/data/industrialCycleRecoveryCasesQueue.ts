@@ -11,7 +11,10 @@
 
 import { check, checkEqual, runScenario } from '@/data/industrialCycleRecoveryContracts'
 import { capacityFor, fabricationOrder } from '@/data/industrialCycleRecoveryContracts'
-import { processIndustrialQueue, processIndustrialQueueOverCycles } from '@/services/industrialPolicy'
+import {
+  processIndustrialQueue,
+  processIndustrialQueueOverCycles,
+} from '@/services/industrialPolicy'
 import { buildIndustrialUnitKey } from '@/services/industrialStates'
 
 // ---------------------------------------------------------------------------
