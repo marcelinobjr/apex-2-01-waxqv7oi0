@@ -68,6 +68,7 @@ import {
   type PhysicalInventoryUnit,
 } from '@/services/physicalComponentInventory'
 import { SPECIFICATION_RELEASE_STATE_LABELS } from '@/services/componentSpecificationRegistry'
+import type { ComponentUsageEvent } from '@/services/teamManagement'
 
 // ================================ UTILIDADES ================================
 
@@ -259,9 +260,11 @@ function fauxClient(options: { cancelBlocked?: boolean; processCycleFails?: bool
 function withFauxClient<T>(
   options: Parameters<typeof fauxClient>[0],
   run: () => Promise<T>,
-): Promise<T> {
-  fauxClient(options)
-  return run().finally(() => __setPbClientForTests(null))
+): Promise<{ result: T; calls: string[] }> {
+  const { calls } = fauxClient(options)
+  return run()
+    .then((result) => ({ result, calls }))
+    .finally(() => __setPbClientForTests(null))
 }
 
 // ================================ CENÁRIOS ==================================
@@ -478,7 +481,23 @@ scenarios.push(
     'UNITÁRIO',
     false,
     () => {
-      const history = [{ kind: 'GP_2026_03', note: 'corrida Brasil' }]
+      // Evento canônico de uso (contrato ComponentUsageEvent de car_components).
+      const history: ComponentUsageEvent[] = [
+        {
+          eventId: 'evt_e3b1_rev_1',
+          sessionType: 'RACE',
+          round: 3,
+          circuitId: 'GP_BRAZIL',
+          trackName: 'Autódromo José Carlos Pace',
+          distanceKm: 305,
+          wearDeltaPct: 56,
+          conditionBeforePct: 100,
+          conditionAfterPct: 44,
+          stressLevel: 'BALANCED',
+          idempotencyKey: 'usage_e3b1_rev_1_r3',
+          timestamp: '2026-06-01T14:00:00Z',
+        },
+      ]
       const unit = freshUnitInput({
         id: 'cc_e3b1_rev_1',
         condition_pct: 44,
@@ -593,12 +612,8 @@ scenarios.push(
         !notReleasedDamaged,
         'Unidade indisponível por avaria (sem MAINTENANCE_STARTED) NUNCA é liberada.',
       )
-      // Contrato da rota real de cancelamento (cliente falso, sem I/O).
-      let ok = false
-      await_null_guard: {
-        break await_null_guard
-      }
-      // A checagem funcional da rota ocorre no cenário FUNCIONAL abaixo (E3B1-10b).
+      // Contrato da rota real de cancelamento (cliente falso, sem I/O):
+      // a checagem funcional ocorre no cenário FUNCIONAL abaixo (E3B1-10b).
       return {
         message:
           'SIMULAÇÃO: a liberação no cancelamento exige evento MAINTENANCE_STARTED com orderKey = chave da ordem cancelada; indisponibilidade por outra ordem ou outro motivo nunca é liberada. A LIBERAÇÃO TRANSACIONAL REAL é do hook (industrial_orders_cancel.js) — requer execução contra backend.',
@@ -1090,7 +1105,7 @@ async function runFunctionalScenarios(): Promise<IndustrialPhysicalScenarioResul
   // E3B1-10b: rota real de cancelamento com cliente falso.
   try {
     const cancelledKey = fabricationOrderKey()
-    const calls = await withFauxClient({}, async () =>
+    const { result, calls } = await withFauxClient({}, async () =>
       cancelIndustrialOrderViaServer({
         careerId: CAREER,
         teamId: TEAM,
@@ -1104,7 +1119,8 @@ async function runFunctionalScenarios(): Promise<IndustrialPhysicalScenarioResul
       calls.includes(INDUSTRIAL_ORDERS_CANCEL_ROUTE),
       'A rota autorizada de cancelamento é invocada.',
     )
-    expect(calls[0].cancelled === true, 'O cancelamento ANTES DO INÍCIO é aceito pela rota.')
+    expect(result.ok, 'A rota responde ok.')
+    expect(result.cancelled === true, 'O cancelamento ANTES DO INÍCIO é aceito pela rota.')
     results.push({
       code: 'E3B1-10b',
       title: 'Rota real de cancelamento (cliente falso) responde cancelado',
@@ -1114,7 +1130,7 @@ async function runFunctionalScenarios(): Promise<IndustrialPhysicalScenarioResul
       message:
         'cancelIndustrialOrderViaServer resolve contra a rota autorizada com cliente falso (contrato cliente: corpo/rota/retorno). A LIBERAÇÃO da unidade na transação do PocketBase requer execução contra backend. Chave da ordem cancelada: ' +
         cancelledKey,
-      details: { route: INDUSTRIAL_ORDERS_CANCEL_ROUTE, cancelled: calls[0].cancelled },
+      details: { route: INDUSTRIAL_ORDERS_CANCEL_ROUTE, cancelled: result.cancelled },
     })
   } catch (err) {
     results.push({
