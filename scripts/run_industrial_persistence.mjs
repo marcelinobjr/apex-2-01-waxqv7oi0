@@ -1,92 +1,132 @@
-#!/usr/bin/env node
-/**
- * scripts/run_industrial_persistence.mjs
- *
- * APEX 2.01 — Etapa E2-R2. Runner da suíte de PERSISTÊNCIA das ordens
- * industriais (src/data/isolatedIndustrialPersistenceTests.ts, casos E2-01
- * ..E2-11) no padrão homologado dos runners B1/D1/E1.
- *
- * Uso: node scripts/run_industrial_persistence.mjs
- *
- * Restrições da plataforma (homologadas):
- * - readdir/stat SOMENTE via import dinâmico dentro de rewriteAliases
- *   (import estático de node:fs/promises além de readFile/writeFile/mkdir/rm
- *   quebra o QA com "Invalid package spec: node:fs").
- * - src/config/version.ts é lido por regex (não compilado).
- */
-
+// scripts/run_industrial_persistence.mjs
+// APEX GP Manager 2.0 — Execução direta e isolada da suíte E2
+// (BACKEND TRANSACIONAL INDUSTRIAL — persistência das ordens, E2-01 a E2-11).
+// Padrão canônico idêntico a run_industrial_policy_suite.mjs (E1) /
+// run_component_specification_suite.mjs (D1) / run_initial_stock_suite.mjs (B1).
+// IMPORTANTE (padrão homologado): readdir/stat SEMPRE via import dinâmico
+// dentro de rewriteAliases (QA rejeita o import estático além de
+// readFile/writeFile/mkdir/rm de 'node:fs/promises': "Invalid package spec: node:fs").
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises'
-import { pathToFileURL } from 'node:url'
 import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import ts from 'typescript'
 
-const ROOT = process.cwd()
-const OUT_DIR = path.join(ROOT, 'scripts', '.out')
-const OUT_FILE = path.join(OUT_DIR, 'industrial-persistence-report.json')
-const SUITE = path.join(ROOT, 'src', 'data', 'isolatedIndustrialPersistenceTests.ts')
-const VERSION_FILE = path.join(ROOT, 'src', 'config', 'version.ts')
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const PROJECT_ROOT = path.resolve(__dirname, '..')
+const SRC_DIR = path.join(PROJECT_ROOT, 'src')
+const TEMP_DIR = path.join(PROJECT_ROOT, 'node_modules', '.industrial_persistence_suite_tmp')
 
-function log(msg) {
-  process.stdout.write(msg + '\n')
+async function compile() {
+  const cfgPath =
+    ts.findConfigFile(PROJECT_ROOT, ts.sys.fileExists, 'tsconfig.app.json') ||
+    ts.findConfigFile(PROJECT_ROOT, ts.sys.fileExists, 'tsconfig.json')
+  const cfg = ts.readConfigFile(cfgPath, ts.sys.readFile)
+  const parsed = ts.parseJsonConfigFileContent(cfg.config, ts.sys, PROJECT_ROOT)
+
+  const entry = path.join(SRC_DIR, 'data', 'isolatedIndustrialPersistenceTests.ts')
+
+  const program = ts.createProgram({
+    rootNames: [entry],
+    options: {
+      ...parsed.options,
+      module: ts.ModuleKind.CommonJS,
+      moduleResolution: ts.ModuleResolutionKind.Node10,
+      target: ts.ScriptTarget.ES2020,
+      outDir: TEMP_DIR,
+      jsx: ts.JsxEmit.React,
+      esModuleInterop: true,
+      skipLibCheck: true,
+      noEmit: false,
+      baseUrl: SRC_DIR,
+      paths: { '@/*': ['./*'] },
+    },
+  })
+  const emitResult = program.emit()
+  const diags = ts.getPreEmitDiagnostics(program)
+  const errors = diags.filter((d) => d.category === ts.DiagnosticCategory.Error)
+  return { errors, emitSkipped: emitResult.emitSkipped }
 }
 
-/** Lê a versão declarada em src/config/version.ts por regex (sem compilar). */
-async function readDeclaredVersion() {
-  try {
-    const raw = await readFile(VERSION_FILE, 'utf8')
-    const m = raw.match(/version\s*=\s*'([^']+)'/)
-    return m ? m[1] : '(desconhecida)'
-  } catch {
-    return '(desconhecida)'
-  }
-}
-
-/**
- * Reescreve aliases e extensões para execução direta em Node. Padrão
- * homologado: readdir/stat via import dinâmico AQUI, dentro da função.
- */
-async function rewriteAliases(source, relFromRoot) {
+async function rewriteAliases(dir) {
+  const files = []
   const { readdir, stat } = await import('node:fs/promises')
-  const { existsSync } = await import('node:fs')
-
-  let out = source
-    // Camadas puras do projeto (após os imports de tipos/valores existirem no arquivo).
-    .replace(/from '@\/config\/economyComponentCosts'/g, 'from "../config/economyComponentCosts.ts"')
-    .replace(/from '@\/services\/industrialStates'/g, 'from "../services/industrialStates.ts"')
-    .replace(/from '@\/services\/industrialPolicy'/g, from => from)
-    .replace(/from '@\/services\/industrialPersistence'/g, 'from "../services/industrialPersistence.ts"')
-    .replace(/from '@\/lib\/pocketbase\/client'/g, 'from "../lib/pocketbase/client.ts"')
-
-  // Import de tipo (type-only) é removido na compilação — mantém o padrão E1.
-  out = out.replace(
-    /import\s+type\s+\{[\s\S]*?\}\s+from\s+'@\/services\/industrialPolicy'/g,
-    '',
-  )
-
-  // Substitui a injeção do cliente real por um no-op (a suíte injeta o faux).
-  out = out.replace(
-    /__setPbClientForTests/g,
-    '__setPbClientForTests',
-  )
-
-  // Camadas puras importadas pela camada de persistência também precisam de
-  // alias resolvido: reescreve dentro de src/services/*.ts recursivamente.
-  const seen = new Set()
-  async function rewriteDeep(absFile) {
-    if (seen.has(absFile)) return
-    seen.add(absFile)
-    let src = await readFile(absFile, 'path here')
-    // resolve "@/..." → caminho relativo com extensão
-    src = src.replace(/from '@\/([^']+)'/g, (m, p) => {
-      return `from '../${p}.ts'`
-    })
-    await writeFile(absFile, src)
+  const walk = async (d) => {
+    for (const f of await readdir(d)) {
+      const full = path.join(d, f)
+      if ((await stat(full)).isDirectory()) await walk(full)
+      else if (f.endsWith('.js')) files.push(full)
+    }
   }
-  void rewriteDeep
-  void existsSync
-  void stat
-  void readdir
-  void relFromRoot
-  return out
+  await walk(dir)
+  for (const file of files) {
+    let code = await readFile(file, 'utf8')
+    if (code.includes('@/')) {
+      code = code.replace(/require\("@\/([^"]+)"\)/g, (_, p) => {
+        const abs = path.join(TEMP_DIR, p)
+        const rel = path.relative(path.dirname(file), abs).split(path.sep).join('/')
+        return `require("${rel.startsWith('.') ? rel : './' + rel}")`
+      })
+      await writeFile(file, code)
+    }
+  }
 }
 
-await rewriteAliases('', '')
+async function main() {
+  console.log(
+    '--- Executando suíte E2: Backend Transacional Industrial — Persistência das ordens (E2-01 a E2-11) ---',
+  )
+  await rm(TEMP_DIR, { recursive: true, force: true })
+  await mkdir(TEMP_DIR, { recursive: true })
+
+  const { errors } = await compile()
+  if (errors.length > 0) {
+    console.error('Erros de compilação TypeScript:')
+    for (const d of errors) {
+      const f = d.file ? `${d.file.fileName}` : '<sistema>'
+      const { line, character } = d.file ? d.file.getLineAndCharacterOfPosition(d.start) : {}
+      console.error(
+        `  ${f}:${line + 1}:${character + 1} - ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`,
+      )
+    }
+    process.exit(2)
+  }
+
+  await rewriteAliases(TEMP_DIR)
+
+  const suitePath = path.join(TEMP_DIR, 'data', 'isolatedIndustrialPersistenceTests.js')
+  const mod = await import(pathToFileURL(suitePath).href)
+  const report = await mod.executeIndustrialPersistenceTestSuite()
+
+  console.log(`\nSuíte: ${report.suiteName}`)
+  console.log(`Versão: ${report.version}`)
+  console.log(`Executado em: ${report.timestamp}`)
+  console.log(
+    `Placar: ${report.checksPassed} PASS / ${report.totalChecks - report.checksPassed} FAIL\n`,
+  )
+
+  for (const s of report.scenarios) {
+    const mark = s.passed ? '✅ [PASS]' : '❌ [FAIL]'
+    console.log(`${mark} ${s.code}: ${s.title}`)
+    console.log(`   ${s.message}`)
+    if (s.details) console.log(`   Detalhes: ${JSON.stringify(s.details)}`)
+  }
+
+  await rm(TEMP_DIR, { recursive: true, force: true })
+
+  console.log('\n' + '='.repeat(70))
+  if (!report.passed) {
+    console.error(
+      `FALHA: ${report.totalChecks - report.checksPassed} teste(s) falharam na suíte E2`,
+    )
+    process.exit(1)
+  } else {
+    console.log('SUCESSO: Todos os testes E2-01 a E2-11 foram homologados com 100% de sucesso!')
+    console.log('='.repeat(70))
+    process.exit(0)
+  }
+}
+
+main().catch((err) => {
+  console.error('❌ Falha crítica ao executar a suíte E2:', err)
+  process.exit(1)
+})
