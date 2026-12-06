@@ -1,5 +1,8 @@
 // pocketbase/hooks/industrial_orders.js
 // APEX 2.01 — Engenharia V2, Etapa E2-R2: BACKEND TRANSACIONAL INDUSTRIAL.
+// E3-A3-R1: facilityLevel sem fallback de nível 1 (bloqueia quando não há
+// níveis registrados válidos) e process-cycle com homologação oficial
+// comprovada no SERVIDOR (o official_close do cliente não é mais aceito).
 //
 // Rotas (mesmo padrão das rotas de especificações /backend/v1/engineering/...):
 // - GET  /backend/v1/engineering/industrial-orders/activation     → estado do gate
@@ -25,9 +28,11 @@
 //   ambiente INDUSTRIAL_ORDERS_ENABLED, default 'false'). A rota de ativação
 //   responde EXPLICITAMENTE o estado (o cliente não precisa mais cair no
 //   fallback conservador por falha de rota). Nenhuma rota contorna o bloqueio.
-// - O processamento do ciclo NÃO está conectado ao encerramento oficial dos
-//   GPs nesta etapa; o cliente não pode invocar o avanço da produção
-//   arbitrariamente (gate + exigência de confirmação server-side).
+// - O processamento do ciclo NÃO é disparado pelo fechamento dos GPs (não há
+//   gatilho automático), mas EXIGE homologação oficial comprovada no SERVIDOR
+//   (season_events: status COMPLETED + results.homologatedResult do
+//   RESULT-AUTHORITY-01). O parâmetro official_close do cliente NÃO é prova; o
+//   cliente não pode invocar o avanço da produção arbitrariamente.
 //
 // Observação de plataforma: a JSVM executa cada callback em pool separado —
 // todos os helpers e tabelas estão declarados DENTRO de cada callback.
@@ -135,27 +140,43 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
       return []
     }
   }
-  // Default do SERVIDOR = 1 (Política Industrial V1, E2-R2): nível ausente ou
-  // inválido é tratado como instalação mínima — conservador, NUNCA concede
-  // capacidade extra. DIFERE do default neutro 3 do frontend
-  // (facilityLevelService), que existe apenas para exibição de equipe de
-  // catálogo; aqui capacidade a menos é segura, capacidade a mais não.
+  // E3-A3-R1 (CORREÇÃO 1): SEM fallback arbitrário de nível 1. O nível só é
+  // válido quando está efetivamente REGISTRADO em career_state.facilities_state
+  // (campos factory e industrial_structure, inteiros 1..5). Na ausência de um
+  // nível válido registrado, o processamento é BLOQUEADO com mensagem em pt-BR:
+  // a capacidade NUNCA sai de suposição (nem 1, nem 3, nem qualquer default).
+  // Os níveis registrados e a fórmula C = 2 + Fábrica + Estrutura Industrial
+  // permanecem intocados. facilities_state só é válido para a equipe
+  // gerenciada (já garantido antes da chamada).
   function facilityLevel(fac, aliases) {
     for (let i = 0; i < aliases.length; i++) {
-      const n = Number(fac[aliases[i]])
-      if (Number.isFinite(n)) {
-        const r = Math.round(n)
-        if (r >= 1 && r <= 5) return r
-      }
+      const v = fac[aliases[i]]
+      if (v === null || v === undefined || v === '') continue
+      const n = Number(v)
+      if (Number.isFinite(n) && Number.isInteger(n) && n >= 1 && n <= 5) return n
     }
-    return 1 // nível mínimo no servidor (diferente do neutro 3 do frontend)
+    return null // NENHUM nível válido registrado — bloquear, não supor
   }
-  // Capacidade canônica da E1: C = 2 + Fábrica + Estrutura Industrial.
-  // facilities_state é válido APENAS para a equipe gerenciada (já garantido).
+  // Capacidade canônica da E1 (inalterada): C = 2 + Fábrica + Estrutura Industrial.
+  // Lança BadRequestError quando um nível não está registrado em facilities_state.
   function computeCapacity(stateRec) {
     const fac = asObject(stateRec.get('facilities_state'))
     const factory = facilityLevel(fac, ['factory', 'factoryLevel'])
+    if (factory === null) {
+      throw new BadRequestError(
+        'Nível de FÁBRICA não registrado em facilities_state — processamento industrial ' +
+          'bloqueado: a capacidade não é assumida por suposição. Registre o nível da ' +
+          'instalação antes de processar o ciclo produtivo.',
+      )
+    }
     const industrial = facilityLevel(fac, ['industrial_structure', 'industrialStructure'])
+    if (industrial === null) {
+      throw new BadRequestError(
+        'Nível de ESTRUTURA INDUSTRIAL não registrado em facilities_state — processamento ' +
+          'industrial bloqueado: a capacidade não é assumida por suposição. Registre o ' +
+          'nível da instalação antes de processar o ciclo produtivo.',
+      )
+    }
     return 2 + factory + industrial
   }
   function loadCareer(app, cid, uid) {
@@ -522,13 +543,8 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
     CANCELADA: [],
   }
   const OPERATION_DISABLED_MSG =
-    'O processamento do ciclo produtivo está DESATIVADO: a integração financeira e a ' +
-    'entrega física (E3) ainda não existem e o avanço NÃO está conectado ao encerramento ' +
-    'oficial dos GPs nesta etapa.'
-  const NOT_OFFICIAL_CLOSE_MSG =
-    'O ciclo produtivo só é processado após o encerramento OFICIAL do GP — a integração ' +
-    'com o fechamento oficial ainda não existe nesta etapa.'
-
+    'O processamento do ciclo produtivo está DESATIVADO: a entrega física (E3) ainda não ' +
+    'existe. Nenhuma operação industrial real é aceita nesta etapa.'
   function industrialEnabled() {
     const flag = String($os.getenv('INDUSTRIAL_ORDERS_ENABLED') || 'false')
       .trim()
@@ -553,28 +569,44 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
       return []
     }
   }
-  // Default do SERVIDOR = 1 (Política Industrial V1, E2-R2): nível ausente ou
-  // inválido é tratado como instalação mínima — conservador, NUNCA concede
-  // capacidade extra. DIFERE do default neutro 3 do frontend
-  // (facilityLevelService), que existe apenas para exibição de equipe de
-  // catálogo; aqui capacidade a menos é segura, capacidade a mais não.
+  // E3-A3-R1 (CORREÇÃO 1): SEM fallback arbitrário de nível 1. O nível só é
+  // válido quando está efetivamente REGISTRADO em career_state.facilities_state
+  // (campos factory e industrial_structure, inteiros 1..5). Na ausência de um
+  // nível válido registrado, o processamento é BLOQUEADO com mensagem em pt-BR:
+  // a capacidade NUNCA sai de suposição (nem 1, nem 3, nem qualquer default).
+  // Os níveis registrados e a fórmula C = 2 + Fábrica + Estrutura Industrial
+  // permanecem intocados. facilities_state só é válido para a equipe
+  // gerenciada (já garantido antes da chamada).
   function facilityLevel(fac, aliases) {
     for (let i = 0; i < aliases.length; i++) {
-      const n = Number(fac[aliases[i]])
-      if (Number.isFinite(n)) {
-        const r = Math.round(n)
-        if (r >= 1 && r <= 5) return r
-      }
+      const v = fac[aliases[i]]
+      if (v === null || v === undefined || v === '') continue
+      const n = Number(v)
+      if (Number.isFinite(n) && Number.isInteger(n) && n >= 1 && n <= 5) return n
     }
-    return 1
+    return null // NENHUM nível válido registrado — bloquear, não supor
   }
+  // Capacidade canônica da E1 (inalterada): C = 2 + Fábrica + Estrutura Industrial.
+  // Lança BadRequestError quando um nível não está registrado em facilities_state.
   function computeCapacity(stateRec) {
     const fac = asObject(stateRec.get('facilities_state'))
-    return (
-      2 +
-      facilityLevel(fac, ['factory', 'factoryLevel']) +
-      facilityLevel(fac, ['industrial_structure', 'industrialStructure'])
-    )
+    const factory = facilityLevel(fac, ['factory', 'factoryLevel'])
+    if (factory === null) {
+      throw new BadRequestError(
+        'Nível de FÁBRICA não registrado em facilities_state — processamento industrial ' +
+          'bloqueado: a capacidade não é assumida por suposição. Registre o nível da ' +
+          'instalação antes de processar o ciclo produtivo.',
+      )
+    }
+    const industrial = facilityLevel(fac, ['industrial_structure', 'industrialStructure'])
+    if (industrial === null) {
+      throw new BadRequestError(
+        'Nível de ESTRUTURA INDUSTRIAL não registrado em facilities_state — processamento ' +
+          'industrial bloqueado: a capacidade não é assumida por suposição. Registre o ' +
+          'nível da instalação antes de processar o ciclo produtivo.',
+      )
+    }
+    return 2 + factory + industrial
   }
   function loadCareer(app, cid, uid) {
     const career = app.findRecordById('careers', cid)
@@ -629,11 +661,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
   if (!industrialEnabled()) {
     throw new BadRequestError(OPERATION_DISABLED_MSG)
   }
-  // Encerramento oficial do GP (confirmação server-side; a conexão com o
-  // fechamento oficial ainda NÃO existe — nenhum cliente a contorna).
-  if (body.official_close !== true) {
-    throw new BadRequestError(NOT_OFFICIAL_CLOSE_MSG)
-  }
 
   const career = loadCareer($app, careerId, userId)
   if (String(career.get('managed_team_id') || '') !== teamId) {
@@ -648,6 +675,89 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
         ').',
     )
   }
+
+  // ---------------------------------------------------------------------------
+  // E3-A3-R1 (CORREÇÃO 2): HOMOLOGAÇÃO OFICIAL COMPROVADA NO SERVIDOR.
+  // O parâmetro official_close enviado pelo cliente NÃO é mais aceito como
+  // prova. O backend consulta o registro canônico de encerramento oficial do
+  // GP no próprio banco: season_events da carreira/temporada, exigindo
+  //   status = 'COMPLETED' (evento encerrado) E
+  //   results.homologatedResult presente (RESULT-AUTHORITY-01 — homologação
+  //   canônica da corrida oficial, gravada pelo fechamento do GP em
+  //   teamManagement.ts). A homologação deve ser de RACE (o campo
+  //   homologatedSprintResult cobre Sprint; treino/classificação nunca geram
+  //   homologação de corrida). Sem esse registro canônico, o ciclo é RECUSADO —
+  //   o cliente não dispara o processamento industrial arbitrariamente.
+  // O ciclo continua NÃO conectado ao fechamento operacional dos GPs (não há
+  // gatilho automático; a conexão é a E3-B).
+  // ---------------------------------------------------------------------------
+  function homologationOfficial(app, cid, sy, gp) {
+    // gp_id chega como identificador canônico do GP (ex.: 'R3', 'R12');
+    // casa com season_events.round (número) da carreira/temporada.
+    let roundNo = null
+    const m = /^R(\d+)$/.exec(String(gp))
+    if (m) roundNo = Math.floor(Number(m[1]))
+    if (roundNo === null || !Number.isFinite(roundNo) || roundNo <= 0) {
+      throw new BadRequestError(
+        'gp_id inválido para o ciclo produtivo: use o identificador canônico da rodada (ex.: R3).',
+      )
+    }
+    const seasons = app.findRecordsByFilter(
+      'seasons',
+      'career_id = {:cid} && year = {:sy}',
+      '',
+      1,
+      0,
+      { cid: cid, sy: sy },
+    )
+    if (seasons.length === 0) {
+      throw new NotFoundError(
+        'Temporada ' + sy + ' não encontrada no calendário oficial desta carreira.',
+      )
+    }
+    const seasonId = String(seasons[0].get('id') || '')
+    const events = app.findRecordsByFilter(
+      'season_events',
+      'season_id = {:sid} && round = {:rd}',
+      '',
+      1,
+      0,
+      { sid: seasonId, rd: roundNo },
+    )
+    if (events.length === 0) {
+      throw new NotFoundError(
+        'Evento do GP ' + gp + ' não encontrado no calendário oficial da temporada ' + sy + '.',
+      )
+    }
+    const ev = events[0]
+    if (String(ev.get('status') || '') !== 'COMPLETED') {
+      throw new BadRequestError(
+        'O GP ' +
+          gp +
+          ' ainda NÃO foi encerrado oficialmente ' +
+          '(status atual: ' +
+          (String(ev.get('status') || '—') || '—') +
+          '). ' +
+          'O ciclo produtivo só é processado após a homologação oficial da corrida.',
+      )
+    }
+    const evResults = asObject(ev.get('results'))
+    const homologated = asObject(evResults.homologatedResult)
+    const hasHomologated = Object.keys(homologated).length > 0
+    if (!hasHomologated) {
+      throw new BadRequestError(
+        'O GP ' +
+          gp +
+          ' não possui homologação oficial de resultado (RESULT-AUTHORITY-01) ' +
+          'registrada — treino, classificação ou corrida não homologada NÃO autorizam o ' +
+          'ciclo produtivo.',
+      )
+    }
+    return ev
+  }
+  const officialEvent = homologationOfficial($app, careerId, seasonYear, gpId)
+  const officialEventId = String(officialEvent.get('id') || '')
+
   const state = loadState($app, careerId)
 
   const shortCareer = careerId.substring(0, 8)
@@ -830,6 +940,9 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
     response = {
       ok: true,
       idempotent: false,
+      officialEventId: officialEventId,
+      homologation:
+        'Comprovada no servidor via season_events (status COMPLETED + homologatedResult).',
       receipt: receiptDto(receipt),
       orders: orderSummaries,
     }
