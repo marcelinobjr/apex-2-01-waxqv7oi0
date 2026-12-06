@@ -30,6 +30,7 @@ import {
   computeWear,
 } from '@/services/industrialPolicy'
 import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
+import type { IndustrialFinanceState, IndustrialOrderState } from '@/services/industrialStates'
 import { INDUSTRIAL_ORDER_STATES, INDUSTRIAL_FINANCE_STATES } from '@/services/industrialStates'
 
 // Modalidades de autorização (espelho das operações do hook industrial_orders).
