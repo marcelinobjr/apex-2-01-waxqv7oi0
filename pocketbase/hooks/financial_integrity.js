@@ -159,11 +159,37 @@ onRecordUpdateRequest((e) => {
   // Comportamento legado preservado: unidades que NÃO estão de fato em
   // manutenção continuam fluindo exatamente como antes.
   // ---------------------------------------------------------------
-  if (isInstalled && String(e.record.original().get('status') || '') === 'MAINTENANCE') {
+  const persistedStatus = String(e.record.original().get('status') || '')
+  const persistedCondition = Math.min(
+    100,
+    Math.max(
+      0,
+      Number(
+        e.record.original().get('condition_pct') == null
+          ? 100
+          : e.record.original().get('condition_pct'),
+      ),
+    ),
+  )
+  if (isInstalled && persistedStatus === 'MAINTENANCE') {
     throw new BadRequestError(
       'Bloqueio de Manutenção: a unidade física ' +
         (physicalSerial || recordId) +
         ' está EM MANUTENÇÃO (indisponível) e não pode ser instalada em chassi até a liberação da manutenção.',
+    )
+  }
+  if (isInstalled && persistedStatus === 'RETIRED') {
+    throw new BadRequestError(
+      'Bloqueio de Integridade: a unidade física ' +
+        (physicalSerial || recordId) +
+        ' está APOSENTADA (RETIRED) e não pode mais ser instalada em chassi.',
+    )
+  }
+  if (isInstalled && persistedCondition <= 0) {
+    throw new BadRequestError(
+      'Bloqueio de Integridade: a unidade física ' +
+        (physicalSerial || recordId) +
+        ' está DESTRUÍDA (integridade 0%) e não pode ser instalada nem utilizada em chassi.',
     )
   }
 
