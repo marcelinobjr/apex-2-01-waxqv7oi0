@@ -355,6 +355,21 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/cancel', (c) => {
         'Valor pago não identificado no recibo original — estorno bloqueado (nunca recalculamos custos).',
       )
     }
+    // Consistência contábil ordem × recibo original (E3-A3): o estorno parte
+    // EXATAMENTE do valor registrado no recibo FIN# — se a ordem divergir do
+    // recibo, a operação é REJEITADA com rollback integral (nunca mascarada).
+    const orderCostAuthorized = Math.round(Number(orderRef.get('total_cost_authorized') || 0))
+    if (prevFinance === 'AUTORIZADA' && orderCostAuthorized !== refundAmount) {
+      throw new BadRequestError(
+        'Divergência contábil: a ordem registra $' +
+          orderCostAuthorized +
+          ' autorizados, mas o recibo original ' +
+          financeReceiptKey +
+          ' registra $' +
+          refundAmount +
+          '. Estorno bloqueado — integridade do ledger comprometida.',
+      )
+    }
 
     // ---------------------------------------------------------------
     // 4) ESTORNO INTEGRAL + estado — MESMA transação.
@@ -366,8 +381,24 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/cancel', (c) => {
     if (paidReceipt) {
       // Crédito no caixa + recomposição do teto (mecanismo canônico,
       // espelho dos invariantes de financial_integrity.js).
+      // O piso zero NUNCA mascara divergência contábil (E3-A3): se o consumo
+      // de teto registrado é inferior ao valor contabilizado no recibo
+      // original (teto já recomposto ou ledger divergente), a recomposição
+      // exata ficaria impossível — REJEITAR com rollback integral.
+      const capRecomposto = newCapSpent - refundAmount
+      if (capRecomposto < 0) {
+        throw new BadRequestError(
+          'Divergência contábil: o teto orçamentário registra $' +
+            newCapSpent +
+            ' consumidos, menos que os $' +
+            refundAmount +
+            ' contabilizados no recibo original ' +
+            financeReceiptKey +
+            '. Estorno bloqueado — recomposição exata impossível.',
+        )
+      }
       newCash = newCash + refundAmount
-      newCapSpent = Math.max(0, newCapSpent - refundAmount)
+      newCapSpent = capRecomposto
       state.set('cash_balance', newCash)
       state.set('cost_cap_spent', newCapSpent)
       txApp.save(state)
