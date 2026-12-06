@@ -135,6 +135,11 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
       return []
     }
   }
+  // Default do SERVIDOR = 1 (Política Industrial V1, E2-R2): nível ausente ou
+  // inválido é tratado como instalação mínima — conservador, NUNCA concede
+  // capacidade extra. DIFERE do default neutro 3 do frontend
+  // (facilityLevelService), que existe apenas para exibição de equipe de
+  // catálogo; aqui capacidade a menos é segura, capacidade a mais não.
   function facilityLevel(fac, aliases) {
     for (let i = 0; i < aliases.length; i++) {
       const n = Number(fac[aliases[i]])
@@ -143,7 +148,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
         if (r >= 1 && r <= 5) return r
       }
     }
-    return 3 // nível neutro (mesmo default da facilityLevelService)
+    return 1 // nível mínimo no servidor (diferente do neutro 3 do frontend)
   }
   // Capacidade canônica da E1: C = 2 + Fábrica + Estrutura Industrial.
   // facilities_state é válido APENAS para a equipe gerenciada (já garantido).
@@ -548,6 +553,11 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
       return []
     }
   }
+  // Default do SERVIDOR = 1 (Política Industrial V1, E2-R2): nível ausente ou
+  // inválido é tratado como instalação mínima — conservador, NUNCA concede
+  // capacidade extra. DIFERE do default neutro 3 do frontend
+  // (facilityLevelService), que existe apenas para exibição de equipe de
+  // catálogo; aqui capacidade a menos é segura, capacidade a mais não.
   function facilityLevel(fac, aliases) {
     for (let i = 0; i < aliases.length; i++) {
       const n = Number(fac[aliases[i]])
@@ -556,7 +566,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
         if (r >= 1 && r <= 5) return r
       }
     }
-    return 3
+    return 1
   }
   function computeCapacity(stateRec) {
     const fac = asObject(stateRec.get('facilities_state'))
