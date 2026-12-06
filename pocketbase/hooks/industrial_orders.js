@@ -540,6 +540,23 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
     sidepods: 2,
     suspension: 1,
   }
+  // E3-B1: rótulos canônicos das famílias (component_name da unidade física).
+  const FAMILY_LABELS = {
+    floor: 'Assoalho',
+    diffuser: 'Difusor',
+    brakes: 'Freios',
+    front_wing: 'Asa Dianteira',
+    rear_wing: 'Asa Traseira',
+    gearbox: 'Câmbio',
+    sidepods: 'Pontonas',
+    suspension: 'Suspensão',
+  }
+  // Hash determinístico (djb2) para o serial único da unidade fabricada.
+  function hash32(s) {
+    let h = 5381
+    for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0
+    return (h >>> 0).toString(16).toUpperCase()
+  }
   // Máquina de estados canônica (espelho de industrialStates.ts).
   const TRANSITIONS = {
     AGUARDANDO_AUTORIZACAO: ['NA_FILA', 'CANCELADA'],
@@ -847,6 +864,11 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
       if (consume > 0 && prevState === 'NA_FILA') newState = 'EM_EXECUCAO'
       const finished = orderRemaining - consume === 0
       if (finished) newState = 'CONCLUIDA'
+      if (kind === 'REVISION' && finished && !physicalUnitId) {
+        throw new BadRequestError(
+          'Ordem de revisão sem unidade física vinculada — entrega bloqueada.',
+        )
+      }
       if (newState !== prevState) {
         const allowed = (TRANSITIONS[prevState] || []).indexOf(newState) >= 0
         if (!allowed) {
@@ -903,6 +925,152 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
         ord.set('completion_gp_id', gpId)
       }
       txApp.save(ord)
+
+      // -------------------------------------------------------------------
+      // E3-B1 — ENTREGA FÍSICA na MESMA transação do ciclo (rollback
+      // integral em qualquer falha). Apenas unidades com workCompleted=true
+      // e delivered=false recebem registro físico — nunca antes da criação
+      // física efetiva, nunca em duplicidade (índice único delivery_key).
+      // -------------------------------------------------------------------
+      if (consume > 0 && unitProgress.length > 0) {
+        const carComponentsCol = $app.findCollectionByNameOrId('car_components')
+        const ordSpecId = String(ord.get('specification_id') || '')
+        const ordUnitId = String(ord.get('physical_unit_id') || '')
+        for (let i = 0; i < unitProgress.length; i++) {
+          const up = unitProgress[i]
+          if (!up || up.workCompleted !== true || up.delivered === true) continue
+          const deliveryKey = String(up.unitKey || '')
+          if (!deliveryKey) continue
+          // Idempotência PELO BANCO: a mesma delivery_key nunca gera segunda
+          // unidade física (índice único idx_car_comp_delivery_key da 0129).
+          const alreadyDelivered = txApp.findRecordsByFilter(
+            'car_components',
+            'delivery_key = {:dk}',
+            '',
+            1,
+            0,
+            { dk: deliveryKey },
+          )
+          if (alreadyDelivered.length > 0) {
+            up.delivered = true
+            continue
+          }
+          const shortId = careerId.substring(0, 8)
+          const serial =
+            'PART-' +
+            shortId +
+            '-' +
+            seasonYear +
+            '-IND-' +
+            hash32(deliveryKey).toString(16).toUpperCase()
+          if (kind === 'REVISION') {
+            // -----------------------------------------------------------
+            // CONCLUSÃO DA REVISÃO (E3-B1): a MESMA unidade física é
+            // recuperada — nunca nova unidade, nunca nova cobrança.
+            // Preserva serial, especificação, versão, quilometragem e
+            // histórico; restaura a integridade para 100% e devolve a
+            // unidade ao estoque disponível (AVAILABLE_BENCH), registrando
+            // o evento de manutenção no histórico de utilização.
+            // -----------------------------------------------------------
+            const revUnits = txApp.findRecordsByFilter(
+              'car_components',
+              'career_id = {:cid} && physical_serial = {:ser}',
+              '',
+              1,
+              0,
+              { cid: careerId, ser: ordUnitId },
+            )
+            if (revUnits.length === 0) {
+              throw new NotFoundError(
+                'Unidade física da revisão não encontrada (' +
+                  ordUnitId +
+                  ') — entrega bloqueada e ciclo revertido.',
+              )
+            }
+            const revUnit = revUnits[0]
+            const usageHist = asArray(revUnit.get('usage_history'))
+            usageHist.push({
+              action: 'MAINTENANCE_COMPLETED',
+              timestamp: now,
+              gpId: gpId,
+              orderKey: String(ord.get('idempotency_key') || ''),
+              description: 'Revisão concluída: integridade restaurada para 100%.',
+            })
+            revUnit.set('condition_pct', 100)
+            revUnit.set('status', 'AVAILABLE_BENCH')
+            revUnit.set('is_installed', false)
+            revUnit.set('usage_history', usageHist)
+            txApp.save(revUnit)
+          } else {
+            // -----------------------------------------------------------
+            // FABRICAÇÃO CONVENCIONAL: NOVA unidade física — integridade
+            // 100%, 0 km, no estoque compartilhado, vinculada à ordem e à
+            // especificação técnica, SEM cobrança adicional (débito integral
+            // já lançado na autorização E3-A1) e SEM instalação automática.
+            // -----------------------------------------------------------
+            const unit = new Record(carComponentsCol)
+            unit.set('career_id', careerId)
+            unit.set('user_id', userId)
+            unit.set('team_id', teamId)
+            unit.set('car_index', 1)
+            unit.set('component_type', componentType)
+            unit.set('component_name', FAMILY_LABELS[componentType] || componentType)
+            unit.set('level', 1)
+            unit.set('condition_pct', 100)
+            unit.set('physical_serial', serial)
+            unit.set('season_year', seasonYear)
+            unit.set('manufacturer_id', teamId)
+            unit.set('status', 'AVAILABLE_BENCH')
+            unit.set('mileage_km', 0)
+            unit.set('penalty_incurred', false)
+            unit.set('is_installed', false)
+            unit.set('specification_id', ordSpecId)
+            unit.set('industrial_order_id', orderId)
+            unit.set('industrial_order_key', String(ord.get('idempotency_key') || ''))
+            unit.set('industrial_unit_position', Number(up.position || i + 1))
+            unit.set('delivery_key', deliveryKey)
+            unit.set('usage_history', [])
+            unit.set('installation_history', [
+              {
+                car_index: 0,
+                action: 'BENCH_ALLOCATION',
+                timestamp: now,
+                reason:
+                  'Entrega física da ordem industrial ' + String(ord.get('idempotency_key') || ''),
+              },
+            ])
+            try {
+              txApp.save(unit)
+            } catch (unitErr) {
+              // Corrida concorrente: o índice único da 0129 decidiu — a unidade
+              // já existe. LANÇAR força o ROLLBACK INTEGRAL do ciclo; o cliente
+              // repete o process-cycle e cai no caminho idempotente do recibo.
+              throw new BadRequestError(
+                'A entrega física desta unidade acabou de ser registrada por outra requisição ' +
+                  '(chave única de entrega). Repita o processamento do ciclo: a chamada ' +
+                  'idempotente devolverá o recibo original intacto.',
+              )
+            }
+          }
+          up.delivered = true
+          ord.set('unit_progress', unitProgress)
+          ord.set(
+            'history',
+            appendHistory(ord.get('history'), {
+              at: now,
+              kind: 'UNIT_DELIVERED',
+              description:
+                'Unidade ' +
+                deliveryKey +
+                (kind === 'REVISION'
+                  ? ' — revisão concluída e unidade devolvida ao estoque.'
+                  : ' — nova unidade física entregue ao estoque compartilhado.'),
+              gpId: gpId,
+            }),
+          )
+        }
+        txApp.save(ord)
+      }
 
       if (consume > 0 && processedIds.indexOf(orderId) < 0) processedIds.push(orderId)
       resultsOut.push({
