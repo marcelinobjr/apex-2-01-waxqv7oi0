@@ -13,14 +13,13 @@
 //    - FABRICATION          = quantidade × custo unitário canônico
 //    - REVISION             = custo novo × (0,10 + 0,80 × desgaste), 1 unidade,
 //      integridade lida do BANCO (car_components), nunca do cliente
-//    - EMERGENCY_FABRICATION= custo novo × 1,50 (sempre 1 unidade)
-//    (o JSVM não importa TS do frontend — os valores canônicos são replicados
-//    EXATAMENTE como na rota create, equivalência garantida pela suíte E3-A.)
+//    E3-B2-A: EMERGENCY_FABRICATION não é aceita nesta rota — modalidade
+//    emergencial tem rota transacional própria (industrial_orders_emergency.js).
 // 3. Valida DENTRO da transação: propriedade da carreira, equipe/temporada,
 //    família, quantidade, spec liberada quando aplicável, elegibilidade da
-//    unidade (revisão), ausência de revisão simultânea, emergencial
-//    1/equipe/GP, saldo suficiente (INV-05, com reservas) e teto (INV-04,
-//    com reservas) — mesmo padrão do financial_integrity.js.
+//    unidade (revisão), ausência de revisão simultânea, saldo suficiente
+//    (INV-05, com reservas) e teto (INV-04, com reservas) — mesmo padrão do
+//    financial_integrity.js.
 // 4. Débito INTEGRAL no ledger canônico career_receipts (recibo FIN#<chave>,
 //    índice único idx_career_receipts_key), consumo de cash_balance /
 //    cost_cap_spent, estado financeiro AUTORIZADA e encaminhamento à fila
@@ -82,8 +81,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
   }
   const REVISION_COST_BASE_RATE = 0.1
   const REVISION_COST_WEAR_RATE = 0.8
-  const EMERGENCY_MULTIPLIER = 1.5
-  const OPERATIONS = ['FABRICATION', 'REVISION', 'EMERGENCY_FABRICATION']
+  const OPERATIONS = ['FABRICATION', 'REVISION']
   // Máquina de estados canônica (espelho de industrialStates.ts / TRANSITIONS).
   const TRANSITIONS = {
     AGUARDANDO_AUTORIZACAO: ['NA_FILA', 'CANCELADA'],
@@ -197,8 +195,17 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
     throw new BadRequestError('season_year deve ser um ano inteiro válido.')
   }
   if (OPERATIONS.indexOf(operation) < 0) {
+    throw new BadRequestError('Operação industrial inválida: use FABRICATION ou REVISION.')
+  }
+  // E3-B2-A: a fabricação emergencial NUNCA é autorizada financeiramente pelas
+  // rotas convencionais — ela tem rota transacional própria
+  // (/backend/v1/engineering/industrial-orders/emergency) que debita, registra o
+  // recibo FIN# e entrega a unidade física na MESMA transação (E3-B1).
+  if (operation === 'EMERGENCY_FABRICATION') {
     throw new BadRequestError(
-      'Operação industrial inválida: use FABRICATION, REVISION ou EMERGENCY_FABRICATION.',
+      'A fabricação emergencial não usa a autorização financeira convencional: use a rota ' +
+        'própria /backend/v1/engineering/industrial-orders/emergency (entrega física ' +
+        'imediata na autorização).',
     )
   }
   if (FAMILIES.indexOf(componentType) < 0) {
@@ -227,16 +234,11 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 24) {
     throw new BadRequestError('Quantidade inválida: solicite de 1 a 24 unidades por ordem.')
   }
-  if (operation === 'REVISION' || operation === 'EMERGENCY_FABRICATION') {
-    quantity = 1 // revisão e emergencial são SEMPRE 1 unidade
+  if (operation === 'REVISION') {
+    quantity = 1 // revisão é SEMPRE 1 unidade
   }
   if (operation === 'REVISION' && !physicalUnitId) {
     throw new BadRequestError('Revisão exige a unidade física (physical_unit_id/serial).')
-  }
-  if (operation === 'EMERGENCY_FABRICATION' && !requestGpId) {
-    throw new BadRequestError(
-      'Fabricação emergencial exige o identificador canônico do GP (request_gp_id).',
-    )
   }
 
   // Chave canônica de idempotência — MESMA normalização da rota create
@@ -363,21 +365,9 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
           )
         }
       }
-      if (storedOp === 'EMERGENCY_FABRICATION') {
-        const used = txApp.findRecordsByFilter(
-          'industrial_orders',
-          "career_id = {:cid} && team_id = {:tid} && season_year = {:sy} && operation = 'EMERGENCY_FABRICATION' && request_gp_id = {:gp} && state != 'CANCELADA' && id != {:oid}",
-          '',
-          1,
-          0,
-          { cid: careerId, tid: teamId, sy: seasonYear, gp: requestGpId, oid: order.get('id') },
-        )
-        if (used.length > 0) {
-          throw new BadRequestError(
-            'A equipe já utilizou sua fabricação emergencial neste GP (limite de 1 por GP).',
-          )
-        }
-      }
+      // E3-B2-A: ordens EMERGENCY_FABRICATION nunca são criadas pelas rotas
+      // convencionais (bloqueadas na validação de entrada) — nenhuma
+      // revalidação emergencial é necessária neste caminho idempotente.
     } else {
       // -------------------------------------------------------------
       // Ordem NOVA: validações completas + custos derivados server-side.
@@ -451,13 +441,9 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
         }
       }
 
-      // ESPECIFICAÇÃO LIBERADA (quando informada; obrigatória na emergencial).
-      if (specificationId || operation === 'EMERGENCY_FABRICATION') {
-        if (!specificationId) {
-          throw new BadRequestError(
-            'Fabricação emergencial exige a especificação técnica previamente liberada.',
-          )
-        }
+      // ESPECIFICAÇÃO LIBERADA (quando informada). E3-B2-A: emergencial não
+      // passa por aqui — rota convencional rejeitada mais acima.
+      if (specificationId) {
         const specs = txApp.findRecordsByFilter(
           'component_specifications',
           'career_id = {:cid} && specification_id = {:sid}',
@@ -484,33 +470,13 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
         }
       }
 
-      // EMERGENCIAL: 1 por equipe por GP (índice parcial da 0128).
-      if (operation === 'EMERGENCY_FABRICATION') {
-        const used = txApp.findRecordsByFilter(
-          'industrial_orders',
-          "career_id = {:cid} && team_id = {:tid} && season_year = {:sy} && operation = 'EMERGENCY_FABRICATION' && request_gp_id = {:gp} && state != 'CANCELADA'",
-          '',
-          1,
-          0,
-          { cid: careerId, tid: teamId, sy: seasonYear, gp: requestGpId },
-        )
-        if (used.length > 0) {
-          throw new BadRequestError(
-            'A equipe já utilizou sua fabricação emergencial neste GP (limite de 1 por GP).',
-          )
-        }
-      }
-
       // Custos e pontos — SEMPRE derivados no servidor (nunca do cliente).
       const fabCost = FAB_COSTS[componentType]
-      let unitPoints = 0
+      let unitCost = 0
       if (operation === 'REVISION') {
         const wear = Math.min(1, Math.max(0, (100 - integrityPct) / 100))
         unitCost = Math.round(fabCost * (REVISION_COST_BASE_RATE + REVISION_COST_WEAR_RATE * wear))
         unitPoints = REV_POINTS[componentType]
-      } else if (operation === 'EMERGENCY_FABRICATION') {
-        unitCost = Math.round(fabCost * EMERGENCY_MULTIPLIER)
-        unitPoints = FAB_POINTS[componentType]
       } else {
         unitCost = fabCost
         unitPoints = FAB_POINTS[componentType]

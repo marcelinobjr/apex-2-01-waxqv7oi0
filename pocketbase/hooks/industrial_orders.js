@@ -69,7 +69,10 @@ routerAdd('GET', '/backend/v1/engineering/industrial-orders/activation', (c) => 
 
 // ============================================================
 // POST /backend/v1/engineering/industrial-orders/create
-// Registro IDEMPOTENTE de ordem (FABRICATION | REVISION | EMERGENCY_FABRICATION).
+// Registro IDEMPOTENTE de ordem (FABRICATION | REVISION).
+// E3-B2-A: EMERGENCY_FABRICATION NÃO é aceita aqui — a modalidade emergencial
+// tem rota transacional própria (industrial_orders_emergency.js) com entrega
+// física imediata; a fila convencional jamais recebe ordens emergenciais.
 // ============================================================
 routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
   // --- tabelas canônicas (espelho EXATO de industrialPolicy.ts / economyComponentCosts.ts) ---
@@ -116,8 +119,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
   }
   const REVISION_COST_BASE_RATE = 0.1
   const REVISION_COST_WEAR_RATE = 0.8
-  const EMERGENCY_MULTIPLIER = 1.5
-  const OPERATIONS = ['FABRICATION', 'REVISION', 'EMERGENCY_FABRICATION']
+  const OPERATIONS = ['FABRICATION', 'REVISION']
   const OPERATION_DISABLED_MSG =
     'Operações industriais estão DESATIVADAS nesta temporada: nenhuma ordem real é aceita ' +
     'enquanto a Engenharia V2 permanecer desativada (INDUSTRIAL_ORDERS_ENABLED=false).'
@@ -234,8 +236,18 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
     throw new BadRequestError('season_year deve ser um ano inteiro válido.')
   }
   if (OPERATIONS.indexOf(operation) < 0) {
+    throw new BadRequestError('Operação industrial inválida: use FABRICATION ou REVISION.')
+  }
+  // E3-B2-A: a fabricação emergencial NUNCA é encaminhada à fila industrial
+  // convencional nem autorizada financeiramente por esta rota — toda
+  // solicitação emergencial usa a rota transacional própria
+  // (/backend/v1/engineering/industrial-orders/emergency), que debita, registra
+  // o recibo FIN# e entrega a unidade física na MESMA transação.
+  if (operation === 'EMERGENCY_FABRICATION') {
     throw new BadRequestError(
-      'Operação industrial inválida: use FABRICATION, REVISION ou EMERGENCY_FABRICATION.',
+      'A fabricação emergencial não usa a fila industrial convencional: use a rota ' +
+        'própria /backend/v1/engineering/industrial-orders/emergency (entrega física ' +
+        'imediata na autorização).',
     )
   }
   if (FAMILIES.indexOf(componentType) < 0) {
@@ -271,13 +283,8 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 24) {
     throw new BadRequestError('Quantidade inválida: solicite de 1 a 24 unidades por ordem.')
   }
-  if (operation === 'REVISION' || operation === 'EMERGENCY_FABRICATION') {
-    quantity = 1 // revisão e emergencial são SEMPRE 1 unidade
-  }
-  if (operation === 'EMERGENCY_FABRICATION' && !requestGpId) {
-    throw new BadRequestError(
-      'Fabricação emergencial exige o identificador canônico do GP (request_gp_id).',
-    )
+  if (operation === 'REVISION') {
+    quantity = 1 // revisão é SEMPRE 1 unidade
   }
 
   let queuePriority = Math.floor(Number(body.queue_priority || 100))
@@ -361,13 +368,8 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
       }
     }
 
-    // ESPECIFICAÇÃO LIBERADA (quando informada; obrigatória na emergencial).
-    if (specificationId || operation === 'EMERGENCY_FABRICATION') {
-      if (!specificationId) {
-        throw new BadRequestError(
-          'Fabricação emergencial exige a especificação técnica previamente liberada.',
-        )
-      }
+    // ESPECIFICAÇÃO LIBERADA (quando informada).
+    if (specificationId) {
       const specs = txApp.findRecordsByFilter(
         'component_specifications',
         'career_id = {:cid} && specification_id = {:sid}',
@@ -394,23 +396,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
       }
     }
 
-    // EMERGENCIAL: 1 por equipe por GP (índice parcial da 0128 no banco).
-    if (operation === 'EMERGENCY_FABRICATION') {
-      const used = txApp.findRecordsByFilter(
-        'industrial_orders',
-        "career_id = {:cid} && team_id = {:tid} && season_year = {:sy} && operation = 'EMERGENCY_FABRICATION' && request_gp_id = {:gp} && state != 'CANCELADA'",
-        '',
-        1,
-        0,
-        { cid: careerId, tid: teamId, sy: seasonYear, gp: requestGpId },
-      )
-      if (used.length > 0) {
-        throw new BadRequestError(
-          'A equipe já utilizou sua fabricação emergencial neste GP (limite de 1 por GP).',
-        )
-      }
-    }
-
     // Custos e pontos — SEMPRE derivados no servidor (nunca do cliente).
     const fabCost = FAB_COSTS[componentType]
     let unitCost = 0
@@ -419,9 +404,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
       const wear = Math.min(1, Math.max(0, (100 - integrityPct) / 100))
       unitCost = Math.round(fabCost * (REVISION_COST_BASE_RATE + REVISION_COST_WEAR_RATE * wear))
       unitPoints = REV_POINTS[componentType]
-    } else if (operation === 'EMERGENCY_FABRICATION') {
-      unitCost = Math.round(fabCost * EMERGENCY_MULTIPLIER)
-      unitPoints = FAB_POINTS[componentType]
     } else {
       unitCost = fabCost
       unitPoints = FAB_POINTS[componentType]
@@ -841,6 +823,16 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
       const orderId = ord.get('id')
       const op = String(ord.get('operation') || '')
       const componentType = String(ord.get('component_type') || '')
+      // E3-B2-A (defesa em profundidade): ordem emergencial NUNCA é processada
+      // pela fila convencional — ela nasce CONCLUIDA com entrega física imediata
+      // na rota /emergency. O filtro da consulta já exclui (só NA_FILA/
+      // EM_EXECUCAO); este guard rejeita explicitamente qualquer desvio.
+      if (op === 'EMERGENCY_FABRICATION') {
+        throw new BadRequestError(
+          'Ordem emergencial não pode ser processada pelo ciclo produtivo convencional ' +
+            '(rota process-cycle): ela é CONCLUÍDA na própria rota /emergency.',
+        )
+      }
       if (FAMILIES.indexOf(componentType) < 0) {
         throw new BadRequestError(
           'Ordem industrial corrompida (família inválida): ' + componentType + '.',

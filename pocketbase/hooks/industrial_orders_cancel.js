@@ -283,7 +283,24 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/cancel', (c) => {
     //    transação (proteção contra concorrência cancelamento × produção).
     //    Ordens NA_FILA/EM_EXECUCAO sem NENHUM progresso ainda podem ser
     //    canceladas; qualquer progresso industrial bloqueia.
+    //    E3-B2-A (prova): a FABRICAÇÃO EMERGENCIAL nasce CONCLUIDA com
+    //    entrega física imediata na MESMA transação da autorização
+    //    (industrial_orders_emergency.js) — logo, o guard genérico abaixo
+    //    (estado fora de AGUARDANDO_AUTORIZACAO/NA_FILA/EM_EXECUCAO) já a
+    //    bloqueia. O guard específico a seguir apenas torna a mensagem
+    //    explícita para a modalidade: cancelamento/estorno voluntário de
+    //    emergencial CONCLUÍDA é proibido (a unidade já existe no estoque).
     // ---------------------------------------------------------------
+    if (
+      String(orderRef.get('operation') || '') === 'EMERGENCY_FABRICATION' &&
+      prevState === 'CONCLUIDA'
+    ) {
+      throw new BadRequestError(
+        'Fabricação emergencial CONCLUÍDA não pode ser cancelada nem estornada: a unidade foi ' +
+          'entregue imediatamente na autorização e já integra o estoque compartilhado. ' +
+          'Cancelamento/estorno voluntário é proibido nesta modalidade.',
+      )
+    }
     if (!['AGUARDANDO_AUTORIZACAO', 'NA_FILA', 'EM_EXECUCAO'].includes(prevState)) {
       throw new BadRequestError('Ordem industrial em estado não cancelável (' + prevState + ').')
     }

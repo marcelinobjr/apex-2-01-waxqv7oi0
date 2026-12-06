@@ -58,6 +58,15 @@
 // Observação de plataforma: a JSVM executa cada callback em pool separado —
 // todos os helpers e tabelas ficam DENTRO deste callback. APIs homologadas:
 // findRecordsByFilter/save/runInTransaction/new Record/NotFoundError etc.
+//
+// E3-B2-A (consolidação): TODO o bloco de janela operacional e de GP
+// operacional efetivo (temporada, evento corrente, homologação/parque
+// fechado) foi movido PARA DENTRO da runInTransaction — qualquer falha nesse
+// bloco reverte a transação inteira, e a releitura transacional do calendário
+// elimina a corrida "fechamento do GP × janela emergencial". As rotas
+// convencionais (create/authorize/process-cycle) REJEITAM
+// EMERGENCY_FABRICATION: toda solicitação emergencial usa a rota
+// /emergency exclusiva (ver industrial_orders.js / industrial_orders_authorize.js).
 
 routerAdd('POST', '/backend/v1/engineering/industrial-orders/emergency', (c) => {
   // --- tabelas canônicas (espelho EXATO de industrialPolicy.ts / economyComponentCosts.ts) ---
@@ -272,73 +281,8 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/emergency', (c) => 
     )
   }
 
-  // -----------------------------------------------------------------
-  // GP OPERACIONAL EFETIVO — derivado do ESTADO PERSISTIDO da carreira.
-  // O cliente não pode escolher GP anterior/futuro para contornar o
-  // limite: o request_gp_id tem de corresponder EXATAMENTE ao evento
-  // corrente (não COMPLETED) do calendário oficial persistido.
-  // Janela operacional: o evento corrente deve existir, ainda não ter
-  // sido encerrado (status != COMPLETED) e não ter homologação oficial
-  // de resultado (parque fechado). Sem dados válidos ⇒ BLOQUEAR.
-  // -----------------------------------------------------------------
-  const seasons = $app.findRecordsByFilter(
-    'seasons',
-    'career_id = {:cid} && year = {:sy}',
-    '',
-    1,
-    0,
-    { cid: careerId, sy: seasonYear },
-  )
-  if (seasons.length === 0) {
-    throw new NotFoundError(
-      'Temporada ' +
-        seasonYear +
-        ' não encontrada no calendário oficial desta carreira — fabricação emergencial bloqueada (sem janela operacional válida).',
-    )
-  }
-  const seasonId = String(seasons[0].get('id') || '')
-  const openEvents = $app.findRecordsByFilter(
-    'season_events',
-    "season_id = {:sid} && status != 'COMPLETED'",
-    'round',
-    1,
-    0,
-    { sid: seasonId },
-  )
-  if (openEvents.length === 0) {
-    throw new BadRequestError(
-      'Nenhum GP em janela operacional no calendário da temporada ' +
-        seasonYear +
-        ' — fabricação emergencial bloqueada (sem dados válidos de janela operacional).',
-    )
-  }
-  const currentEvent = openEvents[0]
-  const currentRound = Math.floor(Number(currentEvent.get('round') || 0))
-  const currentGpId = 'R' + currentRound
-  if (requestGpId.toUpperCase() !== currentGpId) {
-    throw new BadRequestError(
-      'GP informado (' +
-        requestGpId.toUpperCase() +
-        ') não é o GP operacional efetivo da carreira (' +
-        currentGpId +
-        ', derivado do estado persistido). O cliente não pode escolher GP anterior/futuro.',
-    )
-  }
-  if (String(currentEvent.get('status') || '') === 'COMPLETED') {
-    throw new BadRequestError(
-      'O GP ' + currentGpId + ' já foi encerrado oficialmente — janela emergencial fechada.',
-    )
-  }
-  const evResults = asObject(currentEvent.get('results'))
-  const evHomologated = asObject(evResults.homologatedResult)
-  if (Object.keys(evHomologated).length > 0) {
-    throw new BadRequestError(
-      'O GP ' +
-        currentGpId +
-        ' já registrou homologação oficial de resultado (parque fechado) — fabricação emergencial bloqueada nesta janela.',
-    )
-  }
-
+  // GP OPERACIONAL EFETIVO e JANELA OPERACIONAL são resolvidos DENTRO da
+  // transação (ver passo 2-e): qualquer falha reverte a transação inteira.
   const shortCareer = careerId.substring(0, 8)
   const shortTeam = teamId.substring(0, 6).toUpperCase()
   const cycleSegment =
@@ -449,8 +393,77 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/emergency', (c) => 
     //    2a) especificação técnica LIBERADA (do banco, do cliente só o id);
     //    2b) ausência de RESERVA ELEGÍVEL da família no estoque compartilhado;
     //    2c) limite emergencial 1/equipe/GP (índice parcial da 0128 + releitura);
-    //    2d) saldo (INV-05) e teto (INV-04) com reservas.
+    //    2d) saldo (INV-05) e teto (INV-04) com reservas;
+    //    2e) GP OPERACIONAL EFETIVO e JANELA OPERACIONAL — derivados do
+    //        ESTADO PERSISTIDO da carreira (temporada + evento corrente do
+    //        calendário oficial). O cliente não pode escolher GP
+    //        anterior/futuro para contornar o limite: o request_gp_id tem de
+    //        corresponder EXATAMENTE ao evento corrente (não COMPLETED).
+    //        Janela operacional: o evento corrente deve existir, ainda não
+    //        ter sido encerrado (status != COMPLETED) e não ter homologação
+    //        oficial de resultado (parque fechado). Sem dados válidos ⇒
+    //        BLOQUEAR (pt-BR). Tudo DENTRO da transação: qualquer falha
+    //        reverte a transação inteira e a releitura transacional elimina
+    //        a corrida "fechamento do GP × janela emergencial".
     // ---------------------------------------------------------------
+    const seasons = txApp.findRecordsByFilter(
+      'seasons',
+      'career_id = {:cid} && year = {:sy}',
+      '',
+      1,
+      0,
+      { cid: careerId, sy: seasonYear },
+    )
+    if (seasons.length === 0) {
+      throw new NotFoundError(
+        'Temporada ' +
+          seasonYear +
+          ' não encontrada no calendário oficial desta carreira — fabricação emergencial bloqueada (sem janela operacional válida).',
+      )
+    }
+    const seasonId = String(seasons[0].get('id') || '')
+    const openEvents = txApp.findRecordsByFilter(
+      'season_events',
+      "season_id = {:sid} && status != 'COMPLETED'",
+      'round',
+      1,
+      0,
+      { sid: seasonId },
+    )
+    if (openEvents.length === 0) {
+      throw new BadRequestError(
+        'Nenhum GP em janela operacional no calendário da temporada ' +
+          seasonYear +
+          ' — fabricação emergencial bloqueada (sem dados válidos de janela operacional).',
+      )
+    }
+    const currentEvent = openEvents[0]
+    const currentRound = Math.floor(Number(currentEvent.get('round') || 0))
+    const currentGpId = 'R' + currentRound
+    if (requestGpId.toUpperCase() !== currentGpId) {
+      throw new BadRequestError(
+        'GP informado (' +
+          requestGpId.toUpperCase() +
+          ') não é o GP operacional efetivo da carreira (' +
+          currentGpId +
+          ', derivado do estado persistido). O cliente não pode escolher GP anterior/futuro.',
+      )
+    }
+    if (String(currentEvent.get('status') || '') === 'COMPLETED') {
+      throw new BadRequestError(
+        'O GP ' + currentGpId + ' já foi encerrado oficialmente — janela emergencial fechada.',
+      )
+    }
+    const evResults = asObject(currentEvent.get('results'))
+    const evHomologated = asObject(evResults.homologatedResult)
+    if (Object.keys(evHomologated).length > 0) {
+      throw new BadRequestError(
+        'O GP ' +
+          currentGpId +
+          ' já registrou homologação oficial de resultado (parque fechado) — fabricação emergencial bloqueada nesta janela.',
+      )
+    }
+
     const specs = txApp.findRecordsByFilter(
       'component_specifications',
       'career_id = {:cid} && specification_id = {:sid}',
