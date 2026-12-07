@@ -347,6 +347,16 @@ export interface IndustrialQueueOrder {
   recoverability?: UnitRecoverability
   /** Custo da revisão (revisão) — pré-calculado pelo chamador, se desejar. */
   revisionCost?: number
+  /**
+   * E1-06 / PROGRESS-PARTIAL-01 (07/12/2026) — PONTOS JÁ CONSUMIDOS na unidade
+   * em progresso (0 ≤ parcial < pontos da unidade). Preenchido por
+   * `processIndustrialQueueOverCycles` ao devolver a ordem para o ciclo
+   * seguinte. Sem ele, o progresso parcial era PERDIDO: a ordem voltava com a
+   * quantidade original e os mesmos 6 pontos eram reaplicados a cada ciclo,
+   * de modo que uma peça de 6 pontos com capacidade 4 gastava 4 em cada ciclo
+   * e NUNCA concluía.
+   */
+  partialPoints?: number
 }
 
 export interface IndustrialQueueResultOrder {
@@ -433,8 +443,14 @@ export function processIndustrialQueue(params: {
         : getFabricationPoints(order.componentType)
     const unitIds = buildOrderUnitIds(order)
     const requestedPoints = unitPoints * quantity
-    const consumed = Math.min(requestedPoints, Math.max(0, remaining))
-    remaining -= consumed
+    // E1-06 — progresso parcial herdado do ciclo anterior. É consumo JÁ
+    // contabilizado: soma-se ao que este ciclo aplicar e ambos são reportados,
+    // para que o acumulado da ordem reflita o total real. `carry` nunca
+    // alcança `unitPoints` (uma unidade completa não fica "em progresso").
+    const carry = Math.min(Math.max(0, Math.floor(order.partialPoints ?? 0)), unitPoints - 1)
+    const applied = Math.min(requestedPoints - carry, Math.max(0, remaining))
+    remaining -= applied
+    const consumed = carry + applied
 
     const fullyCompletedUnits = Math.floor(consumed / unitPoints)
     const hasPartialUnit = consumed % unitPoints > 0
@@ -530,14 +546,42 @@ export function processIndustrialQueueOverCycles(params: {
         next.push(order)
         continue
       }
+      // E1-06 / PROGRESS-PARTIAL-01 (07/12/2026) — PRESERVAR O PROGRESSO PARCIAL.
+      //
+      // DEFEITO CORRIGIDO: antes a ordem voltava só com a quantidade de unidades
+      // restantes, e os pontos parciais já gastos na unidade em andamento eram
+      // DESCARTADOS. Uma transmissão de 6 pontos com capacidade 4 consumia 4 no
+      // ciclo 1 e outros 4 no ciclo 2 (recontando do zero), ficando sempre com
+      // 2 pendentes: NUNCA concluía e o teto de capacidade era cobrado duas vezes
+      // pela mesma unidade.
+      //
+      // Agora o progresso é levado em `partialPoints`. A unidade parcial conta
+      // como a próxima a ser concluída, então a quantidade restante inclui essa
+      // unidade: quantity - completedUnits (e não - inProgress).
       const remainingQty = order.quantity - r.completedUnits
       if (remainingQty > 0) {
-        next.push({ ...order, quantity: remainingQty })
+        const partial = r.pendingPoints > 0 ? r.consumedPoints % unitPointsFor(order) : 0
+        next.push({
+          ...order,
+          quantity: remainingQty,
+          partialPoints: partial,
+        })
       }
     }
     working = next
   }
   return results
+}
+
+/**
+ * Pontos por unidade de uma ordem — mesma regra de `processIndustrialQueue`
+ * (revisão usa getRevisionPoints; fabricação usa getFabricationPoints).
+ * Existe para que o encadeamento de ciclos não duplique a regra.
+ */
+function unitPointsFor(order: IndustrialQueueOrder): number {
+  return order.kind === 'REVISION'
+    ? getRevisionPoints(order.componentType)
+    : getFabricationPoints(order.componentType)
 }
 
 // ---------------------------------------------------------------------------

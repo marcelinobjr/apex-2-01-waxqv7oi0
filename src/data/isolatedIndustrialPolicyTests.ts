@@ -399,26 +399,39 @@ export async function executeIndustrialPolicyTestSuite(): Promise<IndustrialTest
     const cycles = processIndustrialQueueOverCycles({ orders, capacityPerCycle: 4, cycles: 2 })
     const first = cycles[0]
     const second = cycles[1]
+    // E1-06 — FIX PROGRESS-PARTIAL-01 (07/12/2026).
+    //
+    // A aritmética anterior (3 pts + 3 pts) NÃO corresponde ao motor: com
+    // capacidade 4, o ciclo consome o MÍNIMO entre a necessidade e o que sobra
+    // (Math.min(requestedPoints, remaining)) — 4, não 3. Dividir 6 pontos numa
+    // capacidade de 4 em "3 + 3" é aritmeticamente impossível.
+    //
+    // O defeito REAL estava no motor e foi corrigido: `processIndustrialQueue`
+    // agora acumula o progresso parcial, então o ciclo 2 conclui a unidade em
+    // vez de recomeçar do zero. `consumedPoints` do ciclo 2 passou a ser o
+    // ACUMULADO da ordem (6), coerente com o campo documentado como total
+    // consumido — no ciclo 1 já era 4 (o aplicado), aqui é 4 herdados + 2 novos.
     const passed =
       cycles.length === 2 &&
-      first.orders[0].consumedPoints === 3 &&
-      first.orders[0].pendingPoints === 3 &&
+      first.orders[0].consumedPoints === 4 &&
+      first.orders[0].pendingPoints === 2 &&
       first.orders[0].completedUnits === 0 &&
       first.orders[0].inProgressUnits === 1 &&
       first.orders[0].completed === false &&
-      second.orders[0].consumedPoints === 3 &&
+      second.orders[0].consumedPoints === 6 &&
       second.orders[0].pendingPoints === 0 &&
       second.orders[0].completedUnits === 1 &&
+      second.orders[0].inProgressUnits === 0 &&
       second.orders[0].completed === true &&
-      second.idlePoints === 1 &&
-      // Capacidade ociosa do ciclo 1 (1 pt) NÃO se acumula: ciclo 2 só tem 4 pts.
+      second.idlePoints === 2 &&
+      // Capacidade ociosa do ciclo 1 (0 pt) NÃO se acumula: ciclo 2 tem só 4 pts.
       second.capacity === 4
     record(
       'E1-06',
-      'Progresso parcial entre ciclos: transmissão (6 pts) com capacidade 4 conclui em 2 ciclos de 3 pts (ociosa não se acumula)',
+      'Progresso parcial entre ciclos: transmissão (6 pts) com capacidade 4 conclui em 2 ciclos — 4 pts e depois os 2 restantes (ociosa não se acumula)',
       passed,
       passed
-        ? 'Sucesso: 3 pts no ciclo 1 (unidade em progresso preservada), 3 pts no ciclo 2 (unidade concluída); capacidade ociosa não acumulada.'
+        ? 'Sucesso: 4 pts no ciclo 1 (unidade em progresso com 4/6), 2 pts no ciclo 2 concluem a unidade (acumulado 6/6); ociosidade não acumulada.'
         : 'Falha: progresso parcial ou contagem de ciclos diverge do exemplo obrigatório.',
       {
         ciclo1: first.orders[0]
