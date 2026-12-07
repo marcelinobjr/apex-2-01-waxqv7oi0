@@ -20,6 +20,7 @@ import { RdFabricationCancelDialog } from '@/components/team/industrial/RdFabric
 import { RdFabricationOrderDetailsDialog } from '@/components/team/industrial/RdFabricationOrderDetailsDialog'
 import { RdEmergencyFabricationConfirmDialog } from '@/components/team/industrial/RdEmergencyFabricationConfirmDialog'
 import type { RdEmergencySelection } from '@/components/team/industrial/RdNewFabricationPanel'
+import { deriveEmergencyGpId, pickCurrentEvent } from '@/services/emergencyFabricationContext'
 import {
   authorizeActionLabel,
   cancelAuthorizedKicker,
@@ -44,6 +45,7 @@ import {
   createIndustrialOrderViaServer,
   getIndustrialOrderByIdempotencyKey,
   listIndustrialOrders,
+  requestEmergencyFabrication,
 } from '@/services/industrialPersistence'
 import type { RdFabricationRequestDraft } from '@/components/team/industrial/RdNewFabricationPanel'
 import { buildIndustrialOrderKey } from '@/services/industrialStates'
@@ -166,7 +168,7 @@ const INCONCLUSIVE_SERVER_MESSAGE =
   'incompatível permanece bloqueada até a confirmação do servidor.'
 
 /** Operação em curso — criar, autorizar e cancelar nunca simultâneos. */
-export type BusyAction = 'create' | 'authorize' | 'cancel' | null
+export type BusyAction = 'create' | 'authorize' | 'cancel' | 'emergency' | null
 
 /* ============================== COMPONENTE ============================== */
 
@@ -197,6 +199,10 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
   // E4.3B.2a — seleção da fabricação emergencial para o diálogo de revisão.
   // Estado apenas VISUAL: nenhuma chamada operacional nesta etapa.
   const [emergencySelection, setEmergencySelection] = useState<RdEmergencySelection | null>(null)
+  /** GP corrente derivado do calendário (R<n>) — exigido pelo servidor. */
+  const [emergencyGpId, setEmergencyGpId] = useState<string | null>(null)
+  /** Resultado da confirmação enviado ao diálogo (sucesso ou recusa). */
+  const [emergencyFeedback, setEmergencyFeedback] = useState<string | null>(null)
 
   // Filtros de exibição (E4.1B) — afetam apenas a apresentação.
   const [stateFilter, setStateFilter] = useState<'ALL' | IndustrialOrderState>('ALL')
@@ -228,6 +234,30 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
           return
         }
         setCareerState(state)
+
+        // E4.3B.2b — GP corrente para o request_gp_id. O servidor deriva o GP
+        // efetivo do evento corrente (status != COMPLETED) e RECUSA qualquer
+        // outro; aqui só reproduzimos a mesma leitura para o cliente pedir o
+        // certo. Se nada for derivável, o id fica nulo e a ação não habilita.
+        try {
+          const pbMod = await import('@/lib/pocketbase/client')
+          const events = await pbMod.default.collection('season_events').getFullList({
+            filter: `career_id = "${careerId}"`,
+            sort: 'round',
+          })
+          const corrente = pickCurrentEvent({
+            events: events as unknown as Array<{
+              round: number
+              status: string
+              results?: unknown
+            }>,
+            currentRound: null,
+          })
+          setEmergencyGpId(deriveEmergencyGpId(corrente))
+        } catch {
+          setEmergencyGpId(null)
+        }
+
         // Fila completa do escopo (ativas + concluídas/canceladas para
         // detalhes/histórico) — consulta de leitura isolada por dono.
         const rows = await listIndustrialOrders({
@@ -396,6 +426,90 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
     },
     [careerId, gateDisabled, busyAction, teamId, seasonYear, revalidateAfterOperation],
   )
+
+  /* -------------- E4.3B.2b — fabricação emergencial -------------- */
+
+  /**
+   * Confirma a fabricação emergencial pelo endpoint canônico.
+   *
+   * REGRAS DO CONTRATO REAL (industrial_orders_emergency.js):
+   * - SUCESSO é `ok === true`. O servidor responde HTTP 200 também quando
+   *   recusa (gate desativado, limite do GP já usado, reserva elegível…),
+   *   portanto 200 NÃO é sucesso.
+   * - `idempotent: true` = a MESMA solicitação já havia sido processada e os
+   *   originais foram devolvidos: não é erro nem segundo débito.
+   * - Recusa traz `reason` em pt-BR; `message` só existe no sucesso.
+   *
+   * Nenhum efeito financeiro ou de estoque aqui: débito, recibo, unidade
+   * física e consumo do limite acontecem DENTRO da transação do servidor.
+   */
+  const confirmEmergency = useCallback(async () => {
+    if (gateDisabled || busyAction || !emergencySelection || !teamId || !seasonYear) return
+    if (!emergencyGpId) {
+      setFlowError('GP corrente não identificado no calendário — fabricação emergencial bloqueada.')
+      return
+    }
+
+    setBusyAction('emergency')
+    setFlowError(null)
+    setEmergencyFeedback(null)
+    setInconclusive(false)
+    try {
+      const result = await requestEmergencyFabrication({
+        careerId,
+        teamId,
+        seasonYear,
+        componentType: emergencySelection.family,
+        specificationId: emergencySelection.specId,
+        requestGpId: emergencyGpId,
+      })
+
+      if (result.ok === true) {
+        const serial = result.unit?.physicalSerial ?? ''
+        setEmergencyFeedback(
+          result.idempotent
+            ? `Operação já havia sido processada — recibo e unidade originais preservados${
+                serial ? ` (${serial})` : ''
+              }. Nenhum segundo débito.`
+            : `Fabricação emergencial confirmada e entregue${
+                serial ? ` — unidade ${serial}` : ''
+              }. Débito, recibo, estoque e limite foram aplicados pelo servidor.`,
+        )
+        await load(true)
+      } else {
+        setEmergencyFeedback(null)
+        setFlowError(
+          result.reason ||
+            (result.disabled
+              ? 'A fabricação emergencial está desativada nesta temporada.'
+              : 'O servidor recusou a fabricação emergencial.'),
+        )
+        await load(true)
+      }
+    } catch (_error) {
+      // Resultado DESCONHECIDO (timeout/rede). Não afirmamos sucesso nem
+      // recusa: o estado persistido decide. A recarga mostra a ordem se ela
+      // tiver sido gravada — a chave canônica do servidor impede 2º débito.
+      setInconclusive(true)
+      setFlowError(
+        'Não foi possível confirmar o resultado da operação. O servidor é a ' +
+          'autoridade: recarregue a fila antes de nova tentativa — se a ordem foi ' +
+          'registrada, ela aparecerá como concluída e não haverá segundo débito.',
+      )
+      await load(true)
+    } finally {
+      setBusyAction(null)
+    }
+  }, [
+    careerId,
+    teamId,
+    seasonYear,
+    emergencyGpId,
+    emergencySelection,
+    gateDisabled,
+    busyAction,
+    load,
+  ])
 
   /* --------------------------- derivados --------------------------- */
 
@@ -675,12 +789,16 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
           queue={orders.length > 0 ? orders : null}
           window={null}
           parcFerme={false}
-          submitting={false}
-          errorMessage={flowError}
-          onConfirm={() => {
-            // E4.3B.2a: acionamento operacional DESABILITADO (E4.3B.2b).
+          submitting={busyAction === 'emergency'}
+          errorMessage={emergencyFeedback ?? flowError}
+          canConfirm={Boolean(!gateDisabled && emergencyGpId)}
+          onConfirm={() => void confirmEmergency()}
+          onCancel={() => {
+            if (busyAction === 'emergency') return
+            setEmergencySelection(null)
+            setEmergencyFeedback(null)
+            setFlowError(null)
           }}
-          onCancel={() => setEmergencySelection(null)}
         />
       )}
     </div>

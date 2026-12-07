@@ -24,19 +24,17 @@ import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
 import { calculateEffectiveAvailableCash } from '@/services/rookieQuotaDebtLiquidationService'
 
 /**
- * APEX 2.01 — E4.3B.2a — DIÁLOGO DE CONFIRMAÇÃO DA FABRICAÇÃO EMERGENCIAL.
+ * APEX 2.01 — E4.3B.2b — DIÁLOGO DE CONFIRMAÇÃO DA FABRICAÇÃO EMERGENCIAL.
  *
  * Padrão visual da E4.3B.1, com identidade ÂMBAR para a modalidade emergencial.
  *
- * REGRA CENTRAL DESTA CORREÇÃO (E4.3B.2a):
- * nenhum valor é afirmado sem evidência. Na rodada anterior o diálogo chamava
- * planEmergencyFabrication com o contexto CHUMBADO
- * (emergencyAlreadyUsedThisGp:false, hasEligibleReserve:false,
- * specificationReleased:true, operationalWindowOpen:true), ou seja, exibia
- * custo e elegibilidade sobre um estado que ninguém tinha consultado. Agora o
- * contexto vem de resolveEmergencyAvailability, que só marca uma condição como
- * atendida quando há evidência REAL; sem evidência o custo é apresentado como
- * referência ("a verificar"), não como condição garantida.
+ * REGRA CENTRAL: nenhum valor é afirmado sem evidência. A E4.3B.1 e a rodada
+ * anterior alimentavam planEmergencyFabrication com contexto CHUMBADO
+ * (emergencyAlreadyUsedThisGp:false, operationalWindowOpen:true, ...), isto é,
+ * exibiam custo e elegibilidade sobre um estado que ninguém tinha consultado.
+ * Agora o contexto vem de resolveEmergencyAvailability, que só marca uma
+ * condição como atendida quando há evidência REAL; sem evidência o custo é
+ * apresentado como referência ("a verificar").
  *
  * O ACRÉSCIMO é DERIVADO do motor canônico:
  *   convencional = getUnitFabricationCost(family)   ← fonte única do valor cheio
@@ -46,8 +44,10 @@ import { calculateEffectiveAvailableCash } from '@/services/rookieQuotaDebtLiqui
  * Este era exatamente o defeito do TS2339: o arquivo lia plan.emergencySurcharge,
  * propriedade que NÃO existe na união EmergencyFabricationDecision.
  *
- * O botão de confirmação permanece DESABILITADO nesta microetapa: o
- * acionamento operacional é a E4.3B.2b. Nenhuma chamada ao endpoint aqui.
+ * E4.3B.2b: o botão de confirmação é habilitado pela tela-mãe via `canConfirm`,
+ * que só passa true com os feature gates abertos E o GP corrente identificado.
+ * Durante o processamento (`submitting`) ele trava, impedindo clique duplicado
+ * — proteção COMPLEMENTAR, nunca substituta da idempotência do servidor.
  *
  * Saldo: calculateEffectiveAvailableCash é chamada SEM política de proteção de
  * caixa porque o projeto não possui uma canônica em produção (o
@@ -77,7 +77,11 @@ export interface RdEmergencyFabricationConfirmDialogProps {
   parcFerme: boolean
   submitting: boolean
   errorMessage: string | null
-  /** Só habilita a confirmação quando a tela-mãe comprova os gates abertos (padrão: bloqueado). */
+  /**
+   * E4.3B.2b — habilita a confirmação operacional. A tela-mãe só passa true
+   * quando os feature gates estão abertos E o GP corrente foi identificado.
+   * Padrão false: o componente nunca habilita por conta própria.
+   */
   canConfirm?: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -174,9 +178,9 @@ export function RdEmergencyFabricationConfirmDialog({
             Fabricação emergencial
           </DialogTitle>
           <DialogDescription>
-            Revisão final antes da confirmação. Esta microetapa é apenas visual: o acionamento
-            operacional será habilitado na E4.3B.2b, e a autoridade sobre custo, limite e janela é
-            sempre do servidor.
+            Revisão final antes da confirmação. A confirmação envia a solicitação ao endpoint
+            canônico do servidor, que decide custo, limite, janela e aplica débito, recibo, entrega
+            e teto DENTRO de uma única transação.
           </DialogDescription>
         </DialogHeader>
 
@@ -292,9 +296,9 @@ export function RdEmergencyFabricationConfirmDialog({
             Cancelar
           </Button>
           {/*
-            E4.3B.2a: botão PERMANENTEMENTE desabilitado. O acionamento
-            operacional (requestEmergencyFabrication) é a E4.3B.2b e não pode
-            ocorrer nesta etapa.
+            E4.3B.2b: habilita somente quando a tela-mãe comprova gates abertos
+            e GP corrente identificado. Durante o processamento fica travado,
+            impedindo clique duplicado (complementar à idempotência do servidor).
           */}
           <Button
             type="button"
@@ -312,7 +316,9 @@ export function RdEmergencyFabricationConfirmDialog({
           </Button>
         </DialogFooter>
         <p id="apx2rd-emg-dialog-gate" className="apx2rd-emg__command-hint">
-          A confirmação operacional será habilitada na E4.3B.2b.
+          {canConfirm
+            ? 'A confirmação envia a solicitação ao servidor, que decide custo, limite e janela.'
+            : 'Acionamento bloqueado: a Engenharia V2 está desativada ou o GP corrente não foi identificado.'}
         </p>
       </DialogContent>
     </Dialog>
