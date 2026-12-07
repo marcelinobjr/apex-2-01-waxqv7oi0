@@ -460,7 +460,6 @@ export function RdNewFabricationPanel({
         {mode === 'emergency' && (
           <RdEmergencyFabricationSummary
             family={family}
-            specId={specId}
             selectedSpec={selectedSpec}
             specsLoading={specsLoading}
             specsUnavailable={gateDisabled || !scopeReady}
