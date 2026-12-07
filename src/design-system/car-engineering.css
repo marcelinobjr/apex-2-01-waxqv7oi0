@@ -1747,3 +1747,840 @@
 .apx2rd-fab-confirm__btn-confirm:hover:not(:disabled) {
   background: hsl(var(--ds-primary) / 0.85);
 }
+
+/* ==========================================================================
+   E4.2B-R2 — ACABAMENTO FINAL (apêndice)
+   Classes complementares dos diálogos de AUTORIZAÇÃO (RdFabricationAuthorizeDialog),
+   CANCELAMENTO (RdFabricationCancelDialog) e DETALHES (RdFabricationOrderDetailsDialog),
+   além das estruturais da fila usadas por RdFabricationPanel (badges, métricas,
+   cabeçalhos de cartão e botões por estado) que não existiam no CSS até aqui.
+   Identidade Engenharia V2: fundo escuro premium (--ds-surface-raised),
+   títulos técnicos em amarelo (--ds-accent), ações primárias em ciano
+   (--ds-primary), valores financeiros em destaque, alertas em âmbar e
+   cancelamentos com tratamento de perigo (--ds-danger). Apêndice — nenhuma
+   regra existente foi alterada.
+   ========================================================================== */
+
+/* ---------- Botões de ação da fila (por estado da ordem) ---------- */
+.apx2rd-fab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2, 8px);
+  margin-top: var(--ds-space-3, 12px);
+}
+
+.apx2rd-fab-actions__btn {
+  border: 1px solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius-sm, 6px);
+  background: hsl(var(--ds-surface-raised) / 0.6);
+  color: hsl(var(--ds-text));
+  font-size: var(--ds-text-xs, 12px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    background 120ms ease;
+}
+
+.apx2rd-fab-actions__btn:hover:not(:disabled) {
+  border-color: hsl(var(--ds-border-strong));
+  background: hsl(var(--ds-surface-raised));
+}
+
+.apx2rd-fab-actions__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Autorizar: ação primária de aprovação — ciano (confirmações em ciano) */
+.apx2rd-fab-actions__btn--authorize {
+  border-color: hsl(var(--ds-primary) / 0.55);
+  color: hsl(var(--ds-primary));
+}
+
+.apx2rd-fab-actions__btn--authorize:hover:not(:disabled) {
+  border-color: hsl(var(--ds-primary));
+  background: hsl(var(--ds-primary) / 0.14);
+}
+
+/* Cancelar: ação destrutiva — perigo */
+.apx2rd-fab-actions__btn--cancel {
+  border-color: hsl(var(--ds-danger) / 0.55);
+  color: hsl(var(--ds-danger-text));
+}
+
+.apx2rd-fab-actions__btn--cancel:hover:not(:disabled) {
+  border-color: hsl(var(--ds-danger));
+  background: hsl(var(--ds-error-bg));
+}
+
+/* Detalhes: ação neutra */
+.apx2rd-fab-actions__btn--cancel-request {
+  border-color: hsl(var(--ds-border));
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab-actions__btn--details {
+  color: hsl(var(--ds-text-muted));
+}
+
+/* ---------- Badges de estado / financeiros da fila ---------- */
+.apx2rd-fab__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid hsl(var(--ds-border));
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: var(--ds-text-eyebrow, 10px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+  white-space: nowrap;
+}
+
+.apx2rd-fab__badge--warn {
+  border-color: hsl(var(--ds-warning-border));
+  background: hsl(var(--ds-warning-bg));
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rd-fab__badge--accent {
+  border-color: hsl(var(--ds-accent) / 0.4);
+  background: hsl(var(--ds-accent) / 0.08);
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rd-fab__badge--info {
+  border-color: hsl(var(--ds-info-border));
+  background: hsl(var(--ds-info-bg));
+  color: hsl(var(--ds-info));
+}
+
+.apx2rd-fab__badge--positive {
+  border-color: hsl(var(--ds-success-border));
+  background: hsl(var(--ds-success-bg));
+  color: hsl(var(--ds-success));
+}
+
+.apx2rd-fab__badge--danger {
+  border-color: hsl(var(--ds-error-border));
+  background: hsl(var(--ds-error-bg));
+  color: hsl(var(--ds-danger-text));
+}
+
+/* ---------- Cartão de ordem da fila ---------- */
+.apx2rd-fab__card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-space-2, 8px);
+  flex-wrap: wrap;
+}
+
+.apx2rd-fab__card-family {
+  margin: 0;
+  color: hsl(var(--ds-accent));
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.apx2rd-fab__card-sub {
+  margin: 0;
+  color: hsl(var(--ds-text-muted));
+  font-size: 0.75rem;
+}
+
+.apx2rd-fab__card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2, 8px);
+}
+
+.apx2rd-fab__card-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2, 8px) var(--ds-space-4, 16px);
+  margin: 0;
+}
+
+.apx2rd-fab__card-metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.apx2rd-fab__card-metrics dt {
+  color: hsl(var(--ds-text-muted));
+  font-size: var(--ds-text-eyebrow, 10px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.apx2rd-fab__card-metrics dd {
+  margin: 0;
+  color: hsl(var(--ds-text));
+  font-size: var(--ds-text-sm, 13px);
+  font-weight: 600;
+}
+
+/* ---------- Indicadores (MetricCard do painel) e estruturais ---------- */
+.apx2rd-fab__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.apx2rd-fab__metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  flex: 1 1 140px;
+  border: 1px solid hsl(var(--ds-border) / 0.6);
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-surface-raised) / 0.6);
+  padding: 0.625rem 0.75rem;
+}
+
+.apx2rd-fab__metric-value {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+  font-variant-numeric: tabular-nums;
+}
+
+.apx2rd-fab__metric-label {
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab__metric--accent .apx2rd-fab__metric-value {
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rd-fab__metric--info .apx2rd-fab__metric-value {
+  color: hsl(var(--ds-info));
+}
+
+.apx2rd-fab__metric--warn .apx2rd-fab__metric-value {
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rd-fab__metric--positive .apx2rd-fab__metric-value {
+  color: hsl(var(--ds-success));
+}
+
+.apx2rd-fab__metric--danger .apx2rd-fab__metric-value {
+  color: hsl(var(--ds-danger-text));
+}
+
+/* Aviso de gate desativado (âmbar) */
+.apx2rd-fab__gate {
+  border: 1px solid hsl(var(--ds-warning-border));
+  background: hsl(var(--ds-warning-bg));
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  color: hsl(var(--ds-accent));
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* Erro de fluxo (perigo) */
+.apx2rd-fab__flow-error {
+  margin: 0;
+  border: 1px solid hsl(var(--ds-danger) / 0.5);
+  background: hsl(var(--ds-danger) / 0.1);
+  border-radius: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  color: hsl(var(--ds-danger-text));
+  font-size: 0.8125rem;
+}
+
+/* Filtros da fila (label + controle) */
+.apx2rd-fab__filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: hsl(var(--ds-text-muted));
+  font-size: 0.75rem;
+}
+
+.apx2rd-fab__empty {
+  margin: 0;
+  padding: 1rem 0.75rem;
+  color: hsl(var(--ds-text-muted));
+  font-size: 0.8125rem;
+}
+
+.apx2rd-fab__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.apx2rd-fab__card-reason {
+  margin: 0;
+  border-left: 2px solid hsl(var(--ds-warning-border));
+  background: hsl(var(--ds-warning-bg) / 0.5);
+  border-radius: 0 var(--ds-radius-sm, 6px) var(--ds-radius-sm, 6px) 0;
+  padding: 6px 10px;
+  color: hsl(var(--ds-accent));
+  font-size: var(--ds-text-xs, 12px);
+}
+
+/* ---------- Títulos estruturais do painel de fila ---------- */
+.apx2rd-fab__queue-title {
+  color: hsl(var(--ds-accent));
+  font-size: var(--ds-text-sm, 13px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ---------- Diálogo de AUTORIZAÇÃO (apx2rd-fab-auth*) ----------
+   Mesmo padrão do apx2rd-fab-confirm: as classes sobrepõem o DialogContent /
+   Button do shadcn para a identidade da Engenharia V2 (título amarelo,
+   confirmação em ciano, valores financeiros em destaque). */
+.apx2rd-fab-auth {
+  background: hsl(var(--ds-surface-raised));
+  border: 1px solid hsl(var(--ds-border));
+  color: hsl(var(--ds-text));
+}
+
+.apx2rd-fab-auth__head {
+  gap: 0.25rem;
+}
+
+.apx2rd-fab-auth__kicker {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab-auth__title {
+  color: hsl(var(--ds-accent));
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.apx2rd-fab-auth__sub {
+  color: hsl(var(--ds-text-muted));
+  font-size: 0.8125rem;
+}
+
+.apx2rd-fab-auth__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.apx2rd-fab-auth__media {
+  overflow: hidden;
+  border: 1px solid hsl(var(--ds-border) / 0.6);
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-bg) / 0.6);
+  aspect-ratio: 16 / 9;
+}
+
+.apx2rd-fab-auth__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.apx2rd-fab-auth__summary {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
+}
+
+.apx2rd-fab-auth__summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.apx2rd-fab-auth__summary dt {
+  font-size: 0.6875rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab-auth__summary dd {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: hsl(var(--ds-text));
+  font-variant-numeric: tabular-nums;
+}
+
+/* Valor financeiro do resumo em destaque (custo/saldo) */
+.apx2rd-fab-auth__summary > div:nth-child(4) dd,
+.apx2rd-fab-auth__summary > div:nth-child(5) dd,
+.apx2rd-fab-auth__summary > div:nth-child(7) dd {
+  color: hsl(var(--ds-primary));
+}
+
+.apx2rd-fab-auth__summary--full {
+  grid-column: 1 / -1;
+}
+
+.apx2rd-fab-auth__phrase {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid hsl(var(--ds-accent) / 0.4);
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-accent) / 0.08);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: hsl(var(--ds-text));
+}
+
+.apx2rd-fab-auth__phrase svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rd-fab-auth__error {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid hsl(var(--ds-danger) / 0.5);
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-danger) / 0.1);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: hsl(var(--ds-danger-text));
+}
+
+.apx2rd-fab-auth__error svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}
+
+.apx2rd-fab-auth__footer {
+  gap: 0.5rem;
+}
+
+.apx2rd-fab-auth__btn-back {
+  border-color: hsl(var(--ds-border));
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab-auth__btn-confirm {
+  background: hsl(var(--ds-primary));
+  color: hsl(var(--ds-primary-foreground, 0 0% 100%));
+  font-weight: 600;
+}
+
+.apx2rd-fab-auth__btn-confirm:hover:not(:disabled) {
+  background: hsl(var(--ds-primary) / 0.85);
+}
+
+/* ---------- Diálogo de CANCELAMENTO (apx2rd-fab-cancel*) ----------
+   Mesmo padrão dos demais diálogos; a ação destrutiva usa o tratamento de
+   perigo (--ds-danger) e os valores de estorno ficam em destaque. */
+.apx2rd-fab-cancel {
+  background: hsl(var(--ds-surface-raised));
+  border: 1px solid hsl(var(--ds-border));
+  color: hsl(var(--ds-text));
+}
+
+.apx2rd-fab-cancel__head {
+  gap: 0.25rem;
+}
+
+.apx2rd-fab-cancel__kicker {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab-cancel__title {
+  color: hsl(var(--ds-accent));
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.apx2rd-fab-cancel__sub {
+  color: hsl(var(--ds-text-muted));
+  font-size: 0.8125rem;
+}
+
+.apx2rd-fab-cancel__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.apx2rd-fab-cancel__summary {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
+}
+
+.apx2rd-fab-cancel__summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.apx2rd-fab-cancel__summary dt {
+  font-size: 0.6875rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab-cancel__summary dd {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: hsl(var(--ds-text));
+  font-variant-numeric: tabular-nums;
+}
+
+/* Valores de estorno/valor pago em destaque */
+.apx2rd-fab-cancel__summary > div:nth-child(4) dd,
+.apx2rd-fab-cancel__summary > div:nth-child(5) dd {
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rd-fab-cancel__phrase {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid hsl(var(--ds-accent) / 0.4);
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-accent) / 0.08);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: hsl(var(--ds-text));
+}
+
+.apx2rd-fab-cancel__phrase svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rd-fab-cancel__error {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid hsl(var(--ds-danger) / 0.5);
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-danger) / 0.1);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: hsl(var(--ds-danger-text));
+}
+
+.apx2rd-fab-cancel__error svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}
+
+.apx2rd-fab-cancel__footer {
+  gap: 0.5rem;
+}
+
+.apx2rd-fab-cancel__btn-back {
+  border-color: hsl(var(--ds-border));
+  color: hsl(var(--ds-text-muted));
+}
+
+/* Ação destrutiva: confirmação de cancelamento em perigo */
+.apx2rd-fab-cancel__btn-confirm {
+  background: hsl(var(--ds-danger));
+  border-color: hsl(var(--ds-danger));
+  color: hsl(0 0% 100%);
+  font-weight: 600;
+}
+
+.apx2rd-fab-cancel__btn-confirm:hover:not(:disabled) {
+  background: hsl(var(--ds-danger-hover));
+  border-color: hsl(var(--ds-danger-hover));
+}
+
+/* ---------- Diálogo de DETALHES da ordem (apx2rd-fab-details*) ---------- */
+.apx2rd-fab-details {
+  background: hsl(var(--ds-surface-raised));
+  border: 1px solid hsl(var(--ds-border));
+  color: hsl(var(--ds-text));
+}
+
+.apx2rd-fab-details__head {
+  gap: 0.25rem;
+}
+
+.apx2rd-fab-details__kicker {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab-details__title {
+  color: hsl(var(--ds-accent));
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.apx2rd-fab-details__sub {
+  color: hsl(var(--ds-text-muted));
+  font-size: 0.8125rem;
+}
+
+.apx2rd-fab-details__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.apx2rd-fab-details__summary {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
+}
+
+.apx2rd-fab-details__summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.apx2rd-fab-details__summary dt {
+  font-size: 0.6875rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab-details__summary dd {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: hsl(var(--ds-text));
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custo autorizado (7º par dt/dd) em destaque */
+.apx2rd-fab-details__summary > div:nth-child(7) dd {
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rd-fab-details__progress {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.apx2rd-fab-details__progress > span {
+  flex-shrink: 0;
+  min-width: 2.5rem;
+  text-align: right;
+  font-size: 0.75rem;
+  color: hsl(var(--ds-text-muted));
+  font-variant-numeric: tabular-nums;
+}
+
+/* Motivo do cancelamento: alerta em âmbar */
+.apx2rd-fab-details__reason {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid hsl(var(--ds-warning-border));
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-warning-bg));
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rd-fab-details__reason svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}
+
+/* Nota informativa (ordem em execução) */
+.apx2rd-fab-details__note {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid hsl(var(--ds-info-border));
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-info-bg));
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: hsl(var(--ds-info));
+}
+
+.apx2rd-fab-details__note svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}
+
+.apx2rd-fab-details__history {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.apx2rd-fab-details__history-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rd-fab-details__history-empty {
+  margin: 0;
+  color: hsl(var(--ds-text-muted));
+  font-size: 0.8125rem;
+}
+
+.apx2rd-fab-details__history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.apx2rd-fab-details__history-list > li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  border: 1px solid hsl(var(--ds-border) / 0.5);
+  border-radius: 0.375rem;
+  background: hsl(var(--ds-bg) / 0.5);
+  padding: 0.375rem 0.625rem;
+  font-size: 0.75rem;
+}
+
+.apx2rd-fab-details__history-kind {
+  flex-shrink: 0;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab-details__history-desc {
+  color: hsl(var(--ds-text));
+  flex: 1 1 auto;
+}
+
+.apx2rd-fab-details__history-at {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: hsl(var(--ds-text-muted));
+  font-variant-numeric: tabular-nums;
+}
+
+.apx2rd-fab-details__updated {
+  margin: 0;
+  color: hsl(var(--ds-text-muted));
+  font-size: 0.75rem;
+}
+
+.apx2rd-fab-details__footer {
+  gap: 0.5rem;
+}
+
+/* Cancelamento rápido oferecido no rodapé (somente ordem elegível) */
+.apx2rd-fab-details__btn-cancel {
+  background: hsl(var(--ds-danger));
+  border-color: hsl(var(--ds-danger));
+  color: hsl(0 0% 100%);
+  font-weight: 600;
+}
+
+.apx2rd-fab-details__btn-cancel:hover:not(:disabled) {
+  background: hsl(var(--ds-danger-hover));
+  border-color: hsl(var(--ds-danger-hover));
+}
+
+.apx2rd-fab-details__btn-close {
+  border-color: hsl(var(--ds-border));
+  color: hsl(var(--ds-text-muted));
+}
+
+/* ---------- Responsividade desktop/mobile ---------- */
+@media (max-width: 720px) {
+  .apx2rd-fab-auth__summary,
+  .apx2rd-fab-cancel__summary,
+  .apx2rd-fab-details__summary {
+    grid-template-columns: 1fr;
+  }
+
+  .apx2rd-fab-auth__summary--full {
+    grid-column: auto;
+  }
+
+  .apx2rd-fab-auth__footer,
+  .apx2rd-fab-cancel__footer,
+  .apx2rd-fab-details__footer {
+    flex-direction: column-reverse;
+  }
+
+  .apx2rd-fab-auth__footer > *,
+  .apx2rd-fab-cancel__footer > *,
+  .apx2rd-fab-details__footer > * {
+    width: 100%;
+  }
+
+  .apx2rd-fab-details__history-at {
+    margin-left: 0;
+  }
+}
