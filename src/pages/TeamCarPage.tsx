@@ -200,10 +200,9 @@ export function TeamCarPage() {
   // RECUPERAÇÃO 04-A: contratos de pilotos (cockpits) e próximo evento do calendário
   const [driverContracts, setDriverContracts] = useState<DriverContractRecord[]>([])
   const [nextEvent, setNextEvent] = useState<SeasonEventRecord | null>(null)
-  /* APEX201-UX-04C — total de etapas da temporada corrente, para a sidebar
-   * mostrar "Etapa 8 de 24". Sai da CONTAGEM dos eventos já carregados com o
-   * mesmo season_id (nenhuma consulta nova, nenhum número fixo). Fica null
-   * quando não há evento ativo — aí a linha mostra só a etapa. */
+  /* APEX201-UX-04C — total de etapas ("Etapa 8 de 24"). Sai da CONTAGEM dos
+   * eventos já carregados com o mesmo season_id: nenhuma consulta nova,
+   * nenhum número fixo. null quando não há evento ativo. */
   const [seasonTotalRounds, setSeasonTotalRounds] = useState<number | null>(null)
 
   // MUDANÇA 2: Estado da seção recolhível "Outras equipes — somente consulta"
@@ -437,11 +436,11 @@ export function TeamCarPage() {
   )
   const hasOtherTeamInventory = otherTeamComponents.length > 0
 
+  // APEX201-UX-04A (recuperação): dados da Visão Geral derivados só do que a página já carrega
   /* APEX201-UX-04D — NOME DA EQUIPE NA SIDEBAR.
    * `teams` é um ARRAY (não um dicionário por id). Indexar com o id devolvia
-   * `undefined` como chave de objeto, e a sidebar caía no id cru ("team_0001")
-   * em vez do nome canônico ("Mercedes"). Agora busca pelo campo `id`, que é o
-   * contrato do próprio array — mesmo padrão do resolvedor canônico. */
+   * `undefined` e a sidebar caía no id cru ("team_0001") em vez do nome
+   * canônico. Agora busca pelo campo `id`, contrato do próprio array. */
   const managedTeam = teams.find((t) => t.id === career.managed_team_id) ?? null
   const managedTeamName = managedTeam?.nome || career.managed_team_id
   const floorComponents = aeroAndChassis.filter((c) => String(c.component_type).includes('floor'))
@@ -543,8 +542,8 @@ export function TeamCarPage() {
     installedEngine?.component_name ??
     engines.find((e) => e.id === CANONICAL_TEAM_ENGINES[career.managed_team_id])?.nome ??
     '—'
-  /* "Etapa 8 de 24" só quando os DOIS números são conhecidos: com o total
-   * ausente (sem evento ativo) mostra apenas a etapa — nunca "Etapa 8 de —". */
+  /* "Etapa 8 de 24" só quando os DOIS números são conhecidos — nunca
+   * "Etapa 8 de —". Sem evento ativo, a linha mostra só a etapa. */
   const nextEventLabel = nextEvent
     ? seasonTotalRounds
       ? `Etapa ${nextEvent.round} de ${seasonTotalRounds} · ${nextEvent.track_name}`
@@ -784,8 +783,13 @@ export function TeamCarPage() {
       </nav>
       <div className="apx2car-shell">
         <aside className="apx2car-sidebar">
-          <div className="apx2car-panel apx2car-identity">
-            <div className="apx2car-identity-head">
+          {/* ── BLOCO 1 · EQUIPE ───────────────────────────────────────────
+              Na prancha a sidebar é uma sequência de BLOCOS ROTULADOS
+              (EQUIPE · COCKPIT EM CONSULTA · UNIDADE DE POTÊNCIA · PRÓXIMO GP ·
+              ESTADO OPERACIONAL), não uma lista rótulo-valor. O emblema é o
+              primeiro elemento do bloco da equipe. */}
+          <div className="apx2car-panel apx2car-sb">
+            <div className="apx2car-sb-head">
               <span className="apx2car-emblem">
                 <img
                   src={managedTeamEmblemUrl}
@@ -794,61 +798,75 @@ export function TeamCarPage() {
                   height={64}
                 />
               </span>
-              <div>
-                <span className="apx2car-kicker block">Temporada {activeYear}</span>
+              <div className="apx2car-sb-head-text">
+                <span className="apx2car-sb-label">Equipe</span>
                 <span className="apx2car-team-name block">{managedTeamName}</span>
+                <span className="apx2car-kicker block">Temporada {activeYear}</span>
               </div>
             </div>
-            <dl>
-              <div className="apx2car-row">
-                <dt>Equipe</dt>
-                <dd>{managedTeamName}</dd>
-              </div>
-              <div className="apx2car-row">
-                <dt>Temporada</dt>
-                <dd>{activeYear}</dd>
-              </div>
-              <div className="apx2car-row">
-                <dt>Cockpit</dt>
-                <dd>#{activeCarTab}</dd>
-              </div>
-              <div className="apx2car-row">
-                <dt>Fornecedor de PU</dt>
-                <dd>{puSupplierLabel}</dd>
-              </div>
-              <div className="apx2car-row">
-                <dt>Próximo GP</dt>
-                <dd>{nextEventLabel}</dd>
-              </div>
-            </dl>
           </div>
 
-          {cockpitDriver ? (
-            <div className="apx2car-driver">
-              <span className="apx2car-portrait">
-                <img
-                  src={cockpitDriverPortrait}
-                  alt={`Retrato de ${cockpitDriver.nome}`}
-                  width={56}
-                  height={56}
-                />
-              </span>
-              <div className="min-w-0">
-                <div className="apx2car-driver-name">{cockpitDriver.nome}</div>
-                <div className="apx2car-driver-meta">Cockpit #{activeCarTab}</div>
+          {/* ── BLOCO 2 · COCKPIT EM CONSULTA ─────────────────────────────── */}
+          <div className="apx2car-panel apx2car-sb">
+            <span className="apx2car-sb-label">Cockpit em consulta</span>
+            {cockpitDriver ? (
+              <div className="apx2car-driver">
+                <span className="apx2car-portrait">
+                  <img
+                    src={cockpitDriverPortrait}
+                    alt={`Retrato de ${cockpitDriver.nome}`}
+                    width={56}
+                    height={56}
+                  />
+                </span>
+                <div className="min-w-0 apx2car-sb-head-text">
+                  <div className="apx2car-driver-name">{cockpitDriver.nome}</div>
+                  <div className="apx2car-driver-meta">Carro #{activeCarTab}</div>
+                </div>
+                <div className="apx2car-ovr">
+                  <div className="apx2car-ovr-num">{cockpitDriver.overall}</div>
+                  <div className="apx2car-ovr-label">OVR</div>
+                </div>
               </div>
-              <div className="apx2car-ovr">
-                <div className="apx2car-ovr-num">{cockpitDriver.overall}</div>
-                <div className="apx2car-ovr-label">OVR</div>
+            ) : (
+              <div className="apx2car-empty">
+                Piloto não definido para o cockpit #{activeCarTab} nesta temporada.
               </div>
-            </div>
-          ) : (
-            <div className="apx2car-empty">
-              Piloto não definido para o cockpit #{activeCarTab} nesta temporada.
-            </div>
-          )}
+            )}
+          </div>
 
-          <div className="apx2car-ops">
+          {/* ── BLOCO 3 · UNIDADE DE POTÊNCIA ─────────────────────────────── */}
+          <div className="apx2car-panel apx2car-sb">
+            <span className="apx2car-sb-label">Unidade de potência</span>
+            <span className="apx2car-sb-value">{puSupplierLabel}</span>
+            {installedEngine ? (
+              <span className="apx2car-sb-note">
+                PU #{installedEngine.engine_unit_number ?? '—'} ·{' '}
+                {(installedEngine.mileage_km || 0).toLocaleString('pt-BR')} km
+              </span>
+            ) : (
+              <span className="apx2car-sb-note">Nenhuma PU instalada nesta temporada</span>
+            )}
+          </div>
+
+          {/* ── BLOCO 4 · PRÓXIMO GP ──────────────────────────────────────── */}
+          <div className="apx2car-panel apx2car-sb">
+            <span className="apx2car-sb-label">Próximo GP</span>
+            <span className="apx2car-sb-value">
+              {nextEvent ? nextEvent.track_name : 'Sem etapa ativa'}
+            </span>
+            {nextEvent && (
+              <span className="apx2car-sb-note">
+                {seasonTotalRounds
+                  ? `Etapa ${nextEvent.round} de ${seasonTotalRounds}`
+                  : `Etapa ${nextEvent.round}`}
+              </span>
+            )}
+          </div>
+
+          {/* ── BLOCO 5 · ESTADO OPERACIONAL ──────────────────────────────── */}
+          <div className="apx2car-panel apx2car-sb">
+            <span className="apx2car-sb-label">Estado operacional</span>
             <div className={`apx2car-ops-state${opsStateClass ? ` ${opsStateClass}` : ''}`}>
               {opsStateLabel}
             </div>
@@ -869,94 +887,88 @@ export function TeamCarPage() {
             </p>
           </div>
 
-          {/* Seletor Carro 1 / Carro 2 e Seletor de Temporada (Histórico vs Ativo) */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/40 pb-4">
-            <div className="flex items-center gap-3">
+          {/* ── ABAS (prancha p.1/p.2) ────────────────────────────────────
+              Na prancha a barra é UMA fileira de abas com sublinhado no item
+              ativo; o seletor CARRO #1/#2 e o de TEMPORADA ficam à DIREITA do
+              título, não acima das abas. Reuso as classes de navegação já
+              existentes (.apx2car-projects-nav*), que têm o mesmo desenho. */}
+          <div className="apx2car-tabs-row">
+            <nav
+              className="apx2car-projects-nav apx2car-tabs"
+              aria-label="Seções de Carro e Engenharia"
+            >
               <button
-                onClick={() => setActiveCarTab(1)}
-                className={`px-5 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 ${
-                  activeCarTab === 1
-                    ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20'
-                    : 'bg-card/50 text-muted-foreground hover:bg-card hover:text-foreground border border-border/40'
-                }`}
+                type="button"
+                onClick={() => setActiveInventoryTab('visao_geral')}
+                className={`apx2car-projects-nav__btn${activeInventoryTab === 'visao_geral' ? ' is-active' : ''}`}
+                aria-current={activeInventoryTab === 'visao_geral' ? 'page' : undefined}
               >
-                <Cpu className="w-4 h-4" /> Carro #1 (Cockpit Piloto 1)
+                <Activity className="w-3.5 h-3.5" /> Visão Geral
               </button>
               <button
-                onClick={() => setActiveCarTab(2)}
-                className={`px-5 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 ${
-                  activeCarTab === 2
-                    ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20'
-                    : 'bg-card/50 text-muted-foreground hover:bg-card hover:text-foreground border border-border/40'
-                }`}
+                type="button"
+                onClick={() => setActiveInventoryTab('power_units')}
+                className={`apx2car-projects-nav__btn${activeInventoryTab === 'power_units' ? ' is-active' : ''}`}
+                aria-current={activeInventoryTab === 'power_units' ? 'page' : undefined}
               >
-                <Cpu className="w-4 h-4" /> Carro #2 (Cockpit Piloto 2)
+                <Gauge className="w-3.5 h-3.5" /> Unidades de Potência
               </button>
-            </div>
+              <button
+                type="button"
+                onClick={() => setActiveInventoryTab('chassis')}
+                className={`apx2car-projects-nav__btn${activeInventoryTab === 'chassis' ? ' is-active' : ''}`}
+                aria-current={activeInventoryTab === 'chassis' ? 'page' : undefined}
+              >
+                <Layers className="w-3.5 h-3.5" /> Chassi & Transmissão
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveInventoryTab('team_stock')}
+                className={`apx2car-projects-nav__btn${activeInventoryTab === 'team_stock' ? ' is-active' : ''}`}
+                aria-current={activeInventoryTab === 'team_stock' ? 'page' : undefined}
+              >
+                <Boxes className="w-3.5 h-3.5" /> Estoque da Equipe
+              </button>
+            </nav>
 
-            {/* Seletor de Seção e Seletor de Ano da Temporada */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-1.5 bg-card/60 p-1 rounded-xl border border-border/40">
+            {/* Seletores à direita: CARRO #1/#2 e TEMPORADA */}
+            <div className="apx2car-tabs-side">
+              <div className="apx2car-seg" role="group" aria-label="Carro em consulta">
                 <button
-                  onClick={() => setActiveInventoryTab('visao_geral')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                    activeInventoryTab === 'visao_geral'
-                      ? 'bg-primary text-primary-foreground shadow'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
+                  type="button"
+                  onClick={() => setActiveCarTab(1)}
+                  className={`apx2car-seg__btn${activeCarTab === 1 ? ' is-active' : ''}`}
+                  aria-pressed={activeCarTab === 1}
                 >
-                  <Activity className="w-3.5 h-3.5" /> Visão Geral
+                  Carro #1
                 </button>
                 <button
-                  onClick={() => setActiveInventoryTab('power_units')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                    activeInventoryTab === 'power_units'
-                      ? 'bg-primary text-primary-foreground shadow'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
+                  type="button"
+                  onClick={() => setActiveCarTab(2)}
+                  className={`apx2car-seg__btn${activeCarTab === 2 ? ' is-active' : ''}`}
+                  aria-pressed={activeCarTab === 2}
                 >
-                  <Gauge className="w-3.5 h-3.5" /> Unidades de Potência
-                </button>
-                <button
-                  onClick={() => setActiveInventoryTab('chassis')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                    activeInventoryTab === 'chassis'
-                      ? 'bg-primary text-primary-foreground shadow'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" /> Chassi & Transmissão
-                </button>
-                <button
-                  onClick={() => setActiveInventoryTab('team_stock')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                    activeInventoryTab === 'team_stock'
-                      ? 'bg-primary text-primary-foreground shadow'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  <Boxes className="w-3.5 h-3.5" /> Estoque da Equipe
+                  Carro #2
                 </button>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono text-muted-foreground">Temporada:</span>
-                <div className="flex items-center gap-1.5 bg-card/60 p-1 rounded-xl border border-border/40">
+              {recordedYears.length > 1 && (
+                <div className="apx2car-seg" role="group" aria-label="Temporada em consulta">
                   {recordedYears.map((yr) => (
                     <button
                       key={yr}
+                      type="button"
                       onClick={() => setSelectedYear(yr)}
-                      className={`px-3 py-1 rounded-lg text-xs font-mono font-bold transition-all ${
-                        activeYear === yr
-                          ? 'bg-primary text-primary-foreground shadow'
-                          : 'text-muted-foreground hover:text-foreground'
-                      }`}
+                      className={`apx2car-seg__btn${activeYear === yr ? ' is-active' : ''}`}
+                      aria-pressed={activeYear === yr}
+                      title={yr === career.current_year ? 'Temporada atual' : 'Temporada encerrada'}
                     >
-                      {yr} {yr === career.current_year ? '(Atual)' : '(Histórico)'}
+                      {yr}
+                      {yr === career.current_year ? '' : ' · hist.'}
                     </button>
                   ))}
                 </div>
-              </div>
+              )}
             </div>
           </div>
 
@@ -1014,6 +1026,7 @@ export function TeamCarPage() {
               teamReserveVersionSummary={teamReserveVersionSummary}
               readyEvolutionCount={readyEvolutionCount}
               readyEvolutionLabel={readyEvolutionLabel}
+              reserveUnits={teamReserveUnits}
             />
           )}
 
@@ -1385,6 +1398,7 @@ export function TeamCarPage() {
               "Estoque da Equipe" — visão CONSOLIDADA da equipe (Carros 1 + 2),
               independente do cockpit selecionado. Somente consulta: nenhum
               comando operacional, nenhuma gravação. */}
+
           {activeInventoryTab === 'team_stock' && (
             <TeamStockPanel
               careerId={career.id}
