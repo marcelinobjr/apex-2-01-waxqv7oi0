@@ -54,10 +54,8 @@ import {
   SEASON,
   GP,
 } from '@/data/isolatedIndustrialEmergencyTests'
-import type {
-  IndustrialEmergencyScenarioResult,
-  EmergencyGuardOrderLike,
-} from '@/data/isolatedIndustrialEmergencyTypes'
+import type { IndustrialEmergencyScenarioResult } from '@/data/isolatedIndustrialEmergencyTypes'
+import type { IndustrialOrderRecord } from '@/services/industrialPersistence'
 
 /* ================================ HELPERS ================================ */
 
@@ -65,22 +63,50 @@ function expect(cond: boolean, message: string): void {
   if (!cond) throw new Error(message)
 }
 
-/** Registro persistido mínimo de industrial_orders (snake_case, espelho do hook). */
+/**
+ * Registro persistido COMPLETO de industrial_orders (snake_case, espelho do
+ * contrato IndustrialOrderRecord do banco). Todos os campos presentes com
+ * valores fictícios — o teste sobrescreve apenas o que o cenário prova.
+ */
 function persistedOrder(
-  overrides: Partial<EmergencyGuardOrderLike> & { id?: string },
-): EmergencyGuardOrderLike {
+  overrides: Partial<IndustrialOrderRecord> & { id?: string },
+): IndustrialOrderRecord {
+  const id = overrides.id ?? 'ord_emg_' + (overrides.request_gp_id ?? GP)
   return {
+    id,
+    career_id: CAREER,
+    user_id: 'user_emg_fix',
+    team_id: TEAM,
+    season_year: SEASON,
+    idempotency_key: 'KEY#' + id,
     operation: 'EMERGENCY_FABRICATION',
+    component_type: 'gearbox',
+    specification_id: 'spec_emg_0001',
+    physical_unit_id: '',
+    quantity_requested: 1,
+    quantity_completed: 1,
+    unit_cost_authorized: 675_000,
+    total_cost_authorized: 675_000,
+    points_required: 0,
+    points_consumed: 0,
+    queue_priority: 0,
     state: 'CONCLUIDA',
+    finance_state: 'PENDENTE',
+    finance_entry_id: 'fin_emg_0001',
     request_gp_id: GP,
-    id: overrides.id ?? 'ord_emg_' + (overrides.request_gp_id ?? GP),
+    start_gp_id: GP,
+    completion_gp_id: GP,
+    unit_progress: null,
+    history: null,
+    created: '2026-01-01T00:00:00.000Z',
+    updated: '2026-01-01T00:00:00.000Z',
     ...overrides,
   }
 }
 
 /** Converte registro persistido para a view de interface (função REAL do painel). */
-function toUi(order: EmergencyGuardOrderLike): ReturnType<typeof industrialOrderToUi> {
-  return industrialOrderToUi(order as unknown as Record<string, unknown>)
+function toUi(order: IndustrialOrderRecord): ReturnType<typeof industrialOrderToUi> {
+  return industrialOrderToUi({ ...order })
 }
 
 /** Chave canônica do servidor para o escopo EMG padrão (função REAL). */
@@ -657,5 +683,5 @@ const RECONCILE_DELAYS_LENGTH = 3
 export async function buildIndustrialEmergencyOperationalScenarios(): Promise<
   IndustrialEmergencyScenarioResult[]
 > {
-  return [EMG05, EMG06, EMG07, EMG08, EMG13, EMG15]
+  return Promise.all([EMG05, EMG06, EMG07, EMG08, EMG13, EMG15])
 }
