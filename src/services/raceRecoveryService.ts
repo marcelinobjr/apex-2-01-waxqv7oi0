@@ -352,6 +352,9 @@ export async function recoverUnconsolidatedRace(eventId: string): Promise<Recove
         const ratio = Math.min(1, voltasFeitas / voltas)
         const fullWear = tipo === 'brakes' ? 9 : tipo === 'floor' || tipo === 'diffuser' ? 9 : 6
         const wear = Math.max(1, Math.round(fullWear * ratio))
+        const antes = Number(comp.condition_pct) || 100
+        const depois = Math.max(0, antes - wear)
+        const kmAntes = Number(comp.mileage_km) || 0
 
         // PU-WEAR-BREAK-01 (07/12/2026) — o desgaste pós-corrida cruza o limiar
         // crítico (<= 2%, engineConditionConfig.criticalThresholdPct) e este
