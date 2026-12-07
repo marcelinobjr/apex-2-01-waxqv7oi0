@@ -51,18 +51,24 @@ export type PhysicalInstallationFamilyRequest =
   | PowerUnitFamily
   | (string & {})
 
+/**
+ * Estados canônicos de car_components.status (select do schema): somente
+ * ACTIVE_INSTALLED | AVAILABLE_BENCH | MAINTENANCE | RETIRED. Estados
+ * destruído/irrecuperável/arquivado não existem no select — chegam ao hook
+ * como requisições inválidas e são rejeitados (F1A-07).
+ */
 export type PhysicalUnitStatus =
   | 'AVAILABLE_BENCH'
-  | 'INSTALLED'
-  | 'IN_MAINTENANCE'
+  | 'ACTIVE_INSTALLED'
+  | 'MAINTENANCE'
+  | 'RETIRED'
   | 'DESTROYED'
   | 'IRRECOVERABLE'
-  | 'RETIRED'
   | 'ARCHIVED'
 
 /** Estados físicos que INVIABILIZAM a instalação (F1A-06/07). */
 export const PHYSICAL_UNIT_INELIGIBLE_STATUSES: readonly PhysicalUnitStatus[] = [
-  'IN_MAINTENANCE',
+  'MAINTENANCE',
   'DESTROYED',
   'IRRECOVERABLE',
   'RETIRED',
@@ -156,7 +162,7 @@ export type PhysicalInstallationRejectionCode =
   | 'SCOPE_MISMATCH'
   | 'FAMILY_MISMATCH'
   | 'STATUS_INELIGIBLE'
-  | 'IN_MAINTENANCE'
+  | 'MAINTENANCE_STATUS'
   | 'INTEGRITY_BELOW_MINIMUM'
   | 'UNIT_ALREADY_INSTALLED_OTHER_COCKPIT'
   | 'SPECIFICATION_LINK_MISSING'
@@ -364,8 +370,11 @@ export function planPhysicalInstallation(
     )
   }
 
-  if (newUnit.status === 'IN_MAINTENANCE') {
-    return reject('IN_MAINTENANCE', 'Unidade está em manutenção e não pode ser instalada (F1A-06).')
+  if (newUnit.status === 'MAINTENANCE') {
+    return reject(
+      'MAINTENANCE_STATUS',
+      'Unidade está em manutenção e não pode ser instalada (F1A-06).',
+    )
   }
   if (PHYSICAL_UNIT_INELIGIBLE_STATUSES.includes(newUnit.status)) {
     return reject(
@@ -577,7 +586,7 @@ export function executePhysicalInstallationSimulation(
     removedUnit.status =
       removedUnit.condition_pct > PHYSICAL_INSTALLATION_MIN_INTEGRITY_PCT
         ? 'AVAILABLE_BENCH'
-        : 'IN_MAINTENANCE'
+        : 'MAINTENANCE'
     removedUnit.installation_history = [
       ...removedUnit.installation_history,
       {
@@ -604,7 +613,7 @@ export function executePhysicalInstallationSimulation(
   // (5) Instalar a nova unidade EXCLUSIVAMENTE no cockpit selecionado.
   newUnit.is_installed = true
   newUnit.car_index = cockpit
-  newUnit.status = 'INSTALLED'
+  newUnit.status = 'ACTIVE_INSTALLED'
   newUnit.installation_history = [
     ...newUnit.installation_history,
     {
