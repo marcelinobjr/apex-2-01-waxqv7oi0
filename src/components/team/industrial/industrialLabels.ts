@@ -58,6 +58,28 @@ export function toOrderState(value: unknown): IndustrialOrderState | null {
     : null
 }
 
+/** Rótulo pt-BR do estado (estado desconhecido ⇒ rótulo cru, nunca inventado). */
+export function buildStateLabel(state: IndustrialOrderState): string {
+  return INDUSTRIAL_ORDER_STATE_LABELS[state]
+}
+
+/** Rótulo pt-BR da operação (operação desconhecida ⇒ rótulo cru, nunca inventado). */
+export function buildOperationLabel(operation: string): string {
+  if (operation === 'FABRICATION') return INDUSTRIAL_OPERATION_LABELS.FABRICATION
+  if (operation === 'REVISION') return INDUSTRIAL_OPERATION_LABELS.REVISION
+  if (operation === 'EMERGENCY_FABRICATION')
+    return INDUSTRIAL_OPERATION_LABELS.EMERGENCY_FABRICATION
+  return operation || 'Operação'
+}
+
+/** Evento do histórico append-only da ordem (espelho da migração 0128). */
+export interface IndustrialOrderHistoryEventView {
+  at: string
+  kind: string
+  description: string
+  gpId?: string
+}
+
 export type IndustrialUiStatus =
   | 'loading'
   | 'gate-disabled'

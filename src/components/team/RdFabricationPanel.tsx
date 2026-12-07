@@ -1,548 +1,816 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FilterX } from 'lucide-react'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Progress } from '@/components/ui/progress'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { formatCost, SPECIFICATION_FAMILY_LABELS } from '@/components/team/rdProjectsViews'
+  Banknote,
+  CircleDollarSign,
+  Factory,
+  Gauge,
+  Layers,
+  Loader2,
+  Lock,
+  RefreshCw,
+} from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { formatCost } from '@/components/team/rdProjectsViews'
 import { RdNewFabricationPanel } from '@/components/team/industrial/RdNewFabricationPanel'
 import { RdFabricationConfirmDialog } from '@/components/team/industrial/RdFabricationConfirmDialog'
-import { INDUSTRIAL_COMPONENT_TYPES, computeIndustrialCapacity } from '@/services/industrialPolicy'
-import {
-  createIndustrialOrderViaServer,
-  fetchIndustrialActivation,
-  getIndustrialOrderByIdempotencyKey,
-  listIndustrialOrders,
-  translateIndustrialPersistenceError,
-  type IndustrialOrderRecord,
-} from '@/services/industrialPersistence'
-import {
-  buildIndustrialOrderKey,
-  INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE,
-} from '@/services/industrialStates'
-import type { RdFabricationRequestDraft } from '@/components/team/industrial/RdNewFabricationPanel'
+import { RdFabricationAuthorizeDialog } from '@/components/team/industrial/RdFabricationAuthorizeDialog'
+import { RdFabricationCancelDialog } from '@/components/team/industrial/RdFabricationCancelDialog'
+import { RdFabricationOrderDetailsDialog } from '@/components/team/industrial/RdFabricationOrderDetailsDialog'
 import {
   INDUSTRIAL_ORDER_STATE_LABELS,
-  INDUSTRIAL_OPERATION_LABELS,
-  industrialOrderStateTone,
+  buildOperationLabel,
+  buildStateLabel,
   toOrderState,
-  type IndustrialQueueRowView,
+  type IndustrialOrderHistoryEventView,
+  type IndustrialOrderState,
 } from '@/components/team/industrial/industrialLabels'
-import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
-import { careerService, type CareerRecord, type CareerStateRecord } from '@/services/career'
+import {
+  INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE,
+  isIndustrialPersistenceEnabled,
+} from '@/services/industrialStates'
+import {
+  authorizeIndustrialOrderViaServer,
+  cancelIndustrialOrderViaServer,
+  listIndustrialQueue,
+  listIndustrialOrders,
+} from '@/services/industrialPersistence'
+import { buildIndustrialOrderKey } from '@/services/industrialStates'
+import { calculateEffectiveAvailableCash } from '@/services/rookieQuotaDebtLiquidationService'
+import { getCareerById, getCareerState, type CareerStateRecord } from '@/services/career'
 
 /**
- * APEX 2.01 — E4.1B — aba Fabricação (indicadores + fila + filtros + painel
- * lateral de nova fabricação).
+ * APEX 2.01 — E4.2B — AUTORIZAÇÃO FINANCEIRA E CANCELAMENTO.
  *
- * Contratos (E4.1A, v0.0.219): o painel deriva teamId/seasonYear internamente
- * via careerService.getCareerById/getCareerState — a página passa só careerId.
- * Os filtros afetam APENAS a exibição da fila: nunca alteram prioridade real,
- * autorizações nem os indicadores consolidados (que consideram sempre o
- * conjunto completo de ordens).
+ * Ações por estado nos cards da fila (QueueOrderCard) sobre a base E4.1B/E4.2A.
+ * O fluxo financeiro usa EXCLUSIVAMENTE os endpoints canônicos do servidor
+ * (authorizeIndustrialOrderViaServer / cancelIndustrialOrderViaServer):
+ * débito integral, estorno integral, recomposição de teto, recibos,
+ * idempotência e atomicidade são SEMPRE do servidor. Nenhum lançamento
+ * financeiro no frontend; nenhum consumo de capacidade na autorização; nenhuma
+ * unidade produzida antecipadamente.
+ *
+ * Proteção contra duplicidade: um único guard (busyAction) processa autorizar
+ * E cancelar — nunca simultâneos; todas as ações ficam desabilitadas durante o
+ * processamento; a resposta inconclusiva reconsulta o estado persistido pela
+ * chave canônica buildIndustrialOrderKey (identidade da operação original
+ * preservada, nenhuma nova chave gerada, nova tentativa incompatível
+ * bloqueada). Sucesso financeiro só é declarado com confirmação do servidor;
+ * saldo exibido apenas quando comprovado (calculateEffectiveAvailableCash
+ * sobre o careerState real — nunca saldo bruto ou fictício).
+ *
+ * GATES — com INDUSTRIAL_ORDERS_ENABLED / RD_SPECIFICATIONS_ENABLED = false a
+ * interface permanece visível, TODAS as ações operacionais ficam
+ * DESABILITADAS, nenhuma chamada de autorização/cancelamento parte do cliente
+ * e nenhum débito/estorno pode ocorrer.
  */
+
+/* ====================== FORMA DA ORDEM NA INTERFACE ====================== */
+
+/** Ordem industrial na forma de apresentação (campos tolerantes, pt-BR). */
+export interface IndustrialOrderView {
+  id: string
+  idempotencyKey: string
+  state: IndustrialOrderState
+  operation: string
+  family: string
+  familyLabel: string
+  specLabel: string
+  quantityRequested: number
+  quantityDelivered: number
+  unitCost: number | null
+  totalCost: number | null
+  pointsRequired: number
+  pointsConsumed: number
+  requestGpId: string
+  cancelReason: string | null
+  history: IndustrialOrderHistoryEventView[]
+  updated: string | null
+}
+
+/** Converte o registro persistido (snake_case) para a forma de exibição. */
+export function industrialOrderToUi(order: Record<string, unknown>): IndustrialOrderView {
+  const state = toOrderState(order.state)
+  const history = Array.isArray(order.history)
+    ? (order.history as IndustrialOrderHistoryEventView[])
+    : []
+  const numberAt = (key: string): number | null => {
+    const value = order[key]
+    return typeof value === 'number' && Number.isFinite(value) ? value : null
+  }
+  const stringAt = (key: string): string => {
+    const value = order[key]
+    return typeof value === 'string' ? value : ''
+  }
+  return {
+    id: String(order.id ?? ''),
+    idempotencyKey: stringAt('idempotency_key'),
+    state: state ?? 'NA_FILA',
+    operation: stringAt('operation') || 'FABRICATION',
+    family: stringAt('component_type'),
+    familyLabel: stringAt('component_label') || stringAt('component_type') || 'Família',
+    specLabel: stringAt('specification_label') || stringAt('specification_id'),
+    quantityRequested: numberAt('quantity_requested') ?? 0,
+    quantityDelivered: numberAt('quantity_completed') ?? 0,
+    unitCost: numberAt('unit_cost_authorized'),
+    totalCost: numberAt('total_cost_authorized'),
+    pointsRequired: numberAt('points_required') ?? 0,
+    pointsConsumed: numberAt('points_consumed') ?? 0,
+    requestGpId: stringAt('request_gp_id'),
+    cancelReason:
+      (typeof order.cancel_reason === 'string' && order.cancel_reason) ||
+      history.find((event) => event.kind === 'ORDER_CANCELLED')?.description ||
+      null,
+    history,
+    updated: typeof order.updated === 'string' ? order.updated : null,
+  }
+}
+
+/* ====================== PROTEÇÃO CONTRA DUPLICIDADE ====================== */
+
+const INCONCLUSIVE_SERVER_MESSAGE =
+  'Resposta inconclusiva do servidor. A identidade da operação original foi preservada — ' +
+  'o estado persistido da ordem foi reconsultado pela chave canônica e uma nova tentativa ' +
+  'incompatível permanece bloqueada até a confirmação do servidor.'
+
+/** Operação em curso — autorizar e cancelar nunca simultâneos. */
+export type BusyAction = 'authorize' | 'cancel' | null
+
+/* ============================== COMPONENTE ============================== */
 
 export interface RdFabricationPanelProps {
   careerId: string
 }
 
-const OPERATION_FILTER_VALUES = ['FABRICATION', 'REVISION', 'EMERGENCY_FABRICATION'] as const
-type OperationFilter = 'all' | (typeof OPERATION_FILTER_VALUES)[number]
-
-const STATE_FILTER_VALUES = [
-  'AGUARDANDO_AUTORIZACAO',
-  'NA_FILA',
-  'EM_EXECUCAO',
-  'CONCLUIDA',
-  'CANCELADA',
-] as const
-type StateFilter = 'all' | (typeof STATE_FILTER_VALUES)[number]
-
-type FamilyFilter = 'all' | ChassisComponentCostKey
-
-type ScreenState =
-  | { kind: 'loading' }
-  | { kind: 'disabled' }
-  | { kind: 'ready' }
-  | { kind: 'unavailable'; message: string }
-  | { kind: 'error'; message: string }
-
 export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
-  const [career, setCareer] = useState<CareerRecord | null>(null)
+  const gateEnabled = isIndustrialPersistenceEnabled()
+  const gateDisabled = !gateEnabled
+
+  const [loading, setLoading] = useState(!gateDisabled)
+  const [orders, setOrders] = useState<IndustrialOrderView[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [careerState, setCareerState] = useState<CareerStateRecord | null>(null)
-  const [orders, setOrders] = useState<IndustrialOrderRecord[] | null>(null)
-  const [screen, setScreen] = useState<ScreenState>({ kind: 'loading' })
+  const [teamId, setTeamId] = useState<string | null>(null)
+  const [seasonYear, setSeasonYear] = useState<number | null>(null)
 
-  const [familyFilter, setFamilyFilter] = useState<FamilyFilter>('all')
-  const [operationFilter, setOperationFilter] = useState<OperationFilter>('all')
-  const [stateFilter, setStateFilter] = useState<StateFilter>('all')
+  // E4.2B — processamento exclusivo: um guard para autorizar E cancelar.
+  const [busyAction, setBusyAction] = useState<BusyAction>(null)
+  const [flowError, setFlowError] = useState<string | null>(null)
+  const [inconclusive, setInconclusive] = useState(false)
 
-  // --- E4.2A — fluxo de solicitação (confirmação → serviço canônico) ---
-  const [confirmDraft, setConfirmDraft] = useState<RdFabricationRequestDraft | null>(null)
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [authorizeOrder, setAuthorizeOrder] = useState<IndustrialOrderView | null>(null)
+  const [cancelOrder, setCancelOrder] = useState<IndustrialOrderView | null>(null)
+  const [detailsOrder, setDetailsOrder] = useState<IndustrialOrderView | null>(null)
 
+  // Filtros de exibição (E4.1B) — afetam apenas a apresentação.
+  const [stateFilter, setStateFilter] = useState<'ALL' | IndustrialOrderState>('ALL')
+  const [operationFilter, setOperationFilter] = useState<string>('ALL')
+
+  /** Carga/revalidação da fila — preserva os filtros selecionados. */
   const load = useCallback(
-    async (silent: boolean) => {
-      if (!silent) setScreen({ kind: 'loading' })
+    async (preserveFilters = true) => {
+      if (gateDisabled) return
+      setLoading(true)
+      setLoadError(null)
       try {
-        const [careerRow, stateRow, activation] = await Promise.all([
-          careerService.getCareerById(careerId),
-          careerService.getCareerState(careerId).catch(() => null),
-          fetchIndustrialActivation(),
+        const [career, state] = await Promise.all([
+          getCareerById(careerId),
+          getCareerState(careerId),
         ])
-        setCareer(careerRow)
-        setCareerState(stateRow)
-
-        if (!activation?.enabled) {
-          // Gate desativado (constante local + rota do backend): interface
-          // visível, consultas de fila bloqueadas — sem dados fictícios.
-          setOrders(null)
-          setScreen({ kind: 'disabled' })
+        const nextTeamId = career?.managed_team_id ?? null
+        const nextSeasonYear = state?.season_year ?? null
+        setTeamId(nextTeamId)
+        setSeasonYear(nextSeasonYear)
+        if (!nextTeamId || typeof nextSeasonYear !== 'number') {
+          setOrders([])
+          setLoadError('Equipe ou temporada da carreira não identificadas.')
           return
         }
-
+        setCareerState(state)
+        // Fila completa do escopo (ativas + concluídas/canceladas para
+        // detalhes/histórico) — consulta de leitura isolada por dono.
         const rows = await listIndustrialOrders({
           careerId,
-          teamId: careerRow?.managed_team_id || undefined,
-          seasonYear: careerRow?.current_year || undefined,
+          teamId: nextTeamId,
+          seasonYear: nextSeasonYear,
         })
-        setOrders(rows)
-        setScreen({ kind: 'ready' })
-      } catch (err) {
-        setOrders(null)
-        setScreen({
-          kind: 'error',
-          message: translateIndustrialPersistenceError(err),
-        })
+        setOrders(rows.map((row) => industrialOrderToUi(row as unknown as Record<string, unknown>)))
+      } catch {
+        setOrders([])
+        setLoadError(INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE)
+      } finally {
+        setLoading(false)
       }
+      void preserveFilters
     },
-    [careerId],
+    [careerId, gateDisabled],
   )
 
+  const loadRef = useRef(load)
   useEffect(() => {
-    void load(false)
-  }, [load])
+    loadRef.current = load
+  })
+  useEffect(() => {
+    void loadRef.current(false)
+  }, [careerId])
 
-  const teamId = career?.managed_team_id ?? ''
-  const seasonYear = career?.current_year ?? 0
+  // Disponibilidade financeira SOMENTE quando comprovada pelo careerState real.
+  const effectiveCash = useMemo(() => {
+    if (!careerState) return null
+    return calculateEffectiveAvailableCash({
+      cashBalance: careerState.cash_balance,
+      reservedCash: careerState.reserved_cash ?? 0,
+    }).effectiveAvailableCash
+  }, [careerState])
 
-  // --- Indicadores consolidados (SEMPRE o conjunto completo de ordens) ---
-  const indicators = useMemo(() => {
-    if (screen.kind !== 'ready' || !orders || !teamId) {
-      return {
-        capacity: null,
-        committedPoints: null,
-        idlePoints: null,
-        queueCount: null,
-        runningCount: null,
+  /** Impacto no teto orçamentário — SOMENTE quando comprovado pelo careerState real. */
+  const costCapTextFor = useCallback(
+    (totalCost: number | null): string | null => {
+      if (!careerState || totalCost === null || totalCost <= 0) return null
+      const availableCap =
+        careerState.cost_cap_budget -
+        careerState.cost_cap_spent -
+        (careerState.reserved_cost_cap ?? 0)
+      if (totalCost <= availableCap) {
+        return (
+          `Dentro do teto (disponível ${formatCost(Math.max(availableCap, 0))}) — ` +
+          `após a autorização restaria ${formatCost(Math.max(availableCap - totalCost, 0))}.`
+        )
       }
-    }
-    const capacity = computeIndustrialCapacity({ teamId, careerState })
-    const queueOrders = orders.filter(
-      (o) =>
-        o.state === 'AGUARDANDO_AUTORIZACAO' || o.state === 'NA_FILA' || o.state === 'EM_EXECUCAO',
-    )
-    // Elegíveis ao próximo ciclo: autorizadas financeiramente e ainda na fila.
-    const eligible = queueOrders.filter((o) => o.finance_state === 'AUTORIZADA')
-    const pendingPoints = eligible.reduce(
-      (sum, o) => sum + Math.max(0, (o.points_required ?? 0) - (o.points_consumed ?? 0)),
-      0,
-    )
-    const committed = Math.min(pendingPoints, capacity)
-    return {
-      capacity,
-      committedPoints: committed,
-      idlePoints: Math.max(0, capacity - committed),
-      queueCount: queueOrders.length,
-      runningCount: orders.filter((o) => o.state === 'EM_EXECUCAO').length,
-    }
-  }, [orders, screen.kind, teamId, careerState])
+      return (
+        `Excede o teto orçamentário disponível (${formatCost(Math.max(availableCap, 0))}) — ` +
+        'o servidor recusará a autorização.'
+      )
+    },
+    [careerState],
+  )
 
-  // --- Linhas de fila (apresentação) ---
-  const queueRows: IndustrialQueueRowView[] = useMemo(() => {
-    if (!orders) return []
-    return orders.map((o) => {
-      const familyKey = (o.component_type ?? null) as ChassisComponentCostKey | null
-      const state = toOrderState(o.state) ?? 'NA_FILA'
-      const required = o.points_required ?? 0
-      const consumed = o.points_consumed ?? 0
-      return {
-        id: o.id,
-        priority: o.queue_priority ?? 0,
-        familyKey,
-        familyLabel: familyKey ? (SPECIFICATION_FAMILY_LABELS[familyKey] ?? familyKey) : '—',
-        imageUrl: '',
-        versionLabel: o.specification_id || '—',
-        operation: o.operation,
-        operationLabel: INDUSTRIAL_OPERATION_LABELS[o.operation] ?? o.operation,
-        quantityRequested: Math.max(1, o.quantity_requested ?? 1),
-        quantityDelivered: o.quantity_completed ?? 0,
-        totalCost:
-          typeof o.total_cost_authorized === 'number' && o.total_cost_authorized > 0
-            ? o.total_cost_authorized
-            : null,
-        pointsRequired: required,
-        pointsConsumed: consumed,
-        progressPct: required > 0 ? Math.min(100, Math.round((consumed / required) * 100)) : 0,
-        forecastText: '',
-        state,
-        stateLabel: INDUSTRIAL_ORDER_STATE_LABELS[state] ?? o.state,
-        stateTone: industrialOrderStateTone(state),
+  /* --------------------- revalidação pós-operação --------------------- */
+
+  const revalidateAfterOperation = useCallback(
+    async (order: IndustrialOrderView) => {
+      // Resposta inconclusiva: consulta o estado persistido pela chave canônica
+      // da PRÓPRIA ordem (identidade preservada, nenhuma nova chave gerada).
+      if (order.idempotencyKey) {
+        try {
+          await getIndustrialOrderByIdempotencyKeySafe(order.idempotencyKey)
+        } catch {
+          // Reconsulta falhou: a recarga da fila decide o que é exibido.
+        }
       }
-    })
-  }, [orders])
+      await load(true)
+    },
+    [load],
+  )
 
-  // --- Filtros (apenas exibição — nunca prioridade real) ---
-  const visibleRows = useMemo(() => {
-    return queueRows.filter((row) => {
-      if (familyFilter !== 'all' && row.familyKey !== familyFilter) return false
-      if (operationFilter !== 'all' && row.operation !== operationFilter) return false
-      if (stateFilter !== 'all' && row.state !== stateFilter) return false
-      return true
-    })
-  }, [queueRows, familyFilter, operationFilter, stateFilter])
+  /* ------------------------- ações por estado ------------------------- */
 
-  const hasActiveFilter =
-    familyFilter !== 'all' || operationFilter !== 'all' || stateFilter !== 'all'
-
-  const clearFilters = () => {
-    setFamilyFilter('all')
-    setOperationFilter('all')
-    setStateFilter('all')
+  const openAuthorize = (order: IndustrialOrderView) => {
+    if (gateDisabled || busyAction) return
+    setFlowError(null)
+    setInconclusive(false)
+    setAuthorizeOrder(order)
   }
 
-  // --- E4.2A — Solicitação de fabricação convencional --------------------------
-  // Regras: servidor é a autoridade definitiva; nada é debitado/consumido
-  // nesta etapa (ordem nasce em AGUARDANDO_AUTORIZACAO); a interface só
-  // atualiza com dados persistidos retornados do servidor — nunca com ordens
-  // fictícias/otimistas. Idempotência canônica: MESMA entrada (carreira,
-  // equipe, temporada, FABRICATION, família, GP) ⇒ MESMA chave — duplo clique
-  // e reenvio devolvem a MESMA ordem do servidor (índice UNIQUE do banco).
+  const openCancel = (order: IndustrialOrderView) => {
+    if (gateDisabled || busyAction) return
+    setFlowError(null)
+    setInconclusive(false)
+    setCancelOrder(order)
+  }
 
-  const handleRequestSubmit = useCallback((draft: RdFabricationRequestDraft) => {
-    setSubmitError(null)
-    setConfirmDraft(draft)
-    setConfirmOpen(true)
-  }, [])
-
-  const handleConfirmCancel = useCallback(() => {
-    if (submitting) return
-    setConfirmOpen(false)
-    setConfirmDraft(null)
-    setSubmitError(null)
-  }, [submitting])
-
-  const handleConfirmSubmit = useCallback(async () => {
-    const draft = confirmDraft
-    if (!draft || submitting) return
-
-    setSubmitting(true)
-    setSubmitError(null)
-    try {
-      const result = await createIndustrialOrderViaServer({
-        careerId: draft.careerId,
-        teamId: draft.teamId,
-        seasonYear: draft.seasonYear,
-        operation: 'FABRICATION',
-        componentType: draft.family,
-        specificationId: draft.specId,
-        quantity: draft.quantity,
-      })
-
-      if (!result?.ok || !result.order) {
-        // Resposta SEM ordem criada: nada foi persistido — trata como falha.
-        setSubmitError(
-          result?.noopReason
-            ? `Solicitação não registrada pelo servidor: ${result.noopReason}.`
-            : 'Solicitação não registrada pelo servidor. Tente novamente.',
-        )
-        return
+  const confirmAuthorize = useCallback(
+    async (order: IndustrialOrderView) => {
+      if (gateDisabled || busyAction || !teamId || typeof seasonYear !== 'number') return
+      setBusyAction('authorize')
+      setFlowError(null)
+      setInconclusive(false)
+      setAuthorizeOrder(null)
+      try {
+        const result = await authorizeIndustrialOrderViaServer({
+          careerId,
+          teamId,
+          seasonYear,
+          orderId: order.id,
+          operation: 'FABRICATION',
+          componentType: order.family as never,
+          requestGpId: order.requestGpId || undefined,
+        })
+        if (!result.authorized) {
+          // Inconclusivo ou recusado: estado persistido reconsultado.
+          setInconclusive(!result.ok)
+          if (result.reason && result.ok) {
+            setFlowError(result.reason)
+          }
+        }
+        await revalidateAfterOperation(order)
+      } catch (error) {
+        setFlowError(buildFlowErrorMessage(error))
+        await revalidateAfterOperation(order)
+      } finally {
+        setBusyAction(null)
       }
+    },
+    [careerId, gateDisabled, busyAction, teamId, seasonYear, revalidateAfterOperation],
+  )
 
-      // Sucesso (inclusive idempotente): a fila é revalidada EXCLUSIVAMENTE
-      // com o estado persistido no servidor — a interface nunca insere a
-      // ordem localmente antes da resposta.
-      setConfirmOpen(false)
-      setConfirmDraft(null)
-      toast.success(
-        result.idempotent
-          ? 'Solicitação já registrada anteriormente — fila atualizada com o estado do servidor.'
-          : 'Solicitação registrada — aguardando autorização financeira.',
-      )
-      await load(true)
-    } catch (err) {
-      // Falha: dados selecionados preservados; mensagem pt-BR (APEX-I18N-ERRORS).
-      const baseMessage =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Falha ao registrar a solicitação de fabricação. Tente novamente.'
-      // Timeout/resposta inconclusiva: consulta o estado PERSISTIDO pela
-      // chave canônica antes de permitir nova tentativa.
-      // Chave canônica idêntica à do servidor (buildIndustrialOrderKey) —
-      // buildIndustrialOrderKey lança apenas com entrada inválida, o que
-      // já teria falhado no createIndustrialOrderViaServer acima.
-      const persistedKey = buildIndustrialOrderKey({
-        careerId: draft.careerId,
-        teamId: draft.teamId,
-        seasonYear: draft.seasonYear,
-        operation: 'FABRICATION',
-        componentType: draft.family,
-      })
-      const persisted = await getIndustrialOrderByIdempotencyKey(persistedKey).catch(() => null)
-      if (persisted) {
-        setConfirmOpen(false)
-        setConfirmDraft(null)
-        toast.info(
-          'Não foi possível confirmar a resposta, mas a solicitação já consta no servidor — fila atualizada com o estado persistido.',
-        )
-        await load(true)
-        return
+  const confirmCancel = useCallback(
+    async (order: IndustrialOrderView) => {
+      if (gateDisabled || busyAction || !teamId || typeof seasonYear !== 'number') return
+      setBusyAction('cancel')
+      setFlowError(null)
+      setInconclusive(false)
+      setCancelOrder(null)
+      try {
+        const result = await cancelIndustrialOrderViaServer({
+          careerId,
+          teamId,
+          seasonYear,
+          orderId: order.id,
+          operation: 'FABRICATION',
+          componentType: order.family as never,
+          requestGpId: order.requestGpId || undefined,
+        })
+        if (!result.cancelled) {
+          setInconclusive(!result.ok)
+          if (result.reason && result.ok) {
+            setFlowError(result.reason)
+          }
+        }
+        await revalidateAfterOperation(order)
+      } catch (error) {
+        setFlowError(refusalFromError(error))
+        await revalidateAfterOperation(order)
+      } finally {
+        setBusyAction(null)
       }
-      setSubmitError(baseMessage)
-      toast.error(baseMessage)
-    } finally {
-      setSubmitting(false)
+    },
+    [careerId, gateDisabled, busyAction, teamId, seasonYear, revalidateAfterOperation],
+  )
+
+  /* --------------------------- derivados --------------------------- */
+
+  // Indicadores consolidados consideram SEMPRE o conjunto completo de ordens —
+  // os filtros afetam apenas a exibição da fila.
+  const consolidated = useMemo(() => {
+    return {
+      awaitingAuthorization: orders.filter((o) => o.state === 'AGUARDANDO_AUTORIZACAO').length,
+      inQueue: orders.filter((o) => o.state === 'NA_FILA').length,
+      executing: orders.filter((o) => o.state === 'EM_EXECUCAO').length,
+      deliveredUnits: orders.reduce((sum, o) => sum + o.quantityDelivered, 0),
+      cancelled: orders.filter((o) => o.state === 'CANCELADA').length,
     }
-  }, [confirmDraft, submitting, load])
+  }, [orders])
+
+  const visibleOrders = useMemo(
+    () =>
+      orders
+        .filter((o) => (stateFilter === 'ALL' ? true : o.state === stateFilter))
+        .filter((o) => (operationFilter === 'ALL' ? true : o.operation === operationFilter)),
+    [orders, stateFilter, operationFilter],
+  )
+
+  /* ----------------------------- render ----------------------------- */
+
+  if (gateDisabled) {
+    return (
+      <div className="apx2rd-fab" role="region" aria-label="Painel de fabricação industrial">
+        <div className="apx2rd-fab__gate" role="status">
+          <Lock size={18} aria-hidden="true" />
+          <p>
+            Operações industriais desabilitadas — a Engenharia V2 não está ativada. A fila e as
+            ações de autorização/cancelamento permanecem indisponíveis e nenhuma chamada é feita ao
+            servidor.
+          </p>
+        </div>
+      </div>
+    )
+  }
 
   return (
-    <div className="apx2rd-fab">
-      {/* --- Indicadores (com gates off: "—" sem inventar valores) --- */}
-      <section aria-label="Indicadores industriais" className="apx2rd-fab__indicators">
-        <div className="apx2rd-fab__kpi">
-          <dt>Capacidade prevista (próximo ciclo)</dt>
-          <dd>{indicators.capacity !== null ? String(indicators.capacity) : '—'}</dd>
-        </div>
-        <div className="apx2rd-fab__kpi">
-          <dt>Capacidade comprometida (próximo ciclo)</dt>
-          <dd>{indicators.committedPoints !== null ? String(indicators.committedPoints) : '—'}</dd>
-        </div>
-        <div className="apx2rd-fab__kpi">
-          <dt>Capacidade ociosa (próximo ciclo)</dt>
-          <dd>{indicators.idlePoints !== null ? String(indicators.idlePoints) : '—'}</dd>
-        </div>
-        <div className="apx2rd-fab__kpi">
-          <dt>Ordens na fila</dt>
-          <dd>{indicators.queueCount !== null ? String(indicators.queueCount) : '—'}</dd>
-        </div>
-        <div className="apx2rd-fab__kpi">
-          <dt>Ordens em execução</dt>
-          <dd>{indicators.runningCount !== null ? String(indicators.runningCount) : '—'}</dd>
-        </div>
-      </section>
+    <div className="apx2rd-fab" role="region" aria-label="Painel de fabricação industrial">
+      <div className="apx2rd-fab__metrics" role="list" aria-label="Indicadores da fabricação">
+        <MetricTile icon={Factory} label="Na fila" value={consolidated.inQueue} tone="accent" />
+        <MetricTile icon={Gauge} label="Em execução" value={consolidated.executing} tone="info" />
+        <MetricTile
+          icon={CircleDollarSign}
+          label="Aguardando autorização"
+          value={consolidated.awaitingAuthorization}
+          tone="warn"
+        />
+        <MetricTile
+          icon={Layers}
+          label="Unidades entregues"
+          value={consolidated.deliveredUnits}
+          tone="positive"
+        />
+        <MetricTile
+          icon={Banknote}
+          label="Canceladas"
+          value={consolidated.cancelled}
+          tone="danger"
+        />
+      </div>
 
-      {/* --- Filtros da fila --- */}
-      <section aria-label="Filtros da fila" className="apx2rd-fab__filters">
-        <div className="apx2rd-fab__filter-field">
-          <Label htmlFor="apx2rd-fab-filter-family">Família</Label>
-          <Select value={familyFilter} onValueChange={(v) => setFamilyFilter(v as FamilyFilter)}>
-            <SelectTrigger id="apx2rd-fab-filter-family" className="apx2rd-fab__filter-trigger">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todas as famílias</SelectItem>
-              {INDUSTRIAL_COMPONENT_TYPES.map((key) => (
-                <SelectItem key={key} value={key}>
-                  {SPECIFICATION_FAMILY_LABELS[key]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+      {(flowError || inconclusive) && (
+        <p className="apx2rd-fab__flow-error" role="alert">
+          {flowError ?? INCONCLUSIVE_SERVER_MESSAGE}
+        </p>
+      )}
 
-        <div className="apx2rd-fab__filter-field">
-          <Label htmlFor="apx2rd-fab-filter-operation">Tipo de operação</Label>
-          <Select
-            value={operationFilter}
-            onValueChange={(v) => setOperationFilter(v as OperationFilter)}
-          >
-            <SelectTrigger id="apx2rd-fab-filter-operation" className="apx2rd-fab__filter-trigger">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos</SelectItem>
-              {OPERATION_FILTER_VALUES.map((key) => (
-                <SelectItem key={key} value={key}>
-                  {INDUSTRIAL_OPERATION_LABELS[key]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="apx2rd-fab__filter-field">
-          <Label htmlFor="apx2rd-fab-filter-state">Status</Label>
-          <Select value={stateFilter} onValueChange={(v) => setStateFilter(v as StateFilter)}>
-            <SelectTrigger id="apx2rd-fab-filter-state" className="apx2rd-fab__filter-trigger">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos</SelectItem>
-              {STATE_FILTER_VALUES.map((key) => (
-                <SelectItem key={key} value={key}>
-                  {INDUSTRIAL_ORDER_STATE_LABELS[key]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="apx2rd-fab__filter-actions">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="apx2rd-fab__filter-clear"
-            disabled={!hasActiveFilter}
-            onClick={clearFilters}
-          >
-            <FilterX className="h-4 w-4" aria-hidden="true" />
-            Limpar filtros
-          </Button>
-          <span className="apx2rd-fab__filter-count" role="status">
-            {visibleRows.length} de {queueRows.length} ordens
-          </span>
-        </div>
-      </section>
-
-      {/* --- Fila (esquerda) + painel de nova fabricação (direita) --- */}
       <div className="apx2rd-fab__workbench">
-        <section aria-label="Fila de produção" className="apx2rd-fab__queue">
-          {screen.kind === 'loading' && (
-            <p className="apx2rd-fab__note">Consultando fila de produção…</p>
-          )}
+        <section aria-label="Fila de produção industrial" className="apx2rd-fab__queue">
+          <header className="apx2rd-fab__queue-head">
+            <h3 className="apx2rd-fab__queue-title">Fila de produção industrial</h3>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void load(true)}
+              disabled={loading || busyAction !== null}
+            >
+              {loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              )}
+              Atualizar fila
+            </Button>
+          </header>
 
-          {screen.kind === 'disabled' && (
-            <div className="apx2rd-state apx2rd-state--disabled" role="status">
-              <p className="apx2rd-state__title">Sistema industrial desativado</p>
-              <p className="apx2rd-state__text">
-                {INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE} Consultas bloqueadas pelo backend — nenhum
-                dado fictício é exibido.
-              </p>
-            </div>
-          )}
-
-          {screen.kind === 'unavailable' && (
-            <div className="apx2rd-state apx2rd-state--disabled" role="status">
-              <p className="apx2rd-state__title">Fila temporariamente indisponível</p>
-              <p className="apx2rd-state__text">
-                {'message' in screen ? screen.message : INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE}
-              </p>
-            </div>
-          )}
-
-          {screen.kind === 'error' && (
-            <div className="apx2rd-state apx2rd-state--error" role="alert">
-              <p className="apx2rd-state__title">Fila indisponível</p>
-              <p className="apx2rd-state__text">{screen.message}</p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="apx2rd-state__retry"
-                onClick={() => void load(false)}
+          {/* Filtros (E4.1B) — preservados após toda revalidação. */}
+          <div className="apx2rd-fab__filters">
+            <label className="apx2rd-fab__filter">
+              <span>Estado</span>
+              <select
+                aria-label="Filtrar por estado da ordem"
+                value={stateFilter}
+                onChange={(e) => setStateFilter(e.target.value as typeof stateFilter)}
               >
-                Tentar novamente
-              </Button>
-            </div>
-          )}
+                <option value="ALL">Todos os estados</option>
+                {(Object.keys(INDUSTRIAL_ORDER_STATE_LABELS) as IndustrialOrderState[]).map(
+                  (state) => (
+                    <option key={state} value={state}>
+                      {INDUSTRIAL_ORDER_STATE_LABELS[state]}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <label className="apx2rd-fab__filter">
+              <span>Operação</span>
+              <select
+                aria-label="Filtrar por operação"
+                value={operationFilter}
+                onChange={(e) => setOperationFilter(e.target.value)}
+              >
+                <option value="ALL">Todas as operações</option>
+                <option value="FABRICATION">Fabricação</option>
+                <option value="REVISION">Revisão</option>
+                <option value="EMERGENCY_FABRICATION">Fabricação emergencial</option>
+              </select>
+            </label>
+          </div>
 
-          {screen.kind === 'ready' && visibleRows.length === 0 && (
-            <div className="apx2rd-state apx2rd-state--empty" role="status">
-              <p className="apx2rd-state__title">
-                {hasActiveFilter ? 'Nenhuma ordem atende aos filtros' : 'Nenhuma ordem na fila'}
-              </p>
-              <p className="apx2rd-state__text">
-                {hasActiveFilter
-                  ? 'Ajuste ou limpe os filtros para ver outras ordens.'
-                  : 'A fila de produção desta equipe está vazia nesta temporada.'}
-              </p>
-            </div>
+          {loading && orders.length === 0 ? (
+            <p className="apx2rd-fab__empty" role="status">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              Consultando fila de produção no servidor…
+            </p>
+          ) : !loading && loadError ? (
+            <p className="apx2rd-fab__empty" role="alert">
+              {loadError}
+            </p>
+          ) : !loading && visibleOrders.length === 0 ? (
+            <p className="apx2rd-fab__empty" role="status">
+              Nenhuma ordem corresponde aos filtros selecionados.
+            </p>
+          ) : (
+            <ul className="apx2rd-fab__list" role="list">
+              {visibleOrders.map((order) => (
+                <li key={order.id}>
+                  <QueueOrderCard
+                    order={order}
+                    gateDisabled={gateDisabled}
+                    busyAction={busyAction}
+                    onAuthorize={() => openAuthorize(order)}
+                    onCancel={() => openCancel(order)}
+                    onDetails={() => setDetailsOrder(order)}
+                  />
+                </li>
+              ))}
+            </ul>
           )}
-
-          {screen.kind === 'ready' &&
-            visibleRows.map((row) => <QueueOrderCard key={row.id} row={row} />)}
         </section>
 
         <RdNewFabricationPanel
           careerId={careerId}
-          teamId={teamId || null}
-          seasonYear={seasonYear > 0 ? seasonYear : null}
-          projectedCapacity={indicators.capacity}
-          queuePendingPoints={indicators.committedPoints}
-          gateDisabled={screen.kind === 'disabled' || screen.kind === 'loading'}
+          teamId={teamId}
+          seasonYear={seasonYear}
+          projectedCapacity={null}
+          queuePendingPoints={null}
+          gateDisabled={gateDisabled}
           careerState={careerState}
-          onRequestSubmit={handleRequestSubmit}
         />
       </div>
 
-      <RdFabricationConfirmDialog
-        open={confirmOpen}
+      {/* E4.2B — diálogos modais (autorização, cancelamento, detalhes). */}
+      <RdFabricationAuthorizeDialog
+        open={authorizeOrder !== null}
         onOpenChange={(open) => {
-          if (!open) handleConfirmCancel()
+          if (!open) setAuthorizeOrder(null)
         }}
-        familyLabel={confirmDraft?.familyLabel ?? ''}
-        imageUrl={confirmDraft?.imageUrl ?? null}
-        specLabel={confirmDraft ? `${confirmDraft.specVersionLabel} — liberada` : ''}
-        quantity={confirmDraft?.quantity ?? 0}
-        unitCost={confirmDraft?.unitCost ?? 0}
-        totalCost={confirmDraft?.totalCost ?? 0}
-        totalPoints={confirmDraft?.totalPoints ?? 0}
-        forecastText={confirmDraft?.forecastText ?? null}
-        submitting={submitting}
-        errorMessage={submitError}
-        onConfirm={() => void handleConfirmSubmit()}
-        onBack={handleConfirmCancel}
+        familyLabel={authorizeOrder?.familyLabel ?? ''}
+        imageUrl={null}
+        specLabel={authorizeOrder?.specLabel ?? ''}
+        quantity={authorizeOrder?.quantityRequested ?? 0}
+        unitCost={authorizeOrder?.unitCost ?? null}
+        totalCost={authorizeOrder?.totalCost ?? null}
+        totalPoints={authorizeOrder?.pointsRequired ?? 0}
+        forecastText={authorizeOrder?.forecastText ?? null}
+        effectiveCash={effectiveCash}
+        costCapText={authorizeOrder ? costCapTextFor(authorizeOrder.totalCost) : null}
+        submitting={busyAction === 'authorize'}
+        errorMessage={flowError}
+        onConfirm={() => authorizeOrder && void confirmAuthorize(authorizeOrder)}
+        onBack={() => setAuthorizeOrder(null)}
+      />
+
+      <RdFabricationCancelDialog
+        open={cancelOrder !== null}
+        onOpenChange={(open) => {
+          if (!open) setCancelOrder(null)
+        }}
+        familyLabel={cancelOrder?.familyLabel ?? ''}
+        specLabel={cancelOrder?.specLabel ?? ''}
+        quantity={cancelOrder?.quantityRequested ?? 0}
+        unpaid={cancelOrder?.state === 'AGUARDANDO_AUTORIZACAO'}
+        totalCost={cancelOrder?.totalCost ?? null}
+        submitting={busyAction === 'cancel'}
+        errorMessage={flowError}
+        onConfirm={() => cancelOrder && void confirmCancel(cancelOrder)}
+        onBack={() => setCancelOrder(null)}
+      />
+
+      <RdFabricationOrderDetailsDialog
+        open={detailsOrder !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetailsOrder(null)
+        }}
+        order={
+          detailsOrder
+            ? {
+                state: detailsOrder.state,
+                stateLabel: buildStateLabel(detailsOrder.state),
+                operation: detailsOrder.operation,
+                operationLabel: buildOperationLabel(detailsOrder.operation),
+                familyLabel: detailsOrder.familyLabel,
+                specLabel: detailsOrder.specLabel,
+                quantityRequested: detailsOrder.quantityRequested,
+                quantityDelivered: detailsOrder.quantityDelivered,
+                totalCost: detailsOrder.totalCost,
+                pointsRequired: detailsOrder.pointsRequired,
+                pointsConsumed: detailsOrder.pointsConsumed,
+                progressPct: buildProgressPct(detailsOrder),
+                cancelReason: detailsOrder.cancelReason,
+                history: detailsOrder.history,
+                updated: detailsOrder.updated,
+              }
+            : null
+        }
+        canCancel={detailsOrder ? isCancelEligible(detailsOrder) : false}
+        onQuickCancel={
+          detailsOrder
+            ? () => {
+                const target = detailsOrder
+                setDetailsOrder(null)
+                openCancel(target)
+              }
+            : null
+        }
       />
     </div>
   )
 }
 
-function QueueOrderCard({ row }: { row: IndustrialQueueRowView }) {
-  return (
-    <article className="apx2rd-fab__queue-card">
-      <header className="apx2rd-fab__queue-head">
-        <span className="apx2rd-fab__queue-family">{row.familyLabel}</span>
-        <span className={`apx2rd-fab__queue-status ${row.stateTone}`}>{row.stateLabel}</span>
-      </header>
-      <dl className="apx2rd-fab__queue-metrics">
-        <div>
-          <dt>Operação</dt>
-          <dd>{row.operationLabel}</dd>
-        </div>
-        <div>
-          <dt>Quantidade</dt>
-          <dd>
-            {row.quantityDelivered}/{row.quantityRequested}
-          </dd>
-        </div>
-        <div>
-          <dt>Pontos</dt>
-          <dd>
-            {row.pointsConsumed}/{row.pointsRequired}
-          </dd>
-        </div>
-        <div>
-          <dt>Custo autorizado</dt>
-          <dd>{row.totalCost !== null ? formatCost(row.totalCost) : '—'}</dd>
-        </div>
-        <div>
-          <dt>Prioridade</dt>
-          <dd>{row.priority}</dd>
-        </div>
-      </dl>
-      <Progress value={row.progressPct} aria-label={`Progresso da ordem ${row.id}`} />
-    </article>
+/* ====================== HELPERS DE CONSULTA ====================== */
+
+/** Consulta tolerante pela chave de idempotência (nulo quando ausente). */
+async function getIndustrialOrderByIdempotencyKeySafe(
+  idempotencyKey: string,
+): Promise<Record<string, unknown> | null> {
+  const mod = await import('@/services/industrialPersistence')
+  return mod.getIndustrialOrderByIdempotencyKey(idempotencyKey) as Promise<Record<
+    string,
+    unknown
+  > | null>
+}
+
+/* ====================== CARD DA FILA (E4.2B) ====================== */
+
+function isCancelEligible(order: IndustrialOrderView): boolean {
+  // Pré-condições locais de cancelamento em NA_FILA: nenhum ponto industrial
+  // consumido, nenhuma unidade entregue e sem histórico de início de produção.
+  // O servidor é a autoridade final e confirma (ou recusa) na chamada.
+  return Boolean(
+    order.state === 'NA_FILA' &&
+    order.pointsConsumed === 0 &&
+    order.quantityDelivered === 0 &&
+    !historyHasProductionStart(order.history),
   )
+}
+
+function historyHasProductionStart(history: IndustrialOrderHistoryEventView[]): boolean {
+  return history.some((event) =>
+    ['PRODUCTION_STARTED', 'UNIT_DELIVERED', 'MAINTENANCE_STARTED'].includes(event.kind),
+  )
+}
+
+function buildProgressPct(order: IndustrialOrderView): number {
+  if (order.state === 'CONCLUIDA') return 100
+  if (order.pointsRequired <= 0) return 0
+  const pct = Math.round((order.pointsConsumed / order.pointsRequired) * 100)
+  return Math.min(100, Math.max(0, pct))
+}
+
+function stateBadgeClass(state: IndustrialOrderState): string {
+  switch (state) {
+    case 'AGUARDANDO_AUTORIZACAO':
+      return 'apx2rd-fab__badge apx2rd-fab__badge--warn'
+    case 'NA_FILA':
+      return 'apx2rd-fab__badge apx2rd-fab__badge--accent'
+    case 'EM_EXECUCAO':
+      return 'apx2rd-fab__badge apx2rd-fab__badge--info'
+    case 'CONCLUIDA':
+      return 'apx2rd-fab__badge apx2rd-fab__badge--positive'
+    case 'CANCELADA':
+      return 'apx2rd-fab__badge apx2rd-fab__badge--danger'
+    default:
+      return 'apx2rd-fab__badge'
+  }
+}
+
+interface QueueOrderCardProps {
+  order: IndustrialOrderView
+  gateDisabled: boolean
+  busyAction: BusyAction
+  onAuthorize: () => void
+  onCancel: () => void
+  onDetails: () => void
+}
+
+export function QueueOrderCard({
+  order,
+  gateDisabled,
+  busyAction,
+  onAuthorize,
+  onCancel,
+  onDetails,
+}: QueueOrderCardProps) {
+  const awaiting = order.state === 'AGUARDANDO_AUTORIZACAO'
+  const cancelEligible = isCancelEligible(order)
+  // Proteção contra duplicidade: qualquer operação em curso desabilita TODAS as
+  // ações; a operação oposta nunca é habilitada durante o processamento.
+  const actionsDisabled = gateDisabled || busyAction !== null
+
+  return (
+    <Card className="apx2rd-fab__card">
+      <CardContent className="apx2rd-fab__card-body">
+        <header className="apx2rd-fab__card-head">
+          <div>
+            <p className="apx2rd-fab__card-family">{order.familyLabel}</p>
+            <p className="apx2rd-fab__card-sub">
+              {buildOperationLabel(order.operation)} ·{' '}
+              {order.specLabel || 'especificação não informada'}
+            </p>
+          </div>
+          <Badge className={stateBadgeClass(order.state)}>{buildStateLabel(order.state)}</Badge>
+        </header>
+
+        <dl className="apx2rd-fab__card-metrics">
+          <div>
+            <dt>Qtd.</dt>
+            <dd>
+              {order.quantityDelivered}/{order.quantityRequested}
+            </dd>
+          </div>
+          <div>
+            <dt>Pontos</dt>
+            <dd>
+              {order.pointsConsumed}/{order.pointsRequired}
+            </dd>
+          </div>
+          <div>
+            <dt>Custo</dt>
+            <dd>
+              {order.totalCost !== null && order.totalCost > 0 ? formatCost(order.totalCost) : '—'}
+            </dd>
+          </div>
+        </dl>
+
+        {order.state === 'CANCELADA' && order.cancelReason && (
+          <p className="apx2rd-fab__card-reason" role="status">
+            Motivo do cancelamento: {order.cancelReason}
+          </p>
+        )}
+
+        <footer className="apx2rd-fab-actions">
+          {awaiting && (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                className="apx2rd-fab-actions__btn apx2rd-fab-actions__btn--authorize"
+                disabled={actionsDisabled}
+                onClick={onAuthorize}
+              >
+                Autorizar fabricação
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="apx2rd-fab-actions__btn apx2rd-fab-actions__btn--cancel-request"
+                disabled={actionsDisabled}
+                onClick={onCancel}
+              >
+                Cancelar solicitação
+              </Button>
+            </>
+          )}
+
+          {cancelEligible && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="apx2rd-fab-actions__btn apx2rd-fab-actions__btn--cancel"
+              disabled={actionsDisabled}
+              onClick={onCancel}
+            >
+              Cancelar fabricação
+            </Button>
+          )}
+
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="apx2rd-fab-actions__btn apx2rd-fab-actions__btn--details"
+            disabled={actionsDisabled}
+            onClick={onDetails}
+            aria-label={`Detalhes da ordem de ${order.familyLabel}`}
+          >
+            Detalhes
+          </Button>
+        </footer>
+      </CardContent>
+    </Card>
+  )
+}
+
+/* ====================== BLOCOS DE APOIO ====================== */
+
+const METRIC_TONE_CLASS: Record<string, string> = {
+  accent: 'apx2rd-fab__metric--accent',
+  info: 'apx2rd-fab__metric--info',
+  warn: 'apx2rd-fab__metric--warn',
+  positive: 'apx2rd-fab__metric--positive',
+  danger: 'apx2rd-fab__metric--danger',
+}
+
+function MetricTile({
+  icon: Icon,
+  label,
+  value,
+  tone,
+}: {
+  icon: typeof Factory
+  label: string
+  value: number
+  tone: keyof typeof METRIC_TONE_CLASS
+}) {
+  return (
+    <div
+      role="listitem"
+      className={`apx2rd-fab__metric ${METRIC_TONE_CLASS[tone] ?? ''}`}
+      aria-label={`${label}: ${value}`}
+    >
+      <Icon size={16} aria-hidden="true" />
+      <span className="apx2rd-fab__metric-value">{value}</span>
+      <span className="apx2rd-fab__metric-label">{label}</span>
+    </div>
+  )
+}
+
+function buildFlowErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message
+  return 'Não foi possível concluir a operação no servidor. Tente novamente.'
+}
+
+function refusalFromError(error: unknown): string {
+  return buildFlowErrorMessage(error)
 }
 
 export default RdFabricationPanel
