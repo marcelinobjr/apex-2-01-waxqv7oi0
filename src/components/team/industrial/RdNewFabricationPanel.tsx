@@ -28,6 +28,29 @@ import type { CareerStateRecord } from '@/services/career'
 import { INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE } from '@/services/industrialStates'
 
 /**
+ * APEX 2.01 — E4.2A — rascunho de solicitação de fabricação convencional.
+ * Preenchido exclusivamente com dados já validados localmente (família
+ * homologada, especificação REAL liberada, quantidade inteira positiva) e
+ * valores calculados pela industrialPolicy. O servidor é a autoridade
+ * definitiva sobre elegibilidade e valores finais.
+ */
+export interface RdFabricationRequestDraft {
+  careerId: string
+  teamId: string
+  seasonYear: number
+  family: ChassisComponentCostKey
+  familyLabel: string
+  specId: string
+  specVersionLabel: string
+  quantity: number
+  unitCost: number
+  totalCost: number
+  totalPoints: number
+  imageUrl: string | null
+  forecastText: string | null
+}
+
+/**
  * APEX 2.01 — E4.1B — PAINEL LATERAL DE NOVA FABRICAÇÃO (somente leitura).
  *
  * Configuração LOCAL de uma futura ordem de fabricação: família (exclusivamente
@@ -56,6 +79,12 @@ export interface RdNewFabricationPanelProps {
   /** Gate industrial desativado: consultas bloqueadas, interface visível. */
   gateDisabled: boolean
   careerState: CareerStateRecord | null
+  /**
+   * E4.2A — envia o rascunho pronto para confirmação (a tela-mãe abre o
+   * diálogo e chama o serviço canônico). Opcional: sem ele, o painel segue
+   * somente leitura — botão desabilitado (comportamento com gate desativado).
+   */
+  onRequestSubmit?: (draft: RdFabricationRequestDraft) => void
 }
 
 const MIN_QUANTITY = 1
@@ -76,6 +105,7 @@ export function RdNewFabricationPanel({
   queuePendingPoints,
   gateDisabled,
   careerState,
+  onRequestSubmit,
 }: RdNewFabricationPanelProps) {
   const [family, setFamily] = useState<ChassisComponentCostKey | null>(null)
   const [specId, setSpecId] = useState<string | null>(null)
@@ -165,6 +195,39 @@ export function RdNewFabricationPanel({
 
   const familyLabel = family ? SPECIFICATION_FAMILY_LABELS[family] : null
   const imageUrl = family ? technicalImageUrl(family) : null
+
+  // E4.2A — rascunho completo (tudo válido e calculado pelos serviços canônicos).
+  const draftReady = Boolean(
+    careerId &&
+    teamId &&
+    typeof seasonYear === 'number' &&
+    seasonYear > 0 &&
+    family &&
+    selectedSpec &&
+    quantity >= MIN_QUANTITY &&
+    unitCost !== null &&
+    totalCost !== null &&
+    totalPoints !== null,
+  )
+
+  const submitDraft = () => {
+    if (!draftReady || !onRequestSubmit) return
+    onRequestSubmit({
+      careerId,
+      teamId: teamId as string,
+      seasonYear: seasonYear as number,
+      family: family as ChassisComponentCostKey,
+      familyLabel: familyLabel as string,
+      specId: (selectedSpec as NonNullable<typeof selectedSpec>).id,
+      specVersionLabel: (selectedSpec as NonNullable<typeof selectedSpec>).version_label,
+      quantity,
+      unitCost: unitCost as number,
+      totalCost: totalCost as number,
+      totalPoints: totalPoints as number,
+      imageUrl,
+      forecastText: completionText,
+    })
+  }
 
   const specsMessage = (() => {
     if (gateDisabled) {
@@ -348,13 +411,16 @@ export function RdNewFabricationPanel({
           <Button
             type="button"
             className="apx2rd-fab__command-btn w-full"
-            disabled
+            disabled={gateDisabled || !draftReady || !onRequestSubmit}
             aria-describedby="apx2rd-fab-side-gate-hint"
+            onClick={submitDraft}
           >
             Solicitar fabricação
           </Button>
           <p id="apx2rd-fab-side-gate-hint" className="apx2rd-fab__command-hint">
-            {GATE_HINT}
+            {gateDisabled
+              ? GATE_HINT
+              : 'A confirmação final ocorre em um diálogo antes do registro.'}
           </p>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FilterX } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
@@ -12,14 +13,21 @@ import {
 } from '@/components/ui/select'
 import { formatCost, SPECIFICATION_FAMILY_LABELS } from '@/components/team/rdProjectsViews'
 import { RdNewFabricationPanel } from '@/components/team/industrial/RdNewFabricationPanel'
+import { RdFabricationConfirmDialog } from '@/components/team/industrial/RdFabricationConfirmDialog'
 import { INDUSTRIAL_COMPONENT_TYPES, computeIndustrialCapacity } from '@/services/industrialPolicy'
 import {
+  createIndustrialOrderViaServer,
   fetchIndustrialActivation,
+  getIndustrialOrderByIdempotencyKey,
   listIndustrialOrders,
   translateIndustrialPersistenceError,
   type IndustrialOrderRecord,
 } from '@/services/industrialPersistence'
-import { INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE } from '@/services/industrialStates'
+import {
+  buildIndustrialOrderKey,
+  INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE,
+} from '@/services/industrialStates'
+import type { RdFabricationRequestDraft } from '@/components/team/industrial/RdNewFabricationPanel'
 import {
   INDUSTRIAL_ORDER_STATE_LABELS,
   INDUSTRIAL_OPERATION_LABELS,
@@ -75,6 +83,12 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
   const [familyFilter, setFamilyFilter] = useState<FamilyFilter>('all')
   const [operationFilter, setOperationFilter] = useState<OperationFilter>('all')
   const [stateFilter, setStateFilter] = useState<StateFilter>('all')
+
+  // --- E4.2A — fluxo de solicitação (confirmação → serviço canônico) ---
+  const [confirmDraft, setConfirmDraft] = useState<RdFabricationRequestDraft | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   const load = useCallback(
     async (silent: boolean) => {
@@ -205,6 +219,100 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
     setOperationFilter('all')
     setStateFilter('all')
   }
+
+  // --- E4.2A — Solicitação de fabricação convencional --------------------------
+  // Regras: servidor é a autoridade definitiva; nada é debitado/consumido
+  // nesta etapa (ordem nasce em AGUARDANDO_AUTORIZACAO); a interface só
+  // atualiza com dados persistidos retornados do servidor — nunca com ordens
+  // fictícias/otimistas. Idempotência canônica: MESMA entrada (carreira,
+  // equipe, temporada, FABRICATION, família, GP) ⇒ MESMA chave — duplo clique
+  // e reenvio devolvem a MESMA ordem do servidor (índice UNIQUE do banco).
+
+  const handleRequestSubmit = useCallback((draft: RdFabricationRequestDraft) => {
+    setSubmitError(null)
+    setConfirmDraft(draft)
+    setConfirmOpen(true)
+  }, [])
+
+  const handleConfirmCancel = useCallback(() => {
+    if (submitting) return
+    setConfirmOpen(false)
+    setConfirmDraft(null)
+    setSubmitError(null)
+  }, [submitting])
+
+  const handleConfirmSubmit = useCallback(async () => {
+    const draft = confirmDraft
+    if (!draft || submitting) return
+
+    setSubmitting(true)
+    setSubmitError(null)
+    try {
+      const result = await createIndustrialOrderViaServer({
+        careerId: draft.careerId,
+        teamId: draft.teamId,
+        seasonYear: draft.seasonYear,
+        operation: 'FABRICATION',
+        componentType: draft.family,
+        specificationId: draft.specId,
+        quantity: draft.quantity,
+      })
+
+      if (!result?.ok || !result.order) {
+        // Resposta SEM ordem criada: nada foi persistido — trata como falha.
+        setSubmitError(
+          result?.noopReason
+            ? `Solicitação não registrada pelo servidor: ${result.noopReason}.`
+            : 'Solicitação não registrada pelo servidor. Tente novamente.',
+        )
+        return
+      }
+
+      // Sucesso (inclusive idempotente): a fila é revalidada EXCLUSIVAMENTE
+      // com o estado persistido no servidor — a interface nunca insere a
+      // ordem localmente antes da resposta.
+      setConfirmOpen(false)
+      setConfirmDraft(null)
+      toast.success(
+        result.idempotent
+          ? 'Solicitação já registrada anteriormente — fila atualizada com o estado do servidor.'
+          : 'Solicitação registrada — aguardando autorização financeira.',
+      )
+      await load(true)
+    } catch (err) {
+      // Falha: dados selecionados preservados; mensagem pt-BR (APEX-I18N-ERRORS).
+      const baseMessage =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Falha ao registrar a solicitação de fabricação. Tente novamente.'
+      // Timeout/resposta inconclusiva: consulta o estado PERSISTIDO pela
+      // chave canônica antes de permitir nova tentativa.
+      // Chave canônica idêntica à do servidor (buildIndustrialOrderKey) —
+      // buildIndustrialOrderKey lança apenas com entrada inválida, o que
+      // já teria falhado no createIndustrialOrderViaServer acima.
+      const persistedKey = buildIndustrialOrderKey({
+        careerId: draft.careerId,
+        teamId: draft.teamId,
+        seasonYear: draft.seasonYear,
+        operation: 'FABRICATION',
+        componentType: draft.family,
+      })
+      const persisted = await getIndustrialOrderByIdempotencyKey(persistedKey).catch(() => null)
+      if (persisted) {
+        setConfirmOpen(false)
+        setConfirmDraft(null)
+        toast.info(
+          'Não foi possível confirmar a resposta, mas a solicitação já consta no servidor — fila atualizada com o estado persistido.',
+        )
+        await load(true)
+        return
+      }
+      setSubmitError(baseMessage)
+      toast.error(baseMessage)
+    } finally {
+      setSubmitting(false)
+    }
+  }, [confirmDraft, submitting, load])
 
   return (
     <div className="apx2rd-fab">
@@ -373,8 +481,28 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
           queuePendingPoints={indicators.committedPoints}
           gateDisabled={screen.kind === 'disabled' || screen.kind === 'loading'}
           careerState={careerState}
+          onRequestSubmit={handleRequestSubmit}
         />
       </div>
+
+      <RdFabricationConfirmDialog
+        open={confirmOpen}
+        onOpenChange={(open) => {
+          if (!open) handleConfirmCancel()
+        }}
+        familyLabel={confirmDraft?.familyLabel ?? ''}
+        imageUrl={confirmDraft?.imageUrl ?? null}
+        specLabel={confirmDraft ? `${confirmDraft.specVersionLabel} — liberada` : ''}
+        quantity={confirmDraft?.quantity ?? 0}
+        unitCost={confirmDraft?.unitCost ?? 0}
+        totalCost={confirmDraft?.totalCost ?? 0}
+        totalPoints={confirmDraft?.totalPoints ?? 0}
+        forecastText={confirmDraft?.forecastText ?? null}
+        submitting={submitting}
+        errorMessage={submitError}
+        onConfirm={() => void handleConfirmSubmit()}
+        onBack={handleConfirmCancel}
+      />
     </div>
   )
 }

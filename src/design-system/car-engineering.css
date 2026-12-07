@@ -1590,3 +1590,160 @@
     position: static;
   }
 }
+
+/* ==========================================================================
+   APEX 2.01 — E4.2A — CONFIRMAÇÃO COMPACTA (apx2rd-fab-confirm)
+   Identidade Engenharia V2: fundo escuro premium, títulos técnicos em
+   amarelo (--ds-accent), ações em ciano (--ds-primary), alta densidade.
+   ========================================================================== */
+
+.apx2rd-fab-confirm {
+  background: hsl(var(--ds-surface-raised));
+  border: 1px solid hsl(var(--ds-border));
+  color: hsl(var(--ds-text));
+}
+
+.apx2rd-fab-confirm__head {
+  gap: 0.25rem;
+}
+
+.apx2rd-fab-confirm__kicker {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab-confirm__title {
+  color: hsl(var(--ds-accent));
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.apx2rd-fab-confirm__sub {
+  color: hsl(var(--ds-text-muted));
+  font-size: 0.8125rem;
+}
+
+.apx2rd-fab-confirm__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.apx2rd-fab-confirm__media {
+  overflow: hidden;
+  border: 1px solid hsl(var(--ds-border) / 0.6);
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-bg) / 0.6);
+  aspect-ratio: 16 / 9;
+}
+
+.apx2rd-fab-confirm__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.apx2rd-fab-confirm__media > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 0.75rem;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab-confirm__summary {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
+}
+
+.apx2rd-fab-confirm__summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.apx2rd-fab-confirm__summary dt {
+  font-size: 0.6875rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab-confirm__summary dd {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: hsl(var(--ds-text));
+}
+
+.apx2rd-fab-confirm__summary--full {
+  grid-column: 1 / -1;
+}
+
+.apx2rd-fab-confirm__phrase {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid hsl(var(--ds-accent) / 0.4);
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-accent) / 0.08);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: hsl(var(--ds-text));
+}
+
+.apx2rd-fab-confirm__phrase svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rd-fab-confirm__error {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid hsl(var(--ds-danger, 0 84% 60%) / 0.5);
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-danger, 0 84% 60%) / 0.1);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: hsl(var(--ds-danger, 0 84% 60%));
+}
+
+.apx2rd-fab-confirm__error svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}
+
+.apx2rd-fab-confirm__footer {
+  gap: 0.5rem;
+}
+
+.apx2rd-fab-confirm__btn-back {
+  border-color: hsl(var(--ds-border));
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-fab-confirm__btn-confirm {
+  background: hsl(var(--ds-primary));
+  color: hsl(var(--ds-primary-foreground, 0 0% 100%));
+  font-weight: 600;
+}
+
+.apx2rd-fab-confirm__btn-confirm:hover:not(:disabled) {
+  background: hsl(var(--ds-primary) / 0.85);
+}
