@@ -43,6 +43,10 @@ import './design-system/driver-profile.css'
  * importado por último para valer apenas dentro desse escopo. */
 import './design-system/car-engineering.css'
 import './design-system/car-engineering-shell.css'
+/* APEX201-UX-04B — corpo das telas de Carro & Engenharia (Visão Geral, os 8
+ * cartões do chassi, Estoque da equipe e Assoalho/Difusor). Importado DEPOIS
+ * do shell: as 4 classes compartilhadas ficam definidas só no shell. */
+import './design-system/car-engineering-body.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador

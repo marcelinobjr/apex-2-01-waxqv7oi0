@@ -409,38 +409,9 @@
   gap: 0.75rem;
 }
 
-.apx2car-r-card {
-  border: 1px solid hsl(var(--ds-border) / 0.5);
-  border-radius: 0.625rem;
-  background: hsl(var(--ds-surface) / 0.6);
-  padding: 0.75rem 0.875rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-}
-
-.apx2car-r-title {
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: hsl(var(--ds-text));
-}
-
-.apx2car-r-desc {
-  font-size: 0.75rem;
-  line-height: 1.45;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-r-influence {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  color: hsl(var(--ds-primary));
-}
-
-.apx2car-r-empty-note {
-  font-size: 0.75rem;
-  color: hsl(var(--ds-text-muted));
-}
+/* Os cartões (.apx2car-r-card e filhos), o estado vazio e o botão de PU vivem
+   em car-engineering-body.css, que é importado DEPOIS deste arquivo. Aqui só
+   fica a grade que os contém — evita a regra duplicada com valores diferentes. */
 
 /* ---------------------------- modais de PU ---------------------------- */
 
