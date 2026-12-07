@@ -403,10 +403,20 @@
 
 /* ------------------- cards de recomendação (visão geral) -------------- */
 
+/* GRADE DOS COMPONENTES — a prancha 04.03-R tem DUAS colunas de cartão, cada
+   um com ~643px numa arte de 1650px. Com minmax(260px) o navegador abria três
+   ou quatro colunas em tela larga e o cartão perdia a proporção 2,98:1 da
+   prancha. Duas colunas fixas, caindo para uma em tela estreita. */
 .apx2car-r-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
+}
+
+@media (max-width: 1100px) {
+  .apx2car-r-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Os cartões (.apx2car-r-card e filhos), o estado vazio e o botão de PU vivem
