@@ -109,6 +109,13 @@ export function TeamCarOverview(props: TeamCarOverviewProps) {
   } = props
 
   const floorCondition = floorComponent ? Math.round(floorComponent.condition_pct) : 0
+  /* Componente de MENOR integridade deste carro. Foi removido sem querer num
+   * patch anterior (o search casou só parte do bloco) e o indicador continuou
+   * usando a variável: ReferenceError em tempo de execução, que o `tsc` NÃO
+   * pega porque o projeto roda com strict=false / noImplicitAny=false. */
+  const lowestComponent = chassisComponents
+    .slice()
+    .sort((a, b) => a.condition_pct - b.condition_pct)[0]
   /* APEX201-UX-04C — detalhamento por família no card de Estoque.
    * As famílias vêm do CATÁLOGO canônico (`componentsCatalog`), na mesma ordem
    * do card de chassi; a contagem vem das reservas reais do banco da equipe. */

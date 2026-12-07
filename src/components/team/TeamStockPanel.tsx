@@ -220,8 +220,12 @@ export function TeamStockPanel({
         <div className="apx2car-est-indicator">
           <span className="apx2car-est-indicator-label">Em fabricação</span>
           <span className="apx2car-est-indicator-value indisp">—</span>
+          {/* APEX201-UX-04C: não é "indisponível", é DESLIGADO por decisão. Dizer
+              só "etapa futura" esconde do jogador que o modelo existe e está
+              pronto — o que falta é a autorização de ativação. */}
           <span className="apx2car-est-indicator-sub">
-            Ainda não disponível — a fabricação será integrada em etapa futura
+            Modelo implementado e desligado nesta temporada. As ordens passam a aparecer aqui quando
+            a fabricação industrial for ativada.
           </span>
         </div>
         <div className="apx2car-est-indicator">
