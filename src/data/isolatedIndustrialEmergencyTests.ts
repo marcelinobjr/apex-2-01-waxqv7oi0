@@ -67,6 +67,7 @@ import type {
   IndustrialPhysicalScenarioResult,
   IndustrialPhysicalTestSuiteReport,
 } from '@/data/isolatedIndustrialPhysicalDeliveryTests'
+import { buildIndustrialEmergencyOperationalScenarios } from '@/data/isolatedIndustrialEmergencyOperationalTests'
 
 // Tipos REUTILIZADOS das suítes irmãs (mesma rotulagem, mesmo relatório).
 export type IndustrialEmergencyScenarioKind = IndustrialPhysicalScenarioKind
@@ -75,14 +76,14 @@ export type IndustrialEmergencyTestSuiteReport = IndustrialPhysicalTestSuiteRepo
 
 // ================================ UTILIDADES ================================
 
-const SUITE_VERSION = '0.0.855'
-const CAREER = 'car_e3b2a'
-const OTHER_CAREER = 'car_outro'
-const TEAM = 'teame3b2'
-const OTHER_TEAM = 'teamout'
-const SEASON = 2026
-const GP = 'R7'
-const EXPECTED_EMERGENCY_COSTS: Record<ChassisComponentCostKey, number> = {
+const SUITE_VERSION = '0.0.883'
+export const CAREER = 'car_e3b2a'
+export const OTHER_CAREER = 'car_outro'
+export const TEAM = 'teame3b2'
+export const OTHER_TEAM = 'teamout'
+export const SEASON = 2026
+export const GP = 'R7'
+export const EXPECTED_EMERGENCY_COSTS: Record<ChassisComponentCostKey, number> = {
   floor: 450_000,
   diffuser: 450_000,
   brakes: 150_000,
@@ -107,7 +108,7 @@ function emergencyRejectionReason(decision: EmergencyFabricationDecision): strin
   return decision.reason
 }
 
-function scenario(
+export function scenario(
   code: string,
   title: string,
   kind: IndustrialEmergencyScenarioKind,
@@ -135,6 +136,39 @@ function scenario(
       message: err instanceof Error ? err.message : String(err),
     }
   }
+}
+
+/**
+ * Variante ASSÍNCRONA do mesmo executor de cenário — para os casos
+ * E4.3B.2d (EMG), que reconciliam contra o estado persistido com
+ * dependências injetadas (sem rede). Mesma rotulagem, mesmo relatório.
+ */
+export function scenarioAsync(
+  code: string,
+  title: string,
+  kind: IndustrialEmergencyScenarioKind,
+  requiresBackend: boolean,
+  run: () => Promise<{ message: string; details?: Record<string, unknown> }>,
+): Promise<IndustrialEmergencyScenarioResult> {
+  return run().then(
+    (r) => ({
+      code,
+      title,
+      kind,
+      requiresBackend,
+      passed: true,
+      message: r.message,
+      details: r.details,
+    }),
+    (err: unknown) => ({
+      code,
+      title,
+      kind,
+      requiresBackend,
+      passed: false,
+      message: err instanceof Error ? err.message : String(err),
+    }),
+  )
 }
 
 /** Contexto emergencial base (janela aberta, sem bloqueios) com sobrescritas. */
@@ -899,17 +933,22 @@ function buildComplementaryScenarios(): IndustrialEmergencyScenarioResult[] {
   ]
 }
 
-// ============================== EXECUÇÃO DA SUÍTE ===========================
+// ============== CENÁRIOS OPERACIONAIS E4.3B.2d (EMG-05/06/07/08/13/15) =======
+// Implementados em módulo próprio para manter este arquivo no tamanho atual;
+// são executados pela MESMA suíte (mesmo relatório, mesma rotulagem).
 
-export function executeIndustrialEmergencyTestSuite(): IndustrialEmergencyTestSuiteReport {
+export async function executeIndustrialEmergencyTestSuite(): Promise<IndustrialEmergencyTestSuiteReport> {
+  const operational = await buildIndustrialEmergencyOperationalScenarios()
   const scenarios: IndustrialEmergencyScenarioResult[] = [
     ...buildScenarios(),
     ...buildComplementaryScenarios(),
+    ...operational,
   ]
   const checksPassed = scenarios.filter((s) => s.passed).length
   return {
     suiteName:
-      'E3-B2-A-R2 — Suíte de Regressão da Fabricação Emergencial (E3B2A-01..14 + E3B2A-C1..C6)',
+      'E3-B2-A-R2 + E4.3B.2d — Suíte de Regressão da Fabricação Emergencial ' +
+      '(E3B2A-01..14 + E3B2A-C1..C6 + EMG-05/06/07/08/13/15)',
     version: SUITE_VERSION,
     timestamp: new Date().toISOString(),
     totalChecks: scenarios.length,
