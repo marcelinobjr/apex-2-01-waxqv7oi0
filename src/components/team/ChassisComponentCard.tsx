@@ -188,7 +188,8 @@ export function ChassisComponentCard({
 
         <div className="apx2car-cc-foot">
           <span className="apx2car-cc-km">
-            {km} km · {versionLabel}
+            {Math.round(comp.mileage_km ?? 0).toLocaleString('pt-BR')} km
+            {projectVersionLabel ? ` · ${projectVersionLabel}` : ''}
           </span>
           <span className="apx2car-cc-reserves">
             {spareCount > 0 ? `${spareCount} reserva${spareCount > 1 ? 's' : ''}` : 'Sem reserva'}
