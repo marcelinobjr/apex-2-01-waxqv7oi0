@@ -633,5 +633,116 @@ export async function cancelIndustrialOrderViaServer(params: {
   }
 }
 
+/** Rota autorizada do servidor para fabricação emergencial (E3-B2-A). */
+export const INDUSTRIAL_ORDERS_EMERGENCY_ROUTE =
+  '/backend/v1/engineering/industrial-orders/emergency'
+
+/** Ordem industrial devolvida pela rota emergencial (camelCase do DTO do servidor). */
+export interface EmergencyIndustrialOrderDto {
+  id: string
+  idempotencyKey: string
+  state: IndustrialOrderState
+  financeState: IndustrialFinanceState
+  operation: string
+  componentType: ChassisComponentCostKey
+  specificationId: string
+  unitCostAuthorized: number
+  totalCostAuthorized: number
+  quantityCompleted: number
+  financeEntryId: string
+  requestGpId: string
+  unitProgress: IndustrialUnitProgress[] | null
+}
+
+/** Recibo financeiro canônico (career_receipts) devolvido pela rota emergencial. */
+export interface EmergencyReceiptDto {
+  id: string
+  idempotencyKey: string
+  actionType: string
+  status: string
+  payload: Record<string, unknown> | null
+}
+
+/** Unidade física entregue (car_components) devolvida pela rota emergencial. */
+export interface EmergencyUnitDto {
+  id: string
+  physicalSerial: string
+  componentType: ChassisComponentCostKey
+  specificationId: string
+  conditionPct: number
+  mileageKm: number
+  status: string
+  isInstalled: boolean
+  deliveryKey: string
+  industrialOrderId: string
+  industrialOrderKey: string
+}
+
+/** Estado financeiro da carreira devolvido pela rota emergencial (pós-operação). */
+export interface EmergencyCareerStateDto {
+  cashBalance: number
+  costCapSpent: number
+  costCapBudget: number
+  reservedCash: number
+  reservedCostCap: number
+}
+
+/** Resposta EFETIVA da rota POST /backend/v1/engineering/industrial-orders/emergency. */
+export interface EmergencyFabricationServerResult {
+  ok: boolean
+  /** Gate INDUSTRIAL_ORDERS_ENABLED=false: a rota responde explicitamente sem efeito. */
+  disabled?: boolean
+  /** Reprocessamento da MESMA solicitação: ordem/recibo/unidade ORIGINAIS devolvidos. */
+  idempotent?: boolean
+  authorized: boolean
+  delivered: boolean
+  reason?: string
+  order?: EmergencyIndustrialOrderDto
+  receipt?: EmergencyReceiptDto
+  unit?: EmergencyUnitDto
+  state?: EmergencyCareerStateDto
+  message?: string
+}
+
+/**
+ * Solicita uma FABRICAÇÃO EMERGENCIAL via rota autorizada exclusiva do
+ * SERVIDOR (E3-B2-A): autorização + entrega física imediata em UMA transação.
+ * NUNCA usa as rotas convencionais create/authorize. O cliente envia
+ * exclusivamente o escopo canônico (career_id, team_id, season_year,
+ * component_type, specification_id, request_gp_id) — custo (150% do
+ * convencional), quantidade (= 1), pontos (= 0), estados e chaves de
+ * idempotência são derivados NO BACKEND das configurações canônicas.
+ * Idempotência canônica preservada: a chave IND-...#EMERGENCY_FABRICATION#<família>
+ * é construída pelo servidor; reprocessar a MESMA solicitação devolve os
+ * originais sem segundo débito. Reprocessar com parâmetros diferentes é
+ * rejeitado.
+ */
+export async function requestEmergencyFabrication(params: {
+  careerId: string
+  teamId: string
+  seasonYear: number
+  componentType: ChassisComponentCostKey
+  specificationId: string
+  requestGpId: string
+}): Promise<EmergencyFabricationServerResult> {
+  await assertIndustrialPersistenceEnabled()
+  const client = await getClient()
+  try {
+    return (await client.send(INDUSTRIAL_ORDERS_EMERGENCY_ROUTE, {
+      method: 'POST',
+      body: {
+        career_id: params.careerId,
+        team_id: params.teamId,
+        season_year: params.seasonYear,
+        component_type: params.componentType,
+        specification_id: params.specificationId,
+        request_gp_id: params.requestGpId,
+      },
+    })) as EmergencyFabricationServerResult
+  } catch (err) {
+    throw new IndustrialPersistenceError(translateIndustrialPersistenceError(err))
+  }
+}
+
 /** Erro canônico da camada de persistência (mensagens pt-BR, terminologia APEX). */
 export class IndustrialPersistenceError extends Error {}

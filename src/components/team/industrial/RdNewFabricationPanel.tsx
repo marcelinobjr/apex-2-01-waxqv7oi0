@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
+import { RdEmergencyFabricationSummary } from './RdEmergencyFabricationSummary'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -107,6 +108,7 @@ export function RdNewFabricationPanel({
   careerState,
   onRequestSubmit,
 }: RdNewFabricationPanelProps) {
+  const [mode, setMode] = useState<'conventional' | 'emergency'>('conventional')
   const [family, setFamily] = useState<ChassisComponentCostKey | null>(null)
   const [specId, setSpecId] = useState<string | null>(null)
   const [quantity, setQuantity] = useState(MIN_QUANTITY)
@@ -261,168 +263,211 @@ export function RdNewFabricationPanel({
       </div>
 
       <div className="apx2rd-fab-side__body">
-        <div className="apx2rd-fab-side__media">
-          {imageUrl ? (
-            <img
-              src={imageUrl}
-              alt={`Imagem técnica — ${familyLabel}`}
-              width={640}
-              height={360}
-              loading="lazy"
-            />
-          ) : (
-            <span aria-hidden="true">selecione uma família</span>
-          )}
-        </div>
-
         <div className="apx2rd-fab-side__field">
-          <Label htmlFor="apx2rd-fab-side-family" className="apx2rd-fab-side__label">
-            Família
+          <Label htmlFor="apx2rd-fab-side-mode" className="apx2rd-fab-side__label">
+            Modalidade
           </Label>
           <Select
-            value={family ?? ''}
-            onValueChange={(value) => {
-              setFamily(value === '' ? null : (value as ChassisComponentCostKey))
-              setSpecId(null)
-            }}
+            value={mode}
+            onValueChange={(value) => setMode(value === 'emergency' ? 'emergency' : 'conventional')}
           >
-            <SelectTrigger id="apx2rd-fab-side-family" className="w-full">
-              <SelectValue placeholder="Selecione a família" />
+            <SelectTrigger id="apx2rd-fab-side-mode" className="w-full">
+              <SelectValue placeholder="Selecione a modalidade" />
             </SelectTrigger>
             <SelectContent>
-              {INDUSTRIAL_COMPONENT_TYPES.map((key) => (
-                <SelectItem key={key} value={key}>
-                  {SPECIFICATION_FAMILY_LABELS[key]}
-                </SelectItem>
-              ))}
+              <SelectItem value="conventional">Fabricação convencional</SelectItem>
+              <SelectItem value="emergency">Fabricação emergencial</SelectItem>
             </SelectContent>
           </Select>
-        </div>
-
-        <div className="apx2rd-fab-side__field">
-          <Label htmlFor="apx2rd-fab-side-spec" className="apx2rd-fab-side__label">
-            Especificação liberada
-          </Label>
-          {family && familySpecs.length > 0 && !gateDisabled ? (
-            <Select
-              value={specId ?? ''}
-              onValueChange={(value) => setSpecId(value === '' ? null : value)}
-            >
-              <SelectTrigger id="apx2rd-fab-side-spec" className="w-full">
-                <SelectValue placeholder="Selecione a especificação" />
-              </SelectTrigger>
-              <SelectContent>
-                {familySpecs.map((spec) => (
-                  <SelectItem key={spec.id} value={spec.id}>
-                    {spec.version_label} ·{' '}
-                    {SPECIFICATION_FAMILY_LABELS[spec.component_type as ChassisComponentCostKey] ??
-                      spec.component_label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-            <p className="apx2rd-fab-side__note" role="status">
-              {specsMessage ?? '—'}
-            </p>
-          )}
-          {selectedSpec && (
-            <p className="apx2rd-fab-side__note">
-              Selecionada: {selectedSpec.version_label} — liberada para fabricação.
+          {mode === 'emergency' && (
+            <p className="apx2rd-fab-side__note apx2rd-fab-side__note--emergency">
+              Uso excepcional: 150% do custo convencional, incidência integral no teto, 1 unidade
+              por equipe por GP.
             </p>
           )}
         </div>
 
-        <div className="apx2rd-fab-side__field">
-          <Label htmlFor="apx2rd-fab-side-qty" className="apx2rd-fab-side__label">
-            Quantidade
-          </Label>
-          <div className="apx2rd-fab-side__qty">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="Reduzir quantidade em uma unidade"
-              disabled={quantity <= MIN_QUANTITY}
-              onClick={() => setQuantity((q) => clampQuantity(q - 1))}
-            >
-              <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-            <Input
-              id="apx2rd-fab-side-qty"
-              className="apx2rd-fab-side__qty-input"
-              type="number"
-              inputMode="numeric"
-              min={MIN_QUANTITY}
-              max={MAX_QUANTITY}
-              value={quantity}
-              onChange={(e) => setQuantity(clampQuantity(Number(e.target.value)))}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="Aumentar quantidade em uma unidade"
-              disabled={quantity >= MAX_QUANTITY}
-              onClick={() => setQuantity((q) => clampQuantity(q + 1))}
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-            <span className="apx2rd-fab-side__note">1 a {MAX_QUANTITY} unidades</span>
-          </div>
-        </div>
+        {mode === 'conventional' && (
+          <>
+            <div className="apx2rd-fab-side__media">
+              {imageUrl ? (
+                <img
+                  src={imageUrl}
+                  alt={`Imagem técnica — ${familyLabel}`}
+                  width={640}
+                  height={360}
+                  loading="lazy"
+                />
+              ) : (
+                <span aria-hidden="true">selecione uma família</span>
+              )}
+            </div>
 
-        <dl className="apx2rd-fab-side__metrics">
-          <div>
-            <dt>Custo unitário</dt>
-            <dd>{unitCost !== null ? formatCost(unitCost) : '—'}</dd>
-          </div>
-          <div>
-            <dt>Custo total</dt>
-            <dd>{totalCost !== null ? formatCost(totalCost) : '—'}</dd>
-          </div>
-          <div>
-            <dt>Pontos por unidade</dt>
-            <dd>{pointsPerUnit !== null ? String(pointsPerUnit) : '—'}</dd>
-          </div>
-          <div>
-            <dt>Pontos totais</dt>
-            <dd>{totalPoints !== null ? String(totalPoints) : '—'}</dd>
-          </div>
-          <div>
-            <dt>Capacidade por GP (prevista)</dt>
-            <dd>{projectedCapacity !== null && !gateDisabled ? String(projectedCapacity) : '—'}</dd>
-          </div>
-          <div>
-            <dt>Disponibilidade financeira</dt>
-            <dd>{effectiveCash !== null && !gateDisabled ? formatCost(effectiveCash) : '—'}</dd>
-          </div>
-        </dl>
+            <div className="apx2rd-fab-side__field">
+              <Label htmlFor="apx2rd-fab-side-family" className="apx2rd-fab-side__label">
+                Família
+              </Label>
+              <Select
+                value={family ?? ''}
+                onValueChange={(value) => {
+                  setFamily(value === '' ? null : (value as ChassisComponentCostKey))
+                  setSpecId(null)
+                }}
+              >
+                <SelectTrigger id="apx2rd-fab-side-family" className="w-full">
+                  <SelectValue placeholder="Selecione a família" />
+                </SelectTrigger>
+                <SelectContent>
+                  {INDUSTRIAL_COMPONENT_TYPES.map((key) => (
+                    <SelectItem key={key} value={key}>
+                      {SPECIFICATION_FAMILY_LABELS[key]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-        {cashComparison && <p className="apx2rd-fab-side__note">{cashComparison}</p>}
+            <div className="apx2rd-fab-side__field">
+              <Label htmlFor="apx2rd-fab-side-spec" className="apx2rd-fab-side__label">
+                Especificação liberada
+              </Label>
+              {family && familySpecs.length > 0 && !gateDisabled ? (
+                <Select
+                  value={specId ?? ''}
+                  onValueChange={(value) => setSpecId(value === '' ? null : value)}
+                >
+                  <SelectTrigger id="apx2rd-fab-side-spec" className="w-full">
+                    <SelectValue placeholder="Selecione a especificação" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {familySpecs.map((spec) => (
+                      <SelectItem key={spec.id} value={spec.id}>
+                        {spec.version_label} ·{' '}
+                        {SPECIFICATION_FAMILY_LABELS[
+                          spec.component_type as ChassisComponentCostKey
+                        ] ?? spec.component_label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <p className="apx2rd-fab-side__note" role="status">
+                  {specsMessage ?? '—'}
+                </p>
+              )}
+              {selectedSpec && (
+                <p className="apx2rd-fab-side__note">
+                  Selecionada: {selectedSpec.version_label} — liberada para fabricação.
+                </p>
+              )}
+            </div>
 
-        <p className="apx2rd-fab-side__note apx2rd-fab-side__note--forecast">
-          {completionText
-            ? `Conclusão estimada: ${completionText}`
-            : 'Conclusão estimada indisponível — selecione família, especificação e verifique a capacidade prevista.'}
-        </p>
+            <div className="apx2rd-fab-side__field">
+              <Label htmlFor="apx2rd-fab-side-qty" className="apx2rd-fab-side__label">
+                Quantidade
+              </Label>
+              <div className="apx2rd-fab-side__qty">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label="Reduzir quantidade em uma unidade"
+                  disabled={quantity <= MIN_QUANTITY}
+                  onClick={() => setQuantity((q) => clampQuantity(q - 1))}
+                >
+                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+                <Input
+                  id="apx2rd-fab-side-qty"
+                  className="apx2rd-fab-side__qty-input"
+                  type="number"
+                  inputMode="numeric"
+                  min={MIN_QUANTITY}
+                  max={MAX_QUANTITY}
+                  value={quantity}
+                  onChange={(e) => setQuantity(clampQuantity(Number(e.target.value)))}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label="Aumentar quantidade em uma unidade"
+                  disabled={quantity >= MAX_QUANTITY}
+                  onClick={() => setQuantity((q) => clampQuantity(q + 1))}
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+                <span className="apx2rd-fab-side__note">1 a {MAX_QUANTITY} unidades</span>
+              </div>
+            </div>
 
-        <div className="apx2rd-fab__command">
-          <Button
-            type="button"
-            className="apx2rd-fab__command-btn w-full"
-            disabled={gateDisabled || !draftReady || !onRequestSubmit}
-            aria-describedby="apx2rd-fab-side-gate-hint"
-            onClick={submitDraft}
-          >
-            Solicitar fabricação
-          </Button>
-          <p id="apx2rd-fab-side-gate-hint" className="apx2rd-fab__command-hint">
-            {gateDisabled
-              ? GATE_HINT
-              : 'A confirmação final ocorre em um diálogo antes do registro.'}
-          </p>
-        </div>
+            <dl className="apx2rd-fab-side__metrics">
+              <div>
+                <dt>Custo unitário</dt>
+                <dd>{unitCost !== null ? formatCost(unitCost) : '—'}</dd>
+              </div>
+              <div>
+                <dt>Custo total</dt>
+                <dd>{totalCost !== null ? formatCost(totalCost) : '—'}</dd>
+              </div>
+              <div>
+                <dt>Pontos por unidade</dt>
+                <dd>{pointsPerUnit !== null ? String(pointsPerUnit) : '—'}</dd>
+              </div>
+              <div>
+                <dt>Pontos totais</dt>
+                <dd>{totalPoints !== null ? String(totalPoints) : '—'}</dd>
+              </div>
+              <div>
+                <dt>Capacidade por GP (prevista)</dt>
+                <dd>
+                  {projectedCapacity !== null && !gateDisabled ? String(projectedCapacity) : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt>Disponibilidade financeira</dt>
+                <dd>{effectiveCash !== null && !gateDisabled ? formatCost(effectiveCash) : '—'}</dd>
+              </div>
+            </dl>
+
+            {cashComparison && <p className="apx2rd-fab-side__note">{cashComparison}</p>}
+
+            <p className="apx2rd-fab-side__note apx2rd-fab-side__note--forecast">
+              {completionText
+                ? `Conclusão estimada: ${completionText}`
+                : 'Conclusão estimada indisponível — selecione família, especificação e verifique a capacidade prevista.'}
+            </p>
+
+            <div className="apx2rd-fab__command">
+              <Button
+                type="button"
+                className="apx2rd-fab__command-btn w-full"
+                disabled={gateDisabled || !draftReady || !onRequestSubmit}
+                aria-describedby="apx2rd-fab-side-gate-hint"
+                onClick={submitDraft}
+              >
+                Solicitar fabricação
+              </Button>
+              <p id="apx2rd-fab-side-gate-hint" className="apx2rd-fab__command-hint">
+                {gateDisabled
+                  ? GATE_HINT
+                  : 'A confirmação final ocorre em um diálogo antes do registro.'}
+              </p>
+            </div>
+          </>
+        )}
+
+        {mode === 'emergency' && (
+          <RdEmergencyFabricationSummary
+            family={family}
+            specId={specId}
+            selectedSpec={selectedSpec}
+            specsLoading={specsLoading}
+            specsUnavailable={gateDisabled || !scopeReady}
+            careerState={careerState}
+            gateDisabled={gateDisabled}
+          />
+        )}
       </div>
     </aside>
   )
