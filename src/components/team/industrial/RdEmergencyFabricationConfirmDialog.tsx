@@ -94,6 +94,18 @@ export interface RdEmergencyFabricationConfirmDialogProps {
   emergencyUsedThisGp?: boolean | null
   /** True enquanto a fila persistida está sendo (re)consultada. */
   queueLoading?: boolean
+  /**
+   * E4.3B.2c.3 — resultado da tentativa anterior ficou INDETERMINADO (timeout
+   * não reconciliado). Enquanto true, a confirmação permanece bloqueada: só
+   * sai por reconciliação que prove CONCLUIDA ou AUSENTE.
+   */
+  resultIndeterminate?: boolean
+  /**
+   * Chave de idempotência registrada antes da chamada. Mostrada ao jogador
+   * para que ele saiba que uma repetição usa a MESMA chave e não gera segundo
+   * débito (o servidor devolve os registros originais).
+   */
+  preservedIdempotencyKey?: string | null
   onConfirm: () => void
   onCancel: () => void
 }
@@ -125,6 +137,8 @@ export function RdEmergencyFabricationConfirmDialog({
   canConfirm = false,
   emergencyUsedThisGp = null,
   queueLoading = false,
+  resultIndeterminate = false,
+  preservedIdempotencyKey = null,
   onConfirm,
   onCancel,
 }: RdEmergencyFabricationConfirmDialogProps) {
@@ -319,6 +333,38 @@ export function RdEmergencyFabricationConfirmDialog({
             </p>
           )}
         </div>
+
+        {/*
+          E4.3B.2c.3 — RESULTADO DESCONHECIDO: a chave fica visível e a
+          operação não é repetível às cegas enquanto o estado for indeterminado.
+        */}
+        {(resultIndeterminate || preservedIdempotencyKey) && (
+          <div className="apx2rd-emg__conditions">
+            <p className="apx2rd-emg__conditions-title">Chave de idempotência</p>
+            <ul>
+              <li
+                className={
+                  resultIndeterminate
+                    ? 'apx2rd-emg__cond apx2rd-emg__cond--blocked'
+                    : 'apx2rd-emg__cond apx2rd-emg__cond--ok'
+                }
+              >
+                <span className="apx2rd-emg__cond-dot" aria-hidden="true" />
+                <span className="apx2rd-emg-dialog__key">
+                  {preservedIdempotencyKey ?? 'a verificar'}
+                </span>
+                <span className="apx2rd-emg__cond-tag">
+                  {resultIndeterminate ? 'indeterminado' : 'preservada'}
+                </span>
+              </li>
+            </ul>
+            <p className="apx2rd-emg__conditions-note">
+              A chave é derivada do escopo (carreira, equipe, temporada, GP e componente) e é por
+              isso que não se perde: uma nova tentativa com o mesmo escopo usa exatamente esta
+              chave, e o servidor devolve os registros originais em vez de debitar duas vezes.
+            </p>
+          </div>
+        )}
 
         {blockers.length > 0 && (
           <p className="apx2rd-emg-dialog__error" role="alert">

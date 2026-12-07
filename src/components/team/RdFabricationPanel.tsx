@@ -31,6 +31,13 @@ import {
   isEmergencyUsedInGpFromOrders,
 } from '@/services/emergencyFabricationGuard'
 import {
+  buildEmergencyIdempotencyKey,
+  RECONCILE_ABSENT_MESSAGE,
+  RECONCILE_CONCLUDED_MESSAGE,
+  RECONCILE_INDETERMINATE_MESSAGE,
+  reconcileEmergencyFabrication,
+} from '@/services/emergencyReconciliation'
+import {
   authorizeActionLabel,
   cancelAuthorizedKicker,
   cancelUnpaidKicker,
@@ -218,6 +225,22 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
   const [emergencyWindow, setEmergencyWindow] = useState<EmergencyWindowFacts | null>(null)
   /** Resultado da confirmação enviado ao diálogo (sucesso ou recusa). */
   const [emergencyFeedback, setEmergencyFeedback] = useState<string | null>(null)
+  /**
+   * E4.3B.2c.3 — CHAVE DE IDEMPOTÊNCIA PRESERVADA.
+   * Quando uma tentativa termina em resultado desconhecido, guardamos a chave
+   * usada. A próxima tentativa REUSA a MESMA chave: se a transação anterior
+   * comitou, o servidor devolve os registros originais (idempotent: true) em
+   * vez de debitar de novo. Com uma chave nova, o servidor trataria como
+   * operação nova e o segundo débito aconteceria.
+   */
+  const [preservedKey, setPreservedKey] = useState<string | null>(null)
+  /** Escopo da chave preservada — trocar de GP/família invalida o reuso. */
+  const [preservedScope, setPreservedScope] = useState<string | null>(null)
+  /**
+   * Resultado INDETERMINADO ainda não resolvido: enquanto true, a confirmação
+   * fica bloqueada. Só sai por reconciliação que prove CONCLUIDA ou AUSENTE.
+   */
+  const [indeterminate, setIndeterminate] = useState(false)
 
   // Filtros de exibição (E4.1B) — afetam apenas a apresentação.
   const [stateFilter, setStateFilter] = useState<'ALL' | IndustrialOrderState>('ALL')
@@ -471,6 +494,47 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
     setFlowError(null)
     setEmergencyFeedback(null)
     setInconclusive(false)
+
+    // E4.3B.2c.3: com o estado INDETERMINADO (timeout não reconciliado), nem
+    // entra na chamada. A liberação depende de reconciliar o estado persistido.
+    if (indeterminate) {
+      setFlowError(RECONCILE_INDETERMINATE_MESSAGE)
+      return
+    }
+
+    // ===================================================================
+    // E4.3B.2c.3 — CHAVE DE IDEMPOTÊNCIA PRESERVADA.
+    //
+    // A chave NÃO é enviada: o servidor a deriva do escopo
+    // (career/team/season/GP/família) e ela é uma FUNÇÃO PURA desse escopo.
+    // Isso é o que torna a preservação possível — e é mais forte que guardar
+    // um id: como o escopo não muda entre tentativas, o servidor deriva
+    // SEMPRE a mesma chave, e uma repetição após timeout cai no `idempotent:
+    // true` em vez de debitar de novo.
+    //
+    // O que fazemos aqui é registrar a chave ANTES da chamada, para que ela
+    // seja conhecida mesmo se a resposta nunca chegar, e possamos mostrá-la
+    // ao jogador. Trocar de GP ou de família muda o escopo e, portanto, a
+    // chave — o que é correto: são operações diferentes.
+    // ===================================================================
+    const scope = `${emergencyGpId}::${emergencySelection.family}`
+    const currentKey = buildEmergencyIdempotencyKey({
+      careerId,
+      teamId,
+      seasonYear,
+      componentType: emergencySelection.family,
+      requestGpId: emergencyGpId,
+    })
+
+    // Registra ANTES da requisição: se a resposta nunca chegar, a chave já é
+    // conhecida e a reconciliação a usará.
+    setPreservedKey(currentKey)
+    setPreservedScope(scope)
+
+    setBusyAction('emergency')
+    setFlowError(null)
+    setEmergencyFeedback(null)
+    setInconclusive(false)
     try {
       const result = await requestEmergencyFabrication({
         careerId,
@@ -517,15 +581,60 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
       }
     } catch (_error) {
       // Resultado DESCONHECIDO (timeout/rede). Não afirmamos sucesso nem
-      // recusa: o estado persistido decide. A recarga mostra a ordem se ela
-      // tiver sido gravada — a chave canônica do servidor impede 2º débito.
+      // recusa: o estado persistido decide. A fila é recarregada e a ordem
+      // emergencial (se gravada) aparece na chave canônica do servidor.
+      // ===================================================================
+      // E4.3B.2c.3 — RESULTADO DESCONHECIDO: RECONCILIAR, NUNCA ADIVINHAR.
+      //
+      // Timeout/queda de rede NÃO diz se a transação comitou. A resposta é
+      // consultar o estado persistido com a chave DETERMINÍSTICA reconstruída
+      // — a mesma que o servidor usaria — e só então concluir:
+      //   CONCLUIDA     → a ordem existe: não repetir, só recarregar;
+      //   AUSENTE       → provado que não existe: a chave fica preservada, e
+      //                   repetir com ELA é seguro (idempotência do servidor);
+      //   INDETERMINADO → não foi possível ler: trava até conseguir ler.
+      // Um "não encontrei" imediato nunca é tratado como ausência.
+      // ===================================================================
       setInconclusive(true)
-      setFlowError(
-        'Não foi possível confirmar o resultado da operação. O servidor é a ' +
-          'autoridade: recarregue a fila antes de nova tentativa — se a ordem foi ' +
-          'registrada, ela aparecerá como concluída e não haverá segundo débito.',
-      )
-      await load(true)
+
+      const reconcile = await reconcileEmergencyFabrication({
+        careerId,
+        teamId,
+        seasonYear,
+        componentType: emergencySelection.family,
+        requestGpId: emergencyGpId,
+      })
+
+      if (reconcile.outcome === 'CONCLUIDA') {
+        setIndeterminate(false)
+        setPreservedKey(null)
+        setPreservedScope(null)
+        setEmergencyFeedback(RECONCILE_CONCLUDED_MESSAGE)
+        try {
+          await load(true)
+        } catch (_refreshError) {
+          setEmergencyFeedback(EMERGENCY_SUCCESS_REFRESH_FAILED_MESSAGE)
+        }
+      } else if (reconcile.outcome === 'AUSENTE') {
+        // Provado ausente: a MESMA chave fica guardada para a próxima tentativa.
+        setIndeterminate(false)
+        setPreservedKey(reconcile.idempotencyKey)
+        setPreservedScope(scope)
+        setFlowError(`${RECONCILE_ABSENT_MESSAGE}\n\nChave preservada: ${reconcile.idempotencyKey}`)
+        try {
+          await load(true)
+        } catch (_refreshError) {
+          // A ausência já está provada; falhar o refresh não muda o veredito.
+        }
+      } else {
+        // Não foi possível provar nada: mantém travado.
+        setIndeterminate(true)
+        setPreservedKey(reconcile.idempotencyKey)
+        setPreservedScope(scope)
+        setFlowError(
+          `${RECONCILE_INDETERMINATE_MESSAGE}\n\nChave preservada: ${reconcile.idempotencyKey}`,
+        )
+      }
     } finally {
       setBusyAction(null)
     }
@@ -537,6 +646,9 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
     emergencySelection,
     gateDisabled,
     busyAction,
+    indeterminate,
+    preservedKey,
+    preservedScope,
     load,
   ])
 
@@ -849,9 +961,13 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
           parcFerme={parcFerme}
           submitting={busyAction === 'emergency'}
           errorMessage={emergencyFeedback ?? flowError}
-          canConfirm={Boolean(!gateDisabled && emergencyGpId && emergencyUsedThisGp === false)}
+          canConfirm={Boolean(
+            !gateDisabled && emergencyGpId && emergencyUsedThisGp === false && !indeterminate,
+          )}
           emergencyUsedThisGp={emergencyUsedThisGp}
           queueLoading={loading}
+          resultIndeterminate={indeterminate}
+          preservedIdempotencyKey={preservedKey}
           onConfirm={() => void confirmEmergency()}
           onCancel={() => {
             if (busyAction === 'emergency') return
