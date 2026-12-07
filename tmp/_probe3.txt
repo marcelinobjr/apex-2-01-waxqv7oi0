@@ -1,0 +1,58 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  ArrowLeft,
+  RefreshCw,
+  Gauge,
+  History,
+  RotateCw,
+  Activity,
+  Layers,
+  ChevronDown,
+  ChevronUp,
+  Search,
+  Boxes,
+} from 'lucide-react'
+import { careerService, CareerRecord, CareerStateRecord } from '@/services/career'
+import {
+  teamManagementService,
+  CarComponentRecord,
+  type ComponentType,
+} from '@/services/teamManagement'
+import {
+  PowerUnitsPanel,
+  PowerUnitsPanelRef,
+  checkEngineInstallationEligibility,
+} from '@/components/team/PowerUnitsPanel'
+import { FloorDiffuserPanel } from '@/components/team/FloorDiffuserPanel'
+import { TeamCarOverview, type OverviewDriverInfo, type OverviewTab } from '@/components/team/TeamCarOverview'
+import { TeamStockPanel } from '@/components/team/TeamStockPanel'
+import {
+  ChassisComponentCard,
+  CHASSIS_COMPONENT_SPECS,
+  chassisConditionTone,
+  type ChassisComponentSpec,
+} from '@/components/team/ChassisComponentCard'
+import { ComponentSubstitutionDialog } from '@/components/team/ComponentSubstitutionDialog'
+import { ComponentBankSheet } from '@/components/team/ComponentBankSheet'
+import { ComponentHistoryContent } from '@/components/team/ComponentHistoryContent'
+import { RdRevisionConfirmDialog } from '@/components/team/industrial/RdRevisionConfirmDialog'
+import { CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS } from '@/config/economyComponentCosts'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { toast } from 'sonner'
+import { careerService as cs } from '@/services/career'
+import {
+  organizePhysicalInventory,
+  type PhysicalInventoryUnit,
+} from '@/services/physicalComponentInventory'
+import { authorizeFinancialExpense } from '@/services/financialSpendingService'
+import { rdService, type RdProjectRecord } from '@/services/rdService'
+import {
+  resolveUnitRecoverability,
+  quoteComponentRevision,
+} from '@/services/componentRevisionPolicy'
+import { INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE } from '@/services/industrialStates'
+import { resolveTeamDriver } from '@/services/driverResolve'
+import { findCanonicalDriver, drivers, teams } from '@/data/game'
+import { CANONICAL_TEAM_ENGINES } from '@/data/canonicalEngines'

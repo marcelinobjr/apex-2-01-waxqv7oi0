@@ -12,6 +12,7 @@ import {
   PlusCircle,
   Coins,
   Lock,
+  Wrench,
 } from 'lucide-react'
 import { CarComponentRecord, ComponentUsageEvent } from '@/services/teamManagement'
 import { CareerRecord, CareerStateRecord } from '@/services/career'
@@ -97,6 +98,12 @@ export interface PowerUnitsPanelProps {
   isParcFerme?: boolean
   onViewHistory?: (comp: CarComponentRecord) => void
   onEngineSubstituted?: () => Promise<void> | void
+  /** Reparo de integridade da unidade (mesmo handler do cartão da Oficina).
+   *  Portado para cá em 07/12/2026 porque o bloco duplicado da página, que
+   *  tinha esta ação, foi removido — a ação não podia desaparecer. */
+  onRequestRepair?: (comp: CarComponentRecord) => void
+  /** Id da unidade em revisão, para o botão mostrar "Revisando...". */
+  repairingId?: string | null
   readOnly?: boolean
   targetTeamId?: string
   carFocus?: 1 | 2
@@ -414,6 +421,8 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
       isParcFerme = false,
       onViewHistory,
       onEngineSubstituted,
+      onRequestRepair,
+      repairingId = null,
       readOnly = false,
       targetTeamId,
       carFocus,
@@ -817,6 +826,22 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
                 </Button>
               )}
             </div>
+
+            {/* Revisar: mesma ação que existia no bloco "Oficina" da página.
+                Portada para cá para que a remoção daquele bloco não retire do
+                jogador a possibilidade de revisar a integridade da unidade. */}
+            {!readOnly && onRequestRepair && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={comp.condition_pct >= 99 || repairingId === comp.id}
+                className="w-full h-8 text-xs font-mono mt-1"
+                onClick={() => onRequestRepair(comp)}
+              >
+                <Wrench className="w-3.5 h-3.5 mr-1.5" />
+                {repairingId === comp.id ? 'Revisando...' : 'Revisar PU'}
+              </Button>
+            )}
 
             {/* Botão de instalação canônico conforme especificação (oculto e bloqueado se modo somente leitura) */}
             {!readOnly && !isInstalled && (
