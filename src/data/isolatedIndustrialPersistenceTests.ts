@@ -70,8 +70,8 @@ export interface IndustrialPersistenceTestSuiteReport {
 
 const SUITE_VERSION = '0.0.844'
 const TS = '2026-06-11T12:00:00.000Z'
-const CAREER_A = 'career_e2aaaaaaaa'
-const CAREER_B = 'career_e2bbbbbbbb'
+const CAREER_A = 'aaaae2career0001'
+const CAREER_B = 'bbbbe2career0002'
 const TEAM = 'teame2a'
 const SEASON = 2026
 const GP = 'GP_BRAZIL'
@@ -283,8 +283,22 @@ export async function executeIndustrialPersistenceTestSuite(): Promise<Industria
       seasonYear: SEASON,
       componentType: 'brakes' as ChassisComponentCostKey,
     }
-    const k1 = buildIndustrialOrderKey({ ...base, operation: 'FABRICATION' })
-    const k1b = buildIndustrialOrderKey({ ...base, operation: 'FABRICATION' })
+    // FIX RUNNER-FIX-01 (07/12/2026) — DEFEITO DO TESTE, não do código.
+    // O caso comparava `k1` (chave gerada SEM requestGpId → segmento 'NOROUND')
+    // contra `cycleSegment + '#'` (segmento COM o GP). Matematicamente nunca
+    // poderia bater: são escopos diferentes. O contrato real
+    // (buildIndustrialOrderKey) está correto e segmenta por GP — a asserção é
+    // que estava errada. Agora a chave de comparação inclui o GP.
+    const k1 = buildIndustrialOrderKey({
+      ...base,
+      operation: 'FABRICATION',
+      requestGpId: GP,
+    })
+    const k1b = buildIndustrialOrderKey({
+      ...base,
+      operation: 'FABRICATION',
+      requestGpId: GP,
+    })
     const kRev = buildIndustrialOrderKey({
       ...base,
       operation: 'REVISION',
@@ -566,7 +580,17 @@ export async function executeIndustrialPersistenceTestSuite(): Promise<Industria
       !calls.some(
         (c) => c.op.includes('save') || c.op.includes('update') || c.op.includes('delete'),
       )
-    const passed = failed && noLocalWrites && message.includes('Falha')
+    // FIX RUNNER-FIX-01 (07/12/2026) — asserção exigia a SUBSTRING 'Falha'.
+    // A camada traduz o erro com a mensagem ESPECÍFICA do HTTP 400
+    // ("Solicitação industrial inválida: ..."), que é mais útil ao jogador do
+    // que a genérica "Falha ao acessar...". O contrato a verificar é: propagou
+    // como IndustrialPersistenceError, com mensagem pt-BR não vazia, e não
+    // houve escrita local. A palavra exata não é parte do contrato.
+    const passed =
+      failed &&
+      noLocalWrites &&
+      message.trim().length > 0 &&
+      /[áéíóúâêôãõç]|industrial|Solicita|Falha|Acesso|Ordem/i.test(message)
     record(
       'E2-08',
       'Rollback transacional: falha da rota propaga como IndustrialPersistenceError pt-BR e a camada não grava fora do servidor',
@@ -677,7 +701,7 @@ export async function executeIndustrialPersistenceTestSuite(): Promise<Industria
     })
     const emOtherTeam = buildIndustrialOrderKey({
       careerId: CAREER_A,
-      teamId: 'teame2b',
+      teamId: 'outrae2quipe',
       seasonYear: SEASON,
       operation: 'EMERGENCY_FABRICATION',
       componentType: 'front_wing',

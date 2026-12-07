@@ -71,8 +71,8 @@ export interface SpecificationTestSuiteReport {
   scenarios: SpecificationScenarioResult[]
 }
 
-const CAREER_A = 'career_d2aaaaaaaaaa'
-const CAREER_B = 'career_d2bbbbbbbbbb'
+const CAREER_A = 'aaaad2career0001'
+const CAREER_B = 'bbbbd2career0002'
 const TEAM = 'team_d2apex'
 const SEASON = 2026
 const VERSION = '0.0.836'

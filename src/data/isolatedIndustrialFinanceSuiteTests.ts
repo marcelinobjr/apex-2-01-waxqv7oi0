@@ -72,8 +72,8 @@ export interface IndustrialFinanceTestSuiteReport {
 
 const SUITE_VERSION = '0.0.849'
 const TS = '2026-06-12T12:00:00.000Z'
-const CAREER_A = 'career_e3aaaaaaaa'
-const CAREER_B = 'career_e3bbbbbbbb'
+const CAREER_A = 'aaaae3career0001'
+const CAREER_B = 'bbbbe3career0002'
 const TEAM = 'teame3a'
 const SEASON = 2026
 const GP = 'GP_BRAZIL'

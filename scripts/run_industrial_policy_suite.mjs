@@ -1,99 +1,31 @@
 // scripts/run_industrial_policy_suite.mjs
 // APEX GP Manager 2.0 — Execução direta e isolada da suíte E1
 // (MOTOR CANÔNICO DE CAPACIDADE E PRODUÇÃO — Política Industrial V1, Etapa E1).
-// Padrão canônico idêntico a run_component_specification_suite.mjs (D1) /
-// run_initial_stock_suite.mjs (B1). IMPORTANTE (padrão homologado):
-// readdir/stat SEMPRE via import dinâmico dentro de rewriteAliases
-// (QA rejeita o import estático além de readFile/writeFile/mkdir/rm de
-// 'node:fs/promises': "Invalid package spec: node:fs").
-import { readFile, writeFile, mkdir, rm } from 'node:fs/promises'
+//
+// RUNNER-FIX-01 (07/12/2026): compilação extraída para
+// `scripts/lib/industrial-suite-compile.mjs` — os 11 runners saíam com exit 2
+// antes de rodar um teste (TS 6 + import.meta sem vite/client + emit CJS num
+// projeto "type": "module"). A correção vive num lugar só.
+import { rm, mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import ts from 'typescript'
+import { prepareSuite } from './lib/industrial-suite-compile.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PROJECT_ROOT = path.resolve(__dirname, '..')
-const SRC_DIR = path.join(PROJECT_ROOT, 'src')
 const TEMP_DIR = path.join(PROJECT_ROOT, 'node_modules', '.industrial_policy_suite_tmp')
 
-async function compile() {
-  const cfgPath =
-    ts.findConfigFile(PROJECT_ROOT, ts.sys.fileExists, 'tsconfig.app.json') ||
-    ts.findConfigFile(PROJECT_ROOT, ts.sys.fileExists, 'tsconfig.json')
-  const cfg = ts.readConfigFile(cfgPath, ts.sys.readFile)
-  const parsed = ts.parseJsonConfigFileContent(cfg.config, ts.sys, PROJECT_ROOT)
-
-  const entry = path.join(SRC_DIR, 'data', 'isolatedIndustrialPolicyTests.ts')
-
-  const program = ts.createProgram({
-    rootNames: [entry],
-    options: {
-      ...parsed.options,
-      module: ts.ModuleKind.CommonJS,
-      moduleResolution: ts.ModuleResolutionKind.Node10,
-      target: ts.ScriptTarget.ES2020,
-      outDir: TEMP_DIR,
-      jsx: ts.JsxEmit.React,
-      esModuleInterop: true,
-      skipLibCheck: true,
-      noEmit: false,
-      baseUrl: SRC_DIR,
-      paths: { '@/*': ['./*'] },
-    },
-  })
-  const emitResult = program.emit()
-  const diags = ts.getPreEmitDiagnostics(program)
-  const errors = diags.filter((d) => d.category === ts.DiagnosticCategory.Error)
-  return { errors, emitSkipped: emitResult.emitSkipped }
-}
-
-async function rewriteAliases(dir) {
-  const files = []
-  const { readdir, stat } = await import('node:fs/promises')
-  const walk = async (d) => {
-    for (const f of await readdir(d)) {
-      const full = path.join(d, f)
-      if ((await stat(full)).isDirectory()) await walk(full)
-      else if (f.endsWith('.js')) files.push(full)
-    }
-  }
-  await walk(dir)
-  for (const file of files) {
-    let code = await readFile(file, 'utf8')
-    if (code.includes('@/')) {
-      code = code.replace(/require\("@\/([^"]+)"\)/g, (_, p) => {
-        const abs = path.join(TEMP_DIR, p)
-        const rel = path.relative(path.dirname(file), abs).split(path.sep).join('/')
-        return `require("${rel.startsWith('.') ? rel : './' + rel}")`
-      })
-      await writeFile(file, code)
-    }
-  }
-}
-
 async function main() {
-  console.log(
-    '--- Executando suíte E1: Motor Canônico de Capacidade e Produção (Política Industrial V1, E1-01 a E1-10) ---',
-  )
   await rm(TEMP_DIR, { recursive: true, force: true })
   await mkdir(TEMP_DIR, { recursive: true })
 
-  const { errors } = await compile()
-  if (errors.length > 0) {
-    console.error('Erros de compilação TypeScript:')
-    for (const d of errors) {
-      const f = d.file ? `${d.file.fileName}` : '<sistema>'
-      const { line, character } = d.file ? d.file.getLineAndCharacterOfPosition(d.start) : {}
-      console.error(
-        `  ${f}:${line + 1}:${character + 1} - ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`,
-      )
-    }
-    process.exit(2)
-  }
+  const suitePath = await prepareSuite({
+    projectRoot: PROJECT_ROOT,
+    entryRelative: 'src/data/isolatedIndustrialPolicyTests.ts',
+    outDir: TEMP_DIR,
+    suiteRelative: 'data/isolatedIndustrialPolicyTests.js',
+  })
 
-  await rewriteAliases(TEMP_DIR)
-
-  const suitePath = path.join(TEMP_DIR, 'data', 'isolatedIndustrialPolicyTests.js')
   const mod = await import(pathToFileURL(suitePath).href)
   const report = await mod.executeIndustrialPolicyTestSuite()
 
@@ -115,18 +47,15 @@ async function main() {
 
   console.log('\n' + '='.repeat(70))
   if (!report.passed) {
-    console.error(
-      `FALHA: ${report.totalChecks - report.checksPassed} teste(s) falharam na suíte E1`,
-    )
+    console.error(`FALHA: ${report.totalChecks - report.checksPassed} teste(s) falharam`)
     process.exit(1)
-  } else {
-    console.log('SUCESSO: Todos os testes E1-01 a E1-10 foram homologados com 100% de sucesso!')
-    console.log('='.repeat(70))
-    process.exit(0)
   }
+  console.log('SUCESSO: todos os testes foram homologados.')
+  console.log('='.repeat(70))
+  process.exit(0)
 }
 
 main().catch((err) => {
-  console.error('❌ Falha crítica ao executar a suíte E1:', err)
-  process.exit(1)
+  console.error('❌ Falha crítica ao executar a suíte:', err)
+  process.exit(2)
 })
