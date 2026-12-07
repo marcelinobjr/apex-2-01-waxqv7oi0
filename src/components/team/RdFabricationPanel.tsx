@@ -33,12 +33,17 @@ import {
 import {
   authorizeIndustrialOrderViaServer,
   cancelIndustrialOrderViaServer,
-  listIndustrialQueue,
+  createIndustrialOrderViaServer,
+  getIndustrialOrderByIdempotencyKey,
   listIndustrialOrders,
 } from '@/services/industrialPersistence'
+import type { RdFabricationRequestDraft } from '@/components/team/industrial/RdNewFabricationPanel'
 import { buildIndustrialOrderKey } from '@/services/industrialStates'
 import { calculateEffectiveAvailableCash } from '@/services/rookieQuotaDebtLiquidationService'
-import { getCareerById, getCareerState, type CareerStateRecord } from '@/services/career'
+import { careerService, type CareerStateRecord } from '@/services/career'
+import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
+import { INDUSTRIAL_COMPONENT_TYPES } from '@/services/industrialPolicy'
+import type { IndustrialOrderRecord } from '@/services/industrialPersistence'
 
 /**
  * APEX 2.01 — E4.2B — AUTORIZAÇÃO FINANCEIRA E CANCELAMENTO.
@@ -51,8 +56,16 @@ import { getCareerById, getCareerState, type CareerStateRecord } from '@/service
  * financeiro no frontend; nenhum consumo de capacidade na autorização; nenhuma
  * unidade produzida antecipadamente.
  *
- * Proteção contra duplicidade: um único guard (busyAction) processa autorizar
- * E cancelar — nunca simultâneos; todas as ações ficam desabilitadas durante o
+ * Fluxo E4.2A: o painel lateral (RdNewFabricationPanel) envia o rascunho pelo
+ * onRequestSubmit; a tela-mãe abre o RdFabricationConfirmDialog e registra a
+ * ordem EXCLUSIVAMENTE via createIndustrialOrderViaServer (idempotência pela
+ * chave canônica buildIndustrialOrderKey — mesma entrada ⇒ mesma ordem;
+ * resposta inconclusiva reconsulta o estado persistido e nunca gera nova
+ * chave; nenhuma inserção otimista na fila).
+ *
+ * Proteção contra duplicidade: um único guard (busyAction) processa criação,
+ * autorização E cancelamento — nunca simultâneos; todas as ações ficam
+ * desabilitadas durante o
  * processamento; a resposta inconclusiva reconsulta o estado persistido pela
  * chave canônica buildIndustrialOrderKey (identidade da operação original
  * preservada, nenhuma nova chave gerada, nova tentativa incompatível
@@ -134,8 +147,8 @@ const INCONCLUSIVE_SERVER_MESSAGE =
   'o estado persistido da ordem foi reconsultado pela chave canônica e uma nova tentativa ' +
   'incompatível permanece bloqueada até a confirmação do servidor.'
 
-/** Operação em curso — autorizar e cancelar nunca simultâneos. */
-export type BusyAction = 'authorize' | 'cancel' | null
+/** Operação em curso — criar, autorizar e cancelar nunca simultâneos. */
+export type BusyAction = 'create' | 'authorize' | 'cancel' | null
 
 /* ============================== COMPONENTE ============================== */
 
@@ -174,12 +187,17 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
       setLoading(true)
       setLoadError(null)
       try {
+        // A temporada da carreira vem de career.current_year (CareerStateRecord
+        // não possui season_year) — fonte canônica da E4.1B.
         const [career, state] = await Promise.all([
-          getCareerById(careerId),
-          getCareerState(careerId),
+          careerService.getCareerById(careerId),
+          careerService.getCareerState(careerId),
         ])
         const nextTeamId = career?.managed_team_id ?? null
-        const nextSeasonYear = state?.season_year ?? null
+        const nextSeasonYear =
+          typeof career?.current_year === 'number' && career.current_year > 0
+            ? career.current_year
+            : null
         setTeamId(nextTeamId)
         setSeasonYear(nextSeasonYear)
         if (!nextTeamId || typeof nextSeasonYear !== 'number') {
@@ -294,7 +312,7 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
           seasonYear,
           orderId: order.id,
           operation: 'FABRICATION',
-          componentType: order.family as never,
+          componentType: toComponentType(order.family),
           requestGpId: order.requestGpId || undefined,
         })
         if (!result.authorized) {
@@ -329,7 +347,7 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
           seasonYear,
           orderId: order.id,
           operation: 'FABRICATION',
-          componentType: order.family as never,
+          componentType: toComponentType(order.family),
           requestGpId: order.requestGpId || undefined,
         })
         if (!result.cancelled) {
@@ -528,8 +546,9 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
         unitCost={authorizeOrder?.unitCost ?? null}
         totalCost={authorizeOrder?.totalCost ?? null}
         totalPoints={authorizeOrder?.pointsRequired ?? 0}
-        forecastText={authorizeOrder?.forecastText ?? null}
+        forecastText={null}
         effectiveCash={effectiveCash}
+        cashConfirmed={careerState !== null && effectiveCash !== null}
         costCapText={authorizeOrder ? costCapTextFor(authorizeOrder.totalCost) : null}
         submitting={busyAction === 'authorize'}
         errorMessage={flowError}
@@ -596,15 +615,21 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
 
 /* ====================== HELPERS DE CONSULTA ====================== */
 
+/**
+ * Reduz o tipo de componente arbitrário do registro à família homologada
+ * (guarda de tipo sem `any`/`as never` — indefinido quando fora da lista).
+ */
+function toComponentType(family: string): ChassisComponentCostKey | undefined {
+  return (INDUSTRIAL_COMPONENT_TYPES as readonly string[]).includes(family)
+    ? (family as ChassisComponentCostKey)
+    : undefined
+}
+
 /** Consulta tolerante pela chave de idempotência (nulo quando ausente). */
 async function getIndustrialOrderByIdempotencyKeySafe(
   idempotencyKey: string,
-): Promise<Record<string, unknown> | null> {
-  const mod = await import('@/services/industrialPersistence')
-  return mod.getIndustrialOrderByIdempotencyKey(idempotencyKey) as Promise<Record<
-    string,
-    unknown
-  > | null>
+): Promise<IndustrialOrderRecord | null> {
+  return getIndustrialOrderByIdempotencyKey(idempotencyKey)
 }
 
 /* ====================== CARD DA FILA (E4.2B) ====================== */
