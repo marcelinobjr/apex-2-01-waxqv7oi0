@@ -77,6 +77,18 @@ import {
   organizePhysicalInventory,
   type PhysicalInventoryUnit,
 } from '@/services/physicalComponentInventory'
+// E4.3A: revisão de componentes físicos — elegibilidade pura, orçamento
+// canônico (industrialPolicy) e o diálogo no padrão dos financeiros da E4.2B.
+import { buildRevisionQuote, resolveUnitRecoverability } from '@/services/componentRevisionPolicy'
+import { RdRevisionConfirmDialog } from '@/components/team/industrial/RdRevisionConfirmDialog'
+import {
+  createIndustrialOrderViaServer,
+  fetchIndustrialActivation,
+  listIndustrialQueue,
+  type IndustrialOrderRecord,
+} from '@/services/industrialPersistence'
+import { INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE } from '@/services/industrialStates'
+import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
 
 /**
  * Etapa A (prancha 04.03-R): imagens técnicas canônicas e descrições dos 8
@@ -170,6 +182,17 @@ export function TeamCarPage() {
   const [substitutionSpec, setSubstitutionSpec] = useState<ComponentBankSpec | null>(null)
   // Etapa C2: falha real no carregamento do inventário (distinta de "sem reservas")
   const [componentsLoadFailed, setComponentsLoadFailed] = useState(false)
+  // E4.3A: revisão de componente físico. O alvo guarda a unidade + a família;
+  // a ficha fecha antes (mesmo padrão da C3) para não sobrepor modais.
+  const [revisionUnit, setRevisionUnit] = useState<PhysicalInventoryUnit | null>(null)
+  const [revisionSpec, setRevisionSpec] = useState<ComponentBankSpec | null>(null)
+  const [revisionSubmitting, setRevisionSubmitting] = useState(false)
+  const [revisionError, setRevisionError] = useState<string | null>(null)
+  // Gate industrial vem SEMPRE do backend (INDUSTRIAL_ORDERS_ENABLED). O
+  // default é desligado: se a consulta falhar, nada é oferecido como clicável.
+  const [industrialEnabled, setIndustrialEnabled] = useState(false)
+  // Ordens industriais vivas: impedem oferecer uma segunda revisão na mesma peça.
+  const [industrialQueue, setIndustrialQueue] = useState<IndustrialOrderRecord[]>([])
   const [isParcFerme, setIsParcFerme] = useState(false)
   const [isSessionInProgress, setIsSessionInProgress] = useState(false)
   const [rdProjects, setRdProjects] = useState<RdProjectRecord[]>([])
@@ -329,6 +352,35 @@ export function TeamCarPage() {
     }
   }, [otherTeamsOpen, resolvedOtherTeamId, career?.id, activeYear])
 
+  // E4.3A: estado do gate industrial e da fila viva. Falha aqui NÃO quebra a
+  // página: o gate fica desligado (conservador) e a fila vazia.
+  useEffect(() => {
+    if (!career?.id || !career?.managed_team_id) return
+    let ativo = true
+    const carregarIndustrial = async () => {
+      try {
+        const activ = await fetchIndustrialActivation()
+        if (ativo) setIndustrialEnabled(Boolean(activ?.enabled))
+      } catch {
+        if (ativo) setIndustrialEnabled(false)
+      }
+      try {
+        const fila = await listIndustrialQueue({
+          careerId: career.id,
+          teamId: career.managed_team_id,
+          seasonYear: activeYear,
+        })
+        if (ativo) setIndustrialQueue(fila)
+      } catch {
+        if (ativo) setIndustrialQueue([])
+      }
+    }
+    void carregarIndustrial()
+    return () => {
+      ativo = false
+    }
+  }, [career?.id, career?.managed_team_id, activeYear])
+
   if (loading || !career || !state) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh]">
@@ -485,6 +537,84 @@ export function TeamCarPage() {
     setSubstitutionUnit(null)
     setSubstitutionSpec(null)
     if (spec) setBankSheetSpec(spec)
+  }
+
+  // E4.3A: abre a confirmação de revisão (ficha fecha antes, sem sobrepor).
+  const handleRequestRevision = (unit: PhysicalInventoryUnit) => {
+    if (!bankSheetSpec || isHistoricYear) return
+    setRevisionSpec(bankSheetSpec)
+    setRevisionUnit(unit)
+    setRevisionError(null)
+    setBankSheetSpec(null)
+  }
+  const handleCloseRevision = () => {
+    const spec = revisionSpec
+    setRevisionUnit(null)
+    setRevisionSpec(null)
+    setRevisionError(null)
+    if (spec) setBankSheetSpec(spec)
+  }
+
+  // E4.3A: unidades que já têm revisão viva (não cancelada) na fila industrial.
+  const revisionUnitIds = new Set(
+    industrialQueue
+      .filter((o) => o.operation === 'REVISION' && o.state !== 'CANCELADA')
+      .map((o) => o.physical_unit_id)
+      .filter(Boolean),
+  )
+
+  // Orçamento da revisão: SEMPRE pelo motor canônico (industrialPolicy).
+  const revisionQuoteResult =
+    revisionUnit && revisionSpec
+      ? buildRevisionQuote({
+          componentType: revisionSpec.type as ChassisComponentCostKey,
+          integrityPct: revisionUnit.conditionPct,
+          mileageKm: revisionUnit.mileageKm,
+          recoverability: resolveUnitRecoverability(revisionUnit),
+        })
+      : null
+  const revisionQuote =
+    revisionQuoteResult && 'quote' in revisionQuoteResult ? revisionQuoteResult.quote : null
+  const revisionBlockReason =
+    revisionQuoteResult && 'reason' in revisionQuoteResult ? revisionQuoteResult.reason : null
+
+  // Confirma: a ordem nasce em AGUARDANDO_AUTORIZACAO no SERVIDOR. Nenhum
+  // débito, nenhuma integridade restaurada — isso é da autorização.
+  const handleConfirmRevision = async () => {
+    if (!career || !revisionSpec || !revisionUnit || revisionSubmitting) return
+    setRevisionSubmitting(true)
+    setRevisionError(null)
+    try {
+      const resultado = await createIndustrialOrderViaServer({
+        careerId: career.id,
+        teamId: career.managed_team_id,
+        seasonYear: activeYear,
+        operation: 'REVISION',
+        componentType: revisionSpec.type as ChassisComponentCostKey,
+        physicalUnitId: revisionUnit.id,
+        quantity: 1,
+        integrityPct: revisionUnit.conditionPct,
+      })
+      if (!resultado?.ok) {
+        setRevisionError(
+          resultado?.noopReason ||
+            'O servidor não confirmou a solicitação. Nada foi gravado — tente novamente.',
+        )
+        return
+      }
+      // Só atualiza a fila DEPOIS da confirmação persistida do servidor.
+      const fila = await listIndustrialQueue({
+        careerId: career.id,
+        teamId: career.managed_team_id,
+        seasonYear: activeYear,
+      })
+      setIndustrialQueue(fila)
+      handleCloseRevision()
+    } catch (err) {
+      setRevisionError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setRevisionSubmitting(false)
+    }
   }
   // Etapa C3: unidades da família/temporada já CLASSIFICADAS pela camada B2
   // (mesmo organizer da ficha — nenhuma contagem/classificação duplicada),
@@ -1395,6 +1525,9 @@ export function TeamCarPage() {
                   loadFailed={componentsLoadFailed}
                   carDriverNames={bankCarDriverNames}
                   onRequestSubstitution={handleRequestSubstitution}
+                  onRequestRevision={handleRequestRevision}
+                  revisionUnitIds={revisionUnitIds}
+                  industrialEnabled={industrialEnabled}
                   onOpenHistory={(comp) => {
                     // Fecha a ficha antes de abrir o histórico (sem sobreposição).
                     setBankSheetSpec(null)
@@ -1464,6 +1597,30 @@ export function TeamCarPage() {
               </DialogFooter>
             </DialogContent>
           </Dialog>
+
+          {/* E4.3A: confirmação da revisão. Mesmo padrão da C3 — a ficha fecha
+              antes (handleRequestRevision) e reabre no retorno. A ordem nasce em
+              AGUARDANDO_AUTORIZACAO: nenhum débito acontece nesta etapa. */}
+          <RdRevisionConfirmDialog
+            open={!!revisionUnit && !!revisionSpec}
+            onOpenChange={(open) => {
+              if (!open && !revisionSubmitting) handleCloseRevision()
+            }}
+            familyLabel={revisionSpec?.name ?? ''}
+            imageUrl={revisionSpec?.imageUrl ?? null}
+            serial={revisionUnit?.serial ?? ''}
+            specLabel={revisionUnit?.specLevel ?? 'sem especificação'}
+            quote={revisionQuote}
+            blockReason={
+              revisionBlockReason ??
+              (industrialEnabled ? null : INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE)
+            }
+            forecastText={null}
+            submitting={revisionSubmitting}
+            errorMessage={revisionError}
+            onConfirm={() => void handleConfirmRevision()}
+            onBack={handleCloseRevision}
+          />
 
           {/* APEX201-UX-04-B2.3: Modal de Histórico de Instalação e Utilizações do Componente
               (mesmo Dialog para PU e demais componentes mecânicos; identidade da prancha

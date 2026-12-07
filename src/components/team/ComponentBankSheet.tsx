@@ -16,11 +16,12 @@
  * - CHASSIS_COMPONENT_SPECS: descrições, influência e imagens técnicas
  *   canônicas (pasta estruturas/ do repo de assets).
  *
- * Banco EXCLUSIVAMENTE de consulta: nenhum comando operacional, nenhuma
- * gravação, nenhuma transferência entre cockpits, sem fabricação. O
- * histórico individual reutiliza o ComponentHistoryContent existente via
- * callback da página hospedeira (a ficha fecha antes de o histórico abrir —
- * evita modais sobrepostos).
+ * E4.3A (05/12/2026): o banco deixa de ser SÓ consulta. Cada unidade física de
+ * reserva ganha a ação "Revisar componente", que envia a peça para manutenção
+ * industrial. A elegibilidade é decidida por componentRevisionPolicy (camada
+ * pura) e reconfirmada pelo SERVIDOR na criação da ordem — a interface nunca
+ * é a autoridade. Com INDUSTRIAL_ORDERS_ENABLED desligado a ação é VISÍVEL e
+ * desabilitada, e nada é persistido (§10 da E4.3A).
  */
 
 import { Boxes, CircleAlert, History, Repeat, Wrench } from 'lucide-react'
@@ -33,6 +34,11 @@ import {
 import { CHASSIS_COMPONENT_SPECS } from '@/components/team/ChassisComponentCard'
 import { CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS } from '@/config/economyComponentCosts'
 import type { RdProjectRecord } from '@/services/rdService'
+import {
+  checkRevisionEligibility,
+  type RevisionEligibility,
+} from '@/services/componentRevisionPolicy'
+import { INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE } from '@/services/industrialStates'
 
 /** Especificação canônica de uma família (catálogo das pranchas 04.03-R). */
 export type ComponentBankSpec = (typeof CHASSIS_COMPONENT_SPECS)[number]
@@ -55,6 +61,22 @@ export interface ComponentBankSheetProps {
   onOpenHistory: (comp: CarComponentRecord) => void
   /** Etapa C3: abre a confirmação de substituição da unidade selecionada (a ficha FECHA antes — sem modal sobreposto). */
   onRequestSubstitution: (unit: PhysicalInventoryUnit) => void
+  /**
+   * E4.3A: abre a confirmação de revisão da unidade selecionada. Ausente =
+   * ação não aparece (ex.: família fora da política industrial).
+   */
+  onRequestRevision?: (unit: PhysicalInventoryUnit) => void
+  /**
+   * E4.3A: ids de unidades que já têm revisão viva na fila industrial.
+   * Impede oferecer uma segunda revisão para a mesma unidade física.
+   */
+  revisionUnitIds?: ReadonlySet<string>
+  /**
+   * E4.3A §10: com INDUSTRIAL_ORDERS_ENABLED desligado a interface de revisão
+   * é VISÍVEL mas as ações operacionais ficam DESABILITADAS — nenhuma
+   * solicitação é persistida. Default conservador: false.
+   */
+  industrialEnabled?: boolean
 }
 
 /** Verde ≥70, âmbar 40–69, vermelho <40 — mesma régua canônica da página. */
@@ -135,6 +157,9 @@ function UnitCard({
   readOnly,
   onOpenHistory,
   onRequestSubstitution,
+  onRequestRevision,
+  revisionEligibility,
+  industrialEnabled,
 }: {
   unit: PhysicalInventoryUnit
   /** Map id→registro real — PhysicalInventoryUnit não expõe o registro cru. */
@@ -146,11 +171,28 @@ function UnitCard({
   onOpenHistory: (comp: CarComponentRecord) => void
   /** Etapa C3: só para unidades de RESERVA — abre a confirmação de substituição (a ficha fecha antes). */
   onRequestSubstitution?: (unit: PhysicalInventoryUnit) => void
+  /** E4.3A: só para unidades de RESERVA — abre a confirmação de revisão. */
+  onRequestRevision?: (unit: PhysicalInventoryUnit) => void
+  /** E4.3A: resultado da política pura de elegibilidade para ESTA unidade. */
+  revisionEligibility?: RevisionEligibility
+  /** E4.3A §10: gates desligados ⇒ ação visível, porém desabilitada. */
+  industrialEnabled?: boolean
 }) {
   const comp = recordsById.get(unit.id)
   if (!comp) return null
   const tone = conditionTone(unit.conditionPct)
   const versionLabel = resolveProjectVersionLabel(comp, rdProjects)
+  // E4.3A: a ação de revisão existe na interface sempre que a família é
+  // industrial; só fica CLICÁVEL quando a política pura aprova a unidade E o
+  // gate industrial está autorizado pelo backend (§10).
+  const canRevise = Boolean(revisionEligibility?.eligible) && industrialEnabled === true
+  const revisionBlockedReason = !revisionEligibility
+    ? null
+    : !revisionEligibility.eligible
+      ? revisionEligibility.reason
+      : industrialEnabled === true
+        ? null
+        : INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE
 
   return (
     <article className={`apx2car-bank-unit cat-${unit.category.toLowerCase()}`}>
@@ -236,6 +278,28 @@ function UnitCard({
             Substituir
           </button>
         )}
+        {!isInstalled && !readOnly && onRequestRevision && revisionEligibility && (
+          <button
+            type="button"
+            className={`apx2car-r-btn ${canRevise ? 'cyan' : 'ghost'}`}
+            disabled={!canRevise}
+            title={revisionBlockedReason ?? undefined}
+            onClick={() => {
+              if (canRevise) onRequestRevision(unit)
+            }}
+            aria-label={
+              canRevise
+                ? `Revisar componente ${unit.serial || comp.component_name}`
+                : `Revisão indisponível: ${revisionBlockedReason ?? 'sem elegibilidade'}`
+            }
+          >
+            <Wrench className="apx2car-r-icon" aria-hidden="true" />
+            Revisar componente
+          </button>
+        )}
+        {revisionBlockedReason && !isInstalled && !readOnly && (
+          <span className="apx2car-r-readonly">{revisionBlockedReason}</span>
+        )}
         {readOnly && (
           <span className="apx2car-r-readonly">Temporada arquivada — somente leitura</span>
         )}
@@ -255,6 +319,9 @@ export function ComponentBankSheet({
   carDriverNames,
   onOpenHistory,
   onRequestSubstitution,
+  onRequestRevision,
+  revisionUnitIds,
+  industrialEnabled = false,
 }: ComponentBankSheetProps) {
   // Camada B2 pura: classifica as unidades REAIS — mesma fonte da aba Estoque.
   // Sem seasonYear aqui: a hospedeira já pré-filtrou pela regra da página.
@@ -390,6 +457,18 @@ export function ComponentBankSheet({
                 readOnly={activeYearIsHistoric}
                 onOpenHistory={onOpenHistory}
                 onRequestSubstitution={onRequestSubstitution}
+                onRequestRevision={onRequestRevision}
+                revisionEligibility={
+                  onRequestRevision
+                    ? checkRevisionEligibility({
+                        unit,
+                        componentType: spec.type,
+                        hasActiveRevision: revisionUnitIds?.has(unit.id) ?? false,
+                        seasonClosed: activeYearIsHistoric,
+                      })
+                    : undefined
+                }
+                industrialEnabled={industrialEnabled}
               />
             ))}
           </div>
@@ -424,9 +503,9 @@ export function ComponentBankSheet({
 
       <footer className="apx2car-bank-footer">
         <p className="apx2car-bank-footer-note">
-          Banco de consulta — a confirmação de substituição valida a elegibilidade da unidade, mas o
-          comando só será liberado após a integração da fabricação e das regras financeiras.
-          Histórico individual pelo botão Histórico de cada unidade.
+          Banco de consulta. A ação <strong>Revisar componente</strong> envia a unidade física para
+          manutenção industrial: a solicitação nasce aguardando autorização financeira e só é
+          debitada quando autorizada. Histórico individual pelo botão Histórico de cada unidade.
         </p>
       </footer>
     </div>
