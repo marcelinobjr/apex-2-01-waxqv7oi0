@@ -72,6 +72,8 @@ interface RawRaceOrder {
   lapsCompleted: number
   totalAccumulatedTimeS: number
   gapToLeaderS: number
+  /** Volta do abandono (PU-WEAR-BREAK-02: preenchida na conversão em DNF). */
+  dnfLap?: number
 }
 
 /** Lê o estado persistido e diz se há corrida concluída esperando homologação. */
@@ -229,6 +231,112 @@ export async function recoverUnconsolidatedRace(eventId: string): Promise<Recove
 
   const fastestLapState = inter.fastestLap as Record<string, unknown> | undefined
 
+  // ---------- 1b. PU esgotada: abandono ANTES da homologação ----------
+  // PU-WEAR-BREAK-02 (07/12/2026) — CORREÇÃO DE ORDEM.
+  //
+  // O desgaste é aplicado no passo 3, DEPOIS da homologação (passo 2). Se o
+  // cruzamento do limiar crítico fosse convertido em abandono só lá, a
+  // classificação e os pontos já estariam calculados COM o piloto na prova —
+  // e o resultado oficial ficaria errado (pontuação de quem abandonou).
+  //
+  // Por isso a decisão acontece AQUI, no passo 1, antes de homologar:
+  //   - a PU instalada que está em condição <= criticalThresholdPct
+  //     (engineConditionConfig, o MESMO limiar dos dois motores) caracteriza
+  //     abandono naquela corrida;
+  //   - o piloto do cockpit correspondente entra na homologação como
+  //     DNF_MECHANICAL, com a distância REAL que percorreu (lapsCompleted);
+  //   - a peça é inutilizada: condição 0, status RETIRED e fora do carro,
+  //     sem conserto (decisão do dono). Ao ficar `is_installed = false` e
+  //     RETIRED, o PowerUnitsPanel passa a exibi-la como "Aposentado" — antes
+  //     o `if (isInstalled)` mascarava o estado.
+  // Um recibo registra a inutilização para auditoria (idempotente por peça).
+  const puEsgotadaPorDriver = new Map<string, { componentId: string; antes: number }>()
+  try {
+    const enginesInstalados = await pb.collection('car_components').getFullList({
+      filter:
+        `career_id = "${careerId}" && is_installed = true && component_type = "engine"` +
+        (Number(season.year) > 0 ? ` && season_year = ${Number(season.year)}` : '') +
+        (career.managed_team_id ? ` && team_id = "${String(career.managed_team_id)}"` : ''),
+    })
+
+    if (enginesInstalados.length > 0) {
+      const resultadosCorrida = ((inter.drivers || []) as Array<Record<string, unknown>>) || []
+
+      for (const eng of enginesInstalados as Array<Record<string, unknown>>) {
+        const compId = String(eng.id)
+        const condicao = Number(eng.condition_pct)
+        if (!Number.isFinite(condicao)) continue
+        if (!isEngineCriticallyBroken(condicao)) continue
+
+        // Dono do cockpit: o piloto do MESMO car_index no estado da corrida.
+        const cockpitDoCarro = Number(eng.car_index) === 2 ? 2 : 1
+        const doTime = resultadosCorrida.filter(
+          (d) => String(d.teamId || '') === String(eng.team_id || ''),
+        )
+        const porCarro = doTime.find((d) => Number(d.carIndex) === cockpitDoCarro)
+        const driverId = String(porCarro?.driverId || '') || String(eng.driver_id || '') || ''
+
+        if (driverId) puEsgotadaPorDriver.set(driverId, { componentId: compId, antes: condicao })
+
+        // Inutiliza: zerada, aposentada e fora do carro — sem conserto.
+        await pb.collection('car_components').update(compId, {
+          condition_pct: 0,
+          status: 'RETIRED',
+          is_installed: false,
+        })
+
+        const chaveRecibo = `PU_BROKEN_RETIRED_${careerId}_${compId}`
+        const jaTem = await pb
+          .collection('career_receipts')
+          .getFirstListItem<CareerReceiptRecord>(`idempotency_key = "${chaveRecibo}"`)
+          .catch(() => null)
+        if (!jaTem) {
+          await pb.collection('career_receipts').create({
+            career_id: careerId,
+            user_id: pb.authStore.record?.id || '',
+            action_type: 'COMPONENT_REPAIR_BLOCKED',
+            idempotency_key: chaveRecibo,
+            payload: {
+              componentId: compId,
+              componentType: 'engine',
+              physicalSerial: String(eng.physical_serial || ''),
+              eventId,
+              conditionBefore: condicao,
+              conditionAfter: 0,
+              retiredPermanently: true,
+              reason: 'Condição atingiu o limiar crítico (<= 2%) — peça esgotada e sem conserto.',
+            },
+            status: 'EXECUTED',
+          })
+        }
+        steps.push(
+          `PU ${String(eng.physical_serial || compId)} estava em ${condicao}% — ` +
+            'inutilizada e retirada do carro (sem conserto).',
+        )
+      }
+
+      if (puEsgotadaPorDriver.size > 0) {
+        // Converte o piloto em abandono ANTES de homologar.
+        for (const entry of ordemFinal) {
+          const alvo = puEsgotadaPorDriver.get(entry.driverId)
+          if (!alvo) continue
+          const voltasReais = Number(entry.lapsCompleted) || 0
+          const voltaAbandono = voltasReais > 0 ? voltasReais : 1
+          entry.status = 'DNF_MECHANICAL'
+          entry.dnfLap = voltaAbandono
+          steps.push(
+            `piloto ${entry.driverId}: convertido em DNF_MECHANICAL na volta ${voltaAbandono} ` +
+              '(unidade de potência esgotada).',
+          )
+        }
+      }
+    }
+  } catch (errPu) {
+    // Falha aqui NÃO pode derrubar a recuperação: sem a conversão, o
+    // comportamento volta a ser o anterior (peça zerada sem abandono).
+    steps.push(`aviso: verificação de PU esgotada não aplicada (${String(errPu)})`)
+  }
+
   // ---------- 2. Homologação canônica (mesma função do fluxo normal) ----------
   const existingHomologated = (results.homologatedResult as Record<string, unknown>) || null
   const { homologatedResult } = homologateOfficialResult({
@@ -258,6 +366,10 @@ export async function recoverUnconsolidatedRace(eventId: string): Promise<Recove
             ? r.status
             : 'DNS') as 'FINISHED' | 'DNF_MECHANICAL' | 'DNF_COLLISION' | 'DNS',
         lapsCompleted: r.lapsCompleted,
+        // PU-WEAR-BREAK-02: a volta do abandono convertido precisa chegar à
+        // homologação, senão o DNF fica sem volta e a ordem de chegada dos
+        // abandonados se perde.
+        ...(r.dnfLap ? { dnfLap: r.dnfLap } : {}),
         fastestLapS: Number(info.fastestLapS) || undefined,
         pitStopsCount: Number(info.pitStopsCount) || 0,
       }
