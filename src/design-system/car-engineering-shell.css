@@ -467,3 +467,240 @@
   border-color: hsl(var(--ds-primary) / 0.55);
   color: hsl(var(--ds-primary));
 }
+
+/* ==========================================================================
+   CARTÃO DE COMPONENTE (prancha 04.03-R)
+   ==========================================================================
+
+   MEDIDO NA PRANCHA (07/12/2026), não estimado:
+     cartão ......... 643 x 216 px numa prancha de 1650 px  → razão 2,98:1
+     arte à esquerda  ~40% da largura do cartão, ALTURA INTEIRA
+     percentual ..... número grande, à direita do título, na mesma linha
+     base ........... "1.944 km · V1"  e  "N reservas · US$ X mil/nova"
+
+   Por que imagem à esquerda e não no topo: é a silhueta da prancha. Com a
+   foto numa faixa superior o cartão vira um card de galeria, e dois cartões
+   por linha deixam de ter a mesma proporção do PDF.
+   ========================================================================== */
+
+.apx2car-cc {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  min-height: 156px;
+  border: 1px solid hsl(var(--ds-border) / 0.55);
+  border-radius: 0.75rem;
+  background: linear-gradient(180deg, hsl(var(--ds-surface) / 0.94), hsl(var(--ds-surface) / 0.74));
+  overflow: hidden;
+}
+
+.apx2car-cc-media {
+  position: relative;
+  background: hsl(var(--ds-bg) / 0.85);
+  overflow: hidden;
+}
+
+.apx2car-cc-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.apx2car-cc-badge {
+  position: absolute;
+  left: 0.5rem;
+  bottom: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: hsl(var(--ds-success) / 0.16);
+  border: 1px solid hsl(var(--ds-success) / 0.45);
+  color: hsl(var(--ds-success));
+}
+
+.apx2car-cc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.75rem 0.875rem;
+  min-width: 0;
+}
+
+.apx2car-cc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.apx2car-cc-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.apx2car-cc-pct {
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.apx2car-cc-pct.green {
+  color: hsl(var(--ds-success));
+}
+.apx2car-cc-pct.amber {
+  color: hsl(var(--ds-accent));
+}
+.apx2car-cc-pct.red {
+  color: hsl(var(--ds-danger));
+}
+
+.apx2car-cc-desc {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2car-cc-influence {
+  margin: 0;
+  font-size: 0.6875rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-disabled));
+}
+
+.apx2car-cc-meter {
+  margin-top: auto;
+}
+
+.apx2car-cc-meter-track {
+  display: block;
+  height: 5px;
+  border-radius: 999px;
+  background: hsl(var(--ds-bg) / 0.9);
+  overflow: hidden;
+}
+
+.apx2car-cc-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.apx2car-cc-meter-fill.green {
+  background: hsl(var(--ds-success));
+}
+.apx2car-cc-meter-fill.amber {
+  background: hsl(var(--ds-accent));
+}
+.apx2car-cc-meter-fill.red {
+  background: hsl(var(--ds-danger));
+}
+
+.apx2car-cc-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.6875rem;
+  color: hsl(var(--ds-text-muted));
+  font-variant-numeric: tabular-nums;
+}
+
+.apx2car-cc-km {
+  flex: none;
+  font-weight: 600;
+  color: hsl(var(--ds-text));
+}
+
+.apx2car-cc-reserves {
+  text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apx2car-cc-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+  margin-top: 0.125rem;
+}
+
+.apx2car-cc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0.3125rem 0.625rem;
+  border-radius: 0.375rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: none;
+  color: hsl(var(--ds-text));
+}
+
+.apx2car-cc-btn.gerenciar {
+  background: hsl(var(--ds-primary));
+  border-color: hsl(var(--ds-primary));
+  color: hsl(var(--ds-on-primary));
+}
+
+.apx2car-cc-btn.gerenciar:hover {
+  filter: brightness(1.08);
+}
+
+.apx2car-cc-btn.ghost {
+  border-color: hsl(var(--ds-border) / 0.7);
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2car-cc-btn.ghost:hover:not(:disabled) {
+  border-color: hsl(var(--ds-primary) / 0.55);
+  color: hsl(var(--ds-primary));
+}
+
+.apx2car-cc-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.apx2car-cc-icon {
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+
+.apx2car-cc-readonly {
+  font-size: 0.6875rem;
+  color: hsl(var(--ds-text-disabled));
+  font-style: italic;
+}
+
+@media (max-width: 1400px) {
+  .apx2car-cc {
+    grid-template-columns: 136px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1100px) {
+  .apx2car-cc {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .apx2car-cc-media {
+    height: 150px;
+  }
+}

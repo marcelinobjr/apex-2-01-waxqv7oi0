@@ -24,65 +24,57 @@ export const CHASSIS_COMPONENT_SPECS: ChassisComponentSpec[] = [
   {
     type: 'floor',
     name: 'Assoalho Venturi',
-    description:
-      'Controla o fluxo de ar sob o monoposto, contribuindo para a geração de carga aerodinâmica.',
-    influence: 'aderência, estabilidade e velocidade em curvas.',
+    description: 'Controla o fluxo inferior para gerar carga aerodinâmica.',
+    influence: 'Aderência · curvas',
     imageUrl: `${ASSET_BASE}/Assoalho.jpg`,
   },
   {
     type: 'diffuser',
     name: 'Difusor traseiro',
-    description:
-      'Promove a expansão controlada do fluxo de ar sob o carro, contribuindo para a eficiência aerodinâmica.',
-    influence: 'aderência traseira e estabilidade.',
+    description: 'Expande o fluxo sob o carro e melhora a eficiência do assoalho.',
+    influence: 'Estabilidade traseira',
     imageUrl: `${ASSET_BASE}/Difusor_traseiro.jpg`,
   },
   {
     type: 'brakes',
-    name: 'Sistema de freios de carbono',
-    description:
-      'Conjunto de discos, pastilhas, pinças e sistemas de refrigeração projetados para frenagens de alta intensidade.',
-    influence: 'eficiência de frenagem, precisão e confiabilidade.',
+    name: 'Freios de carbono',
+    description: 'Discos, pastilhas e pinças para frenagens de alta energia.',
+    influence: 'Frenagem · confiança',
     imageUrl: `${ASSET_BASE}/Freio.jpg`,
   },
   {
     type: 'front_wing',
     name: 'Asa dianteira',
-    description:
-      'Gera carga aerodinâmica sobre o eixo dianteiro e direciona o fluxo de ar para os demais componentes.',
-    influence: 'precisão direcional e equilíbrio aerodinâmico.',
+    description: 'Gera carga no eixo dianteiro e direciona o fluxo de ar.',
+    influence: 'Precisão · equilíbrio',
     imageUrl: `${ASSET_BASE}/Asa_Dianteira.jpg`,
   },
   {
     type: 'rear_wing',
     name: 'Asa traseira',
-    description:
-      'Gera carga aerodinâmica traseira, equilibrando aderência e resistência ao avanço.',
-    influence: 'estabilidade, velocidade em curvas e velocidade máxima.',
+    description: 'Gera carga traseira e equilibra aderência e arrasto.',
+    influence: 'Estabilidade · velocidade',
     imageUrl: `${ASSET_BASE}/Asa_Traseira.jpg`,
   },
   {
     type: 'gearbox',
-    name: 'Transmissão & câmbio de 8 velocidades',
-    description:
-      'Transfere o torque da unidade de potência às rodas traseiras por meio de trocas sequenciais de marcha.',
-    influence: 'aceleração, retomadas e confiabilidade.',
+    name: 'Transmissão e câmbio 8v',
+    description: 'Transfere torque às rodas com trocas sequenciais rápidas.',
+    influence: 'Aceleração · confiabilidade',
     imageUrl: `${ASSET_BASE}/Transmissao.jpg`,
   },
   {
     type: 'sidepods',
-    name: 'Laterais & radiadores',
-    description:
-      'Direcionam o fluxo de ar e promovem a remoção de calor dos sistemas internos do monoposto.',
-    influence: 'refrigeração, eficiência aerodinâmica e confiabilidade.',
+    name: 'Laterais e radiadores',
+    description: 'Conduzem o ar e removem calor dos sistemas internos.',
+    influence: 'Refrigeração · fluxo de ar',
     imageUrl: `${ASSET_BASE}/Laterais.jpg`,
   },
   {
     type: 'suspension',
     name: 'Suspensão Push-rod',
-    description:
-      'Transmite os movimentos das rodas aos conjuntos internos de molas e amortecedores por meio de hastes.',
-    influence: 'aderência mecânica, estabilidade, controle da altura e conservação dos pneus.',
+    description: 'Transmite o movimento das rodas a molas e amortecedores.',
+    influence: 'Aderência · controle da altura',
     imageUrl: `${ASSET_BASE}/suspens%C3%A3o.jpg`,
   },
 ]
@@ -126,10 +118,13 @@ export interface ChassisComponentCardProps {
 }
 
 /**
- * Cartão padronizado do prancha 04.03-R: mesma gramática para os 8
- * componentes — imagem técnica (some via onError se inexistente), descrição,
- * influência, integridade condicional, km, versão do projeto, reservas
- * reais e custo de fabricação como referência NOMINAL.
+ * Cartão da prancha 04.03-R.
+ *
+ * FIDELIDADE AO PDF (07/12/2026): a arte fica à ESQUERDA ocupando a altura
+ * inteira do cartão, e o conteúdo corre em duas colunas à direita — nome e
+ * integridade na primeira linha, descrição e influência abaixo, e a barra com
+ * quilometragem/versão na base. A versão anterior punha a imagem numa faixa
+ * no topo, o que mudava a silhueta do cartão em relação à prancha.
  */
 export function ChassisComponentCard({
   comp,
@@ -145,93 +140,86 @@ export function ChassisComponentCard({
 }: ChassisComponentCardProps) {
   const condition = comp.condition_pct ?? 100
   const tone = chassisConditionTone(condition)
-  const wear = Math.max(0, Math.round((100 - condition) * 10) / 10)
+
+  const versionLabel = projectVersionLabel ?? 'V1'
+  const km = (comp.mileage_km || 0).toLocaleString('pt-BR')
 
   return (
-    <article className="apx2car-r-card" aria-label={spec.name}>
-      <div className="apx2car-r-media">
+    <article className="apx2car-cc" aria-label={spec.name}>
+      {/* ARTE À ESQUERDA — altura inteira, como na prancha. Some sozinha se o
+          arquivo não existir no catálogo canônico (APEX-ASSET-CANON-01). */}
+      <div className="apx2car-cc-media">
         <img
           src={spec.imageUrl}
           alt={`Imagem técnica de ${spec.name}`}
           loading="lazy"
           onError={(e) => {
-            // Cartão fica sem mídia quando o arquivo não existe no catálogo
-            // canônico — nunca placeholder de IA (APEX-ASSET-CANON-01).
             e.currentTarget.style.display = 'none'
           }}
         />
-        {comp.is_installed && (
-          <span className="apx2car-r-badge">Instalado · Carro #{activeCarTab}</span>
-        )}
+        {comp.is_installed && <span className="apx2car-cc-badge">Carro #{activeCarTab}</span>}
       </div>
 
-      <div className="apx2car-r-body">
-        <h3 className="apx2car-r-title">{spec.name}</h3>
+      <div className="apx2car-cc-body">
+        <div className="apx2car-cc-head">
+          <h3 className="apx2car-cc-title">{spec.name}</h3>
+          <span className={`apx2car-cc-pct ${tone}`}>{Math.round(condition)}%</span>
+        </div>
 
-        <p className="apx2car-r-desc">{spec.description}</p>
-        <p className="apx2car-r-influence">
-          <strong>Influência:</strong> {spec.influence}
-        </p>
+        <p className="apx2car-cc-desc">{spec.description}</p>
+        <p className="apx2car-cc-influence">{spec.influence}</p>
 
-        {/* Integridade condicional (verde/âmbar/vermelho) */}
-        <div className="apx2car-r-meter" role="img" aria-label={`Integridade: ${condition}%`}>
-          <span className="apx2car-r-meter-track">
+        <div
+          className="apx2car-cc-meter"
+          role="img"
+          aria-label={`Integridade: ${Math.round(condition)}%`}
+        >
+          <span className="apx2car-cc-meter-track">
             <span
-              className={`apx2car-r-meter-fill ${tone}`}
+              className={`apx2car-cc-meter-fill ${tone}`}
               style={{ width: `${Math.max(0, Math.min(100, condition))}%` }}
             />
           </span>
-          <span className="apx2car-r-meter-text">Integridade {condition}%</span>
         </div>
 
-        <dl className="apx2car-r-stats">
-          <div className="apx2car-r-stat">
-            <dt>Quilometragem</dt>
-            <dd>{(comp.mileage_km || 0).toLocaleString('pt-BR')} km</dd>
-          </div>
-          <div className="apx2car-r-stat">
-            <dt>Versão do projeto</dt>
-            <dd>{projectVersionLabel ?? 'Não disponível'}</dd>
-          </div>
-          <div className="apx2car-r-stat">
-            <dt>Reservas em banco</dt>
-            <dd>{spareCount > 0 ? `${spareCount} unidade(s)` : 'Nenhuma'}</dd>
-          </div>
-          <div className="apx2car-r-stat">
-            <dt>Estado</dt>
-            <dd>{operationalLabel(comp)}</dd>
-          </div>
-          <div className="apx2car-r-stat wide">
-            <dt>Fabricação (referência)</dt>
-            <dd>
-              US$ {fabricationCost.toLocaleString('pt-BR')}
-              <span className="apx2car-r-stat-note"> — valor nominal da futura fabricação</span>
-            </dd>
-          </div>
-        </dl>
+        <div className="apx2car-cc-foot">
+          <span className="apx2car-cc-km">
+            {km} km · {versionLabel}
+          </span>
+          <span className="apx2car-cc-reserves">
+            {spareCount > 0 ? `${spareCount} reserva${spareCount > 1 ? 's' : ''}` : 'Sem reserva'}
+            {' · '}
+            {fabricationCost.toLocaleString('pt-BR', {
+              style: 'currency',
+              currency: 'USD',
+              maximumFractionDigits: 0,
+            })}
+            /nova
+          </span>
+        </div>
 
-        <div className="apx2car-r-actions">
-          <button type="button" className="apx2car-r-btn manage" onClick={onManage}>
-            <Layers className="apx2car-r-icon" aria-hidden="true" />
+        <div className="apx2car-cc-actions">
+          <button type="button" className="apx2car-cc-btn gerenciar" onClick={onManage}>
+            <Layers className="apx2car-cc-icon" aria-hidden="true" />
             Gerenciar
           </button>
           {!readOnly && (
             <button
               type="button"
-              className="apx2car-r-btn ghost"
+              className="apx2car-cc-btn ghost"
               disabled={condition >= 99 || repairInFlight}
               onClick={onRepair}
             >
-              <Wrench className="apx2car-r-icon" aria-hidden="true" />
+              <Wrench className="apx2car-cc-icon" aria-hidden="true" />
               {repairInFlight ? 'Revisando...' : 'Revisar'}
             </button>
           )}
-          <button type="button" className="apx2car-r-btn ghost" onClick={onManage}>
-            <History className="apx2car-r-icon" aria-hidden="true" />
+          <button type="button" className="apx2car-cc-btn ghost" onClick={onManage}>
+            <History className="apx2car-cc-icon" aria-hidden="true" />
             Histórico
           </button>
           {readOnly && (
-            <span className="apx2car-r-readonly">Temporada arquivada — somente leitura</span>
+            <span className="apx2car-cc-readonly">Temporada arquivada — somente leitura</span>
           )}
         </div>
       </div>
