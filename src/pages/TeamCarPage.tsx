@@ -437,10 +437,13 @@ export function TeamCarPage() {
   )
   const hasOtherTeamInventory = otherTeamComponents.length > 0
 
-  // APEX201-UX-04A (recuperação): dados da Visão Geral derivados só do que a página já carrega
-  const managedTeamName =
-    (teams as unknown as Record<string, { nome?: string }>)[career.managed_team_id]?.nome ??
-    career.managed_team_id
+  /* APEX201-UX-04D — NOME DA EQUIPE NA SIDEBAR.
+   * `teams` é um ARRAY (não um dicionário por id). Indexar com o id devolvia
+   * `undefined` como chave de objeto, e a sidebar caía no id cru ("team_0001")
+   * em vez do nome canônico ("Mercedes"). Agora busca pelo campo `id`, que é o
+   * contrato do próprio array — mesmo padrão do resolvedor canônico. */
+  const managedTeam = teams.find((t) => t.id === career.managed_team_id) ?? null
+  const managedTeamName = managedTeam?.nome || career.managed_team_id
   const floorComponents = aeroAndChassis.filter((c) => String(c.component_type).includes('floor'))
   const overviewFloor = floorComponents.find((c) => c.is_installed) ?? floorComponents[0] ?? null
   const overviewFloorSpare = floorComponents.find((c) => !c.is_installed) ?? null
