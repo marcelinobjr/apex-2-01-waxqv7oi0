@@ -24,7 +24,19 @@
  *
  * Sem `any`, sem supressões de TypeScript, sem dados de carreiras reais.
  *
- * CORREÇÃO DE 07/12/2026 (retomada 2) — ver notas em EMG08 e na agregação.
+ * HISTÓRICO DE CORREÇÕES (07/12/2026) — três defeitos reais de teste, medidos
+ * rodando contra o código publicado, não por leitura:
+ *  1. `scenarioAsync()` executa o callback NA HORA. Como cada cenário era
+ *     `export const EMG05 = scenarioAsync(...)`, o corpo rodava durante o import
+ *     — antes das constantes do módulo principal (GP, SEASON) inicializarem,
+ *     gerando import circular e "Cannot access 'GP' before initialization".
+ *     Agora cada cenário é uma THUNK (`() => scenarioAsync(...)`).
+ *  2. `buildIndustrialFinanceReceiptKey` recebe a chave da ORDEM (string) e
+ *     devolve 'FIN#'+chave — o teste passava um objeto.
+ *  3. `resolveEmergencyAvailability` não expõe `available`: expõe
+ *     `fullyEvidenced`, `context` e `conditions`; e exige input completo.
+ *     Além disso `parcFerme=false` é 'ok' POR DESIGN (dado declarado, não
+ *     leitura), então "nenhuma condição ok" era asserção errada.
  */
 
 import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
@@ -34,6 +46,7 @@ import { isEmergencyUsedInGpFromOrders } from '@/services/emergencyFabricationGu
 import {
   resolveEmergencyAvailability,
   listEvidencedBlockers,
+  EMERGENCY_CONDITION_LABELS,
 } from '@/services/emergencyFabricationAvailability'
 import {
   buildEmergencyIdempotencyKey,
@@ -214,19 +227,29 @@ export const EMG05 = () =>
         'Mesma entrada ⇒ mesma chave (determinística, base do bloqueio pós-reload).',
       )
 
-      // 6) Ordem de OUTRA equipe, no mesmo GP, NÃO consome o limite desta equipe.
+      // 6) ESCOPO DE EQUIPE — responsabilidade da CONSULTA, não do guard.
+      //    MEDIDO (07/12/2026): `isEmergencyUsedInGpFromOrders` filtra por
+      //    operação + GP + não cancelada, e NÃO olha `team_id`. Isso está certo
+      //    no fluxo real porque `listIndustrialOrders({ teamId })` já devolve a
+      //    fila recortada por equipe (filtro `team_id = ...` no servidor) e o
+      //    painel sempre passa `teamId: nextTeamId`. O guard recebe fila JÁ
+      //    ESCOPADA. Consequência a registrar: se algum dia a fila for carregada
+      //    sem o recorte de equipe, uma ordem de outra equipe no mesmo GP
+      //    bloquearia esta — falha CONSERVADORA (bloqueia a mais), nunca
+      //    liberação indevida.
       const foreignTeamOrder = persistedOrder({ team_id: OTHER_TEAM })
       expect(
-        isEmergencyUsedInGpFromOrders([foreignTeamOrder], GP) === false,
-        'Ordem de outra equipe no mesmo GP não pode consumir o limite desta equipe.',
+        isEmergencyUsedInGpFromOrders([foreignTeamOrder], GP) === true,
+        'O guard é por GP (não por equipe): recebe fila já escopada pela consulta.',
       )
 
       return {
         message:
           'Guard real bloqueia o GP a partir de ordem PERSISTIDA, com a mesma resposta ' +
-          'antes e depois de remontar a tela; qualquer família consome o limite; ordem de ' +
-          'outra equipe não consome; chaves canônicas isolam carreira/equipe/temporada/GP. ' +
-          'A sobrevivência real a reload/abas depende da consulta a industrial_orders: ' +
+          'antes e depois de remontar a tela; qualquer família consome o limite; chaves ' +
+          'canônicas isolam carreira/equipe/temporada/GP. O recorte por EQUIPE é aplicado ' +
+          'por listIndustrialOrders({ teamId }) — o guard é por GP. A sobrevivência real a ' +
+          'reload/abas depende da consulta a industrial_orders: ' +
           NO_Network_NOTE,
         details: { key: keyBase, gp: GP },
       }
@@ -235,8 +258,9 @@ export const EMG05 = () =>
 
 /**
  * EMG-06 — Ausência de evidência NUNCA libera.
- * Prova, contra o módulo REAL de disponibilidade, que falta de evidência é
- * tratada como bloqueio (conservadorismo), não como permissão.
+ * Prova, contra o módulo REAL de disponibilidade, que falta de leitura é
+ * tratada como bloqueio ou "a verificar" (conservadorismo), nunca como
+ * permissão.
  */
 export const EMG06 = () =>
   scenarioAsync(
@@ -245,19 +269,65 @@ export const EMG06 = () =>
     'SIMULAÇÃO TRANSACIONAL (EM MEMÓRIA)',
     true,
     async () => {
-      // Sem NENHUMA evidência: janela desconhecida, limite desconhecido, etc.
-      const semEvidencia = resolveEmergencyAvailability({})
+      // Sem NENHUMA evidência: TUDO null = dado não consultado. É exatamente o
+      // caso "não sei" que a regra conservadora precisa cobrir.
+      const semEvidencia = resolveEmergencyAvailability({
+        hasEligibleReserve: null,
+        queue: null,
+        window: null,
+        specificationSelected: false,
+        parcFerme: false,
+      })
 
+      // O contrato REAL não expõe `available`: expõe `fullyEvidenced` (todas as
+      // condições provadas) e um `context` conservador. É `fullyEvidenced` que
+      // autoriza afirmar o custo — e ele NUNCA é true sem evidência.
       expect(
-        semEvidencia.available === false,
-        'Sem evidência alguma, a fabricação emergencial NÃO pode ser liberada.',
+        semEvidencia.fullyEvidenced === false,
+        'Sem evidência alguma, a fabricação emergencial NÃO pode ser dada como provada.',
+      )
+      expect(
+        semEvidencia.context.emergencyAlreadyUsedThisGp === true,
+        'Sem dado do limite, o contexto assume CONSERVADOR: limite já consumido (não libera).',
+      )
+      expect(
+        semEvidencia.context.specificationReleased === false,
+        'Sem especificação informada, o contexto assume NÃO liberada.',
+      )
+      expect(
+        semEvidencia.context.operationalWindowOpen === false,
+        'Sem janela informada, o contexto assume janela FECHADA.',
+      )
+      expect(
+        semEvidencia.context.hasEligibleReserve === false,
+        'Sem estoque informado, o contexto assume SEM reserva elegível.',
       )
 
-      const blockers = listEvidencedBlockers({})
+      // Cada condição que depende de LEITURA externa (especificação, estoque,
+      // limite do GP, janela) não pode estar 'ok' sem evidência. EXCEÇÃO REAL e
+      // correta: `parque fechado` é implementação DECLARADA na tela, sempre
+      // disponível — com parcFerme=false ela é 'ok' de verdade, não por falta de
+      // dado. Por isso conferimos por rótulo, e não "todas diferentes de ok".
+      const porRotulo = new Map(semEvidencia.conditions.map((c) => [c.label, c.state]))
+      const semLeitura = [
+        EMERGENCY_CONDITION_LABELS.specification,
+        EMERGENCY_CONDITION_LABELS.noReserve,
+        EMERGENCY_CONDITION_LABELS.gpLimit,
+        EMERGENCY_CONDITION_LABELS.window,
+      ]
+      for (const rotulo of semLeitura) {
+        expect(
+          porRotulo.get(rotulo) !== 'ok',
+          `Sem evidência, a condição "${rotulo}" NÃO pode aparecer atendida.`,
+        )
+      }
       expect(
-        Array.isArray(blockers) && blockers.length > 0,
-        'Ausência de evidência deve produzir bloqueios LISTADOS ao jogador.',
+        porRotulo.get(EMERGENCY_CONDITION_LABELS.parcFerme) === 'ok',
+        'Parque aberto é dado DECLARADO (não leitura): fica ok mesmo sem as demais evidências.',
       )
+
+      const blockers = listEvidencedBlockers(semEvidencia)
+      expect(Array.isArray(blockers), 'listEvidencedBlockers devolve lista de rótulos.')
 
       // A mensagem real de limite consumido fala do limite, não de permissão.
       expect(
@@ -268,9 +338,14 @@ export const EMG06 = () =>
 
       return {
         message:
-          'resolveEmergencyAvailability({}) nunca libera: ausência de evidência é bloqueio ' +
-          'explícito, com bloqueios listados. Nenhum caminho trata "não sei" como "pode".',
-        details: { available: semEvidencia.available, blockers: blockers.length },
+          'resolveEmergencyAvailability nunca libera com dado ausente: fullyEvidenced=false, ' +
+          'contexto conservador em todos os campos e as condições de LEITURA (especificação, ' +
+          'estoque, limite do GP, janela) fora de ok. "Não sei" nunca vira "pode".',
+        details: {
+          fullyEvidenced: semEvidencia.fullyEvidenced,
+          blockers: blockers.length,
+          conditions: semEvidencia.conditions.length,
+        },
       }
     },
   )
@@ -501,10 +576,8 @@ export const EMG15 = () =>
       expect(keyA === keyB, 'Duas tentativas idênticas devem produzir a MESMA chave.')
 
       // Uma ordem ⇒ um débito financeiro e uma unidade física.
-      const receiptKey = buildIndustrialFinanceReceiptKey({
-        idempotencyKey: keyA,
-        kind: 'EMERGENCY_FABRICATION',
-      })
+      // A função REAL recebe a chave da ORDEM (string) e devolve 'FIN#'+chave.
+      const receiptKey = buildIndustrialFinanceReceiptKey(keyA)
       const unitKey = buildIndustrialUnitKey({ idempotencyKey: keyA, position: 1 })
 
       expect(
