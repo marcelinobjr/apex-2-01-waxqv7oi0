@@ -266,8 +266,10 @@ function cloneUnits(units: PhysicalInstallationUnit[]): PhysicalInstallationUnit
   }))
 }
 
+// car_index é BASE 1 no banco (migração 0004: min:1/max:2 — chassi C1 ⇒ 1,
+// chassi C2 ⇒ 2; confirmado nos dados vivos). O cockpit N é car_index N.
 function cockpitIndex(cockpit: 1 | 2): number {
-  return cockpit - 1
+  return cockpit
 }
 
 /**

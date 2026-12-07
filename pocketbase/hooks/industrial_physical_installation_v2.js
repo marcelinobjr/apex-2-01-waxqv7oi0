@@ -318,7 +318,9 @@ routerAdd('POST', '/backend/v1/engineering/v2/physical-installation', (c) => {
         'Integridade da unidade (' + unitCondition + '%) ≤ 25%: instalação bloqueada — F1A-08.',
       )
     }
-    if (unitInstalled && unitCarIndex !== targetCockpit - 1) {
+    // car_index é BASE 1 (migração 0004: min:1/max:2 — carro 1 ou 2; chassi C1
+    // ⇒ car_index 1, chassi C2 ⇒ car_index 2). O cockpit N é car_index N.
+    if (unitInstalled && unitCarIndex !== targetCockpit) {
       throw new BadRequestError(
         'A unidade já está instalada no outro cockpit; dupla instalação é proibida — F1A-11.',
       )
@@ -492,7 +494,7 @@ routerAdd('POST', '/backend/v1/engineering/v2/physical-installation', (c) => {
       '',
       1,
       0,
-      { cid: careerId, tid: teamId, sy: seasonYear, ct: componentType, ci: targetCockpit - 1 },
+      { cid: careerId, tid: teamId, sy: seasonYear, ct: componentType, ci: targetCockpit },
     )
     const installedUnit = installedUnits.length > 0 ? installedUnits[0] : null
     const installedId = installedUnit ? String(installedUnit.get('id') || '') : ''
@@ -560,8 +562,9 @@ routerAdd('POST', '/backend/v1/engineering/v2/physical-installation', (c) => {
     }
 
     // (5) instalar a nova unidade EXCLUSIVAMENTE no cockpit selecionado.
+    // car_index BASE 1 (min:1/max:2): cockpit 1 ⇒ car_index 1, cockpit 2 ⇒ 2.
     newUnit.set('is_installed', true)
-    newUnit.set('car_index', targetCockpit - 1)
+    newUnit.set('car_index', targetCockpit)
     newUnit.set('status', 'ACTIVE_INSTALLED')
     newUnit.set('driver_id', String(newUnit.get('driver_id') || ''))
     newUnit.set(
