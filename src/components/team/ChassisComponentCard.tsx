@@ -141,8 +141,12 @@ export function ChassisComponentCard({
   const condition = comp.condition_pct ?? 100
   const tone = chassisConditionTone(condition)
 
-  const versionLabel = projectVersionLabel ?? 'V1'
-  const km = (comp.mileage_km || 0).toLocaleString('pt-BR')
+  /** Custo no formato da prancha: "US$ 300 mil" (não "$300,000"). A prancha
+   *  escreve em milhares porque o valor é referência nominal, não caixa. */
+  const custo =
+    fabricationCost >= 1000
+      ? `US$ ${Math.round(fabricationCost / 1000)} mil`
+      : `US$ ${fabricationCost.toLocaleString('pt-BR')}`
 
   return (
     <article className="apx2car-cc" aria-label={spec.name}>
@@ -189,12 +193,7 @@ export function ChassisComponentCard({
           <span className="apx2car-cc-reserves">
             {spareCount > 0 ? `${spareCount} reserva${spareCount > 1 ? 's' : ''}` : 'Sem reserva'}
             {' · '}
-            {fabricationCost.toLocaleString('pt-BR', {
-              style: 'currency',
-              currency: 'USD',
-              maximumFractionDigits: 0,
-            })}
-            /nova
+            {custo}/nova
           </span>
         </div>
 
