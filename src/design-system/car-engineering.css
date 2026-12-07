@@ -2765,3 +2765,110 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   E4.3B.2a — DIÁLOGO DE CONFIRMAÇÃO DA FABRICAÇÃO EMERGENCIAL
+   (apêndice — mesma identidade ÂMBAR da E4.3B.1; não altera as classes
+   convencionais nem as do diálogo de autorização da E4.2B.)
+   ========================================================================== */
+
+.apx2rd-emg-dialog {
+  background: hsl(var(--ds-surface-raised));
+  border: 1px solid hsl(38 92% 50% / 0.45);
+  color: hsl(var(--ds-text));
+}
+
+.apx2rd-emg-dialog__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: hsl(38 92% 60%);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.apx2rd-emg-dialog__metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid hsl(38 92% 50% / 0.3);
+  border-radius: 0.5rem;
+  background: hsl(38 92% 50% / 0.05);
+}
+
+.apx2rd-emg-dialog__metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.apx2rd-emg-dialog__metrics dt {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rd-emg-dialog__metrics dd {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: hsl(var(--ds-text));
+  overflow-wrap: anywhere;
+}
+
+.apx2rd-emg-dialog__total dd {
+  color: hsl(38 92% 60%);
+  font-weight: 800;
+}
+
+.apx2rd-emg-dialog__warning {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid hsl(38 92% 50% / 0.45);
+  border-left-width: 3px;
+  border-radius: 0.375rem;
+  background: hsl(38 92% 50% / 0.09);
+  color: hsl(var(--ds-text));
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.apx2rd-emg-dialog__error {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid hsl(0 72% 51% / 0.45);
+  border-left-width: 3px;
+  border-radius: 0.375rem;
+  background: hsl(0 72% 51% / 0.1);
+  color: hsl(0 72% 60%);
+  font-size: 0.8125rem;
+}
+
+.apx2rd-emg-dialog__cancel,
+.apx2rd-emg-dialog__confirm {
+  min-width: 9rem;
+}
+
+.apx2rd-emg-dialog__confirm {
+  background: hsl(38 92% 50% / 0.18);
+  border: 1px solid hsl(38 92% 50% / 0.55);
+  color: hsl(38 92% 62%);
+  font-weight: 700;
+}
+
+.apx2rd-emg-dialog__confirm:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  .apx2rd-emg-dialog__metrics {
+    grid-template-columns: 1fr;
+  }
+}

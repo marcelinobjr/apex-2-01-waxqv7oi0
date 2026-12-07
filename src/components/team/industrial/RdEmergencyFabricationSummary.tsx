@@ -12,26 +12,33 @@ import {
   getUnitFabricationCost,
   type EmergencyFabricationContext,
 } from '@/services/industrialPolicy'
+import {
+  resolveEmergencyAvailability,
+  type EmergencyWindowFacts,
+  type EmergencyQueueOrderLike,
+} from '@/services/emergencyFabricationAvailability'
 import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
 import type { CareerStateRecord } from '@/services/career'
 import { calculateEffectiveAvailableCash } from '@/services/rookieQuotaDebtLiquidationService'
 
 /**
- * APEX 2.01 — E4.3B.1 — RESUMO DA FABRICAÇÃO EMERGENCIAL (somente leitura).
+ * APEX 2.01 — E4.3B.2a — RESUMO DA FABRICAÇÃO EMERGENCIAL (somente leitura).
  *
  * Apresenta, com detalhes em ÂMBAR, a modalidade emergencial da Política
  * Industrial V1: imagem técnica, família, especificação liberada, quantidade
- * FIXA de 1 unidade, custo convencional, acréscimo de 150% (1,5×) e custo
- * emergencial total (sempre via planEmergencyFabrication/industrialPolicy —
- * nenhuma constante financeira duplicada), entrega imediata, 0 pontos de
- * capacidade, limite de 1 por equipe por GP e incidência integral no teto.
+ * FIXA de 1 unidade, custo convencional, acréscimo de 50% e custo emergencial
+ * total (sempre via planEmergencyFabrication/industrialPolicy — nenhuma
+ * constante financeira duplicada), entrega imediata, 0 pontos de capacidade,
+ * limite de 1 por equipe por GP e incidência integral no teto.
  *
- * Elegibilidade EXIBIDA (nunca presumida): cada condição é marcada apenas
- * quando evidenciada pelos dados reais disponíveis; sem evidências, fica
- * "a verificar" (o servidor é a autoridade definitiva).
+ * MUDANÇA DESTA ETAPA (E4.3B.2a): as condições deixaram de ser "a verificar"
+ * fixo. Agora vêm de resolveEmergencyAvailability, que só marca uma condição
+ * como atendida quando há EVIDÊNCIA REAL no estado carregado pela tela-mãe
+ * (estoque físico, fila industrial do GP, calendário). Sem evidência, continua
+ * "a verificar" — o que não é presumido não é afirmado.
  *
- * NENHUMA chamada, ordem, débito ou unidade nesta etapa — o botão operacional
- * fica DESABILITADO (acionamento efetivo será a E4.3B.2).
+ * NENHUMA chamada, ordem, débito ou unidade nesta etapa: o botão apenas abre
+ * o diálogo de revisão. O acionamento é a E4.3B.2b.
  */
 
 export interface RdEmergencyFabricationSummaryProps {
@@ -41,6 +48,16 @@ export interface RdEmergencyFabricationSummaryProps {
   specsUnavailable: boolean
   careerState: CareerStateRecord | null
   gateDisabled: boolean
+  /** Estoque físico real da família (null = inventário não consultado). */
+  hasEligibleReserve: boolean | null
+  /** Fila industrial real do GP (null = não consultável com o gate atual). */
+  queue: readonly EmergencyQueueOrderLike[] | null
+  /** Janela operacional derivada do calendário real (null = não consultado). */
+  window: EmergencyWindowFacts | null
+  /** Parque fechado declarado pela tela-mãe. */
+  parcFerme: boolean
+  /** Abre o diálogo de confirmação (E4.3B.2a — apenas visual). */
+  onOpenConfirm?: () => void
 }
 
 export function RdEmergencyFabricationSummary({
@@ -50,28 +67,43 @@ export function RdEmergencyFabricationSummary({
   specsUnavailable,
   careerState,
   gateDisabled,
+  hasEligibleReserve,
+  queue,
+  window,
+  parcFerme,
+  onOpenConfirm,
 }: RdEmergencyFabricationSummaryProps) {
   const familyLabel = family ? SPECIFICATION_FAMILY_LABELS[family] : null
   const imageUrl = family ? technicalImageUrl(family) : null
 
-  // Custos EXCLUSIVAMENTE pelo motor canônico (industrialPolicy) — o custo
-  // emergencial é 150% do convencional (ex.: asa dianteira 150.000 → 225.000).
+  // Custos EXCLUSIVAMENTE pelo motor canônico (industrialPolicy).
   const conventionalCost = family ? getUnitFabricationCost(family) : null
+
+  // Elegibilidade a partir de EVIDÊNCIA real (E4.3B.2a) — nunca de contexto
+  // chumbado. Sem dado, a condição é "a verificar"; nenhuma é presumida.
+  const availability = useMemo(
+    () =>
+      resolveEmergencyAvailability({
+        hasEligibleReserve,
+        queue,
+        window,
+        specificationSelected: Boolean(selectedSpec),
+        parcFerme,
+        specificationsLoading: specsLoading,
+        specificationsUnavailable: specsUnavailable,
+      }),
+    [hasEligibleReserve, queue, window, selectedSpec, parcFerme, specsLoading, specsUnavailable],
+  )
+
   const emergencyPlan = useMemo(
     () =>
       family
         ? planEmergencyFabrication({
             componentType: family,
-            context: {
-              emergencyAlreadyUsedThisGp: false,
-              hasEligibleReserve: false,
-              specificationReleased: Boolean(selectedSpec),
-              operationalWindowOpen: false, // janela real só na E4.3B.2 (sem presumir)
-              parcFermé: false,
-            } satisfies EmergencyFabricationContext,
+            context: availability.context satisfies EmergencyFabricationContext,
           })
         : null,
-    [family, selectedSpec],
+    [family, availability],
   )
 
   // Disponibilidade financeira SOMENTE quando comprovada pelo careerState real.
@@ -87,33 +119,9 @@ export function RdEmergencyFabricationSummary({
   const financialOk =
     effectiveCash !== null && emergencyCost !== null && effectiveCash >= emergencyCost
 
+  // Condições EXIBIDAS a partir da resolução por evidência (E4.3B.2a).
   const conditions: Array<{ label: string; state: 'ok' | 'blocked' | 'unknown' }> = [
-    {
-      label: 'Especificação técnica previamente liberada',
-      state: specsUnavailable
-        ? 'unknown'
-        : selectedSpec
-          ? 'ok'
-          : specsLoading
-            ? 'unknown'
-            : 'blocked',
-    },
-    {
-      label: 'Sem reserva elegível da família no estoque compartilhado',
-      state: 'unknown', // inventário físico real só é provado pelo servidor
-    },
-    {
-      label: 'Limite emergencial disponível no GP (1 por equipe por GP)',
-      state: 'unknown', // ordens persistidas do GP só são provadas pelo servidor
-    },
-    {
-      label: 'Janela operacional anterior ao início do fim de semana',
-      state: 'unknown', // estado persistido da carreira/GP é provado pelo servidor
-    },
-    {
-      label: 'Equipe fora de parque fechado',
-      state: 'unknown',
-    },
+    ...availability.conditions,
     {
       label: 'Disponibilidade financeira (caixa efetivo) comprovada',
       state: effectiveCash === null || gateDisabled ? 'unknown' : financialOk ? 'ok' : 'blocked',
@@ -128,6 +136,9 @@ export function RdEmergencyFabricationSummary({
           : 'unknown',
     },
   ]
+
+  // Só abre a revisão quando há família + especificação e o diálogo existe.
+  const canOpenConfirm = Boolean(family && selectedSpec && onOpenConfirm && !gateDisabled)
 
   return (
     <div className="apx2rd-emg" data-family={family}>
@@ -229,27 +240,38 @@ export function RdEmergencyFabricationSummary({
 
       <div className="apx2rd-emg__command">
         <Label htmlFor="apx2rd-emg-command" className="apx2rd-emg__command-label">
-          Acionamento operacional
+          Revisão da operação
         </Label>
-        <ButtonWrapper disabled={true} />
+        <ButtonWrapper
+          disabled={!canOpenConfirm}
+          onClick={canOpenConfirm ? onOpenConfirm : undefined}
+        />
         <p id="apx2rd-emg-command" className="apx2rd-emg__command-hint">
-          A confirmação financeira e o acionamento do serviço serão habilitados na etapa E4.3B.2.
+          {canOpenConfirm
+            ? 'Abre a revisão dos valores e das condições. O acionamento operacional será habilitado na E4.3B.2b.'
+            : 'Selecione a família e a especificação liberada para revisar a operação.'}
         </p>
       </div>
     </div>
   )
 }
 
-/** Botão operacional da modalidade emergencial — DESABILITADO na E4.3B.1. */
-function ButtonWrapper({ disabled }: { disabled: boolean }) {
+/**
+ * Botão da modalidade emergencial (E4.3B.2a).
+ *
+ * Habilita apenas a ABERTURA do diálogo de revisão — não o acionamento
+ * operacional, que continua bloqueado até a E4.3B.2b.
+ */
+function ButtonWrapper({ disabled, onClick }: { disabled: boolean; onClick?: () => void }) {
   return (
     <button
       type="button"
       id="apx2rd-emg-command-btn"
       className="apx2rd-emg__command-btn"
       disabled={disabled}
+      onClick={onClick}
     >
-      Fabricar emergencialmente
+      Revisar fabricação emergencial
     </button>
   )
 }

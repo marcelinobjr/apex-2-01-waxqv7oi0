@@ -18,6 +18,8 @@ import { RdFabricationConfirmDialog } from '@/components/team/industrial/RdFabri
 import { RdFabricationAuthorizeDialog } from '@/components/team/industrial/RdFabricationAuthorizeDialog'
 import { RdFabricationCancelDialog } from '@/components/team/industrial/RdFabricationCancelDialog'
 import { RdFabricationOrderDetailsDialog } from '@/components/team/industrial/RdFabricationOrderDetailsDialog'
+import { RdEmergencyFabricationConfirmDialog } from '@/components/team/industrial/RdEmergencyFabricationConfirmDialog'
+import type { RdEmergencySelection } from '@/components/team/industrial/RdNewFabricationPanel'
 import {
   authorizeActionLabel,
   cancelAuthorizedKicker,
@@ -191,6 +193,10 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
   const [authorizeOrder, setAuthorizeOrder] = useState<IndustrialOrderView | null>(null)
   const [cancelOrder, setCancelOrder] = useState<IndustrialOrderView | null>(null)
   const [detailsOrder, setDetailsOrder] = useState<IndustrialOrderView | null>(null)
+
+  // E4.3B.2a — seleção da fabricação emergencial para o diálogo de revisão.
+  // Estado apenas VISUAL: nenhuma chamada operacional nesta etapa.
+  const [emergencySelection, setEmergencySelection] = useState<RdEmergencySelection | null>(null)
 
   // Filtros de exibição (E4.1B) — afetam apenas a apresentação.
   const [stateFilter, setStateFilter] = useState<'ALL' | IndustrialOrderState>('ALL')
@@ -554,6 +560,12 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
           queuePendingPoints={null}
           gateDisabled={gateDisabled}
           careerState={careerState}
+          onRequestEmergency={(selection) => {
+            if (gateDisabled || busyAction) return
+            setFlowError(null)
+            setEmergencySelection(selection)
+          }}
+          industrialQueue={orders.length > 0 ? orders : null}
         />
       </div>
 
@@ -638,6 +650,39 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
             : null
         }
       />
+
+      {/* E4.3B.2a — revisão da fabricação emergencial (somente visual). */}
+      {emergencySelection && (
+        <RdEmergencyFabricationConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setEmergencySelection(null)
+          }}
+          family={emergencySelection.family}
+          specLabel={emergencySelection.specVersionLabel}
+          careerStateCash={
+            careerState
+              ? {
+                  cashBalance: careerState.cash_balance,
+                  reservedCash: careerState.reserved_cash ?? 0,
+                  costCapBudget: careerState.cost_cap_budget,
+                  costCapSpent: careerState.cost_cap_spent,
+                  reservedCostCap: careerState.reserved_cost_cap ?? 0,
+                }
+              : null
+          }
+          hasEligibleReserve={emergencySelection.hasEligibleReserve}
+          queue={orders.length > 0 ? orders : null}
+          window={null}
+          parcFerme={false}
+          submitting={false}
+          errorMessage={flowError}
+          onConfirm={() => {
+            // E4.3B.2a: acionamento operacional DESABILITADO (E4.3B.2b).
+          }}
+          onCancel={() => setEmergencySelection(null)}
+        />
+      )}
     </div>
   )
 }

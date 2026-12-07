@@ -24,6 +24,11 @@ import {
   getUnitFabricationCost,
 } from '@/services/industrialPolicy'
 import { calculateEffectiveAvailableCash } from '@/services/rookieQuotaDebtLiquidationService'
+import { probeEligibleReserve } from '@/services/emergencyFabricationReserveProbe'
+import type {
+  EmergencyQueueOrderLike,
+  EmergencyWindowFacts,
+} from '@/services/emergencyFabricationAvailability'
 import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
 import type { CareerStateRecord } from '@/services/career'
 import { INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE } from '@/services/industrialStates'
@@ -86,6 +91,26 @@ export interface RdNewFabricationPanelProps {
    * somente leitura — botão desabilitado (comportamento com gate desativado).
    */
   onRequestSubmit?: (draft: RdFabricationRequestDraft) => void
+  /**
+   * E4.3B.2a — abre o diálogo de revisão da fabricação emergencial.
+   * Opcional: sem ele, o resumo emergencial fica somente leitura.
+   */
+  onRequestEmergency?: (selection: RdEmergencySelection) => void
+  /** Fila industrial real do GP (null = não consultável com o gate atual). */
+  industrialQueue?: readonly EmergencyQueueOrderLike[] | null
+  /** Janela operacional derivada do calendário real (null = não consultado). */
+  emergencyWindow?: EmergencyWindowFacts | null
+  /** Parque fechado declarado pela tela-mãe (isParcFerme canônico). */
+  parcFerme?: boolean
+}
+
+/** Seleção mínima para abrir o diálogo emergencial (custo é do motor). */
+export interface RdEmergencySelection {
+  family: ChassisComponentCostKey
+  familyLabel: string
+  specId: string
+  specVersionLabel: string
+  hasEligibleReserve: boolean | null
 }
 
 const MIN_QUANTITY = 1
@@ -107,7 +132,17 @@ export function RdNewFabricationPanel({
   gateDisabled,
   careerState,
   onRequestSubmit,
+  onRequestEmergency,
+  industrialQueue = null,
+  emergencyWindow = null,
+  parcFerme = false,
 }: RdNewFabricationPanelProps) {
+  // E4.3B.2a — estoque físico REAL da família (null = não verificado).
+  const [reserveProbe, setReserveProbe] = useState<{
+    family: ChassisComponentCostKey
+    hasEligibleReserve: boolean | null
+  } | null>(null)
+
   const [mode, setMode] = useState<'conventional' | 'emergency'>('conventional')
   const [family, setFamily] = useState<ChassisComponentCostKey | null>(null)
   const [specId, setSpecId] = useState<string | null>(null)
@@ -142,6 +177,34 @@ export function RdNewFabricationPanel({
       cancelled = true
     }
   }, [careerId, teamId, seasonYear, gateDisabled, scopeReady])
+
+  // E4.3B.2a — sonda da reserva elegível. Sem leitura confiável o resultado é
+  // null ("a verificar"), nunca "sem reserva".
+  useEffect(() => {
+    if (gateDisabled || !scopeReady || !family || typeof seasonYear !== 'number' || !teamId) {
+      setReserveProbe(null)
+      return
+    }
+    let cancelled = false
+    void probeEligibleReserve({
+      careerId,
+      teamId,
+      seasonYear,
+      componentType: family,
+    }).then((result) => {
+      if (cancelled) return
+      setReserveProbe({
+        family,
+        hasEligibleReserve: result === null ? null : result.hasEligibleReserve,
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [careerId, teamId, seasonYear, family, gateDisabled, scopeReady])
+
+  const hasEligibleReserve =
+    reserveProbe && reserveProbe.family === family ? reserveProbe.hasEligibleReserve : null
 
   const releasedSpecsByFamily = useMemo(() => {
     const map = new Map<ChassisComponentCostKey, RdVersionsState['specs']>()
@@ -465,6 +528,22 @@ export function RdNewFabricationPanel({
             specsUnavailable={gateDisabled || !scopeReady}
             careerState={careerState}
             gateDisabled={gateDisabled}
+            hasEligibleReserve={hasEligibleReserve}
+            queue={industrialQueue}
+            window={emergencyWindow}
+            parcFerme={parcFerme}
+            onOpenConfirm={
+              onRequestEmergency && family && selectedSpec
+                ? () =>
+                    onRequestEmergency({
+                      family,
+                      familyLabel: SPECIFICATION_FAMILY_LABELS[family] ?? family,
+                      specId: selectedSpec.id,
+                      specVersionLabel: selectedSpec.version_label,
+                      hasEligibleReserve,
+                    })
+                : undefined
+            }
           />
         )}
       </div>
