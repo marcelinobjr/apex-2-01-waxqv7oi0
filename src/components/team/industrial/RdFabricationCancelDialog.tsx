@@ -9,9 +9,18 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { formatCost } from '@/components/team/rdProjectsViews'
+import {
+  cancelAuthorizedKicker,
+  cancelAuthorizedSubtitle,
+  cancelRefundPhrase,
+  cancelSubmittingLabel,
+  cancelUnpaidKicker,
+  cancelUnpaidSubtitle,
+  isRevisionOperation,
+} from '@/components/team/industrial/industrialOperationLabels'
 
 /**
- * APEX 2.01 — E4.2B — DIÁLOGO DE CANCELAMENTO (duas variantes de texto).
+ * APEX 2.01 — E4.2B + E4.3A-R1 — DIÁLOGO DE CANCELAMENTO.
  *
  * Mesmo padrão visual dos diálogos E4.2A/E4.2B (classes apx2rd-fab-cancel no
  * CSS da Engenharia V2). NENHUM estorno acontece aqui — o cancelamento é
@@ -22,18 +31,21 @@ import { formatCost } from '@/components/team/rdProjectsViews'
  * Variantes (exatamente duas, definidas pelo estado persistido da ordem):
  * - A — AGUARDANDO_AUTORIZACAO (não autorizada): "Nenhum valor foi debitado.
  *   O cancelamento não gera movimentação financeira."
- * - B — NA_FILA/autorizada, produção não iniciada: "O cancelamento desta
- *   fabricação realizará o estorno integral do valor pago, desde que a
- *   produção ainda não tenha sido iniciada." — com valor original autorizado e
- *   estorno esperado SOMENTE quando comprovados pelo registro persistido.
+ * - B — NA_FILA/autorizada, execução não iniciada: estorno integral, com valor
+ *   autorizado e estorno esperado SOMENTE quando comprovados pelo registro.
+ *
+ * E4.3A-R1: os rótulos passaram a distinguir REVISION de fabricação
+ * ("Cancelar solicitação de revisão", "Cancelar revisão"). As frases da
+ * fabricação permanecem exatamente as homologadas na E4.2B; a revisão ganhou a
+ * sua própria frase de estorno, com a mesma promessa de integralidade.
  * Sem cancelamento parcial: a ordem é cancelada integralmente ou nada ocorre.
  */
 
-/** Frase exata da variante A (não autorizada — nada pago). */
+/** Frase exata da variante A (não autorizada — nada pago). Serve às duas operações. */
 export const FABRICATION_CANCEL_PHRASE_UNPAID =
   'Nenhum valor foi debitado. O cancelamento não gera movimentação financeira.'
 
-/** Frase exata da variante B (autorizada, produção não iniciada — estorno integral). */
+/** Frase exata da variante B da fabricação (preservada da E4.2B). */
 export const FABRICATION_CANCEL_PHRASE_REFUND =
   'O cancelamento desta fabricação realizará o estorno integral do valor pago, desde que a produção ainda não tenha sido iniciada.'
 
@@ -43,10 +55,17 @@ export interface RdFabricationCancelDialogProps {
   familyLabel: string
   specLabel: string
   quantity: number
-  /** Variante A: ordem não autorizada (nada pago). Variante B: autorizada, produção não iniciada. */
+  /** Variante A: ordem não autorizada (nada pago). Variante B: autorizada, não iniciada. */
   unpaid: boolean
-  /** Valor original autorizado — exibido APENAS quando comprovado pelo registro persistido. */
+  /** Valor original autorizado — exibido APENAS quando comprovado pelo registro. */
   totalCost: number | null
+  /**
+   * E4.3A-R1: operação da ordem. 'REVISION' troca rótulos e a frase de estorno.
+   * Ausente = fabricação convencional (comportamento da E4.2B preservado).
+   */
+  operation?: string
+  /** E4.3A-R1: número de série da unidade física, quando a ordem é revisão. */
+  unitSerial?: string | null
   submitting: boolean
   errorMessage: string | null
   onConfirm: () => void
@@ -61,40 +80,52 @@ export function RdFabricationCancelDialog({
   quantity,
   unpaid,
   totalCost,
+  operation,
+  unitSerial,
   submitting,
   errorMessage,
   onConfirm,
   onBack,
 }: RdFabricationCancelDialogProps) {
+  const revisao = isRevisionOperation(operation)
+
   return (
     <Dialog open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
       <DialogContent className="apx2rd-fab-cancel" aria-describedby="apx2rd-fab-cancel-phrase">
         <DialogHeader className="apx2rd-fab-cancel__head">
           <p className="apx2rd-fab-cancel__kicker">
-            {unpaid ? 'Cancelar solicitação de fabricação' : 'Cancelar fabricação'}
+            {unpaid ? cancelUnpaidKicker(operation) : cancelAuthorizedKicker(operation)}
           </p>
           <DialogTitle className="apx2rd-fab-cancel__title">{familyLabel}</DialogTitle>
           <DialogDescription className="apx2rd-fab-cancel__sub">
-            {unpaid
-              ? 'A solicitação ainda não foi autorizada financeiramente.'
-              : 'A fabricação foi autorizada, mas a produção ainda não foi iniciada.'}
+            {unpaid ? cancelUnpaidSubtitle(operation) : cancelAuthorizedSubtitle(operation)}
           </DialogDescription>
         </DialogHeader>
 
         <div className="apx2rd-fab-cancel__body">
           <dl className="apx2rd-fab-cancel__summary">
             <div>
-              <dt>Família</dt>
+              <dt>{revisao ? 'Família revisada' : 'Família'}</dt>
               <dd>{familyLabel}</dd>
             </div>
+            {/* E4.3A-R1: identificação da unidade física — o que está sendo
+                devolvido ao estoque, não uma unidade anônima. */}
+            {revisao && (
+              <div>
+                <dt>Número de série</dt>
+                <dd>{unitSerial || 'não registrado'}</dd>
+              </div>
+            )}
             <div>
               <dt>Especificação</dt>
               <dd>{specLabel || '—'}</dd>
             </div>
-            <div>
-              <dt>Quantidade</dt>
-              <dd>{quantity}</dd>
-            </div>
+            {!revisao && (
+              <div>
+                <dt>Quantidade</dt>
+                <dd>{quantity}</dd>
+              </div>
+            )}
             {unpaid ? (
               <div>
                 <dt>Valor pago</dt>
@@ -124,7 +155,7 @@ export function RdFabricationCancelDialog({
 
           <p className="apx2rd-fab-cancel__phrase" id="apx2rd-fab-cancel-phrase" role="status">
             <ShieldCheck size={15} aria-hidden="true" />
-            {unpaid ? FABRICATION_CANCEL_PHRASE_UNPAID : FABRICATION_CANCEL_PHRASE_REFUND}
+            {unpaid ? FABRICATION_CANCEL_PHRASE_UNPAID : cancelRefundPhrase(operation)}
           </p>
 
           {errorMessage && (
@@ -152,7 +183,7 @@ export function RdFabricationCancelDialog({
             onClick={onConfirm}
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            {submitting ? 'Cancelando fabricação…' : 'Confirmar cancelamento'}
+            {submitting ? cancelSubmittingLabel(operation) : 'Confirmar cancelamento'}
           </Button>
         </DialogFooter>
       </DialogContent>

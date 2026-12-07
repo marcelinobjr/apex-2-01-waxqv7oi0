@@ -19,9 +19,15 @@ import { RdFabricationAuthorizeDialog } from '@/components/team/industrial/RdFab
 import { RdFabricationCancelDialog } from '@/components/team/industrial/RdFabricationCancelDialog'
 import { RdFabricationOrderDetailsDialog } from '@/components/team/industrial/RdFabricationOrderDetailsDialog'
 import {
+  authorizeActionLabel,
+  cancelAuthorizedKicker,
+  cancelUnpaidKicker,
+  stateLabelForOperation,
+  toOperationKind,
+} from '@/components/team/industrial/industrialOperationLabels'
+import {
   INDUSTRIAL_ORDER_STATE_LABELS,
   buildOperationLabel,
-  buildStateLabel,
   toOrderState,
   type IndustrialOrderHistoryEventView,
   type IndustrialOrderState,
@@ -46,7 +52,7 @@ import { INDUSTRIAL_COMPONENT_TYPES } from '@/services/industrialPolicy'
 import type { IndustrialOrderRecord } from '@/services/industrialPersistence'
 
 /**
- * APEX 2.01 — E4.2B — AUTORIZAÇÃO FINANCEIRA E CANCELAMENTO.
+ * APEX 2.01 — E4.2B + E4.3A-R1 — AUTORIZAÇÃO FINANCEIRA E CANCELAMENTO.
  *
  * Ações por estado nos cards da fila (QueueOrderCard) sobre a base E4.1B/E4.2A.
  * O fluxo financeiro usa EXCLUSIVAMENTE os endpoints canônicos do servidor
@@ -65,13 +71,20 @@ import type { IndustrialOrderRecord } from '@/services/industrialPersistence'
  *
  * Proteção contra duplicidade: um único guard (busyAction) processa criação,
  * autorização E cancelamento — nunca simultâneos; todas as ações ficam
- * desabilitadas durante o
- * processamento; a resposta inconclusiva reconsulta o estado persistido pela
- * chave canônica buildIndustrialOrderKey (identidade da operação original
- * preservada, nenhuma nova chave gerada, nova tentativa incompatível
- * bloqueada). Sucesso financeiro só é declarado com confirmação do servidor;
- * saldo exibido apenas quando comprovado (calculateEffectiveAvailableCash
- * sobre o careerState real — nunca saldo bruto ou fictício).
+ * desabilitadas durante o processamento; a resposta inconclusiva reconsulta o
+ * estado persistido pela chave canônica buildIndustrialOrderKey (identidade da
+ * operação original preservada, nenhuma nova chave gerada, nova tentativa
+ * incompatível bloqueada). Sucesso financeiro só é declarado com confirmação do
+ * servidor; saldo exibido apenas quando comprovado
+ * (calculateEffectiveAvailableCash sobre o careerState real — nunca saldo bruto
+ * ou fictício).
+ *
+ * E4.3A-R1 — o bloqueio que esta rodada removeu: confirmAuthorize e
+ * confirmCancel enviavam `operation: 'FABRICATION'` FIXO. O servidor procura a
+ * ordem pela operação informada; com 'FABRICATION' ele nunca encontrava uma
+ * ordem de REVISION e recusava — a revisão ficava presa em
+ * AGUARDANDO_AUTORIZACAO para sempre, e ninguém conseguia cancelá-la. Agora a
+ * operação vem da ORDEM persistida, e a unidade física vai junto.
  *
  * GATES — com INDUSTRIAL_ORDERS_ENABLED / RD_SPECIFICATIONS_ENABLED = false a
  * interface permanece visível, TODAS as ações operacionais ficam
@@ -97,6 +110,8 @@ export interface IndustrialOrderView {
   pointsRequired: number
   pointsConsumed: number
   requestGpId: string
+  /** E4.3A-R1: unidade física (revisão). Vazio quando não houver no registro. */
+  physicalUnitId: string
   cancelReason: string | null
   history: IndustrialOrderHistoryEventView[]
   updated: string | null
@@ -131,6 +146,7 @@ export function industrialOrderToUi(order: Record<string, unknown>): IndustrialO
     pointsRequired: numberAt('points_required') ?? 0,
     pointsConsumed: numberAt('points_consumed') ?? 0,
     requestGpId: stringAt('request_gp_id'),
+    physicalUnitId: stringAt('physical_unit_id'),
     cancelReason:
       (typeof order.cancel_reason === 'string' && order.cancel_reason) ||
       history.find((event) => event.kind === 'ORDER_CANCELLED')?.description ||
@@ -306,13 +322,17 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
       setInconclusive(false)
       setAuthorizeOrder(null)
       try {
+        // E4.3A-R1: a operação vem da ORDEM persistida. Fixar FABRICATION aqui
+        // fazia o servidor procurar uma ordem de fabricação que não existe e
+        // recusar toda revisão — era o bloqueio real da §2.
         const result = await authorizeIndustrialOrderViaServer({
           careerId,
           teamId,
           seasonYear,
           orderId: order.id,
-          operation: 'FABRICATION',
+          operation: toOperationKind(order.operation),
           componentType: toComponentType(order.family),
+          physicalUnitId: order.physicalUnitId || undefined,
           requestGpId: order.requestGpId || undefined,
         })
         if (!result.authorized) {
@@ -341,13 +361,17 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
       setInconclusive(false)
       setCancelOrder(null)
       try {
+        // E4.3A-R1: mesma correção do lado da autorização — a operação é a da
+        // ordem. Sem isso o cancelamento de uma revisão era recusado pelo
+        // servidor por divergência de operação.
         const result = await cancelIndustrialOrderViaServer({
           careerId,
           teamId,
           seasonYear,
           orderId: order.id,
-          operation: 'FABRICATION',
+          operation: toOperationKind(order.operation),
           componentType: toComponentType(order.family),
+          physicalUnitId: order.physicalUnitId || undefined,
           requestGpId: order.requestGpId || undefined,
         })
         if (!result.cancelled) {
@@ -543,6 +567,9 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
         imageUrl={null}
         specLabel={authorizeOrder?.specLabel ?? ''}
         quantity={authorizeOrder?.quantityRequested ?? 0}
+        operation={authorizeOrder?.operation}
+        unitSerial={authorizeOrder?.physicalUnitId ?? null}
+        unitIntegrityPct={null}
         unitCost={authorizeOrder?.unitCost ?? null}
         totalCost={authorizeOrder?.totalCost ?? null}
         totalPoints={authorizeOrder?.pointsRequired ?? 0}
@@ -564,6 +591,8 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
         familyLabel={cancelOrder?.familyLabel ?? ''}
         specLabel={cancelOrder?.specLabel ?? ''}
         quantity={cancelOrder?.quantityRequested ?? 0}
+        operation={cancelOrder?.operation}
+        unitSerial={cancelOrder?.physicalUnitId ?? null}
         unpaid={cancelOrder?.state === 'AGUARDANDO_AUTORIZACAO'}
         totalCost={cancelOrder?.totalCost ?? null}
         submitting={busyAction === 'cancel'}
@@ -581,7 +610,7 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
           detailsOrder
             ? {
                 state: detailsOrder.state,
-                stateLabel: buildStateLabel(detailsOrder.state),
+                stateLabel: stateLabelForOperation(detailsOrder.state, detailsOrder.operation),
                 operation: detailsOrder.operation,
                 operationLabel: buildOperationLabel(detailsOrder.operation),
                 familyLabel: detailsOrder.familyLabel,
@@ -710,7 +739,12 @@ export function QueueOrderCard({
               {order.specLabel || 'especificação não informada'}
             </p>
           </div>
-          <Badge className={stateBadgeClass(order.state)}>{buildStateLabel(order.state)}</Badge>
+          <Badge className={stateBadgeClass(order.state)}>
+            {/* E4.3A-R1 §1: o estado é o mesmo estado canônico; a palavra muda
+                com a operação ("Revisão em execução", "Revisão concluída").
+                A fabricação mantém o rótulo homologado na E4.2B. */}
+            {stateLabelForOperation(order.state, order.operation)}
+          </Badge>
         </header>
 
         <dl className="apx2rd-fab__card-metrics">
@@ -750,7 +784,9 @@ export function QueueOrderCard({
                 disabled={actionsDisabled}
                 onClick={onAuthorize}
               >
-                Autorizar fabricação
+                {/* E4.3A-R1 §1: rótulo por operação — "Autorizar revisão" para
+                    revisão; a fabricação mantém "Autorizar fabricação". */}
+                {authorizeActionLabel(order.operation)}
               </Button>
               <Button
                 type="button"
@@ -760,7 +796,7 @@ export function QueueOrderCard({
                 disabled={actionsDisabled}
                 onClick={onCancel}
               >
-                Cancelar solicitação
+                {cancelUnpaidKicker(order.operation)}
               </Button>
             </>
           )}
@@ -774,7 +810,7 @@ export function QueueOrderCard({
               disabled={actionsDisabled}
               onClick={onCancel}
             >
-              Cancelar fabricação
+              {cancelAuthorizedKicker(order.operation)}
             </Button>
           )}
 
