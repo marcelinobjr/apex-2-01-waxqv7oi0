@@ -1610,32 +1610,35 @@ html {
 /* ------------------------------------------------------------------ */
 
 /* Desktop (WebKit/Chromium/Safari): trilha sempre visível com a         */
-/* identidade APEX (fundo escuro, polegar vermelho F1, hover accent).    */
+/* identidade APEX (fundo escuro, polegar em ciano — a marca).            */
+/* E4-RF+ (07/12/2026): o polegar era VERMELHO (hsl(2 70% 38%) = #A72521)*/
+/* a pedido do dono, que quer o vermelho fora da interface. Agora usa o   */
+/* ciano da marca na trilha do DS.                                       */
 *::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 *::-webkit-scrollbar-track {
-  background: hsl(216 29% 7%);
+  background: hsl(var(--panel));
   border-radius: 8px;
 }
 *::-webkit-scrollbar-thumb {
-  background: hsl(2 70% 38%);
+  background: hsl(var(--primary) / 0.55);
   border-radius: 8px;
-  border: 2px solid hsl(216 29% 7%);
+  border: 2px solid hsl(var(--panel));
 }
 *::-webkit-scrollbar-thumb:hover {
-  background: hsl(2 100% 50%);
+  background: hsl(var(--primary) / 0.85);
 }
 *::-webkit-scrollbar-corner {
-  background: hsl(216 29% 7%);
+  background: hsl(var(--panel));
 }
 
 /* Firefox: `scrollbar-color` mantém a barra PERMANENTEMENTE visível     */
 /* (não some por inatividade como o `thin` overlay do Chrome mobile).    */
 @supports (scrollbar-color: red blue) {
   * {
-    scrollbar-color: hsl(2 70% 38%) hsl(216 29% 7%);
+    scrollbar-color: hsl(var(--primary) / 0.55) hsl(var(--panel));
     scrollbar-width: thin;
   }
 }

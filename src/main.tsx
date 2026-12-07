@@ -42,6 +42,7 @@ import './design-system/driver-profile.css'
 /* APEX201-UX-04A — Carro & Engenharia (/equipe/carro), escopado em .apx2car-*;
  * importado por último para valer apenas dentro desse escopo. */
 import './design-system/car-engineering.css'
+import './design-system/car-engineering-shell.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador
