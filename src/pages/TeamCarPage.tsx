@@ -1392,6 +1392,7 @@ export function TeamCarPage() {
                 (c) => c.component_type !== 'engine',
               )}
               onOpenBank={setBankSheetSpec}
+              archivedSeason={isHistoricYear}
             />
           )}
 

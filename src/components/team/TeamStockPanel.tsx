@@ -37,6 +37,11 @@ interface TeamStockPanelProps {
   hasAnyPhysicalRecord: boolean
   /** Etapa C2: abre a ficha técnica/banco da família (Dialog da hospedeira). */
   onOpenBank: (spec: ComponentBankSpec) => void
+  /** Pranche 04.05-N (p.9): a temporada consultada já foi encerrada. O painel
+   *  passa a se apresentar como INVENTÁRIO HISTÓRICO — somente leitura, sem
+   *  revisão, sem troca e sem fabricação. Nenhum dado muda: só o enquadramento,
+   *  que evita o jogador procurar botões de ação numa temporada arquivada. */
+  archivedSeason?: boolean
 }
 
 /** Verde ≥70, âmbar 40–69, vermelho <40 — mesma régua canônica da página. */
@@ -90,6 +95,7 @@ export function TeamStockPanel({
   components,
   hasAnyPhysicalRecord,
   onOpenBank,
+  archivedSeason = false,
 }: TeamStockPanelProps) {
   const inventory = organizePhysicalInventory({
     records: components,
@@ -177,8 +183,14 @@ export function TeamStockPanel({
       {/* Escopo da consulta (prancha 04.05-N): consulta da EQUIPE inteira */}
       <div className="apx2car-est-scope">
         <span className="apx2car-est-scope-label">Escopo da consulta</span>
-        <span className="apx2car-est-scope-title">Estoque da equipe</span>
-        <span className="apx2car-est-scope-sub">Equipe · Carros 1 + 2 · Peças compartilhadas</span>
+        <span className="apx2car-est-scope-title">
+          {archivedSeason ? 'Inventário histórico' : 'Estoque da equipe'}
+        </span>
+        <span className="apx2car-est-scope-sub">
+          {archivedSeason
+            ? `Temporada ${seasonYear} encerrada · somente leitura — sem revisão, troca ou fabricação`
+            : 'Equipe · Carros 1 + 2 · Peças compartilhadas'}
+        </span>
       </div>
 
       {/* Indicadores superiores (prancha 04.05-N) */}
