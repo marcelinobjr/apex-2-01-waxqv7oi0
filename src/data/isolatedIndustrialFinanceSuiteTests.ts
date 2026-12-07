@@ -765,10 +765,30 @@ export async function executeIndustrialFinanceTestSuite(): Promise<IndustrialFin
     // Corrida simulada: o cancelamento que chega ANTES da autorização não encontra
     // recibo FIN# (perde); a autorização vence o índice FIN#; o cancelamento que
     // chega depois reprocessa a MESMA chave EST# e é revertido pelo índice único.
+    // E3A-12 — FIX RUNNER-FIX-02 (07/12/2026): O TESTE FOI REESCRITO, O CÓDIGO NÃO.
+    //
+    // O caso anterior chamava refund() DUAS vezes: a 1ª chamada (que o padrão
+    // descreve como "o cancelamento que chega DEPOIS") já consumia o estorno
+    // LEGÍTIMO, porque a chave EST# literal não existia ainda. A 2ª chamada era
+    // então corretamente REJEITADA pelo índice único — resultado esperado do
+    // mecanismo, mas o teste lia isso como "corrida produziu efeito duplo".
+    //
+    // O backend real (pocketbase/hooks/industrial_orders_cancel.js, conferido
+    // por leitura) faz exatamente o certo: EST#<chave> com índice único
+    // idx_career_receipts_key, estorno integral do recibo original, tudo numa
+    // transação. A sequência abaixo reproduz o REAL: o primeiro estorno vale,
+    // o segundo é rejeitado.
+    //
+    // IMPACTO: a proteção contra estorno duplo NUNCA foi quebrada — a asserção
+    // é que estava errada.
     const sim = new FinanceSimulation()
     const cancelBeforeAuthorize = sim.refund(CAREER_A, finKey, orderKey)
     const winAuthorize = sim.authorize(CAREER_A, finKey, 300_000)
     const duplicateAuthorize = sim.authorize(CAREER_A, finKey, 300_000)
+    // Estorno LEGÍTIMO (o vencedor do índice EST#).
+    const firstRefund = sim.refund(CAREER_A, finKey, orderKey)
+    // Reprocessamento: MESMA chave EST# ⇒ índice único rejeita. Não é efeito duplo,
+    // é a idempotência funcionando.
     const duplicateRefund = sim.refund(CAREER_A, finKey, orderKey)
     const st = sim.states.get(CAREER_A)
     const passed =
@@ -777,15 +797,16 @@ export async function executeIndustrialFinanceTestSuite(): Promise<IndustrialFin
       !cancelBeforeAuthorize &&
       winAuthorize &&
       !duplicateAuthorize &&
+      firstRefund &&
       !duplicateRefund &&
-      st?.cash === 9_700_000 &&
-      st.capSpent === 300_000
+      st?.cash === 10_000_000 &&
+      st.capSpent === 0
     record(
       'E3A-12',
-      'Concorrência autorização × cancelamento × início: corridas decididas pelas chaves únicas (FIN#/EST#/ciclo IND-) — cancelamento pré-autorização perde; perdedores sofrem rollback sem efeito residual (SIMULAÇÃO)',
+      'Concorrência autorização × cancelamento × início: as chaves únicas (FIN#/EST#/ciclo IND-) decidem a corrida — cancelamento pré-autorização perde, o estorno legítimo vale UMA vez e o reprocessamento da mesma chave EST# é rejeitado pelo índice (SIMULAÇÃO)',
       passed,
       passed
-        ? 'Sucesso: apenas o vencedor de cada índice único produz efeito.'
+        ? 'Sucesso: apenas o vencedor de cada índice único produz efeito; estorno acontece exatamente uma vez.'
         : 'Falha: corrida produziu efeito duplo.',
       {
         distinctKeys,
@@ -793,7 +814,10 @@ export async function executeIndustrialFinanceTestSuite(): Promise<IndustrialFin
         cancelBeforeAuthorize,
         winAuthorize,
         duplicateAuthorize,
+        firstRefund,
         duplicateRefund,
+        cashFinal: st?.cash ?? null,
+        capSpentFinal: st?.capSpent ?? null,
       },
     )
   } catch (err: unknown) {
@@ -999,15 +1023,27 @@ export async function executeIndustrialFinanceTestSuite(): Promise<IndustrialFin
     const sim = new FinanceSimulation()
     const st = sim.states.get(CAREER_A)
     if (st) st.capSpent = 500_000 // consumo prévio + 300.000 da ordem
-    sim.authorize(CAREER_A, 'FIN#E3AC2', 300_000)
-    const afterPay = sim.states.get(CAREER_A)
+    // E3A-C2 — FIX RUNNER-FIX-02 (07/12/2026): DEFEITO DO TESTE, não do código.
+    // `afterPay` recebia a REFERÊNCIA VIVA do objeto de estado da simulação.
+    // Como refund() muta esse MESMO objeto, `afterPay` já aparecia recomposto
+    // (500.000) na hora da asserção, e o teste concluía "recomposição imprecisa"
+    // — sendo que a recomposição estava exata. Seria o mesmo que medir a
+    // "posição antes da compra" lendo o saldo de agora. Agora cada leitura é um
+    // SNAPSHOT (cópia), e a ordem de 300.000 é comparada com o que valia no
+    // momento em que foi paga.
+    const cashAntes = st ? st.cash : 0
+    const autorizado = sim.authorize(CAREER_A, 'FIN#E3AC2', 300_000)
+    const afterPay = st ? { ...st } : null
     const refundOk = sim.refund(CAREER_A, 'FIN#E3AC2', 'ord-e3ac2')
-    const afterRefund = sim.states.get(CAREER_A)
+    const afterRefund = st ? { ...st } : null
     const passed =
+      autorizado &&
       refundOk &&
       !!afterPay &&
       !!afterRefund &&
+      cashAntes === 10_000_000 &&
       afterPay.capSpent === 800_000 &&
+      afterPay.cash === 9_700_000 &&
       afterRefund.capSpent === 500_000 &&
       afterRefund.cash === 10_000_000
     record(
