@@ -1217,3 +1217,119 @@
   text-transform: uppercase;
   color: hsl(var(--ds-text-disabled));
 }
+
+/* ======================================================================
+   5. SIDEBAR EM BLOCOS e ABAS COM SELETOR À DIREITA (prancha p.1/p.2)
+   ====================================================================== */
+
+/* Bloco rotulado da sidebar (EQUIPE / COCKPIT / PU / PRÓXIMO GP / ESTADO). */
+.apx2car-sb {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.apx2car-sb-head {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.apx2car-sb-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+  min-width: 0;
+}
+
+/* Rótulo em caixa alta: é o que dá o desenho "bloco" da prancha. */
+.apx2car-sb-label {
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-disabled));
+}
+
+.apx2car-sb-value {
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: hsl(var(--ds-text));
+}
+
+.apx2car-sb-note {
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  color: hsl(var(--ds-text-muted));
+}
+
+/* Fileira de abas: abas à esquerda, seletores à direita. */
+.apx2car-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.apx2car-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.apx2car-tabs-side {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* Seletor segmentado (CARRO #1/#2 e TEMPORADA). */
+.apx2car-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid hsl(var(--ds-border) / 0.6);
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-surface) / 0.55);
+}
+
+.apx2car-seg__btn {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  padding: 0.3125rem 0.625rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: hsl(var(--ds-text-muted));
+  background: transparent;
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.apx2car-seg__btn:hover {
+  color: hsl(var(--ds-text));
+  background: hsl(var(--ds-surface-raised) / 0.7);
+}
+
+.apx2car-seg__btn:focus-visible {
+  outline: 2px solid hsl(var(--ds-primary) / 0.7);
+  outline-offset: 2px;
+}
+
+.apx2car-seg__btn.is-active {
+  color: hsl(var(--ds-primary));
+  border-color: hsl(var(--ds-primary) / 0.45);
+  background: hsl(var(--ds-primary) / 0.12);
+}
+
+/* O ícone dentro do botão de aba acompanha a cor do texto. */
+.apx2car-projects-nav__btn svg {
+  flex: none;
+}
