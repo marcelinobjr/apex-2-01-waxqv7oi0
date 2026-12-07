@@ -279,13 +279,15 @@ export function ComponentSubstitutionDialog({
       aria-labelledby="apx2car-sub-title"
       data-testid="component-substitution-dialog"
     >
+      {/* Título no formato da prancha 04.03.M03-N: a AÇÃO como título
+          ("Instalar asa dianteira") e o cockpit de destino logo abaixo. */}
       <header className="apx2car-sub-head">
         <p className="apx2car-sub-kicker">Confirmação de substituição</p>
         <h3 id="apx2car-sub-title" className="apx2car-sub-title">
-          {family.name}
+          Instalar {family.name.toLowerCase()}
         </h3>
         <p className="apx2car-sub-meta">
-          Reserva {reserveUnit.serial || reserveUnit.id} · Temporada {seasonYear}
+          Carro #{targetCar} · {(carDriverNames[targetCar] ?? 'Piloto não definido').toUpperCase()}
         </p>
       </header>
 
@@ -313,7 +315,7 @@ export function ComponentSubstitutionDialog({
       {installedUnit ? (
         <div className="apx2car-sub-compare">
           <ComparisonSide
-            title="Instalada"
+            title="Peça atual"
             subtitle={`Carro ${targetCar} · ${carDriverNames[targetCar] ?? 'Piloto não definido'}`}
             spec={family}
             unit={installedUnit}
@@ -325,7 +327,7 @@ export function ComponentSubstitutionDialog({
           </div>
 
           <ComparisonSide
-            title="Reserva"
+            title="Peça selecionada"
             subtitle="Unidade selecionada no estoque"
             spec={family}
             unit={reserveUnit}
