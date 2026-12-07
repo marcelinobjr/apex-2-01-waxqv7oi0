@@ -197,8 +197,9 @@ export function TeamCarOverview(props: TeamCarOverviewProps) {
               />
             </div>
             <p className="apx2car-card-sub">
-              Integridade {installedEngine ? `${Math.round(installedEngine.condition_pct)}%` : '—'}{' '}
-              · {usedEnginesCount} de {engineQuotaLimit} unidades já utilizadas em pista
+              {installedEngine ? `PU #${installedEngine.engine_unit_number ?? '—'} · ` : ''}
+              {usedEnginesCount} de {engineQuotaLimit} utilizadas em pista
+              {availableBenchCount > 0 ? ` · ${availableBenchCount} no banco` : ''}
             </p>
           </div>
           <span className="apx2car-open-link">
