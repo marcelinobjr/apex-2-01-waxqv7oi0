@@ -23,6 +23,29 @@ onRecordCreateRequest((e) => {
     throw new BadRequestError('start_season não pode ser superior a end_season.')
   }
 
+  // ------------------------------------------------------------------
+  // TRANSFER-LOCK-01 (07/12/2026) — DECISÃO DO DONO:
+  //   1) a trava começa "desde o primeiro treino" (TL1);
+  //   2) "só no GP seguinte" — quem assina agora só corre no próximo GP.
+  //
+  // POR QUE AQUI: este é o ÚNICO ponto por onde toda gravação de contrato
+  // passa. POST /market/sign grava nesta coleção, e a IA (aiDriverMarketService)
+  // e o mercado de meio de temporada gravam por createContractRecordDirectly,
+  // que NÃO passa por /market/sign — travar só a rota deixaria a IA livre.
+  // A regra em si vive em transfer_lock_core.js (escrita UMA vez).
+  // ------------------------------------------------------------------
+  ;(function garantirTravaDeTransferencia() {
+    let temporadaCorrente = 0
+    try {
+      temporadaCorrente = Number($app.findRecordById('careers', careerId).get('current_year') || 0)
+    } catch (_) {
+      temporadaCorrente = 0
+    }
+    if (!temporadaCorrente) return
+    const trava = inicializarTransferLockCore({ BadRequestError })
+    trava.garantirTransferenciaPermitida($app, e.record, temporadaCorrente)
+  })()
+
   // Se o contrato for ACTIVE ou FUTURE e o papel for ativo (PRIMARY_1, PRIMARY_2 ou RESERVE),
   // garantir que o piloto não tem outro contrato incompatível ativo no mesmo período.
   // Regra 3: Um piloto não pode ocupar simultaneamente dois vínculos ativos incompatíveis
@@ -101,6 +124,61 @@ onRecordCreateRequest((e) => {
           )
         }
       }
+    }
+  }
+
+  e.next()
+}, 'driver_contracts')
+
+// ============================================================================
+// 1-b. TRANSFER-LOCK-01 — guarda em ALTERAÇÃO de driver_contracts
+// ============================================================================
+// Uma rescisão (/market/terminate), uma promoção RESERVE->PRIMARY ou uma troca
+// de piloto mudam quem corre no GP. O create já é coberto pelo hook acima; o
+// update NÃO tinha guarda nenhuma.
+//
+// Avaliamos as DUAS pontas (antes e depois): no update para TERMINATED o estado
+// final "não afeta escalação", mas o original afetava — e é justamente a
+// rescisão durante o GP que precisa ser bloqueada.
+//
+// Sempre `e.next()`: um hook de record que não chama mata os handlers seguintes
+// e o realtime.
+onRecordUpdateRequest((e) => {
+  const careerId = e.record.get('career_id')
+  if (!careerId) {
+    e.next()
+    return
+  }
+
+  let temporadaCorrente = 0
+  try {
+    temporadaCorrente = Number($app.findRecordById('careers', careerId).get('current_year') || 0)
+  } catch (_) {
+    // Carreira inexistente: competência de outro hook de integridade.
+    e.next()
+    return
+  }
+  if (!temporadaCorrente) {
+    e.next()
+    return
+  }
+
+  const trava = inicializarTransferLockCore({ BadRequestError })
+
+  let original = null
+  try {
+    original = $app.findRecordById('driver_contracts', e.record.id)
+  } catch (_) {
+    original = null
+  }
+
+  const afetaDepois = trava.contratoAfetaEscalacao(e.record, temporadaCorrente)
+  const afetaAntes = original ? trava.contratoAfetaEscalacao(original, temporadaCorrente) : false
+
+  if (afetaDepois || afetaAntes) {
+    const veredito = trava.avaliarTravaDoFimDeSemana($app, careerId)
+    if (veredito.locked) {
+      throw new BadRequestError('Transferência bloqueada: ' + veredito.motivo)
     }
   }
 
