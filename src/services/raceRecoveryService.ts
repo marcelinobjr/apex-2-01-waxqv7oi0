@@ -26,6 +26,7 @@ import pb from '@/lib/pocketbase/client'
 import type { SeasonEventRecord, SeasonRecord } from './teamManagement'
 import type { CareerRecord, CareerReceiptRecord } from './career'
 import { homologateOfficialResult } from './resultAuthorityService'
+import { isEngineCriticallyBroken } from '@/config/engineConditionConfig'
 import { rebuildSeasonStandingsFromOfficialResults } from './seasonStandingsAccumulator'
 import { weekendStateService } from './weekendStateService'
 
@@ -352,9 +353,28 @@ export async function recoverUnconsolidatedRace(eventId: string): Promise<Recove
         const fullWear = tipo === 'brakes' ? 9 : tipo === 'floor' || tipo === 'diffuser' ? 9 : 6
         const wear = Math.max(1, Math.round(fullWear * ratio))
 
-        const antes = Number(comp.condition_pct) || 100
-        const depois = Math.max(0, antes - wear)
-        const kmAntes = Number(comp.mileage_km) || 0
+        // PU-WEAR-BREAK-01 (07/12/2026) — o desgaste pós-corrida cruza o limiar
+        // crítico (<= 2%, engineConditionConfig.criticalThresholdPct) e este
+        // caminho não reavaliava a quebra: a peça era gravada em 0% em
+        // silêncio. O motor checa DURANTE a prova (raceEngine:852 e
+        // raceInteractiveEngine:2591, inclusive "já começou abaixo de 2%");
+        // este caminho escreve DEPOIS — era o ponto cego.
+        //
+        // O QUE NÃO FAZEMOS AQUI (e por quê):
+        // - Não reescrevemos o resultado da corrida. Homologação, pontos e
+        //   classificação já foram calculados acima; converter em DNF agora
+        //   mudaria resultado oficial de prova já disputada.
+        // - Não marcamos `status: 'RETIRED'` com a peça INSTALADA. Seria
+        //   inócuo e ainda mascararia o estado: no PowerUnitsPanel o
+        //   `if (isInstalled)` vence e o registro continuaria exibido como
+        //   "INSTALADO NO CARRO #N", escondendo a aposentadoria.
+        //
+        // O que garante o bloqueio é o que JÁ existe e agora fica registrado:
+        // condição 0% torna a PU inoperante no painel (`isZeroCondition`) e o
+        // motor a abandona na primeira volta do próximo fim de semana. A
+        // marcação explícita no recibo é o rastro auditável que faltava.
+        const cruzouLimiarCritico =
+          comp.component_type === 'engine' && isEngineCriticallyBroken(depois)
 
         await pb.collection('car_components').update(compId, {
           condition_pct: depois,
@@ -376,6 +396,7 @@ export async function recoverUnconsolidatedRace(eventId: string): Promise<Recove
             conditionBefore: antes,
             conditionAfter: depois,
             recovery: true,
+            ...(cruzouLimiarCritico ? { criticalThresholdCrossed: true } : {}),
           },
           status: 'EXECUTED',
         })
