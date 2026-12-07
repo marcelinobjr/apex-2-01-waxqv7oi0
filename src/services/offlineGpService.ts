@@ -868,22 +868,58 @@ export const offlineGpService = {
         // Agora: a chave é o COCKPIT `(team_id, car_index)`. Quem o ocupou vem da ORDEM
         // dos carros da equipe no resultado da corrida; a distância é a dele. O
         // `driver_id` da peça fica só para legado.
+        // PU-WEAR-COCKPIT-01 (07/12/2026) — DEFEITO CORRIGIDO: o cockpit era
+        // resolvido pela POSIÇÃO no array de resultados da equipe
+        // (`doTime[idx]`), não pelo carro. Quando o array vinha ordenado por
+        // resultado em vez de por carro, a PU do carro #1 recebia os km do
+        // piloto do #2 — e a corrida, que lê a PU por `car_index` +
+        // `is_installed`, seguia com outra condição. Sintoma: peça mostrada
+        // em 0% no painel sem o carro quebrar.
+        //
+        // Agora o dono do cockpit vem da ESCALAÇÃO CANÔNICA
+        // (weekendLineupService.buildRoundLineup -> pilotoPorCockpit), a mesma
+        // que decide quem corre em cada carro. A ordem do array deixa de
+        // influenciar. `driver_id` da peça fica só para legado.
+        const escalacaoParaDesgaste = (() => {
+          try {
+            const ledgerDoContexto = (
+              context.careerState as unknown as { contracts_ledger?: Record<string, unknown> }
+            )?.contracts_ledger
+            return weekendLineupService.buildRoundLineup({
+              career,
+              careerState: { contracts_ledger: ledgerDoContexto },
+              seasonYear: Number(career.current_year) || 2026,
+              round: Number(currentEvent.round) || 0,
+            })
+          } catch {
+            return undefined
+          }
+        })()
+
         const ocupanteDoCockpit = (comp: Record<string, unknown>): string | undefined => {
           const teamId = String(comp.team_id || '')
+          const cockpitDoCarro = Number(comp.car_index) === 2 ? 2 : 1
+
+          // 1º: escalação canônica do cockpit (fonte da verdade).
+          const porEscalacao =
+            escalacaoParaDesgaste?.pilotoPorCockpit?.[
+              weekendLineupService.cockpitKey(teamId, cockpitDoCarro)
+            ]
+          if (porEscalacao) return porEscalacao
+
+          // 2º: o próprio resultado da corrida, casando TEAM + carIndex quando
+          // o motor o informa (nunca por posição no array).
           const resultados = (simResult.race.results || []) as Array<{
             driverId: string
             teamId?: string
+            carIndex?: number
           }>
           const doTime = resultados.filter((r) => String(r.teamId || '') === teamId)
-          const idx = Number(comp.car_index) === 2 ? 1 : 0
-          const porOrdem = doTime[idx]?.driverId
-          if (porOrdem) return porOrdem
-          // Equipe com um carro só ou ordem incompleta: primeiro que não é DNS.
-          const comCorrida = doTime.find((r) => {
-            const res = resultados.find((x) => x.driverId === r.driverId)
-            return Boolean(res) && res !== undefined
-          })
-          return comCorrida?.driverId || (comp.driver_id as string | undefined)
+          const porCarro = doTime.find((r) => Number(r.carIndex) === cockpitDoCarro)
+          if (porCarro?.driverId) return porCarro.driverId
+
+          // 3º: legado — o driver_id gravado na peça.
+          return (comp.driver_id as string | undefined) || doTime[0]?.driverId
         }
 
         for (const comp of components) {

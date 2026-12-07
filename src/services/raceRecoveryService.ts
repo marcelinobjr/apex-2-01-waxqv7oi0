@@ -314,8 +314,17 @@ export async function recoverUnconsolidatedRace(eventId: string): Promise<Recove
       const voltas =
         Number((circuitObj as Record<string, unknown> | null)?.voltas) || diag.totalLaps
 
+      // PU-WEAR-SCOPE-01: o filtro precisa fechar o ESCOPO da corrida, não só
+      // a carreira. Sem temporada e equipe, peças marcadas is_installed de
+      // temporadas anteriores recebiam o desgaste desta prova.
+      const wearSeasonYear = Number(season.year) || 0
+      const wearTeamId = String(career.managed_team_id || '')
+      const scopeParts = [`career_id = "${careerId}"`, 'is_installed = true']
+      if (wearSeasonYear > 0) scopeParts.push(`season_year = ${wearSeasonYear}`)
+      if (wearTeamId) scopeParts.push(`team_id = "${wearTeamId}"`)
+
       const comps = await pb.collection('car_components').getFullList({
-        filter: `career_id = "${careerId}" && is_installed = true`,
+        filter: scopeParts.join(' && '),
       })
 
       for (const comp of comps as Array<Record<string, unknown>>) {
