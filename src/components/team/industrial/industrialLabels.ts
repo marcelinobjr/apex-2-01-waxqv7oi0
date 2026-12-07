@@ -11,6 +11,9 @@
 import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
 import { INDUSTRIAL_ORDER_STATES, type IndustrialOrderState } from '@/services/industrialStates'
 
+/** Reexportação canônica do tipo de estado (definição única em industrialStates). */
+export type { IndustrialOrderState }
+
 /** Rótulos pt-BR dos estados operacionais canônicos da ordem industrial. */
 export const INDUSTRIAL_ORDER_STATE_LABELS: Record<IndustrialOrderState, string> = {
   AGUARDANDO_AUTORIZACAO: 'Aguardando autorização',
