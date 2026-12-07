@@ -24,6 +24,7 @@
  */
 
 import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
+import { isEmergencyUsedInGpFromOrders } from '@/services/emergencyFabricationGuard'
 
 /** Estado de UMA condição: provada, refutada, ou não verificável no cliente. */
 export type EmergencyConditionState = 'ok' | 'blocked' | 'unknown'
@@ -106,21 +107,23 @@ export const EMERGENCY_CONDITION_LABELS = {
   parcFerme: 'Equipe fora de parque fechado',
 } as const
 
-/** True quando a ordem em fila consome o limite emergencial do GP informado. */
+/**
+ * E4-RF — PREDICADO ÚNICO.
+ *
+ * Este módulo tinha uma CÓPIA do predicado do guard. Com o guard ganhando escopo
+ * explícito e tri-estado (E4-RF), manter duas implementações garantiria que uma
+ * delas ficasse para trás — e as duas decidem sobre a mesma coisa: o limite do
+ * GP. Agora delega ao guard.
+ *
+ * Diferença assumida: o guard devolve INDETERMINADO quando não consegue provar
+ * nada, e aqui `indisponível` significa o mesmo (a condição aparece como "a
+ * verificar", nunca como "atendida").
+ */
 function isEmergencyUsedInGp(
   queue: readonly EmergencyQueueOrderLike[],
   gpId: string | null,
 ): boolean {
-  if (!gpId) return false
-  const target = gpId.trim().toUpperCase()
-  return queue.some(
-    (order) =>
-      order.operation === 'EMERGENCY_FABRICATION' &&
-      order.state !== 'CANCELADA' &&
-      String(order.request_gp_id ?? order.requestGpId ?? '')
-        .trim()
-        .toUpperCase() === target,
-  )
+  return isEmergencyUsedInGpFromOrders(queue, gpId)
 }
 
 /**
@@ -161,14 +164,13 @@ export function resolveEmergencyAvailability(
     hasEligibleReserve === null ? 'unknown' : hasEligibleReserve ? 'blocked' : 'ok'
 
   // ---- 3. Limite de 1 por equipe por GP ------------------------------------
+  //
+  // E4-RF: o predicado agora delega ao guard, que devolve `true` também quando
+  // NÃO CONSEGUE provar disponibilidade (sem GP). Por isso a ausência de GP é
+  // checada ANTES: continua sendo 'unknown' ("a verificar"), não 'blocked' —
+  // o contrato do diálogo não mudou nesta rodada.
   const gpLimitState: EmergencyConditionState =
-    queue === null
-      ? 'unknown'
-      : isEmergencyUsedInGp(queue, gpId)
-        ? 'blocked'
-        : gpId
-          ? 'ok'
-          : 'unknown'
+    queue === null || !gpId ? 'unknown' : isEmergencyUsedInGp(queue, gpId) ? 'blocked' : 'ok'
 
   // ---- 4. Janela operacional -----------------------------------------------
   let windowState: EmergencyConditionState = 'unknown'

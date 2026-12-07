@@ -68,6 +68,7 @@ import type {
   IndustrialPhysicalTestSuiteReport,
 } from '@/data/isolatedIndustrialPhysicalDeliveryTests'
 import { buildIndustrialEmergencyOperationalScenarios } from '@/data/isolatedIndustrialEmergencyOperationalTests'
+import { buildEmergencyGuardScopeScenarios } from '@/data/isolatedEmergencyGuardScopeTests'
 
 // Tipos REUTILIZADOS das suítes irmãs (mesma rotulagem, mesmo relatório).
 export type IndustrialEmergencyScenarioKind = IndustrialPhysicalScenarioKind
@@ -939,16 +940,20 @@ function buildComplementaryScenarios(): IndustrialEmergencyScenarioResult[] {
 
 export async function executeIndustrialEmergencyTestSuite(): Promise<IndustrialEmergencyTestSuiteReport> {
   const operational = await buildIndustrialEmergencyOperationalScenarios()
+  // E4-RF: regressão pontual do ESCOPO do guard (G-01..G-11). Módulo próprio;
+  // os cenários EMG acima permanecem intactos.
+  const guardScope = buildEmergencyGuardScopeScenarios()
   const scenarios: IndustrialEmergencyScenarioResult[] = [
     ...buildScenarios(),
     ...buildComplementaryScenarios(),
     ...operational,
+    ...guardScope,
   ]
   const checksPassed = scenarios.filter((s) => s.passed).length
   return {
     suiteName:
-      'E3-B2-A-R2 + E4.3B.2d — Suíte de Regressão da Fabricação Emergencial ' +
-      '(E3B2A-01..14 + E3B2A-C1..C6 + EMG-05/06/07/08/13/15)',
+      'E3-B2-A-R2 + E4.3B.2d + E4-RF — Regressão da Fabricação Emergencial ' +
+      '(E3B2A-01..14 + E3B2A-C1..C6 + EMG-05/06/07/08/13/15 + G-01..G-11)',
     version: SUITE_VERSION,
     timestamp: new Date().toISOString(),
     totalChecks: scenarios.length,

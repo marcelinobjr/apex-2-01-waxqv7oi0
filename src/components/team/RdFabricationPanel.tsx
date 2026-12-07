@@ -28,7 +28,8 @@ import {
 import type { EmergencyWindowFacts } from '@/services/emergencyFabricationAvailability'
 import {
   EMERGENCY_SUCCESS_REFRESH_FAILED_MESSAGE,
-  isEmergencyUsedInGpFromOrders,
+  indeterminateResolution,
+  resolveEmergencyGpLimit,
 } from '@/services/emergencyFabricationGuard'
 import {
   buildEmergencyIdempotencyKey,
@@ -132,6 +133,17 @@ export interface IndustrialOrderView {
   pointsRequired: number
   pointsConsumed: number
   requestGpId: string
+  /**
+   * E4-RF — ESCOPO PERSISTIDO DA ORDEM.
+   *
+   * O limite emergencial é por EQUIPE e GP, e o guard agora avalia o escopo
+   * explicitamente (não mais por fila pré-filtrada). Para isso a view precisa
+   * carregar o escopo que vem de industrial_orders. Vazio quando o registro não
+   * trouxer o campo — e aí o guard devolve INDETERMINADO, nunca "livre".
+   */
+  careerId: string
+  teamId: string
+  seasonYear: number | null
   /** E4.3A-R1: unidade física (revisão). Vazio quando não houver no registro. */
   physicalUnitId: string
   cancelReason: string | null
@@ -168,6 +180,9 @@ export function industrialOrderToUi(order: Record<string, unknown>): IndustrialO
     pointsRequired: numberAt('points_required') ?? 0,
     pointsConsumed: numberAt('points_consumed') ?? 0,
     requestGpId: stringAt('request_gp_id'),
+    careerId: stringAt('career_id'),
+    teamId: stringAt('team_id'),
+    seasonYear: numberAt('season_year'),
     physicalUnitId: stringAt('physical_unit_id'),
     cancelReason:
       (typeof order.cancel_reason === 'string' && order.cancel_reason) ||
@@ -725,8 +740,49 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
    * A autoridade final contra concorrência entre abas continua sendo a
    * transação do servidor (índice único + revalidação no hook emergencial).
    */
+  /**
+   * E4-RF — LIMITE EMERGENCIAL COM ESCOPO EXPLÍCITO E TRI-ESTADO.
+   *
+   * Antes: `isEmergencyUsedInGpFromOrders(orders, emergencyGpId)` — comparava
+   * só operação + GP + estado e dependia de a fila já vir recortada por equipe.
+   * Agora o escopo (carreira, equipe, temporada, GP) entra no contrato e o
+   * resultado é 'LIVRE' | 'CONSUMIDO' | 'INDETERMINADO'.
+   *
+   * Mapeamento para a prop do diálogo (boolean | null):
+   *   CONSUMIDO     ⇒ true
+   *   LIVRE         ⇒ false
+   *   INDETERMINADO ⇒ null   (bloqueia: `canConfirm` exige === false)
+   *
+   * Gate desligado e erro de carga continuam ⇒ null: ausência de leitura NÃO é
+   * prova de disponibilidade.
+   */
+  const emergencyLimit = useMemo(() => {
+    if (gateDisabled) {
+      return indeterminateResolution('Operações industriais desabilitadas.')
+    }
+    if (loadError) {
+      return indeterminateResolution('A fila industrial não pôde ser lida.')
+    }
+    if (!emergencyGpId) {
+      return indeterminateResolution('GP operacional não identificado.')
+    }
+    return resolveEmergencyGpLimit({
+      orders,
+      scope: {
+        careerId,
+        teamId: teamId ?? '',
+        seasonYear: seasonYear ?? 0,
+        gpId: emergencyGpId,
+      },
+    })
+  }, [gateDisabled, loadError, emergencyGpId, orders, careerId, teamId, seasonYear])
+
   const emergencyUsedThisGp =
-    gateDisabled || loadError ? null : isEmergencyUsedInGpFromOrders(orders, emergencyGpId)
+    emergencyLimit.verdict === 'CONSUMIDO'
+      ? true
+      : emergencyLimit.verdict === 'LIVRE'
+        ? false
+        : null
 
   /**
    * Parque fechado. Não existe fonte canônica própria de `isParcFerme`
