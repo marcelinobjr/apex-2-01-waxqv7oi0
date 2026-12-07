@@ -72,7 +72,12 @@ export async function compileSuite({ projectRoot, entry, outDir }) {
       moduleResolution: ts.ModuleResolutionKind.Bundler,
       target: ts.ScriptTarget.ES2020,
       outDir,
-      jsx: ts.JsxEmit.React,
+      // `jsx: React` (clássico) exige `React` no escopo de CADA arquivo — e o
+      // `.tsx` importado pela suíte (RdFabricationPanel) é compilado junto, o que
+      // gerava centenas de TS2686 "'React' refers to a UMD global". O projeto usa
+      // "jsx": "react-jsx" (automático): o emit injeta `react/jsx-runtime` e
+      // nenhum arquivo precisa declarar `React`.
+      jsx: ts.JsxEmit.ReactJSX,
       esModuleInterop: true,
       skipLibCheck: true,
       noEmit: false,
@@ -137,6 +142,15 @@ export async function rewriteEmittedImports(outDir) {
         return `${prefix}${quote}${specifier}.js${quote}`
       },
     )
+
+    // 3. `import.meta.env` (Vite) não existe no Node puro: `import.meta.env`
+    //    vem undefined e qualquer `import.meta.env.VITE_*` estoura em runtime.
+    //    As suítes nunca chamam o PocketBase de verdade; o runner pode fornecer
+    //    valores por `globalThis.__APEX_SUITE_ENV__`. Só afeta o código emitido
+    //    para teste — nada de produção passa por esta reescrita.
+    if (code.includes('import.meta.env')) {
+      code = code.replace(/import\.meta\.env/g, '(globalThis.__APEX_SUITE_ENV__ ?? {})')
+    }
 
     if (code !== original) await writeFile(file, code)
   }

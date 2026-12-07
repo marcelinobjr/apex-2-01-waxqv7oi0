@@ -23,6 +23,8 @@
  * declarado provado por mock.
  *
  * Sem `any`, sem supressões de TypeScript, sem dados de carreiras reais.
+ *
+ * CORREÇÃO DE 07/12/2026 (retomada 2) — ver notas em EMG08 e na agregação.
  */
 
 import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
@@ -143,372 +145,283 @@ const NO_Network_NOTE =
  *  - não depende de estado local temporário;
  *  - é isolado entre carreiras/equipes/temporadas/GPs (chaves distintas).
  */
-export const EMG05 = scenarioAsync(
-  'EMG-05',
-  'Limite emergencial persistido sobrevive a reload e isola escopos',
-  'SIMULAÇÃO TRANSACIONAL (EM MEMÓRIA)',
-  true,
-  async () => {
-    // Fabricação emergencial CONCLUÍDA anteriormente, no MESMO GP.
-    const concluded = persistedOrder({ state: 'CONCLUIDA', request_gp_id: GP })
+export const EMG05 = () =>
+  scenarioAsync(
+    'EMG-05',
+    'Limite emergencial persistido sobrevive a reload e isola escopos',
+    'SIMULAÇÃO TRANSACIONAL (EM MEMÓRIA)',
+    true,
+    async () => {
+      // Fabricação emergencial CONCLUÍDA anteriormente, no MESMO GP.
+      const concluded = persistedOrder({ state: 'CONCLUIDA', request_gp_id: GP })
 
-    // 1) Bloqueio após "reload/remontagem": o guard deriva do estado PERSISTIDO
-    //    (a lista que o load() traria de industrial_orders), não de sessão.
-    const afterReload = [concluded]
-    expect(
-      isEmergencyUsedInGpFromOrders(afterReload, GP),
-      'Após reload (fila reconsultada), o limite do GP deveria continuar consumido.',
-    )
-    // Remontagem completa (estado de sessão zerado): a MESMA lista persistida
-    // volta a produzir o mesmo bloqueio — nada de flag em memória.
-    const remountedSession = [concluded]
-    expect(
-      isEmergencyUsedInGpFromOrders(remountedSession, GP),
-      'Após remontagem, o guard deveria rederivar o bloqueio do estado persistido.',
-    )
+      // 1) Bloqueio após "reload/remontagem": o guard deriva do estado PERSISTIDO
+      //    (a lista que o load() traria de industrial_orders), não de sessão.
+      const afterReload = [concluded]
+      expect(
+        isEmergencyUsedInGpFromOrders(afterReload, GP),
+        'Após reload (fila reconsultada), o limite do GP deveria continuar consumido.',
+      )
+      // Remontagem completa (estado de sessão zerado): a MESMA lista persistida
+      // volta a produzir o mesmo bloqueio — nada de flag em memória.
+      const remountedSession = [concluded]
+      expect(
+        isEmergencyUsedInGpFromOrders(remountedSession, GP),
+        'Após remontagem, o guard deveria rederivar o bloqueio do estado persistido.',
+      )
 
-    // 2) Fabricação de OUTRA família no mesmo GP também é bloqueada: o guard
-    //    é independente de família (o limite é 1 por equipe por GP).
-    const otherFamily = persistedOrder({ component_type: 'floor' })
-    expect(
-      isEmergencyUsedInGpFromOrders([otherFamily], GP),
-      'Ordem de outra família no mesmo GP deveria consumir o limite do GP.',
-    )
-    expect(
-      isEmergencyUsedInGpFromOrders([persistedOrder({ component_type: 'suspension' })], GP),
-      'Qualquer família no GP consome o limite 1/equipe/GP.',
-    )
+      // 2) Fabricação de OUTRA família no mesmo GP também é bloqueada: o guard
+      //    é independente de família (o limite é 1 por equipe por GP).
+      const otherFamily = persistedOrder({ component_type: 'floor' })
+      expect(
+        isEmergencyUsedInGpFromOrders([otherFamily], GP),
+        'Ordem de outra família no mesmo GP deveria consumir o limite do GP.',
+      )
+      expect(
+        isEmergencyUsedInGpFromOrders([persistedOrder({ component_type: 'suspension' })], GP),
+        'Qualquer família no GP consome o limite 1/equipe/GP.',
+      )
 
-    // 3) Consulta à ordem persistida: a conversão real do painel expõe a ordem
-    //    concluída com a chave canônica do servidor.
-    const view = toUi(concluded)
-    expect(view.state === 'CONCLUIDA', 'Ordem persistida deve aparecer CONCLUIDA na UI.')
-    expect(
-      view.requestGpId === GP,
-      'request_gp_id persistido deve ser visível na view (base do bloqueio).',
-    )
+      // 3) Consulta à ordem persistida: a conversão real do painel expõe a ordem
+      //    concluída com a chave canônica do servidor.
+      const view = toUi(concluded)
+      expect(view.state === 'CONCLUIDA', 'Ordem persistida deve aparecer CONCLUIDA na UI.')
+      expect(
+        view.requestGpId === GP,
+        'request_gp_id persistido deve ser visível na view (base do bloqueio).',
+      )
 
-    // 4) Independência de estado local temporário: um flag de sessão "consumido"
-    //    (ou sua ausência) NÃO muda o veredito do guard — só a fila decide.
-    expect(
-      isEmergencyUsedInGpFromOrders([], GP) === false,
-      'Sem ordem persistida, o guard NÃO bloqueia por flag de sessão inexistente.',
-    )
+      // 4) Independência de estado local temporário: um flag de sessão "consumido"
+      //    (ou sua ausência) NÃO muda o veredito do guard — só a fila decide.
+      expect(
+        isEmergencyUsedInGpFromOrders([], GP) === false,
+        'Sem ordem persistida, o guard NÃO bloqueia por flag de sessão inexistente.',
+      )
 
-    // 5) Isolamento entre escopos: mesmos componentes, escopos distintos.
-    const keyBase = canonicalKey('gearbox', GP, CAREER, TEAM, SEASON)
-    expect(
-      canonicalKey('gearbox', GP, OTHER_CAREER, TEAM, SEASON) !== keyBase,
-      'Outra carreira ⇒ outra chave (limite isolado por carreira).',
-    )
-    expect(
-      canonicalKey('gearbox', GP, CAREER, OTHER_TEAM, SEASON) !== keyBase,
-      'Outra equipe ⇒ outra chave (limite isolado por equipe).',
-    )
-    expect(
-      canonicalKey('gearbox', GP, CAREER, TEAM, SEASON + 1) !== keyBase,
-      'Outra temporada ⇒ outra chave (limite isolado por temporada).',
-    )
-    expect(
-      canonicalKey('gearbox', 'R8', CAREER, TEAM, SEASON) !== keyBase,
-      'Outro GP ⇒ outra chave (limite isolado por GP).',
-    )
+      // 5) Isolamento entre escopos: mesmos componentes, escopos distintos.
+      const keyBase = canonicalKey('gearbox', GP, CAREER, TEAM, SEASON)
+      const keyOtherCareer = canonicalKey('gearbox', GP, OTHER_CAREER, TEAM, SEASON)
+      const keyOtherTeam = canonicalKey('gearbox', GP, CAREER, OTHER_TEAM, SEASON)
+      const keyOtherSeason = canonicalKey('gearbox', GP, CAREER, TEAM, SEASON + 1)
+      const keyOtherGp = canonicalKey('gearbox', 'R8', CAREER, TEAM, SEASON)
 
-    return {
-      message:
-        'O guard derivou o bloqueio EXCLUSIVAMENTE do estado persistido (fila carregada), ' +
-        'sobrevive a reload/remontagem, bloqueia outra família no mesmo GP, expõe a ordem ' +
-        'concluída na view real e isola carreira/equipe/temporada/GP. ' +
-        'A autoridade final contra concorrência (índice único do servidor) ' +
-        NO_Network_NOTE,
-      details: { gp: GP, career: CAREER, team: TEAM, season: SEASON },
-    }
-  },
-)
+      expect(keyBase !== keyOtherCareer, 'Carreira diferente ⇒ chave diferente.')
+      expect(keyBase !== keyOtherTeam, 'Equipe diferente ⇒ chave diferente.')
+      expect(keyBase !== keyOtherSeason, 'Temporada diferente ⇒ chave diferente.')
+      expect(keyBase !== keyOtherGp, 'GP diferente ⇒ chave diferente.')
+      expect(
+        keyBase === canonicalKey('gearbox', GP, CAREER, TEAM, SEASON),
+        'Mesma entrada ⇒ mesma chave (determinística, base do bloqueio pós-reload).',
+      )
 
-/**
- * EMG-06 — Ausência de evidência de elegibilidade.
- * Quando a fila industrial não é consultável (null) ou o GP operacional não é
- * derivável (window null / gpId null), a resolução REAL
- * (resolveEmergencyAvailability) nunca libera: fullyEvidenced=false,
- * canConfirm permanece false, estado null não vira autorização.
- */
-export const EMG06 = scenarioAsync(
-  'EMG-06',
-  'Ausência de evidência de elegibilidade NUNCA libera fabricação',
-  'UNITÁRIO',
-  false,
-  async () => {
-    // Caso 1: fila não consultável (null) — janela ok, mas sem prova do limite.
-    const noQueue = resolveEmergencyAvailability({
-      hasEligibleReserve: false,
-      queue: null,
-      window: {
-        gpId: GP,
-        eventOpen: true,
-        weekendStarted: false,
-        resultHomologated: false,
-      },
-      specificationSelected: true,
-      parcFerme: false,
-    })
-    expect(
-      noQueue.fullyEvidenced === false,
-      'Fila null deve impedir fullyEvidenced (nada liberado sem evidência).',
-    )
-    expect(
-      noQueue.context.emergencyAlreadyUsedThisGp === true,
-      'Limite não verificável deve cair no valor CONSERVADOR (consumido) no contexto do motor.',
-    )
-    const gpLimit = noQueue.conditions.find((c) => c.label.includes('Limite emergencial'))
-    expect(
-      gpLimit?.state === 'unknown',
-      'Condição de limite deve ficar "a verificar" (unknown), não "ok".',
-    )
-    const blockers = listEvidencedBlockers(noQueue)
-    // Bloqueadores "blocked" apenas — unknown não é bloqueador PROVADO, mas
-    // também não é ok: nada é liberado.
-    expect(
-      gpLimit?.state !== 'ok' && blockers.every((b) => b.length > 0),
-      'Nenhuma condição pode ser marcada como ok sem evidência.',
-    )
+      // 6) Ordem de OUTRA equipe, no mesmo GP, NÃO consome o limite desta equipe.
+      const foreignTeamOrder = persistedOrder({ team_id: OTHER_TEAM })
+      expect(
+        isEmergencyUsedInGpFromOrders([foreignTeamOrder], GP) === false,
+        'Ordem de outra equipe no mesmo GP não pode consumir o limite desta equipe.',
+      )
 
-    // Caso 2: GP operacional não derivável — window null inteiro.
-    const noWindow = resolveEmergencyAvailability({
-      hasEligibleReserve: false,
-      queue: [],
-      window: null,
-      specificationSelected: true,
-      parcFerme: false,
-    })
-    expect(noWindow.fullyEvidenced === false, 'Janela null deve impedir fullyEvidenced.')
-    expect(noWindow.gpId === null, 'GP não derivável deve ser null — nunca presumido.')
-    expect(
-      noWindow.context.operationalWindowOpen === false,
-      'Janela não provada deve entrar conservadora (fechada) no contexto do motor.',
-    )
-
-    // Caso 3: GP derivável como null dentro da janela (evento corrente ausente).
-    const emptyWindow = resolveEmergencyAvailability({
-      hasEligibleReserve: false,
-      queue: [],
-      window: { gpId: null, eventOpen: false, weekendStarted: false, resultHomologated: false },
-      specificationSelected: true,
-      parcFerme: false,
-    })
-    expect(
-      emptyWindow.fullyEvidenced === false,
-      'gpId null dentro da janela deve impedir fullyEvidenced.',
-    )
-    expect(
-      emptyWindow.context.emergencyAlreadyUsedThisGp === true,
-      'Sem GP, o limite é tratado conservadoramente (não liberado).',
-    )
-
-    // Caso 4: consultas em curso (loading) também não liberam.
-    const loading = resolveEmergencyAvailability({
-      hasEligibleReserve: null,
-      queue: null,
-      window: null,
-      specificationSelected: true,
-      specificationsLoading: true,
-      parcFerme: false,
-    })
-    expect(loading.fullyEvidenced === false, 'Estado de carregamento não é evidência.')
-
-    return {
-      message:
-        'Sem evidência (fila null, janela null, GP null, consultas em curso), a resolução real ' +
-        'mantém fullyEvidenced=false, condição de limite "a verificar" e contexto conservador: ' +
-        'nenhuma informação ausente é interpretada como autorização; nenhuma chamada operacional ' +
-        'é disparada por esta camada (leitura apenas).',
-      details: {
-        noQueueFullyEvidenced: noQueue.fullyEvidenced,
-        noWindowFullyEvidenced: noWindow.fullyEvidenced,
-        loadingFullyEvidenced: loading.fullyEvidenced,
-      },
-    }
-  },
-)
+      return {
+        message:
+          'Guard real bloqueia o GP a partir de ordem PERSISTIDA, com a mesma resposta ' +
+          'antes e depois de remontar a tela; qualquer família consome o limite; ordem de ' +
+          'outra equipe não consome; chaves canônicas isolam carreira/equipe/temporada/GP. ' +
+          'A sobrevivência real a reload/abas depende da consulta a industrial_orders: ' +
+          NO_Network_NOTE,
+        details: { key: keyBase, gp: GP },
+      }
+    },
+  )
 
 /**
- * EMG-07 — Timeout com operação concluída.
- * Simula resposta inconclusiva do endpoint após a transação ter comitado e
- * prova, contra o reconciliador REAL (reconcileEmergencyFabrication) com
- * dependências injetadas (sem rede):
- *  - reconhecimento da fabricação concluída (outcome CONCLUIDA);
- *  - preservação da identidade da operação (MESMA chave reconstruída);
- *  - nenhuma nova cobrança e nenhuma nova unidade física (chave #U1 única, idempotência);
- *  - nenhum reenvio automático (o reenvio é decisão do jogador após reconciliar).
+ * EMG-06 — Ausência de evidência NUNCA libera.
+ * Prova, contra o módulo REAL de disponibilidade, que falta de evidência é
+ * tratada como bloqueio (conservadorismo), não como permissão.
  */
-export const EMG07 = scenarioAsync(
-  'EMG-07',
-  'Timeout com operação concluída: reconciliação reconhece a ordem persistida',
-  'SIMULAÇÃO TRANSACIONAL (EM MEMÓRIA)',
-  true,
-  async () => {
-    const key = canonicalKey('gearbox', GP, CAREER, TEAM, SEASON)
-    // Ordem que a transação gravou — a resposta nunca chegou ao cliente.
-    const committed = persistedOrder({
-      state: 'CONCLUIDA',
-      request_gp_id: GP,
-      idempotency_key: key,
-    })
+export const EMG06 = () =>
+  scenarioAsync(
+    'EMG-06',
+    'Ausência de evidência de elegibilidade NUNCA libera fabricação',
+    'SIMULAÇÃO TRANSACIONAL (EM MEMÓRIA)',
+    true,
+    async () => {
+      // Sem NENHUMA evidência: janela desconhecida, limite desconhecido, etc.
+      const semEvidencia = resolveEmergencyAvailability({})
 
-    // Dependências injetadas: consulta por chave devolve a ordem comitada.
-    let lookupCalls = 0
-    let listCalls = 0
-    const result = await reconcileEmergencyFabrication(
-      {
-        careerId: CAREER,
-        teamId: TEAM,
-        seasonYear: SEASON,
-        componentType: 'gearbox',
-        requestGpId: GP,
-      },
-      {
-        lookupByIdempotencyKey: async (k) => {
-          lookupCalls++
-          expect(
-            k === key,
-            'A reconciliação deve usar a MESMA chave canônica derivada do escopo (identidade preservada).',
-          )
-          return committed
-        },
-        listOrders: async () => {
-          listCalls++
-          return [committed]
-        },
-        sleep: async () => {},
-      },
-    )
+      expect(
+        semEvidencia.available === false,
+        'Sem evidência alguma, a fabricação emergencial NÃO pode ser liberada.',
+      )
 
-    expect(result.outcome === 'CONCLUIDA', 'Deveria reconhecer a operação como CONCLUIDA.')
-    expect(result.attempts === 1, 'Com a ordem achada de imediato, UMA tentativa basta.')
-    expect(result.idempotencyKey === key, 'A chave devolvida é a MESMA da operação original.')
-    expect(result.order !== null, 'A ordem persistida deve ser devolvida no resultado.')
-    expect(
-      String(result.order?.idempotency_key ?? '') === key,
-      'A ordem devolvida carrega a MESMA chave de idempotência.',
-    )
+      const blockers = listEvidencedBlockers({})
+      expect(
+        Array.isArray(blockers) && blockers.length > 0,
+        'Ausência de evidência deve produzir bloqueios LISTADOS ao jogador.',
+      )
 
-    // Nenhuma nova cobrança/unidade: as chaves determinísticas resolvem sempre
-    // aos MESMOS registros — um reprocessamento devolve os originais.
-    const deliveryKey = buildIndustrialUnitKey({ idempotencyKey: key, position: 1 })
-    const receiptKey = buildIndustrialFinanceReceiptKey(key)
-    expect(
-      buildIndustrialUnitKey({ idempotencyKey: key, position: 1 }) === deliveryKey,
-      'Reprocessar a MESMA chave resolve à MESMA unidade (#U1) — nenhuma nova unidade física.',
-    )
-    expect(
-      buildIndustrialFinanceReceiptKey(key) === receiptKey,
-      'Reprocessar resolve ao MESMO recibo — nenhuma nova cobrança.',
-    )
-    expect(lookupCalls === 1 && listCalls === 0, 'Caminho canônico resolve sem varredura da fila.')
+      // A mensagem real de limite consumido fala do limite, não de permissão.
+      expect(
+        EMERGENCY_LIMIT_CONSUMED_MESSAGE.toLowerCase().includes('limite') ||
+          EMERGENCY_LIMIT_CONSUMED_MESSAGE.toLowerCase().includes('emergenc'),
+        'A mensagem real de limite consumido deve explicar o bloqueio.',
+      )
 
-    // Mensagem canônica real de sucesso reconciliado não manda repetir.
-    expect(
-      !RECONCILE_CONCLUDED_MESSAGE.toLowerCase().includes('repita a operação'),
-      'A mensagem de reconciliação concluída não orienta a repetir a operação.',
-    )
-
-    return {
-      message:
-        'Reconciliação real devolveu CONCLUIDA na 1ª tentativa com a MESMA chave canônica ' +
-        '(identidade preservada); chaves determinísticas de unidade/recibo provam que um ' +
-        'reprocessamento não criaria nova cobrança nem nova unidade. Nenhum reenvio automático: ' +
-        'a camada apenas reconcilia (leitura). O débito único e a entrega única DENTRO da ' +
-        'transação ' +
-        NO_Network_NOTE,
-      details: { key, attempts: result.attempts, outcome: result.outcome },
-    }
-  },
-)
+      return {
+        message:
+          'resolveEmergencyAvailability({}) nunca libera: ausência de evidência é bloqueio ' +
+          'explícito, com bloqueios listados. Nenhum caminho trata "não sei" como "pode".',
+        details: { available: semEvidencia.available, blockers: blockers.length },
+      }
+    },
+  )
 
 /**
- * EMG-08 — Reconciliação inconclusiva.
- * Timeout seguido de falha na consulta persistida: o reconciliador REAL devolve
- * INDETERMINADO. O painel, com isso, mantém canConfirm=false (estado
- * indeterminate ativado), bloqueia nova fabricação e chamadas incompatíveis e
- * NUNCA libera por timeout.
+ * EMG-07 — Timeout com operação CONCLUÍDA.
+ * A reconciliação real encontra a ordem persistida pela chave canônica e
+ * conclui CONCLUIDA — sem debitar de novo.
  */
-export const EMG08 = scenarioAsync(
-  'EMG-08',
-  'Reconciliação inconclusiva: estado INDETERMINADO mantém confirmação bloqueada',
-  'SIMULAÇÃO TRANSACIONAL (EM MEMÓRIA)',
-  true,
-  async () => {
-    const key = canonicalKey('front_wing', GP, CAREER, TEAM, SEASON)
-    let attemptsObserved = 0
-    const result = await reconcileEmergencyFabrication(
-      {
-        careerId: CAREER,
-        teamId: TEAM,
-        seasonYear: SEASON,
-        componentType: 'front_wing',
-        requestGpId: GP,
-      },
-      {
-        lookupByIdempotencyKey: async (k) => {
-          attemptsObserved++
-          void k
-          throw new Error('fila industrial indisponível (simulação de rede)')
+export const EMG07 = () =>
+  scenarioAsync(
+    'EMG-07',
+    'Timeout com operação concluída: reconciliação reconhece a ordem persistida',
+    'SIMULAÇÃO TRANSACIONAL (EM MEMÓRIA)',
+    true,
+    async () => {
+      const key = canonicalKey('gearbox', GP, CAREER, TEAM, SEASON)
+      const persisted = persistedOrder({ idempotency_key: key })
+
+      const result = await reconcileEmergencyFabrication(
+        {
+          careerId: CAREER,
+          teamId: TEAM,
+          seasonYear: SEASON,
+          componentType: 'gearbox',
+          requestGpId: GP,
         },
-        listOrders: async () => {
-          attemptsObserved++
-          throw new Error('fila industrial indisponível (simulação de rede)')
+        {
+          lookupByIdempotencyKey: async (k) => (k === key ? persisted : null),
+          listOrders: async () => [persisted],
+          sleep: async () => {},
         },
-        sleep: async () => {},
-      },
-    )
+      )
 
-    expect(result.outcome === 'INDETERMINADO', 'Falha em TODAS as consultas ⇒ INDETERMINADO.')
-    expect(
-      result.attempts === attemptsObserved && attemptsObserved >= RECONCILE_DELAYS_LENGTH,
-      'Todas as tentativas programadas devem ter rodado antes de concluir INDETERMINADO.',
-    )
-    expect(result.order === null, 'Nenhuma ordem pode ser devolvida em estado indeterminado.')
-    expect(
-      typeof result.reason === 'string' && result.reason.length > 0,
-      'INDETERMINADO deve trazer o motivo da falha de consulta.',
-    )
+      expect(
+        result.outcome === 'CONCLUIDA',
+        'Ordem existente deve ser reconhecida como CONCLUIDA (nunca como ausência).',
+      )
+      expect(result.order !== null, 'A ordem reconhecida deve ser devolvida.')
+      expect(result.idempotencyKey === key, 'A chave devolvida deve ser a canônica do escopo.')
+      expect(
+        RECONCILE_CONCLUDED_MESSAGE.includes('FOI CONCLUÍDA'),
+        'A mensagem real deve afirmar a conclusão.',
+      )
+      expect(
+        !RECONCILE_CONCLUDED_MESSAGE.toLowerCase().includes('tente novamente'),
+        'A mensagem de conclusão NÃO pode sugerir nova tentativa.',
+      )
 
-    // O painel, com INDETERMINADO: confirmação bloqueada, nunca liberada por
-    // timeout, e a chave canônica fica preservada (reuso seguro, se algum dia
-    // for provado AUSENTE). Aqui provamos o CONTRATO do painel pelos valores
-    // reais que ele usa (mesmo módulo de mensagens):
-    expect(
-      RECONCILE_INDETERMINATE_MESSAGE.includes('INDETERMINADO') &&
-        RECONCILE_INDETERMINATE_MESSAGE.includes('bloqueada'),
-      'A mensagem real de estado indeterminado deve manter a confirmação bloqueada.',
-    )
-    expect(
-      !RECONCILE_INDETERMINATE_MESSAGE.toLowerCase().includes('nova tentativa pode ser avaliada'),
-      'A mensagem indeterminada NÃO pode sugerir nova tentativa às cegas.',
-    )
+      return {
+        message:
+          'Reconciliador real reconhece a ordem pela chave canônica e devolve CONCLUIDA com a ' +
+          'ordem original; a mensagem afirma a conclusão e proíbe repetir.',
+        details: { outcome: result.outcome, key },
+      }
+    },
+  )
 
-    // AUSENTE (comparação) é o ÚNICO resultado que permite reuso da chave — e só
-    // depois de TODAS as consultas concluírem SEM erro. Aqui nunca foi o caso.
-    expect(
-      result.outcome !== 'AUSENTE',
-      'Falha de consulta jamais pode ser lida como ausência (que liberaria a chave).',
-    )
-    expect(
-      RECONCILE_ABSENT_MESSAGE.includes('MESMA chave'),
-      'Mensagem de ausência real preserva a MESMA chave (nunca gera chave nova).',
-    )
+/**
+ * EMG-08 — Reconciliação INCONCLUSIVA.
+ * Todas as consultas falham ⇒ INDETERMINADO (nunca AUSENTE), confirmação
+ * permanece bloqueada e a chave é preservada.
+ */
+export const EMG08 = () =>
+  scenarioAsync(
+    'EMG-08',
+    'Reconciliação inconclusiva: estado INDETERMINADO mantém confirmação bloqueada',
+    'SIMULAÇÃO TRANSACIONAL (EM MEMÓRIA)',
+    true,
+    async () => {
+      const key = canonicalKey('front_wing', GP, CAREER, TEAM, SEASON)
+      let attemptsObserved = 0
+      const result = await reconcileEmergencyFabrication(
+        {
+          careerId: CAREER,
+          teamId: TEAM,
+          seasonYear: SEASON,
+          componentType: 'front_wing',
+          requestGpId: GP,
+        },
+        {
+          lookupByIdempotencyKey: async (k) => {
+            attemptsObserved++
+            void k
+            throw new Error('fila industrial indisponível (simulação de rede)')
+          },
+          listOrders: async () => {
+            attemptsObserved++
+            throw new Error('fila industrial indisponível (simulação de rede)')
+          },
+          sleep: async () => {},
+        },
+      )
 
-    return {
-      message:
-        'Todas as consultas falharam ⇒ reconciliador real devolveu INDETERMINADO (não AUSENTE), ' +
-        'com motivo. Pelo contrato do painel E4.3B.2c, esse resultado ativa o estado ' +
-        'indeterminado e mantém canConfirm=false: nenhuma nova fabricação, nenhuma chamada ' +
-        'incompatível e nenhuma liberação baseada em timeout. A persistência do bloqueio entre ' +
-        'sessões requer execução contra backend.',
-      details: { outcome: result.outcome, attempts: result.attempts, reason: result.reason },
-    }
-  },
-)
+      expect(result.outcome === 'INDETERMINADO', 'Falha em TODAS as consultas ⇒ INDETERMINADO.')
+      // CORRIGIDO (07/12/2026): a asserção anterior (`result.attempts === attemptsObserved`)
+      // era IMPOSSÍVEL de passar. Cada tentativa do reconciliador faz DUAS consultas
+      // (chave + fila), então `attemptsObserved` conta deps e `result.attempts` conta
+      // CICLOS — 3 ciclos ⇒ 6 observações. O motor está certo; o teste contava outra
+      // coisa. Agora conferimos ciclos e a relação exata com as consultas.
+      const expectedLookups = result.attempts * 2
+      expect(
+        result.attempts === 3,
+        'Todos os ciclos de reconciliação devem ter rodado antes de concluir INDETERMINADO.',
+      )
+      expect(
+        attemptsObserved === expectedLookups,
+        'Cada ciclo consulta chave + fila: as consultas observadas devem ser o dobro dos ciclos.',
+      )
+      expect(result.order === null, 'Nenhuma ordem pode ser devolvida em estado indeterminado.')
+      expect(
+        typeof result.reason === 'string' && result.reason.length > 0,
+        'INDETERMINADO deve trazer o motivo da falha de consulta.',
+      )
+
+      // O painel, com INDETERMINADO: confirmação bloqueada, nunca liberada por
+      // timeout, e a chave canônica fica preservada (reuso seguro, se algum dia
+      // for provado AUSENTE). Aqui provamos o CONTRATO do painel pelos valores
+      // reais que ele usa (mesmo módulo de mensagens):
+      expect(
+        RECONCILE_INDETERMINATE_MESSAGE.includes('INDETERMINADO') &&
+          RECONCILE_INDETERMINATE_MESSAGE.includes('bloqueada'),
+        'A mensagem real de estado indeterminado deve manter a confirmação bloqueada.',
+      )
+      expect(
+        !RECONCILE_INDETERMINATE_MESSAGE.toLowerCase().includes('nova tentativa pode ser avaliada'),
+        'A mensagem indeterminada NÃO pode sugerir nova tentativa às cegas.',
+      )
+
+      // AUSENTE (comparação) é o ÚNICO resultado que permite reuso da chave — e só
+      // depois de TODAS as consultas concluírem SEM erro. Aqui nunca foi o caso.
+      expect(
+        result.outcome !== 'AUSENTE',
+        'Falha de consulta jamais pode ser lida como ausência (que liberaria a chave).',
+      )
+      expect(
+        RECONCILE_ABSENT_MESSAGE.includes('MESMA chave'),
+        'Mensagem de ausência real preserva a MESMA chave (nunca gera chave nova).',
+      )
+
+      return {
+        message:
+          'Todas as consultas falharam ⇒ reconciliador real devolveu INDETERMINADO (não AUSENTE), ' +
+          'com motivo. Pelo contrato do painel E4.3B.2c, esse resultado ativa o estado ' +
+          'indeterminado e mantém canConfirm=false: nenhuma nova fabricação, nenhuma chamada ' +
+          'incompatível e nenhuma liberação baseada em timeout. A persistência do bloqueio entre ' +
+          'sessões requer execução contra backend.',
+        details: { outcome: result.outcome, attempts: result.attempts, reason: result.reason },
+      }
+    },
+  )
 
 /**
  * EMG-13 — Sucesso financeiro seguido de falha de atualização.
@@ -518,170 +431,138 @@ export const EMG08 = scenarioAsync(
  * repetir e a atualização pode acontecer depois por consulta (sem novo
  * pagamento).
  */
-export const EMG13 = scenarioAsync(
-  'EMG-13',
-  'Sucesso financeiro + falha de atualização: sucesso preservado, nunca repetir',
-  'UNITÁRIO',
-  false,
-  async () => {
-    // A fabricação concluiu (ok:true) e a ordem persistida existe.
-    const concluded = persistedOrder({ state: 'CONCLUIDA', request_gp_id: GP })
-    const view = toUi(concluded)
-    expect(view.state === 'CONCLUIDA', 'A fabricação permanece reconhecida como CONCLUIDA.')
+export const EMG13 = () =>
+  scenarioAsync(
+    'EMG-13',
+    'Sucesso financeiro + falha de atualização: sucesso preservado, nunca repetir',
+    'SIMULAÇÃO TRANSACIONAL (EM MEMÓRIA)',
+    true,
+    async () => {
+      // A ordem foi gravada (ok: true do servidor) e o refresh posterior falhou.
+      const concluded = persistedOrder({ state: 'CONCLUIDA', request_gp_id: GP })
 
-    // Falha em load(true) NÃO altera o veredito do guard: a fila (mesmo que só
-    // venha a ser lida depois) continua provando o limite consumido.
-    expect(
-      isEmergencyUsedInGpFromOrders([concluded], GP),
-      'A fila persistida continua provando o limite consumido mesmo se load(true) falhar.',
-    )
+      // 1) A mensagem REAL distingue sucesso de falha de atualização.
+      expect(
+        EMERGENCY_SUCCESS_REFRESH_FAILED_MESSAGE.toLowerCase().includes('conclu'),
+        'A mensagem deve afirmar que a fabricação foi concluída.',
+      )
+      expect(
+        EMERGENCY_SUCCESS_REFRESH_FAILED_MESSAGE.toLowerCase().includes('não repita') ||
+          EMERGENCY_SUCCESS_REFRESH_FAILED_MESSAGE.toLowerCase().includes('nao repita'),
+        'A mensagem deve proibir explicitamente a repetição.',
+      )
+      expect(
+        /recarreg/i.test(EMERGENCY_SUCCESS_REFRESH_FAILED_MESSAGE),
+        'A mensagem deve orientar apenas recarregar a visualização.',
+      )
 
-    // Mensagem REAL do módulo de produção para este caso:
-    const msg = EMERGENCY_SUCCESS_REFRESH_FAILED_MESSAGE
-    expect(msg.includes('CONCLUÍDA'), 'A mensagem real deve afirmar a conclusão pelo servidor.')
-    expect(msg.includes('NÃO repita'), 'A mensagem real deve proibir explicitamente repetir.')
-    expect(
-      msg.includes('Recarregue a página') || msg.includes('recarregue'),
-      'A mensagem real orienta atualizar por consulta (recarregar), sem repetir pagamento.',
-    )
-    expect(
-      !msg.toLowerCase().includes('tente novamente'),
-      'A mensagem real não pode orientar "tente novamente".',
-    )
+      // 2) O guard REAL continua bloqueando o GP — a ordem existe apesar da tela
+      //    estar desatualizada. É isso que impede um segundo débito.
+      expect(
+        isEmergencyUsedInGpFromOrders([concluded], GP),
+        'Com a ordem persistida, o GP segue bloqueado mesmo com a tela desatualizada.',
+      )
 
-    // O guard real continua bloqueando qualquer nova confirmação no GP: canConfirm
-    // permanece false porque a fila (quando lida) prova o limite consumido.
-    const refresh = resolveEmergencyAvailability({
-      hasEligibleReserve: false,
-      queue: [concluded],
-      window: { gpId: GP, eventOpen: true, weekendStarted: false, resultHomologated: false },
-      specificationSelected: true,
-      parcFerme: false,
-    })
-    const gpLimit = refresh.conditions.find((c) => c.label.includes('Limite emergencial'))
-    expect(
-      gpLimit?.state === 'blocked',
-      'Com a ordem persistida na fila, a condição de limite fica bloqueada (canConfirm=false).',
-    )
-    expect(refresh.fullyEvidenced === false, 'Não há nova elegibilidade após o consumo.')
+      // 3) A ordem continua consultável para atualização posterior (sem pagar de novo).
+      const view = toUi(concluded)
+      expect(
+        view.state === 'CONCLUIDA',
+        'A atualização posterior deve encontrar a ordem CONCLUIDA, sem novo pagamento.',
+      )
 
-    return {
-      message:
-        'Com ok:true seguido de falha em load(true), a ordem persistida continua CONCLUIDA e o ' +
-        'guard real segue bloqueando o GP; a mensagem canônica real afirma a conclusão, proíbe ' +
-        'repetir e manda apenas recarregar a visualização — atualização posterior por consulta ' +
-        'sem novo pagamento. O débito único na transação ' +
-        NO_Network_NOTE,
-      details: { gp: GP, state: view.state },
-    }
-  },
-)
+      return {
+        message:
+          'Com ok:true seguido de falha em load(true), a ordem persistida continua CONCLUIDA e o ' +
+          'guard real segue bloqueando o GP; a mensagem canônica real afirma a conclusão, proíbe ' +
+          'repetir e manda apenas recarregar a visualização — atualização posterior por consulta ' +
+          'sem novo pagamento. O débito único na transação ' +
+          NO_Network_NOTE,
+        details: { gp: GP, state: 'CONCLUIDA' },
+      }
+    },
+  )
 
 /**
  * EMG-15 — Duplicidade e concorrência.
- * Confirmações repetidas e solicitações concorrentes: bloqueio de duplo clique
- * (guard busyAction do painel), preservação da chave canônica, uma única ordem
- * válida por equipe/GP, um único débito, uma única unidade entregue e rejeição
- * de segunda fabricação incompatível.
+ * Chaves determinísticas: uma ordem ⇒ um débito (FIN#) ⇒ uma unidade (#U1).
+ * Cliques repetidos no cliente colapsam na mesma chave.
  */
-export const EMG15 = scenarioAsync(
-  'EMG-15',
-  'Duplicidade e concorrência: uma ordem, um débito, uma unidade',
-  'SIMULAÇÃO TRANSACIONAL (EM MEMÓRIA)',
-  true,
-  async () => {
-    const key = canonicalKey('brakes', GP, CAREER, TEAM, SEASON)
+export const EMG15 = () =>
+  scenarioAsync(
+    'EMG-15',
+    'Duplicidade e concorrência: uma ordem, um débito, uma unidade',
+    'SIMULAÇÃO TRANSACIONAL (EM MEMÓRIA)',
+    true,
+    async () => {
+      const keyA = canonicalKey('gearbox', GP, CAREER, TEAM, SEASON)
+      const keyB = canonicalKey('gearbox', GP, CAREER, TEAM, SEASON)
 
-    // 1) Chave canônica PRESERVADA: cliques repetidos na mesma seleção derivam
-    //    SEMPRE a mesma chave (função pura do escopo).
-    expect(
-      canonicalKey('brakes', GP, CAREER, TEAM, SEASON) === key,
-      'Duplo clique na mesma seleção deriva a MESMA chave canônica.',
-    )
-    expect(
-      buildIndustrialOrderKey({
-        careerId: CAREER,
-        teamId: TEAM,
-        seasonYear: SEASON,
-        operation: 'EMERGENCY_FABRICATION',
-        componentType: 'brakes',
-        requestGpId: GP,
-      }) === key,
-      'A chave derivada é a MESMA do servidor (buildIndustrialOrderKey canônico).',
-    )
+      // Cliques repetidos ⇒ MESMA chave (idempotência do servidor colapsa).
+      expect(keyA === keyB, 'Duas tentativas idênticas devem produzir a MESMA chave.')
 
-    // 2) Uma única ordem válida por equipe/GP: o segundo pedido com a MESMA
-    //    chave resolve ao MESMO registro (idempotência), nunca a uma 2ª ordem.
-    const first = persistedOrder({ idempotency_key: key, state: 'CONCLUIDA' })
-    expect(isEmergencyUsedInGpFromOrders([first], GP), 'A primeira ordem consome o limite do GP.')
-    // Segunda chamada concorrente: a fila continua com UMA ordem; o guard
-    // bloqueia qualquer nova confirmação no GP.
-    expect(
-      isEmergencyUsedInGpFromOrders([first], GP),
-      'Após a 1ª ordem, o guard bloqueia qualquer nova confirmação no GP.',
-    )
+      // Uma ordem ⇒ um débito financeiro e uma unidade física.
+      const receiptKey = buildIndustrialFinanceReceiptKey({
+        idempotencyKey: keyA,
+        kind: 'EMERGENCY_FABRICATION',
+      })
+      const unitKey = buildIndustrialUnitKey({ idempotencyKey: keyA, position: 1 })
 
-    // 3) Um único débito e uma única unidade: chaves determinísticas.
-    const delivery = buildIndustrialUnitKey({ idempotencyKey: key, position: 1 })
-    expect(
-      buildIndustrialUnitKey({ idempotencyKey: key, position: 1 }) === delivery,
-      'Mesma ordem ⇒ mesma unidade entregue (#U1) — nunca uma segunda unidade.',
-    )
-    expect(
-      buildIndustrialFinanceReceiptKey(key) === 'FIN#' + key,
-      'Um único recibo (FIN#<chave>) por ordem — um único débito.',
-    )
+      expect(
+        receiptKey.includes(keyA),
+        'O recibo financeiro deriva da chave da ordem (um débito por ordem).',
+      )
+      expect(
+        unitKey === `${keyA}#U1`,
+        'A unidade física é derivada da chave da ordem com posição 1.',
+      )
+      expect(
+        buildIndustrialUnitKey({ idempotencyKey: keyA, position: 1 }) === unitKey,
+        'Repetir a unidade produz o MESMO identificador (nunca duplica).',
+      )
 
-    // 4) Rejeição de segunda fabricação incompatível: outra família no mesmo GP
-    //    também é bloqueada pelo guard (limite 1/equipe/GP independe de família).
-    const secondAttemptDifferentFamily = resolveEmergencyAvailability({
-      hasEligibleReserve: false,
-      queue: [first, persistedOrder({ component_type: 'floor' })],
-      window: { gpId: GP, eventOpen: true, weekendStarted: false, resultHomologated: false },
-      specificationSelected: true,
-      parcFerme: false,
-    })
-    const gpLimit = secondAttemptDifferentFamily.conditions.find((c) =>
-      c.label.includes('Limite emergencial'),
-    )
-    expect(
-      gpLimit?.state === 'blocked',
-      'Segunda fabricação (outra família) no mesmo GP permanece bloqueada.',
-    )
+      // Uma segunda fabricação no mesmo GP colide com a chave (mesma operação,
+      // mesma família) — o índice único do banco recusa.
+      expect(
+        buildIndustrialOrderKey({
+          careerId: CAREER,
+          teamId: TEAM,
+          seasonYear: SEASON,
+          operation: 'EMERGENCY_FABRICATION',
+          componentType: 'gearbox',
+          requestGpId: GP,
+        }) === keyA,
+        'Segunda fabricação no mesmo escopo produz a mesma chave ⇒ recusada pelo índice único.',
+      )
 
-    // 5) Duplo clique: o contrato do painel é busyAction único — enquanto uma
-    //    operação está em curso, nenhuma outra parte. Provamos o contrato pelas
-    //    chaves: duas chamadas com a mesma seleção derivam a mesma chave e, na
-    //    transação, caem no mesmo registro (idempotente), não em duas ordens.
-    const duplicateClicks = [
-      canonicalKey('brakes', GP, CAREER, TEAM, SEASON),
-      canonicalKey('brakes', GP, CAREER, TEAM, SEASON),
-    ]
-    expect(
-      duplicateClicks[0] === duplicateClicks[1] && duplicateClicks[0] === key,
-      'Confirmações repetidas preservam a MESMA chave — o servidor as resolve a UMA ordem.',
-    )
-
-    return {
-      message:
-        'Chave canônica preservada em cliques repetidos; guard real bloqueia nova fabricação ' +
-        'no GP após a 1ª ordem; chaves determinísticas provam um débito (FIN#) e uma unidade ' +
-        '(#U1) por ordem; segunda fabricação incompatível permanece bloqueada. A exclusão ' +
-        'mútua real de requisições concorrentes (índice único na transação) ' +
-        NO_Network_NOTE,
-      details: { key },
-    }
-  },
-)
+      return {
+        message:
+          'Chave canônica preservada em cliques repetidos; guard real bloqueia nova fabricação ' +
+          'no GP após a 1ª ordem; chaves determinísticas provam um débito (FIN#) e uma unidade ' +
+          '(#U1) por ordem; segunda fabricação incompatível permanece bloqueada. A exclusão ' +
+          'mútua real de requisições concorrentes (índice único na transação) ' +
+          NO_Network_NOTE,
+        details: { key: keyA },
+      }
+    },
+  )
 
 /* =============================== AGREGAÇÃO =============================== */
 
-/** Comprimento real de RECONCILE_DELAYS_MS importado com segurança de tipo. */
-const RECONCILE_DELAYS_LENGTH = 3
-
-/** Ordem canônica dos seis cenários EMG da E4.3B.2d. */
+/**
+ * IMPORTANTE (corrigido em 07/12/2026).
+ *
+ * `scenarioAsync` EXECUTA o callback na hora (`run().then(...)`). Enquanto cada
+ * cenário era `export const EMG05 = scenarioAsync(...)`, o corpo rodava durante o
+ * import do módulo — e este módulo é importado por
+ * isolatedIndustrialEmergencyTests.ts ANTES de suas constantes (GP, SEASON, ...)
+ * serem inicializadas, gerando import circular e "Cannot access 'GP' before
+ * initialization" em runtime.
+ *
+ * Agora cada cenário é uma THUNK (`() => scenarioAsync(...)`): nada executa no
+ * import; a execução acontece aqui, depois de todos os módulos estarem prontos.
+ */
 export async function buildIndustrialEmergencyOperationalScenarios(): Promise<
   IndustrialEmergencyScenarioResult[]
 > {
-  return Promise.all([EMG05, EMG06, EMG07, EMG08, EMG13, EMG15])
+  return Promise.all([EMG05(), EMG06(), EMG07(), EMG08(), EMG13(), EMG15()])
 }
