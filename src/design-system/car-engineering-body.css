@@ -196,12 +196,15 @@
 }
 
 /* APEX201-UX-04E — arte técnica do motor no card de Unidades de Potência.
-   A faixa é larga e curta (16:7): o Motor.jpg é uma foto horizontal e num
-   quadrado 16:9 o motor ficaria pequeno demais dentro do card. */
+   Motor.jpg é um render 3D QUADRADO (1254×1254), igual às demais artes de
+   estruturas/. Por isso a moldura é 4:3 e não 16:9/16:7: medido no render,
+   numa faixa larga o corte de cima e de baixo comia bloco e turbo e sobrava
+   um pedaço do escapamento. Em 4:3 (cover) o motor inteiro aparece e o corte
+   fica restrito às bordas do fundo cinza. */
 .apx2car-card-art {
   display: block;
   position: relative;
-  aspect-ratio: 16 / 7;
+  aspect-ratio: 4 / 3;
   margin: 0.25rem 0 0.125rem;
   border-radius: 0.5rem;
   overflow: hidden;
