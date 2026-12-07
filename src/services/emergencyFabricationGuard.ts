@@ -67,6 +67,8 @@
  * INDETERMINADO, não como "livre".
  */
 export interface EmergencyGuardOrderLike {
+  /** Identificador da ordem (só para diagnóstico: NUNCA decide). */
+  id?: string
   operation: string
   state: string
   requestGpId?: string
@@ -217,8 +219,7 @@ export function resolveEmergencyGpLimit(params: {
  * nunca para decidir.
  */
 function orderIdOf(order: EmergencyGuardOrderLike): string | null {
-  const candidate = (order as { id?: unknown }).id
-  return typeof candidate === 'string' && candidate ? candidate : null
+  return typeof order.id === 'string' && order.id ? order.id : null
 }
 
 /**
@@ -273,3 +274,31 @@ export function isEmergencyUsedInGpFromOrders(
   }
   return false
 }
+
+/* --------------------- mensagens canônicas (pt-BR) --------------------- */
+
+/**
+ * Resultado DESCONHECIDO (timeout/rede): nunca repetir automaticamente.
+ * PRESERVADA da versão anterior — o painel e as suítes dependem dela.
+ */
+export const EMERGENCY_UNRESOLVED_RESULT_MESSAGE =
+  'Não foi possível confirmar o resultado da operação (tempo limite ou falha de rede). ' +
+  'A fila foi reconsultada pelo estado persistido: se a ordem emergencial aparecer para o ' +
+  'GP corrente, a confirmação permanece bloqueada e nenhum segundo débito ocorrerá; caso não ' +
+  'apareça, a disponibilidade foi preservada e uma nova tentativa pode ser avaliada.'
+
+/**
+ * Fabricação concluída, mas a atualização VISUAL falhou — nunca sugerir repetir.
+ * PRESERVADA: é a mensagem cobrada pelo cenário EMG-13.
+ */
+export const EMERGENCY_SUCCESS_REFRESH_FAILED_MESSAGE =
+  'A fabricação emergencial foi CONCLUÍDA pelo servidor (débito, recibo, estoque e limite ' +
+  'aplicados na transação), porém a atualização da visualização falhou. Recarregue a página ' +
+  'para ver saldo, estoque, ledger, teto orçamentário e histórico industrial. NÃO repita a ' +
+  'operação — a chave de idempotência do servidor preserva os originais.'
+
+/** Limite do GP já consumido segundo o estado persistido. */
+export const EMERGENCY_LIMIT_CONSUMED_MESSAGE =
+  'A disponibilidade emergencial deste GP já foi consumida pela equipe (1 por equipe por GP), ' +
+  'segundo o estado persistido da fila industrial. A confirmação permanece bloqueada até o ' +
+  'próximo GP.'
