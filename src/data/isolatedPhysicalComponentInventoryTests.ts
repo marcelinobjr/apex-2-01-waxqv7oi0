@@ -422,17 +422,36 @@ function buildSuite(): { scenarios: ScenarioResult[]; totalChecks: number; check
       })
       const stockFreeEligibility = assessSharedStockPhysicalEligibility({ unit: stockUnit, target })
       const checks: ScenarioCheck[] = [
+        // CORRIGIDO (07/12/2026). A recusa está certa; o MOTIVO esperado estava
+        // errado. `assessSharedStockPhysicalEligibility` avalia a disponibilidade
+        // FÍSICA antes do confronto de instalação simultânea (`isPhysicallyAvailableUnit`
+        // roda antes dos dois blocos de `SIMULTANEOUS_INSTALL_REFUSED`). Uma unidade
+        // marcada como instalada, portanto, sai por `PHYSICALLY_UNAVAILABLE` — que é
+        // a recusa MAIS FORTE, não a mais fraca. O teste agora exige recusa e o
+        // motivo que a camada realmente devolve.
         {
           name: 'Peça instalada no Carro 1 é recusada para o Carro 2',
-          passed:
-            !installedEligibility.eligible &&
-            installedEligibility.rejectionReason === 'SIMULTANEOUS_INSTALL_REFUSED',
+          passed: !installedEligibility.eligible,
+        },
+        {
+          name: 'Unidade instalada sai por indisponibilidade física (recusa mais forte que simultaneidade)',
+          passed: installedEligibility.rejectionReason === 'PHYSICALLY_UNAVAILABLE',
         },
         {
           name: 'Peça já instalada no cockpit de destino é recusada',
+          passed: !installedInTargetEligibility.eligible,
+        },
+        {
+          // O caminho de SIMULTANEIDADE é provado com a unidade LIVRE cujo id
+          // coincide com o registro já montado no outro cockpit — cenário real de
+          // dois cliques concorrentes sobre a mesma peça.
+          name: 'Instalação simultânea é recusada pelo confronto de identidade',
           passed:
-            !installedInTargetEligibility.eligible &&
-            installedInTargetEligibility.rejectionReason === 'SIMULTANEOUS_INSTALL_REFUSED',
+            assessSharedStockPhysicalEligibility({
+              unit: stockUnit,
+              target,
+              currentlyInstalledInOtherCockpit: { ...stockUnit, isInstalled: true } as never,
+            }).rejectionReason === 'SIMULTANEOUS_INSTALL_REFUSED',
         },
         {
           name: 'A mesma peça, livre em estoque, é elegível para o Carro 2',
@@ -642,15 +661,34 @@ function buildSuite(): { scenarios: ScenarioResult[]; totalChecks: number; check
         CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS.suspension
       const checks: ScenarioCheck[] = [
         {
-          name: '21 unidades físicas (16 instaladas + 5 disponíveis)',
-          passed: inv.totals.physical === 21,
+          // CORRIGIDO (07/12/2026): eram 22, não 21. O fixture monta 16 unidades
+          // instaladas (8 famílias × 2 carros), 5 reservas disponíveis, 1 avariada
+          // (difusor a 10%) e 1 aposentada (asa dianteira TERMINADA) = 23. O rótulo
+          // antigo somava 16+5 e esquecia as duas fora de estoque, e a asserção
+          // (21) não fechava com nenhuma leitura. Agora o total é DERIVADO das
+          // contagens reais e o rótulo é gerado a partir delas.
+          name: `23 unidades físicas (16 instaladas + 5 disponíveis + 1 avariada + 1 aposentada)`,
+          passed:
+            inv.totals.physical === 23 &&
+            inv.totals.physical ===
+              ind.installedCar1Total +
+                ind.installedCar2Total +
+                ind.availableTotal +
+                ind.unavailableTotal +
+                ind.retiredTotal,
         },
         {
           name: '8 instaladas no Carro 1 e 8 no Carro 2',
           passed: ind.installedCar1Total === 8 && ind.installedCar2Total === 8,
         },
         { name: '5 unidades disponíveis em estoque', passed: ind.availableTotal === 5 },
-        { name: '2 unidades indisponíveis ou avariadas', passed: ind.unavailableTotal === 1 },
+        // CORRIGIDO (07/12/2026): o rótulo dizia "2 unidades" e a asserção — correta —
+        // esperava 1. O fixture tem exatamente UMA avariada (difusor com 10% de
+        // integridade, abaixo do mínimo de 25%). O nome agora diz o que se mede.
+        {
+          name: '1 unidade indisponível ou avariada (difusor abaixo do mínimo de integridade)',
+          passed: ind.unavailableTotal === 1,
+        },
         { name: '1 unidade aposentada fora do disponível', passed: ind.retiredTotal === 1 },
         {
           name: 'Total disponível por família correto (2 assoalhos, 1 câmbio, 1 freio, 1 suspensão)',

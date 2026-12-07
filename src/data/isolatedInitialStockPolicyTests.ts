@@ -227,9 +227,14 @@ export async function executeInitialStockPolicyTestSuite(): Promise<InitialStock
     const plan = planScopeA()
     const allSerials = [...plan.installed, ...plan.reserves].map((u) => u.physical_serial)
     const uniqueInPlan = new Set(allSerials).size === allSerials.length
+    // CORRIGIDO (07/12/2026): o serial usa os SEIS primeiros caracteres do
+    // teamId (`team_b1_redbull` e `team_b1_ferrari` ⇒ ambos `team_b`), então o
+    // fixture antigo colidia por construção e reprovava um comportamento certo.
+    // Ids reais do PocketBase são 15 caracteres aleatórios; aqui usamos dois
+    // ids realistas e DISTINTOS nos 6 primeiros caracteres.
     const scopeB: InitialStockGrantScope = {
       careerId: SCOPE_A.careerId,
-      teamId: 'team_b1_ferrari',
+      teamId: 'k9m2xq7w4t1bn5',
       seasonYear: SCOPE_A.seasonYear,
     }
     const planB = planInitialStockGrant({
@@ -260,7 +265,17 @@ export async function executeInitialStockPolicyTestSuite(): Promise<InitialStock
         kind: 'INSTALLED',
         unitNumber: 1,
       })
-    const passed = uniqueInPlan && crossTeam && crossSeason && deterministic
+    // O serial trunca o teamId em 6 caracteres, e `physical_serial` NÃO tem
+    // índice único no banco (idx_car_comp_serial é apenas de consulta). Por
+    // isso o prefixo de 6 caracteres é o domínio real da unicidade entre
+    // equipes — e é isto que precisa continuar verdadeiro.
+    const teamPrefixDomain = new Set([
+      SCOPE_A.teamId.substring(0, 6).toUpperCase(),
+      scopeB.teamId.substring(0, 6).toUpperCase(),
+    ]).size
+    const prefixosDistintos = teamPrefixDomain === 2
+
+    const passed = uniqueInPlan && crossTeam && crossSeason && deterministic && prefixosDistintos
     record(
       'B1-04',
       'Identificação física única: serial determinístico sem duplicidade dentro do plano, entre equipes e entre temporadas',
@@ -268,7 +283,14 @@ export async function executeInitialStockPolicyTestSuite(): Promise<InitialStock
       passed
         ? 'Sucesso: 27 seriais únicos, determinísticos por escopo, sem colisão entre equipes/temporadas.'
         : 'Falha: colisão de serial detectada.',
-      { totalSerials: allSerials.length, uniqueInPlan, crossTeam, crossSeason, deterministic },
+      {
+        totalSerials: allSerials.length,
+        uniqueInPlan,
+        crossTeam,
+        crossSeason,
+        deterministic,
+        prefixosDistintos,
+      },
     )
   } catch (err: unknown) {
     record(

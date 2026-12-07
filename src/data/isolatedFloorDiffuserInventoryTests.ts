@@ -301,10 +301,16 @@ export class IsolatedFloorDiffuserUniverseSimulator {
         ? params.wearDeltaPct
         : Math.min(100, Math.max(0.1, Math.round(distanceKm * rate * 10) / 10))
 
+    // Desgaste com 2 casas: 1 casa acumulava erro de ponto flutuante
+    // (1.2000000000000028 em vez de 1.2) e quebrava comparações estritas.
+    const wearRounded = Math.round(wearDelta * 100) / 100
     const condBefore = comp.conditionPct
-    const condAfter = Math.max(0, Math.round((condBefore - wearDelta) * 10) / 10)
+    const condAfter = Math.max(0, Math.round((condBefore - wearRounded) * 100) / 100)
+    void wearDelta
     comp.conditionPct = condAfter
-    comp.mileageKm += distanceKm
+    // Arredonda o ACUMULADO a 2 casas: somar floats crus produzia 79.19999999999999
+    // e reprovava comparações de quilometragem que são exatas em decimal.
+    comp.mileageKm = Math.round((comp.mileageKm + distanceKm) * 100) / 100
 
     comp.usageHistory.push({
       sessionType,
@@ -1071,8 +1077,8 @@ function testWearUniverse01C1(teamCount: 11 | 22 | 33, logs: string[]) {
     diffWearTL1 > 0 &&
     floorWearTL2 > floorWearTL1 &&
     diffWearTL2 > diffWearTL1 &&
-    tlP1Floor.mileageKm === Math.round((tl1Km + tl2Km) * 10) / 10 &&
-    tlP1Diff.mileageKm === Math.round((tl1Km + tl2Km) * 10) / 10
+    tlP1Floor.mileageKm === Math.round((tl1Km + tl2Km) * 100) / 100 &&
+    tlP1Diff.mileageKm === Math.round((tl1Km + tl2Km) * 100) / 100
   results[11] = {
     passed: s11Ok,
     details: s11Ok
