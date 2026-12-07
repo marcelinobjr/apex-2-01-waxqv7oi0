@@ -50,6 +50,9 @@ export const INDUSTRIAL_CYCLE_PROCESS_ROUTE =
 export const INDUSTRIAL_ACTIVATION_ROUTE = '/backend/v1/engineering/industrial-orders/activation'
 /** Rota autorizada do servidor para cancelamento + estorno transacional (E3-A2). */
 export const INDUSTRIAL_ORDERS_CANCEL_ROUTE = '/backend/v1/engineering/industrial-orders/cancel'
+/** Rota autorizada do servidor para autorização financeira transacional (E3-A1). */
+export const INDUSTRIAL_ORDERS_AUTHORIZE_ROUTE =
+  '/backend/v1/engineering/industrial-orders/authorize'
 
 /** Estados operacionais canônicos (migração 0128, seção 3 da E2). */
 export { INDUSTRIAL_ORDER_STATES, INDUSTRIAL_FINANCE_STATES }
@@ -518,6 +521,86 @@ export interface CancelIndustrialOrderServerResult {
     reservedCostCap: number
   }
   message?: string
+}
+
+/**
+ * Autoriza financeiramente uma ordem industrial convencional via rota
+ * autorizada do SERVIDOR (E3-A1): validação do saldo (INV-05) e do teto
+ * (INV-04) com reservas, débito INTEGRAL no ledger canônico career_receipts
+ * (recibo FIN#<chave>), consumo de cash_balance/cost_cap_spent e transição
+ * AGUARDANDO_AUTORIZACAO → NA_FILA — tudo em UMA transação do PocketBase.
+ * O cliente NUNCA informa custo, estado financeiro ou pontos: qualquer valor
+ * enviado nessas circunstâncias é IGNORADO — tudo é derivado no backend.
+ * Reprocessar a MESMA solicitação devolve a ordem/recibo ORIGINAIS
+ * (idempotência pela chave FIN# e pelo índice único idx_ind_order_idem).
+ */
+export interface AuthorizeIndustrialOrderServerResult {
+  ok: boolean
+  disabled?: boolean
+  idempotent: boolean
+  authorized: boolean
+  reason?: string
+  order?: {
+    id: string
+    idempotencyKey: string
+    state: IndustrialOrderState
+    financeState: IndustrialFinanceState
+    unitCostAuthorized: number
+    totalCostAuthorized: number
+    pointsRequired: number
+    financeEntryId: string
+  }
+  receipt?: {
+    id: string
+    idempotencyKey: string
+    actionType: string
+    status: string
+  } | null
+  state?: {
+    cashBalance: number
+    costCapSpent: number
+    costCapBudget: number
+    reservedCash: number
+    reservedCostCap: number
+  }
+  message?: string
+}
+
+export async function authorizeIndustrialOrderViaServer(params: {
+  careerId: string
+  teamId: string
+  seasonYear: number
+  orderId?: string
+  operation?: 'FABRICATION' | 'REVISION' | 'EMERGENCY_FABRICATION'
+  componentType?: ChassisComponentCostKey
+  specificationId?: string
+  physicalUnitId?: string
+  requestGpId?: string
+  quantity?: number
+  queuePriority?: number
+}): Promise<AuthorizeIndustrialOrderServerResult> {
+  await assertIndustrialPersistenceEnabled()
+  const client = await getClient()
+  try {
+    return (await client.send(INDUSTRIAL_ORDERS_AUTHORIZE_ROUTE, {
+      method: 'POST',
+      body: {
+        career_id: params.careerId,
+        team_id: params.teamId,
+        season_year: params.seasonYear,
+        order_id: params.orderId,
+        operation: params.operation,
+        component_type: params.componentType,
+        specification_id: params.specificationId,
+        physical_unit_id: params.physicalUnitId,
+        request_gp_id: params.requestGpId,
+        quantity: params.quantity,
+        queue_priority: params.queuePriority,
+      },
+    })) as AuthorizeIndustrialOrderServerResult
+  } catch (err) {
+    throw new IndustrialPersistenceError(translateIndustrialPersistenceError(err))
+  }
 }
 
 export async function cancelIndustrialOrderViaServer(params: {
