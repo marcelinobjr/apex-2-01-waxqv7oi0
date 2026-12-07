@@ -423,6 +423,588 @@
    em car-engineering-body.css, que é importado DEPOIS deste arquivo. Aqui só
    fica a grade que os contém — evita a regra duplicada com valores diferentes. */
 
+/* ==========================================================================
+   FICHA DO COMPONENTE (prancha 04.03.M02-N)
+   ==========================================================================
+
+   Duas colunas: à ESQUERDA a peça em uso (arte grande + os DOIS carros), à
+   DIREITA o banco da equipe agrupado por situação. Medidas lidas da prancha:
+   coluna esquerda ~38% da largura, arte ocupando a largura inteira da coluna.
+
+   Desvio deliberado da prancha (pedido do dono): a prancha mostra só o
+   cockpit consultado; aqui os dois carros aparecem lado a lado com o piloto.
+   ========================================================================== */
+
+.apx2car-bank2 {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.apx2car-bank2-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.625rem;
+  border-bottom: 1px solid hsl(var(--ds-border) / 0.4);
+}
+
+.apx2car-bank2-name {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text));
+}
+
+.apx2car-bank2-sub {
+  margin: 0.125rem 0 0;
+  font-size: 0.75rem;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2car-bank2-head-cost {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+}
+
+.apx2car-bank2-head-cost-label {
+  font-size: 0.625rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-disabled));
+}
+
+.apx2car-bank2-head-cost-value {
+  font-size: 1rem;
+  font-weight: 800;
+  color: hsl(var(--ds-accent));
+  font-variant-numeric: tabular-nums;
+}
+
+.apx2car-bank2-grid {
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 1180px) {
+  .apx2car-bank2-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* -------------------------- coluna esquerda -------------------------- */
+
+.apx2car-bank2-left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.apx2car-bank2-media {
+  border: 1px solid hsl(var(--ds-border) / 0.55);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: hsl(var(--ds-bg) / 0.8);
+  aspect-ratio: 4 / 3;
+}
+
+.apx2car-bank2-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.apx2car-bank2-cars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.apx2car-bank2-car {
+  border: 1px solid hsl(var(--ds-border) / 0.5);
+  border-radius: 0.625rem;
+  background: hsl(var(--ds-surface) / 0.7);
+  padding: 0.5rem 0.625rem;
+  min-width: 0;
+}
+
+.apx2car-bank2-car-head {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+.apx2car-bank2-car-tag {
+  font-size: 0.5625rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: hsl(var(--ds-primary));
+}
+
+.apx2car-bank2-car-driver {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apx2car-bank2-pill {
+  margin-left: auto;
+  font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 999px;
+  flex: none;
+}
+
+.apx2car-bank2-pill.tone-green {
+  color: hsl(var(--ds-success));
+  background: hsl(var(--ds-success) / 0.12);
+  border: 1px solid hsl(var(--ds-success) / 0.4);
+}
+
+.apx2car-bank2-pill.tone-amber {
+  color: hsl(var(--ds-accent));
+  background: hsl(var(--ds-accent) / 0.12);
+  border: 1px solid hsl(var(--ds-accent) / 0.4);
+}
+
+.apx2car-bank2-pill.tone-red {
+  color: hsl(var(--ds-danger));
+  background: hsl(var(--ds-danger) / 0.12);
+  border: 1px solid hsl(var(--ds-danger) / 0.4);
+}
+
+.apx2car-bank2-car-metric {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
+  min-width: 0;
+}
+
+.apx2car-bank2-pct {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.apx2car-bank2-pct.tone-green {
+  color: hsl(var(--ds-success));
+}
+.apx2car-bank2-pct.tone-amber {
+  color: hsl(var(--ds-accent));
+}
+.apx2car-bank2-pct.tone-red {
+  color: hsl(var(--ds-danger));
+}
+
+.apx2car-bank2-car-serial {
+  font-size: 0.625rem;
+  color: hsl(var(--ds-text-muted));
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.apx2car-bank2-meter {
+  margin-top: 0.3125rem;
+}
+
+.apx2car-bank2-meter-track {
+  display: block;
+  height: 5px;
+  border-radius: 999px;
+  background: hsl(var(--ds-bg) / 0.9);
+  overflow: hidden;
+}
+
+.apx2car-bank2-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.apx2car-bank2-meter-fill.tone-green {
+  background: hsl(var(--ds-success));
+}
+.apx2car-bank2-meter-fill.tone-amber {
+  background: hsl(var(--ds-accent));
+}
+.apx2car-bank2-meter-fill.tone-red {
+  background: hsl(var(--ds-danger));
+}
+
+.apx2car-bank2-car-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  margin-top: 0.375rem;
+}
+
+.apx2car-bank2-chip {
+  font-size: 0.5625rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+  border: 1px solid hsl(var(--ds-border) / 0.6);
+  border-radius: 999px;
+  padding: 0.0625rem 0.375rem;
+  white-space: nowrap;
+}
+
+.apx2car-bank2-empty {
+  margin: 0.375rem 0 0;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: hsl(var(--ds-text-disabled));
+}
+
+.apx2car-bank2-function {
+  border: 1px solid hsl(var(--ds-border) / 0.45);
+  border-radius: 0.625rem;
+  padding: 0.625rem 0.75rem;
+}
+
+.apx2car-bank2-label {
+  display: block;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-disabled));
+  margin-bottom: 0.25rem;
+}
+
+.apx2car-bank2-function-text {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2car-bank2-influence {
+  margin: 0.375rem 0 0;
+  font-size: 0.6875rem;
+  color: hsl(var(--ds-text-muted));
+}
+
+/* --------------------------- coluna direita -------------------------- */
+
+.apx2car-bank2-right {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.apx2car-bank2-stock-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.apx2car-bank2-stock-title {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: hsl(var(--ds-accent));
+}
+
+.apx2car-bank2-stock-sub {
+  display: block;
+  font-size: 0.6875rem;
+  color: hsl(var(--ds-text-muted));
+  margin-top: 0.0625rem;
+}
+
+.apx2car-bank2-stock-tally {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+  flex-wrap: wrap;
+}
+
+.apx2car-bank2-tally {
+  font-size: 0.625rem;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 0.125rem 0.5rem;
+  white-space: nowrap;
+}
+
+.apx2car-bank2-tally.ok {
+  color: hsl(var(--ds-success));
+  background: hsl(var(--ds-success) / 0.12);
+  border: 1px solid hsl(var(--ds-success) / 0.35);
+}
+
+.apx2car-bank2-tally.warn {
+  color: hsl(var(--ds-accent));
+  background: hsl(var(--ds-accent) / 0.12);
+  border: 1px solid hsl(var(--ds-accent) / 0.35);
+}
+
+.apx2car-bank2-tally.off {
+  color: hsl(var(--ds-text-disabled));
+  background: hsl(var(--ds-bg) / 0.7);
+  border: 1px solid hsl(var(--ds-border) / 0.6);
+}
+
+.apx2car-bank2-group {
+  border: 1px solid hsl(var(--ds-border) / 0.45);
+  border-radius: 0.625rem;
+  overflow: hidden;
+}
+
+.apx2car-bank2-group-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  background: hsl(var(--ds-bg) / 0.55);
+  border-bottom: 1px solid hsl(var(--ds-border) / 0.35);
+}
+
+.apx2car-bank2-group-title {
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2car-bank2-group-count {
+  font-size: 0.625rem;
+  font-weight: 800;
+  color: hsl(var(--ds-text));
+  background: hsl(var(--ds-surface-raised) / 0.9);
+  border-radius: 999px;
+  padding: 0 0.4375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.apx2car-bank2-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.apx2car-bank2-row {
+  display: grid;
+  grid-template-columns: 150px 62px minmax(90px, 1fr) 96px auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  border-bottom: 1px solid hsl(var(--ds-border) / 0.22);
+}
+
+.apx2car-bank2-row:last-child {
+  border-bottom: none;
+}
+
+.apx2car-bank2-row.is-off {
+  opacity: 0.62;
+}
+
+.apx2car-bank2-row-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.apx2car-bank2-row-serial {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+  font-family: var(--ds-font-numeric);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apx2car-bank2-row-usage {
+  font-size: 0.5625rem;
+  color: hsl(var(--ds-text-disabled));
+  white-space: nowrap;
+}
+
+.apx2car-bank2-row-ver {
+  font-size: 0.625rem;
+  font-weight: 700;
+  color: hsl(var(--ds-text-muted));
+  text-align: center;
+  border: 1px solid hsl(var(--ds-border) / 0.6);
+  border-radius: 0.25rem;
+  padding: 0.0625rem 0;
+}
+
+.apx2car-bank2-row-int {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.apx2car-bank2-row-pct {
+  font-size: 0.6875rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+  width: 2.125rem;
+  text-align: right;
+}
+
+.apx2car-bank2-row-pct.tone-green {
+  color: hsl(var(--ds-success));
+}
+.apx2car-bank2-row-pct.tone-amber {
+  color: hsl(var(--ds-accent));
+}
+.apx2car-bank2-row-pct.tone-red {
+  color: hsl(var(--ds-danger));
+}
+
+.apx2car-bank2-row-track {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: hsl(var(--ds-bg) / 0.9);
+  overflow: hidden;
+}
+
+.apx2car-bank2-row-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.apx2car-bank2-row-fill.tone-green {
+  background: hsl(var(--ds-success));
+}
+.apx2car-bank2-row-fill.tone-amber {
+  background: hsl(var(--ds-accent));
+}
+.apx2car-bank2-row-fill.tone-red {
+  background: hsl(var(--ds-danger));
+}
+
+.apx2car-bank2-row-state {
+  font-size: 0.625rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.apx2car-bank2-row-state.tone-green {
+  color: hsl(var(--ds-success));
+}
+.apx2car-bank2-row-state.tone-amber {
+  color: hsl(var(--ds-accent));
+}
+.apx2car-bank2-row-state.tone-red {
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2car-bank2-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  justify-content: flex-end;
+}
+
+.apx2car-bank2-state {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid hsl(var(--ds-border) / 0.45);
+  border-radius: 0.625rem;
+  padding: 0.75rem;
+  font-size: 0.75rem;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2car-bank2-state.error {
+  border-color: hsl(var(--ds-danger) / 0.45);
+  color: hsl(var(--ds-danger-text));
+}
+
+.apx2car-bank2-state-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+}
+
+.apx2car-bank2-new {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  border: 1px solid hsl(var(--ds-special) / 0.35);
+  background: hsl(var(--ds-special) / 0.06);
+  border-radius: 0.625rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.apx2car-bank2-new-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.apx2car-bank2-new-title {
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-special));
+}
+
+.apx2car-bank2-new-sub {
+  font-size: 0.6875rem;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2car-bank2-readonly {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-style: italic;
+  color: hsl(var(--ds-text-disabled));
+}
+
+@media (max-width: 760px) {
+  .apx2car-bank2-row {
+    grid-template-columns: 1fr auto;
+    row-gap: 0.25rem;
+  }
+  .apx2car-bank2-cars {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* ---------------------------- modais de PU ---------------------------- */
 
 .apx2car-pu-modal,
