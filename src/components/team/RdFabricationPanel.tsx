@@ -52,7 +52,9 @@ import {
   type IndustrialOrderState,
 } from '@/components/team/industrial/industrialLabels'
 import {
+  INDUSTRIAL_LOAD_FAILED_MESSAGE,
   INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE,
+  INDUSTRIAL_SYNC_FAILED_MESSAGE,
   isIndustrialPersistenceEnabled,
 } from '@/services/industrialStates'
 import {
@@ -199,6 +201,19 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
   const [loading, setLoading] = useState(!gateDisabled)
   const [orders, setOrders] = useState<IndustrialOrderView[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
+  /**
+   * E4.3B.2c.4 — ERRO DE SINCRONIZAÇÃO, SEPARADO DO ERRO DE CARGA.
+   *
+   * Antes, QUALQUER falha em `load` caía no mesmo `catch` e exibia
+   * "O novo modelo de ordens industriais ainda não está ativo nesta temporada"
+   * — que é a mensagem do GATE, não de rede. Um jogador com os gates ABERTOS
+   * via uma mensagem sugerindo funcionalidade desativada quando o problema era
+   * conexão. Agora:
+   *   - `loadError` → falha que impede saber se existe fila (bloqueia tudo);
+   *   - `syncError` → falha ao APENAS atualizar uma fila já conhecida (mostra
+   *                   faixa de aviso e MANTÉM os dados na tela).
+   */
+  const [syncError, setSyncError] = useState<string | null>(null)
   const [careerState, setCareerState] = useState<CareerStateRecord | null>(null)
   const [teamId, setTeamId] = useState<string | null>(null)
   const [seasonYear, setSeasonYear] = useState<number | null>(null)
@@ -306,15 +321,28 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
           seasonYear: nextSeasonYear,
         })
         setOrders(rows.map((row) => industrialOrderToUi(row as unknown as Record<string, unknown>)))
+        setSyncError(null)
       } catch {
-        setOrders([])
-        setLoadError(INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE)
+        // E4.3B.2c.4 — DISTINGUIR CARGA DE RE-SINCRONIZAÇÃO.
+        // Com uma fila já em tela, a falha é de SINCRONIZAÇÃO: mantemos os
+        // dados e avisamos. Sem nada em tela, a falha impede trabalhar e aí
+        // `loadError` bloqueia. A mensagem do GATE só aparece com o gate
+        // desligado — antes ela era exibida para QUALQUER falha, inclusive
+        // de rede, sugerindo funcionalidade desativada ao jogador.
+        if (orders.length > 0) {
+          setSyncError(INDUSTRIAL_SYNC_FAILED_MESSAGE)
+        } else {
+          setOrders([])
+          setLoadError(
+            gateDisabled ? INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE : INDUSTRIAL_LOAD_FAILED_MESSAGE,
+          )
+        }
       } finally {
         setLoading(false)
       }
       void preserveFilters
     },
-    [careerId, gateDisabled],
+    [careerId, gateDisabled, orders.length],
   )
 
   const loadRef = useRef(load)
@@ -324,6 +352,34 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
   useEffect(() => {
     void loadRef.current(false)
   }, [careerId])
+
+  // E4.3B.2c.4 — SINCRONIZAÇÃO ENTRE ABAS.
+  //
+  // O guard da 2c.2 já bloqueia corretamente porque deriva do estado PERSISTIDO,
+  // mas a TELA não se atualizava sozinha: uma aba podia mostrar "disponível"
+  // enquanto outra já tinha consumido o limite, até alguém recarregar. Aqui a
+  // fila é reconsultada quando a aba volta a ficar visível. O bloqueio em si
+  // nunca depende disso — é o servidor que decide — apenas a exibição.
+  useEffect(() => {
+    if (gateDisabled) return
+    if (typeof document === 'undefined') return
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void loadRef.current(true)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+
+    // Foco na janela cobre o caso de alternar entre duas janelas do navegador
+    // (visibilitychange não dispara entre janelas lado a lado).
+    window.addEventListener('focus', onVisibilityChange)
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('focus', onVisibilityChange)
+    }
+  }, [gateDisabled])
 
   // Disponibilidade financeira SOMENTE quando comprovada pelo careerState real.
   const effectiveCash = useMemo(() => {
@@ -802,6 +858,12 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
               </select>
             </label>
           </div>
+
+          {syncError && (
+            <p className="apx2rd-fab__sync-warning" role="alert">
+              {syncError}
+            </p>
+          )}
 
           {loading && orders.length === 0 ? (
             <p className="apx2rd-fab__empty" role="status">

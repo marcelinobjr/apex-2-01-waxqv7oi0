@@ -241,6 +241,24 @@ export const INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE =
   'O novo modelo de ordens industriais ainda não está ativo nesta temporada.'
 
 /**
+ * E4.3B.2c.4 — falha de CARGA (nada em tela) quando o gate está ABERTO.
+ *
+ * A mensagem do gate só é verdadeira com o gate desligado. Quando ele está
+ * aberto e a consulta falha, o problema é de rede/servidor — dizer "modelo
+ * ainda não está ativo" ao jogador era informação errada.
+ */
+export const INDUSTRIAL_LOAD_FAILED_MESSAGE =
+  'Não foi possível carregar a fila industrial do servidor. Verifique a conexão e tente novamente.'
+
+/**
+ * E4.3B.2c.4 — falha de SINCRONIZAÇÃO: já existe fila em tela e a
+ * reconsulta falhou. Os dados são MANTIDOS e o jogador é avisado de que a
+ * visualização pode estar desatualizada — nunca se apaga a tela.
+ */
+export const INDUSTRIAL_SYNC_FAILED_MESSAGE =
+  'Não foi possível sincronizar com o servidor. Os dados exibidos podem estar desatualizados — a última leitura confirmada permanece na tela.'
+
+/**
  * Estado local do gate: enquanto o backend não autorizar (rota de ativação),
  * a persistência industrial permanece DESATIVADA — inclusive se esta função
  * for chamada sem consulta prévia ao backend.
