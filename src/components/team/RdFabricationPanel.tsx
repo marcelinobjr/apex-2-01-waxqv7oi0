@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Loader2, Lock, RefreshCw } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
@@ -10,12 +11,15 @@ import {
   technicalImageUrl,
 } from '@/components/team/rdProjectsViews'
 import { INDUSTRIAL_COMPONENT_TYPES, computeIndustrialCapacity } from '@/services/industrialPolicy'
+import { resolveTeamFacilityLevel } from '@/services/facilityLevelService'
+import { careerService, type CareerRecord, type CareerStateRecord } from '@/services/career'
 import { INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE } from '@/services/industrialStates'
 import {
   IndustrialPersistenceError,
   fetchIndustrialActivation,
   listIndustrialCycleReceipts,
   listIndustrialOrders,
+  translateIndustrialPersistenceError,
   type IndustrialActivationState,
   type IndustrialOrderRecord,
 } from '@/services/industrialPersistence'
@@ -34,14 +38,16 @@ import {
  * documento visual aprovado). Sem ações operacionais, sem filtros e sem painel
  * de nova fabricação (E4.1B). Nenhum dado fictício: o que não existe no
  * serviço aparece como indisponível (—).
+ *
+ * A página irmã (TeamProjectsPage) entrega apenas `careerId` — o escopo
+ * (teamId/seasonYear) é derivado AQUI da própria carreira, pela via canônica
+ * (careerService.getCareerById + getCareerState), nunca inventado.
  */
 
 type PanelPhase = 'loading' | 'error' | 'ready'
 
 interface RdFabricationPanelProps {
   careerId: string
-  teamId?: string
-  seasonYear?: number
 }
 
 const TONE_BADGE_CLASSES: Record<string, string> = {
@@ -108,7 +114,7 @@ function OrderRow({ order, position }: { order: IndustrialOrderRecord; position:
             width={112}
             height={80}
             loading="lazy"
-            className="h-20 w-32 rounded object-cover object-center"
+            className="h-20 w-32 rounded object-contain object-center"
           />
         ) : (
           <div
@@ -159,12 +165,16 @@ function OrderRow({ order, position }: { order: IndustrialOrderRecord; position:
   )
 }
 
-export function RdFabricationPanel({ careerId, teamId, seasonYear }: RdFabricationPanelProps) {
+export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
   const [phase, setPhase] = useState<PanelPhase>('loading')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [activation, setActivation] = useState<IndustrialActivationState | null>(null)
   const [orders, setOrders] = useState<IndustrialOrderRecord[] | null>(null)
   const [historicalCapacity, setHistoricalCapacity] = useState<number | null>(null)
+  const [careerScope, setCareerScope] = useState<{
+    career: CareerRecord | null
+    careerState: CareerStateRecord | null
+  } | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
   const load = useCallback(async () => {
@@ -173,7 +183,33 @@ export function RdFabricationPanel({ careerId, teamId, seasonYear }: RdFabricati
     try {
       const act = await fetchIndustrialActivation()
       setActivation(act)
-      if (!teamId || typeof seasonYear !== 'number') {
+
+      if (!act.enabled) {
+        // Gate desativado: a tela permanece visível para avaliação visual, mas
+        // nenhuma consulta é feita — indicadores e fila ficam indisponíveis (—).
+        setOrders(null)
+        setHistoricalCapacity(null)
+        setCareerScope(null)
+        setPhase('ready')
+        return
+      }
+
+      // Escopo canônico da carreira (dono validado pelo serviço).
+      let career: CareerRecord | null = null
+      let careerState: CareerStateRecord | null = null
+      try {
+        career = await careerService.getCareerById(careerId)
+        careerState = await careerService.getCareerState(careerId)
+      } catch {
+        career = null
+        careerState = null
+      }
+      setCareerScope({ career, careerState })
+
+      const teamId = career?.managed_team_id
+      const seasonYear = career?.current_year
+
+      if (!career || !teamId || typeof seasonYear !== 'number') {
         // Escopo incompleto: indicadores de fila ficam indisponíveis (—).
         setOrders(null)
         setHistoricalCapacity(null)
@@ -195,26 +231,44 @@ export function RdFabricationPanel({ careerId, teamId, seasonYear }: RdFabricati
       setErrorMessage(
         err instanceof IndustrialPersistenceError
           ? err.message
-          : 'Falha ao acessar as ordens industriais. Tente novamente.',
+          : translateIndustrialPersistenceError(err),
       )
       setPhase('error')
     }
-  }, [careerId, teamId, seasonYear])
+  }, [careerId])
 
   useEffect(() => {
-    let alive = true
-    void load().then(() => {
-      if (!alive) return
-    })
-    return () => {
-      alive = false
-    }
+    void load()
   }, [load, reloadKey])
 
-  const projectedCapacity = useMemo(
-    () => (teamId ? computeIndustrialCapacity({ teamId }) : null),
-    [teamId],
-  )
+  const teamId = careerScope?.career?.managed_team_id ?? null
+  const projectedCapacity = useMemo(() => {
+    if (!teamId) return null
+    return computeIndustrialCapacity({
+      teamId,
+      careerState: careerScope?.careerState ?? null,
+      career: careerScope?.career ? { managed_team_id: careerScope.career.managed_team_id } : null,
+    })
+  }, [teamId, careerScope])
+
+  const capacityHint = useMemo(() => {
+    if (!teamId) return 'Prevista: 2 + fábrica + estrutura · Equipe não identificada'
+    const factory = resolveTeamFacilityLevel(
+      teamId,
+      'factory',
+      careerScope?.careerState ?? null,
+      careerScope?.career ?? null,
+    )
+    const industrial = resolveTeamFacilityLevel(
+      teamId,
+      'industrialStructure',
+      careerScope?.careerState ?? null,
+      careerScope?.career ?? null,
+    )
+    const historical =
+      historicalCapacity !== null ? ` · Histórica (último ciclo): ${historicalCapacity}` : ''
+    return `Fábrica ${factory} + Estrutura Industrial ${industrial} + 2${historical}`
+  }, [teamId, careerScope, historicalCapacity])
 
   const queueOrders = useMemo(() => (orders ?? []).filter((o) => isQueueState(o.state)), [orders])
   const pendingPoints = useMemo(() => {
@@ -274,7 +328,7 @@ export function RdFabricationPanel({ careerId, teamId, seasonYear }: RdFabricati
 
       {gateDisabled && (
         <div
-          className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3"
+          className="rounded-md border border-amber-500/40 bg-amber-500/10 p-4"
           role="status"
           aria-live="polite"
         >
@@ -292,12 +346,8 @@ export function RdFabricationPanel({ careerId, teamId, seasonYear }: RdFabricati
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <IndicatorCard
             label="Capacidade por GP"
-            value={projectedCapacity !== null ? String(projectedCapacity) : '—'}
-            hint={
-              historicalCapacity !== null
-                ? `Prevista: 2 + fábrica + estrutura · Histórica (último ciclo): ${historicalCapacity}`
-                : 'Prevista: 2 + fábrica + estrutura · Sem ciclo histórico registrado'
-            }
+            value={gateDisabled || projectedCapacity === null ? '—' : String(projectedCapacity)}
+            hint={gateDisabled ? 'Indisponível com o sistema desativado' : capacityHint}
             valueClass="text-cyan-300"
           />
           <IndicatorCard
@@ -341,7 +391,11 @@ export function RdFabricationPanel({ careerId, teamId, seasonYear }: RdFabricati
           )}
         </div>
 
-        {orders === null ? (
+        {gateDisabled ? (
+          <p className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
+            Fila indisponível — o sistema industrial está desativado para esta instalação.
+          </p>
+        ) : orders === null ? (
           <p className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
             Dados industriais indisponíveis para esta carreira — equipe ou temporada não
             identificadas.
