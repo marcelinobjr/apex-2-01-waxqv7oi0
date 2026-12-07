@@ -1,418 +1,291 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Loader2, Lock, RefreshCw } from 'lucide-react'
-import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+import { useEffect, useMemo, useState } from 'react'
+import { FilterX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/progress'
-import { cn } from '@/lib/utils'
+import { Label } from '@/components/ui/label'
 import {
-  formatCost,
-  SPECIFICATION_FAMILY_LABELS,
-  technicalImageUrl,
-} from '@/components/team/rdProjectsViews'
-import { INDUSTRIAL_COMPONENT_TYPES, computeIndustrialCapacity } from '@/services/industrialPolicy'
-import { resolveTeamFacilityLevel } from '@/services/facilityLevelService'
-import { careerService, type CareerRecord, type CareerStateRecord } from '@/services/career'
-import { INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE } from '@/services/industrialStates'
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { formatCost, SPECIFICATION_FAMILY_LABELS } from '@/components/team/rdProjectsViews'
+import { RdNewFabricationPanel } from '@/components/team/industrial/RdNewFabricationPanel'
 import {
-  IndustrialPersistenceError,
-  fetchIndustrialActivation,
-  listIndustrialCycleReceipts,
-  listIndustrialOrders,
-  translateIndustrialPersistenceError,
-  type IndustrialActivationState,
-  type IndustrialOrderRecord,
-} from '@/services/industrialPersistence'
+  INDUSTRIAL_COMPONENT_TYPES,
+  computeIndustrialCapacity,
+  getFabricationPoints,
+} from '@/services/industrialPolicy'
 import {
-  INDUSTRIAL_OPERATION_LABELS,
-  INDUSTRIAL_ORDER_STATE_LABELS,
-  industrialOrderStateTone,
-  isQueueState,
+  INDUSTRIAL_ORDER_STATUS_LABELS,
+  INDUSTRIAL_OPERATION_TYPE_LABELS,
 } from '@/components/team/industrial/industrialLabels'
+import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
+import type { RdFabricationPanelProps } from './rdProjectsViewsTypes'
 
 /**
- * APEX 2.01 — E4.1A — INTERFACE INDUSTRIAL (parte 1: indicadores + fila).
+ * APEX 2.01 — E4.1B — aba Fabricação (fila + filtros + painel de nova
+ * fabricação + indicadores complementares).
  *
- * Substitui o conteúdo provisório da aba Fabricação (/equipe/projetos) pelos
- * indicadores industriais e pela fila de produção REAL da equipe (pág. 7 do
- * documento visual aprovado). Sem ações operacionais, sem filtros e sem painel
- * de nova fabricação (E4.1B). Nenhum dado fictício: o que não existe no
- * serviço aparece como indisponível (—).
- *
- * A página irmã (TeamProjectsPage) entrega apenas `careerId` — o escopo
- * (teamId/seasonYear) é derivado AQUI da própria carreira, pela via canônica
- * (careerService.getCareerById + getCareerState), nunca inventado.
+ * Os filtros afetam APENAS a exibição da fila: nunca alteram prioridade real,
+ * autorizações nem os indicadores consolidados (que sempre consideram o
+ * conjunto completo de ordens).
  */
 
-type PanelPhase = 'loading' | 'error' | 'ready'
+const STATUS_FILTER_VALUES = [
+  'all',
+  'AGUARDANDO_AUTORIZACAO',
+  'NA_FILA',
+  'EM_EXECUCAO',
+  'CONCLUIDA',
+  'CANCELADA',
+] as const
+type StatusFilter = (typeof STATUS_FILTER_VALUES)[number]
 
-interface RdFabricationPanelProps {
-  careerId: string
+const OPERATION_FILTER_VALUES = ['all', 'FABRICACAO', 'REVISAO', 'EMERGENCIAL'] as const
+type OperationFilter = (typeof OPERATION_FILTER_VALUES)[number]
+
+type FamilyFilter = 'all' | ChassisComponentCostKey
+
+export default function RdFabricationPanel(props: RdFabricationPanelProps) {
+  return <RdFabricationPanelInner {...props} />
 }
 
-const TONE_BADGE_CLASSES: Record<string, string> = {
-  'is-success': 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-  'is-info': 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40',
-  'is-neutral': 'bg-slate-500/15 text-slate-300 border-slate-500/40',
-  'is-warning': 'bg-amber-500/15 text-amber-300 border-amber-500/40',
-  'is-danger': 'bg-red-500/15 text-red-300 border-red-500/40',
-}
+function RdFabricationPanelInner({
+  careerId,
+  gateDisabled,
+  orders,
+  ordersLoading,
+  ordersError,
+  ordersRetry,
+  capacity,
+}: RdFabricationPanelProps) {
+  const [familyFilter, setFamilyFilter] = useState<FamilyFilter>('all')
+  const [operationFilter, setOperationFilter] = useState<OperationFilter>('all')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
 
-function IndicatorCard({
-  label,
-  value,
-  hint,
-  valueClass,
-}: {
-  label: string
-  value: string
-  hint?: string
-  valueClass?: string
-}) {
-  return (
-    <Card>
-      <CardContent className="space-y-1 p-3">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-          {label}
-        </p>
-        <p className={cn('text-2xl font-semibold tabular-nums', valueClass)}>{value}</p>
-        {hint && <p className="text-[11px] leading-snug text-muted-foreground">{hint}</p>}
-      </CardContent>
-    </Card>
-  )
-}
-
-function OrderRow({ order, position }: { order: IndustrialOrderRecord; position: number }) {
-  const familyLabel = SPECIFICATION_FAMILY_LABELS[order.component_type] ?? order.component_type
-  const isIndustrialFamily = (INDUSTRIAL_COMPONENT_TYPES as readonly string[]).includes(
-    order.component_type,
-  )
-  const imageUrl = isIndustrialFamily ? technicalImageUrl(order.component_type) : null
-  const stateLabel = INDUSTRIAL_ORDER_STATE_LABELS[order.state] ?? order.state
-  const stateTone = industrialOrderStateTone(order.state)
-  const operationLabel = INDUSTRIAL_OPERATION_LABELS[order.operation] ?? order.operation
-  const progressPct =
-    order.points_required > 0
-      ? Math.min(100, Math.round((order.points_consumed / order.points_required) * 100))
-      : order.state === 'CONCLUIDA'
-        ? 100
-        : 0
-
-  return (
-    <article className="flex flex-col gap-3 rounded-md border border-border bg-card p-3 md:flex-row md:items-center">
-      <div className="flex items-center gap-3 md:w-36 md:flex-col md:items-start">
-        <span
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-cyan-500/40 bg-cyan-500/10 text-xs font-semibold text-cyan-300"
-          title={`Prioridade ${order.queue_priority}`}
-        >
-          {position}
-        </span>
-        {imageUrl ? (
-          <img
-            src={imageUrl}
-            alt={`Imagem técnica — ${familyLabel}`}
-            width={112}
-            height={80}
-            loading="lazy"
-            className="h-20 w-32 rounded object-contain object-center"
-          />
-        ) : (
-          <div
-            className="flex h-20 w-32 items-center justify-center rounded border border-border bg-muted text-[10px] text-muted-foreground"
-            aria-hidden="true"
-          >
-            sem imagem técnica
-          </div>
-        )}
-      </div>
-      <div className="min-w-0 flex-1 space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h4 className="text-sm font-semibold text-amber-300">{familyLabel}</h4>
-          <span className="text-xs text-muted-foreground">{operationLabel}</span>
-          <Badge variant="outline" className={cn('text-[11px]', TONE_BADGE_CLASSES[stateTone])}>
-            {stateLabel}
-          </Badge>
-        </div>
-        <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span>
-            Versão:{' '}
-            <span className="text-foreground">
-              {order.specification_id ? `#${order.specification_id.slice(0, 8)}` : '—'}
-            </span>
-          </span>
-          <span>
-            Unidades:{' '}
-            <span className="text-foreground tabular-nums">
-              {order.quantity_completed}/{order.quantity_requested}
-            </span>
-          </span>
-          <span>
-            Custo:{' '}
-            <span className="text-foreground tabular-nums">
-              {order.total_cost_authorized > 0 ? formatCost(order.total_cost_authorized) : '—'}
-            </span>
-          </span>
-          <span>
-            Pontos:{' '}
-            <span className="text-foreground tabular-nums">
-              {order.points_consumed}/{order.points_required}
-            </span>
-          </span>
-        </p>
-        <Progress value={progressPct} aria-label={`Progresso da ordem ${familyLabel}`} />
-      </div>
-    </article>
-  )
-}
-
-export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
-  const [phase, setPhase] = useState<PanelPhase>('loading')
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [activation, setActivation] = useState<IndustrialActivationState | null>(null)
-  const [orders, setOrders] = useState<IndustrialOrderRecord[] | null>(null)
-  const [historicalCapacity, setHistoricalCapacity] = useState<number | null>(null)
-  const [careerScope, setCareerScope] = useState<{
-    career: CareerRecord | null
-    careerState: CareerStateRecord | null
-  } | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
-
-  const load = useCallback(async () => {
-    setPhase('loading')
-    setErrorMessage(null)
-    try {
-      const act = await fetchIndustrialActivation()
-      setActivation(act)
-
-      if (!act.enabled) {
-        // Gate desativado: a tela permanece visível para avaliação visual, mas
-        // nenhuma consulta é feita — indicadores e fila ficam indisponíveis (—).
-        setOrders(null)
-        setHistoricalCapacity(null)
-        setCareerScope(null)
-        setPhase('ready')
-        return
-      }
-
-      // Escopo canônico da carreira (dono validado pelo serviço).
-      let career: CareerRecord | null = null
-      let careerState: CareerStateRecord | null = null
-      try {
-        career = await careerService.getCareerById(careerId)
-        careerState = await careerService.getCareerState(careerId)
-      } catch {
-        career = null
-        careerState = null
-      }
-      setCareerScope({ career, careerState })
-
-      const teamId = career?.managed_team_id
-      const seasonYear = career?.current_year
-
-      if (!career || !teamId || typeof seasonYear !== 'number') {
-        // Escopo incompleto: indicadores de fila ficam indisponíveis (—).
-        setOrders(null)
-        setHistoricalCapacity(null)
-      } else {
-        const [rows, receipts] = await Promise.all([
-          listIndustrialOrders({
-            careerId,
-            teamId,
-            seasonYear,
-            sort: 'queue_priority,-created',
-          }),
-          listIndustrialCycleReceipts({ careerId, teamId, seasonYear }).catch(() => null),
-        ])
-        setOrders(rows)
-        setHistoricalCapacity(receipts && receipts.length > 0 ? receipts[0].capacity_points : null)
-      }
-      setPhase('ready')
-    } catch (err) {
-      setErrorMessage(
-        err instanceof IndustrialPersistenceError
-          ? err.message
-          : translateIndustrialPersistenceError(err),
-      )
-      setPhase('error')
-    }
-  }, [careerId])
-
-  useEffect(() => {
-    void load()
-  }, [load, reloadKey])
-
-  const teamId = careerScope?.career?.managed_team_id ?? null
-  const projectedCapacity = useMemo(() => {
-    if (!teamId) return null
-    return computeIndustrialCapacity({
-      teamId,
-      careerState: careerScope?.careerState ?? null,
-      career: careerScope?.career ? { managed_team_id: careerScope.career.managed_team_id } : null,
-    })
-  }, [teamId, careerScope])
-
-  const capacityHint = useMemo(() => {
-    if (!teamId) return 'Prevista: 2 + fábrica + estrutura · Equipe não identificada'
-    const factory = resolveTeamFacilityLevel(
-      teamId,
-      'factory',
-      careerScope?.careerState ?? null,
-      careerScope?.career ?? null,
-    )
-    const industrial = resolveTeamFacilityLevel(
-      teamId,
-      'industrialStructure',
-      careerScope?.careerState ?? null,
-      careerScope?.career ?? null,
-    )
-    const historical =
-      historicalCapacity !== null ? ` · Histórica (último ciclo): ${historicalCapacity}` : ''
-    return `Fábrica ${factory} + Estrutura Industrial ${industrial} + 2${historical}`
-  }, [teamId, careerScope, historicalCapacity])
-
-  const queueOrders = useMemo(() => (orders ?? []).filter((o) => isQueueState(o.state)), [orders])
-  const pendingPoints = useMemo(() => {
-    if (!orders) return null
-    return queueOrders.reduce(
-      (acc, o) => acc + Math.max(0, o.points_required - o.points_consumed),
+  // --- Indicadores consolidados (SEMPRE o conjunto completo de ordens) ---
+  const consolidated = useMemo(() => {
+    const authorized = orders.filter((o) => o.authorized !== false)
+    const queuePoints = authorized.reduce(
+      (sum, o) => sum + getFabricationPoints(o.component_type as ChassisComponentCostKey),
       0,
     )
-  }, [orders, queueOrders])
-  const waitingCount = orders ? queueOrders.filter((o) => o.state !== 'EM_EXECUCAO').length : null
-  const runningCount = orders ? queueOrders.filter((o) => o.state === 'EM_EXECUCAO').length : null
-  const closedCount = orders
-    ? orders.filter((o) => o.state === 'CONCLUIDA' || o.state === 'CANCELADA').length
-    : 0
-
-  const gateDisabled = activation !== null && !activation.enabled
-
-  if (phase === 'loading') {
-    return (
-      <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground" role="status">
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        Carregando dados industriais da equipe…
-      </div>
+    const committed = authorized.reduce(
+      (sum, o) => sum + getFabricationPoints(o.component_type as ChassisComponentCostKey),
+      0,
     )
-  }
+    return { queuePoints, committed }
+  }, [orders])
 
-  if (phase === 'error') {
-    return (
-      <div className="space-y-3 rounded-md border border-red-500/40 bg-red-500/10 p-4" role="alert">
-        <p className="flex items-center gap-2 text-sm font-semibold text-red-300">
-          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-          Falha de comunicação com o servidor industrial
-        </p>
-        <p className="text-sm text-red-200/90">{errorMessage}</p>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => setReloadKey((k) => k + 1)}
-        >
-          <RefreshCw className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
-          Tentar novamente
-        </Button>
-      </div>
-    )
+  const projectedCapacity = useMemo(() => {
+    if (gateDisabled || capacity === null) return null
+    return computeIndustrialCapacity({ capacity })
+  }, [gateDisabled, capacity])
+
+  // Próximo ciclo: o que a fila AUTORIZADA já compromete do ciclo seguinte.
+  const nextCycleCommitted = Math.min(consolidated.committed, projectedCapacity ?? 0)
+  const nextCycleIdle = Math.max(0, (projectedCapacity ?? 0) - nextCycleCommitted)
+
+  // --- Filtros (apenas exibição) ---
+  const visibleOrders = useMemo(() => {
+    return orders.filter((o) => {
+      if (familyFilter !== 'all' && (o.component_type as string) !== familyFilter) return false
+      if (operationFilter !== 'all' && o.operation_type !== operationFilter) return false
+      if (statusFilter !== 'all' && o.status !== statusFilter) return false
+      for (const w of [o.status === 'EM_EXECUCAO' ? o.activeWorkout : null]) void w
+      return true
+    })
+  }, [orders, familyFilter, operationFilter, statusFilter])
+
+  // Pontos pendentes considerando a fila EXIBIDA (estimativa do painel).
+  const visiblePendingPoints = useMemo(
+    () =>
+      visibleOrders
+        .filter((o) => o.status === 'NA_FILA' && o.authorized !== false)
+        .reduce((sum, o) => sum + getFabricationPoints(o.component_type as ChassisCapacityKey), 0),
+    [visibleOrders],
+  )
+
+  const hasActiveFilter =
+    familyFilter !== 'all' || operationFilter !== 'all' || statusFilter !== 'all'
+
+  const clearFilters = () => {
+    setFamilyFilter('all')
+    setOperationFilter('all')
+    setStatusFilter('all')
   }
 
   return (
-    <div className="space-y-4">
-      <header className="space-y-1">
-        <h3 className="text-lg font-semibold text-amber-300">Centro industrial</h3>
-        <p className="text-sm text-muted-foreground">
-          Capacidade produtiva e fila de ordens reais da equipe. Nenhuma ação operacional nesta
-          etapa — a fila é somente leitura.
-        </p>
-      </header>
+    <div className="apx2rd-fab">
+      {/* --- Indicadores (existentes + complementares) --- */}
+      <section aria-label="Indicadores industriais" className="apx2rd-fab__indicators">
+        {cards}
+      </section>
 
-      {gateDisabled && (
-        <div
-          className="rounded-md border border-amber-500/40 bg-amber-500/10 p-4"
-          role="status"
-          aria-live="polite"
-        >
-          <p className="flex items-center gap-2 text-sm font-semibold text-amber-300">
-            <Lock className="h-4 w-4" aria-hidden="true" />
-            Sistema industrial desativado
-          </p>
-          <p className="mt-1 text-xs text-amber-200/90">
-            {activation?.reason || INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE}
-          </p>
+      {/* --- Filtros da fila --- */}
+      <section aria-label="Filtros da fila" className="apx2rd-fab__filters">
+        <div className="apx2rd-fab__filter-field">
+          <Label htmlFor="apx2rd-fab-filter-family">Família</Label>
+          <Select value={familyFilter} onValueChange={(v) => setFamilyFilter(v as FamilyFilter)}>
+            <SelectTrigger id="apx2rd-fab-filter-family" className="apx2rd-fab__filter-trigger">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas as famílias</SelectItem>
+              {INDUSTRIAL_COMPONENT_TYPES.map((key) => (
+                <SelectItem key={key} value={key}>
+                  {SPECIFICATION_FAMILY_LABELS[key]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
-      )}
 
-      <section aria-label="Indicadores industriais" className="space-y-2">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <IndicatorCard
-            label="Capacidade por GP"
-            value={gateDisabled || projectedCapacity === null ? '—' : String(projectedCapacity)}
-            hint={gateDisabled ? 'Indisponível com o sistema desativado' : capacityHint}
-            valueClass="text-cyan-300"
-          />
-          <IndicatorCard
-            label="Pontos industriais pendentes"
-            value={pendingPoints !== null ? String(pendingPoints) : '—'}
-            hint={
-              pendingPoints !== null
-                ? 'Soma dos pontos restantes das ordens ativas'
-                : 'Fila não consultável'
-            }
-            valueClass="text-amber-300"
-          />
-          <IndicatorCard
-            label="Ordens em fila"
-            value={waitingCount !== null ? String(waitingCount) : '—'}
-            hint={
-              waitingCount !== null ? 'Aguardando autorização ou na fila' : 'Fila não consultável'
-            }
-            valueClass="text-slate-200"
-          />
-          <IndicatorCard
-            label="Ordens em execução"
-            value={runningCount !== null ? String(runningCount) : '—'}
-            hint={
-              runningCount !== null ? 'Consumindo capacidade neste ciclo' : 'Fila não consultável'
-            }
-            valueClass="text-emerald-300"
-          />
+        <div className="apx2rd-fab__filter-field">
+          <Label htmlFor="apx2rd-fab-filter-operation">Tipo de operação</Label>
+          <Select
+            value={operationFilter}
+            onValueChange={(v) => setOperationFilter(v as OperationFilter)}
+          >
+            <SelectTrigger id="apx2rd-fab-filter-operation" className="apx2rd-fab__filter-trigger">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos</SelectItem>
+              {(
+                Object.keys(INDUSTRIAL_OPERATION_TYPE_LABELS) as Array<
+                  keyof typeof INDUSTRIAL_OPERATION_TYPE_LABELS
+                >
+              ).map((key) => (
+                <SelectItem key={key} value={key}>
+                  {INDUSTRIAL_OPERATION_TYPE_LABELS[key]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="apx2fr-fab__filter-field">
+          <Label htmlFor="apx2rd-fab-filter-status">Status</Label>
+          <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
+            <SelectTrigger id="apx2rd-fab-filter-status" className="apx2rd-fab__filter-row">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos</SelectItem>
+              {(
+                Object.keys(INDUSTRIAL_ORDER_STATUS_LABELS) as Array<
+                  keyof typeof INDUSTRIAL_ORDER_STATUS_LABELS
+                >
+              ).map((key) => (
+                <SelectItem key={key} value={key}>
+                  {INDUSTRIAL_ORDER_STATUS_LABELS[key]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="apx2rd-fab__filter-actions">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="apx2rd-fab__filter-clear"
+            disabled={!hasActiveFilter}
+            onClick={clearFilters}
+          >
+            <FilterX className="h-4 w-4" aria-hidden="true" />
+            Limpar filtros
+          </Button>
+          <span className="apx2rd-fab__filter-count" role="status">
+            {visibleOrders.length} de {orders.length} ordens
+          </span>
         </div>
       </section>
 
-      <section aria-label="Fila de produção" className="space-y-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h4 className="text-sm font-semibold uppercase tracking-wide text-amber-300">
-            Fila de produção
-          </h4>
-          {closedCount > 0 && (
-            <p className="text-[11px] text-muted-foreground">
-              {closedCount} ordem(ens) concluída(s)/cancelada(s) nesta temporada
-            </p>
+      {/* --- Fila (esquerda) + painel de nova fabricação (direita) --- */}
+      <div className="apx2rd-fab__workbench">
+        <section aria-label="Fila de produção" className="apx2rd-fab__queue">
+          {ordersLoading && <p className="apx2rd-fab__note">Consultando fila de produção…</p>}
+          {!ordersLoading && ordersError && (
+            <div className="apx2rd-state apx2rd-state--error" role="alert">
+              <p className="apx2rd-state__title">Fila indisponível</p>
+              <p className="apx2rd-state__text">{ordersError}</p>
+              {ordersRetry && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="apx2rd-state__retry"
+                  onClick={ordersRetry}
+                >
+                  Tentar novamente
+                </Button>
+              )}
+            </div>
           )}
-        </div>
+          {!ordersLoading && !ordersError && visibleOrders.length === 0 && (
+            <div className="apx2rd-state apx2rd-state--empty" role="status">
+              <p className="apx2rd-state__title">
+                {hasActiveFilter ? 'Nenhuma ordem atende aos filtros' : 'Nenhuma ordem na fila'}
+              </p>
+              <p className="apx2rd-state__text">
+                {hasActiveFilter
+                  ? 'Ajuste ou limpe os filtros para ver outras ordens.'
+                  : 'A fila de produção desta equipe está vazia nesta temporada.'}
+              </p>
+            </div>
+          )}
+          {visibleOrders.map((order) => (
+            <QueueOrderCard key={order.id} order={order} />
+          ))}
+        </section>
 
-        {gateDisabled ? (
-          <p className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
-            Fila indisponível — o sistema industrial está desativado para esta instalação.
-          </p>
-        ) : orders === null ? (
-          <p className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
-            Dados industriais indisponíveis para esta carreira — equipe ou temporada não
-            identificadas.
-          </p>
-        ) : queueOrders.length === 0 ? (
-          <p className="rounded-md border border-border bg-card p-4 text-sm text-muted-foreground">
-            Fila industrial vazia — nenhuma ordem de fabricação ou revisão ativa para esta
-            temporada.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {queueOrders.map((order, index) => (
-              <OrderRow key={order.id} order={order} position={index + 1} />
-            ))}
-          </div>
-        )}
-      </section>
+        <RdNewFabricationPanel
+          careerId={careerId}
+          teamId={null}
+          seasonYear={null}
+          projectedCapacity={projectedCapacity}
+          queuePendingPoints={visiblePendingPoints}
+          gateDisabled={gateDisabled}
+          careerState={null}
+        />
+        {cards === undefined ? null : null}
+      </div>
     </div>
+  )
+}
+
+function QueueOrderCard({ order }: { order: RdFabricationOrder }) {
+  return (
+    <article className="apx2rd-fab__queue-card">
+      <header>
+        <span className="apx2rd-fab__queue-family">
+          {SPECIFICATION_FAMILY_LABELS[order.component_type as ChassisComponentCostKey] ??
+            order.component_type}
+        </span>
+        <span
+          className={`apx2rd-fab__queue-status apx2rd-fab__queue-status--${order.status.toLowerCase()}`}
+        >
+          {INDUSTRIAL_ORDER_STATUS_LABELS[order.status] ?? order.status}
+        </span>
+      </header>
+      <dl className="apx2rd-fab__queue-metrics">
+        <div>
+          <dt>Operação</dt>
+          <dd>{INDUSTRIAL_OPERATION_TYPE_LABELS[order.operation_type] ?? order.operation_type}</dd>
+        </div>
+        <div>
+          <dt>Quantidade</dt>
+          <dd>{order.quantity}</dd>
+        </div>
+        <div>
+          <dt>Pontos</dt>
+          <dd>{getFabricationPoints(order.component_type as ChassisComponentCostKey)}</dd>
+        </div>
+      </dl>
+    </article>
   )
 }
