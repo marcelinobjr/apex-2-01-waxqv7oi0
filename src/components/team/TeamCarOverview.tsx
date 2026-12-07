@@ -2,8 +2,16 @@
  * Carro & Engenharia (TeamCarPage). Somente leitura: nada aqui altera
  * inventário, custos, cota de PU ou parque fechado. */
 import { Boxes, ChevronRight } from 'lucide-react'
+import { useMemo } from 'react'
 import type { CarComponentRecord, ComponentType } from '@/services/teamManagement'
 import type { teams } from '@/data/game'
+
+/* APEX201-UX-04E — arte técnica do motor.
+ * Mesmo repositório e mesma pasta das demais imagens canônicas (estruturas/),
+ * usada pelo ChassisComponentCard. Caminho único, sem placeholder de IA
+ * (APEX-ASSET-CANON-01): se o arquivo faltar, o onError esconde a imagem. */
+const ENGINE_IMAGE_URL =
+  'https://raw.githubusercontent.com/marcelinobjr/apex-2-01-waxqv7oi0/main/estruturas/Motor.jpg'
 
 export type OverviewTab = 'visao_geral' | 'power_units' | 'chassis' | 'team_stock'
 
@@ -60,6 +68,9 @@ export interface TeamCarOverviewProps {
   readyEvolutionCount?: number
   /** Nome canônico da evolução pronta mais recente, quando houver. */
   readyEvolutionLabel?: string | null
+  /** Unidades físicas de reserva da equipe (já filtradas pela página). Usadas
+   *  só no detalhamento por família — leitura, nenhuma regra nova. */
+  reserveUnits?: CarComponentRecord[]
 }
 
 function barColor(pct: number): string {
@@ -94,12 +105,23 @@ export function TeamCarOverview(props: TeamCarOverviewProps) {
     teamReserveVersionSummary = null,
     readyEvolutionCount = 0,
     readyEvolutionLabel = null,
+    reserveUnits = [],
   } = props
 
   const floorCondition = floorComponent ? Math.round(floorComponent.condition_pct) : 0
-  const lowestComponent = chassisComponents
-    .slice()
-    .sort((a, b) => a.condition_pct - b.condition_pct)[0]
+  /* APEX201-UX-04C — detalhamento por família no card de Estoque.
+   * As famílias vêm do CATÁLOGO canônico (`componentsCatalog`), na mesma ordem
+   * do card de chassi; a contagem vem das reservas reais do banco da equipe. */
+  const chassisFamilies = useMemo(() => {
+    const entries = Object.entries(componentsCatalog) as Array<[ComponentType, string]>
+    return entries
+      .filter(([type]) => type !== 'engine' && type !== 'floor' && type !== 'diffuser')
+      .map(([type, label]) => ({
+        type,
+        label,
+        count: reserveUnits.filter((u) => u.component_type === type).length,
+      }))
+  }, [componentsCatalog, reserveUnits])
 
   return (
     <div className="apx2car-vg">
@@ -176,6 +198,20 @@ export function TeamCarOverview(props: TeamCarOverviewProps) {
           <span className="apx2car-card-kicker">Painel operacional</span>
           <span className="apx2car-card-title">Unidades de Potência</span>
           <span className="apx2car-card-sub">Oficina, banco de motores e cota regulamentar</span>
+          {/* APEX201-UX-04E: arte técnica canônica do motor (estruturas/Motor.jpg
+              no repo oficial de assets). Decorativa para leitor de tela: a
+              informação está no texto abaixo. onError esconde se faltar. */}
+          <span className="apx2car-card-art">
+            <img
+              src={ENGINE_IMAGE_URL}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none'
+              }}
+            />
+          </span>
           <div className="apx2car-vg-pu">
             <div className="apx2car-vg-pu-head">
               <span className="apx2car-vg-pu-badge">
@@ -268,6 +304,19 @@ export function TeamCarOverview(props: TeamCarOverviewProps) {
                 ? ` · ${readyEvolutionCount} ${readyEvolutionCount === 1 ? 'evolução' : 'evoluções'} aguardam instalação`
                 : ''}
             </p>
+            {/* APEX201-UX-04C (prancha 04.01-R): detalhamento por família.
+                As famílias saem do CATÁLOGO canônico, não de uma lista escrita
+                à mão — assim nunca aparece família sem lastro nem falta uma. */}
+            <ul className="apx2car-family-list">
+              {chassisFamilies.map((fam) => (
+                <li key={fam.type} className="apx2car-family-row">
+                  <span className="apx2car-family-name">{fam.label}</span>
+                  <span className="apx2car-family-count">
+                    {fam.count > 0 ? `${fam.count} em banco` : '—'}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
           <span className="apx2car-open-link">
             Abrir Estoque da Equipe <ChevronRight className="w-3.5 h-3.5" />

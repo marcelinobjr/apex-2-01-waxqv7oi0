@@ -195,6 +195,30 @@
   color: hsl(var(--ds-primary));
 }
 
+/* APEX201-UX-04E — arte técnica do motor no card de Unidades de Potência.
+   A faixa é larga e curta (16:7): o Motor.jpg é uma foto horizontal e num
+   quadrado 16:9 o motor ficaria pequeno demais dentro do card. */
+.apx2car-card-art {
+  display: block;
+  position: relative;
+  aspect-ratio: 16 / 7;
+  margin: 0.25rem 0 0.125rem;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: radial-gradient(
+    120% 100% at 50% 0%,
+    hsl(var(--ds-surface-raised) / 0.9),
+    hsl(var(--ds-bg) / 0.9)
+  );
+}
+
+.apx2car-card-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
 /* Painel da PU dentro da visão geral. */
 .apx2car-vg-pu {
   display: flex;
