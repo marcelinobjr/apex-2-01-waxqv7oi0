@@ -114,7 +114,21 @@ migrate(
     }
 
     // ---------- carregar evento e estado ----------
-    const ev = app.findRecordById('season_events', EVENT)
+    // APEX-DB-01 (07/12/2026): recuperação ONE-OFF de uma carreira específica
+    // (dz6x70tw5ce3vbr). Em outra instância esse evento não existe e o
+    // findRecordById lançava exceção, derrubando o lote de migrações. Sem o
+    // registro, não há o que recuperar: sair limpo.
+    let ev
+    try {
+      ev = app.findRecordById('season_events', EVENT)
+    } catch (_) {
+      console.log(
+        '[0073] Evento ' +
+          EVENT +
+          ' não existe nesta instância — recuperação não aplicável. Nada a fazer.',
+      )
+      return
+    }
 
     // user_id é obrigatório em career_receipts: usa o dono da carreira.
     let DONO = ''

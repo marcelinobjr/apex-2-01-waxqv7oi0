@@ -77,6 +77,8 @@ export interface RdEmergencyFabricationConfirmDialogProps {
   parcFerme: boolean
   submitting: boolean
   errorMessage: string | null
+  /** Só habilita a confirmação quando a tela-mãe comprova os gates abertos (padrão: bloqueado). */
+  canConfirm?: boolean
   onConfirm: () => void
   onCancel: () => void
 }
@@ -105,6 +107,7 @@ export function RdEmergencyFabricationConfirmDialog({
   parcFerme,
   submitting,
   errorMessage,
+  canConfirm = false,
   onConfirm,
   onCancel,
 }: RdEmergencyFabricationConfirmDialogProps) {
@@ -296,12 +299,12 @@ export function RdEmergencyFabricationConfirmDialog({
           <Button
             type="button"
             className="apx2rd-emg-dialog__confirm"
-            disabled
-            title="Acionamento operacional disponível na E4.3B.2b"
+            disabled={!canConfirm || submitting}
+            title={canConfirm ? undefined : 'Acionamento operacional bloqueado pelos feature gates'}
             aria-describedby="apx2rd-emg-dialog-gate"
             onClick={(event) => {
               event.preventDefault()
-              if (!submitting) onConfirm()
+              if (canConfirm && !submitting) onConfirm()
             }}
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}

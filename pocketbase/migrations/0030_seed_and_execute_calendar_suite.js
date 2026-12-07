@@ -21,7 +21,8 @@ migrate(
     }
 
     if (!user) {
-      throw new Error('[0030_CALENDAR_SUITE] Usuário não encontrado no banco.')
+      console.log('[0030_CALENDAR_SUITE] Nenhum usuário nesta instância — suíte não aplicável.')
+      return
     }
 
     // 2. Buscar 24 circuitos ativos elegíveis (Adelaide CIR-0033 e Brasília CIR-0041 proibidos)
@@ -33,11 +34,18 @@ migrate(
       0,
     )
 
+    // APEX-DB-01 (07/12/2026): migração de TESTE — publica calendário e CRIA uma
+    // carreira de teste para validar a suíte, apagando-a no fim. Apesar do nome,
+    // não altera schema (os save() são de registros). Sem o catálogo de 24
+    // circuitos ela lançava exceção e derrubava o lote de migrações.
+    // Sem catálogo: sair limpo, sem efeitos.
     if (activeCircuitsRecords.length < 24) {
-      throw new Error(
-        '[0030_CALENDAR_SUITE] Menos de 24 circuitos ativos encontrados no banco: ' +
-          activeCircuitsRecords.length,
+      console.log(
+        '[0030_CALENDAR_SUITE] Menos de 24 circuitos ativos nesta instância (' +
+          activeCircuitsRecords.length +
+          '). Suíte de calendário não aplicável — saindo sem efeitos.',
       )
+      return
     }
 
     // Sequências canônicas de sessões

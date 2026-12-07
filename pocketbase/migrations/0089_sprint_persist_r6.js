@@ -144,7 +144,21 @@ migrate(
     }
 
     // ---------- 1. Fixar o artefato da Sprint no evento ----------
-    const ev = app.findRecordById('season_events', eventId)
+    // APEX-DB-01 (07/12/2026): recuperação ONE-OFF dos pontos da Sprint da R6 de
+    // uma carreira específica. Em outra instância o evento não existe e o
+    // findRecordById lançava exceção, derrubando o lote de migrações.
+    // Sem o evento, não há o que recuperar: sair limpo.
+    let ev
+    try {
+      ev = app.findRecordById('season_events', eventId)
+    } catch (_) {
+      console.log(
+        '[0089] Evento ' +
+          eventId +
+          ' não existe nesta instância — recuperação não aplicável. Nada a fazer.',
+      )
+      return
+    }
     let results = {}
     try {
       results = JSON.parse(ev.getString('results') || '{}')
