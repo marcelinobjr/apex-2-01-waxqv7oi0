@@ -437,6 +437,35 @@ export function TeamCarPage() {
   const overviewChassis = aeroAndChassis.filter((c) => !String(c.component_type).includes('floor'))
   const engineQuotaLimit = career.rules_frozen?.engineAllocationPerDriver ?? 4
 
+  // RECUPERAÇÃO 04 (PDF 04.01-R): resumo REAL do banco compartilhado da
+  // equipe (Carros 1+2), na temporada ativa — reservas, mistura de versões
+  // e evoluções prontas (V2+). Nenhum valor ilustrativo.
+  const teamReserveUnits = managedTeamComponents.filter(
+    (c) =>
+      !c.is_installed &&
+      c.status !== 'RETIRED' &&
+      c.component_type !== 'engine' &&
+      (c.season_year || career.current_year) === activeYear,
+  )
+  const teamReserveCount = teamReserveUnits.length
+  const reserveV1 = teamReserveUnits.filter(
+    (c) => !resolveChassisProjectVersionLabel(c, rdProjects)?.includes('V2'),
+  ).length
+  const reserveV2 = teamReserveCount - reserveV1
+  const teamReserveVersionSummary =
+    teamReserveCount > 0
+      ? reserveV2 > 0
+        ? `${reserveV1} V1 + ${reserveV2} V2`
+        : `${reserveV1} V1`
+      : null
+  const readyEvolutionUnits = teamReserveUnits.filter((c) =>
+    resolveChassisProjectVersionLabel(c, rdProjects)?.includes('V2'),
+  )
+  const readyEvolutionCount = readyEvolutionUnits.length
+  const readyEvolutionLabel = readyEvolutionUnits[0]
+    ? (resolveChassisProjectVersionLabel(readyEvolutionUnits[0], rdProjects) ?? 'Evolução pronta')
+    : null
+
   // RECUPERAÇÃO 04-A: piloto real do cockpit consultado. Fonte primária:
   // driver_contracts ACTIVE; fallback ao ledger/config congelada apenas em
   // carreiras legadas sem nenhum contrato da equipe.
@@ -962,6 +991,10 @@ export function TeamCarPage() {
               componentsCatalog={COMPONENT_LABELS_PTBR}
               driverPortraitSrc={cockpitDriverPortrait}
               onOpenTab={(tab) => setActiveInventoryTab(tab)}
+              teamReserveCount={teamReserveCount}
+              teamReserveVersionSummary={teamReserveVersionSummary}
+              readyEvolutionCount={readyEvolutionCount}
+              readyEvolutionLabel={readyEvolutionLabel}
             />
           )}
 

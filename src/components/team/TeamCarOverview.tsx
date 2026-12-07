@@ -1,11 +1,11 @@
 /* APEX201-UX-04A — Subcomponentes de apresentação da Visão Geral de
  * Carro & Engenharia (TeamCarPage). Somente leitura: nada aqui altera
  * inventário, custos, cota de PU ou parque fechado. */
-import { ChevronRight } from 'lucide-react'
+import { Boxes, ChevronRight } from 'lucide-react'
 import type { CarComponentRecord, ComponentType } from '@/services/teamManagement'
 import type { teams } from '@/data/game'
 
-export type OverviewTab = 'visao_geral' | 'power_units' | 'chassis'
+export type OverviewTab = 'visao_geral' | 'power_units' | 'chassis' | 'team_stock'
 
 export interface OverviewDriverInfo {
   driverId: string
@@ -52,6 +52,14 @@ export interface TeamCarOverviewProps {
   componentsCatalog: Partial<Record<ComponentType, string>>
   driverPortraitSrc: string
   onOpenTab: (tab: OverviewTab) => void
+  /** RECUPERAÇÃO 04 (PDF 04.01-R): reservas da EQUIPE inteira (Carros 1+2). */
+  teamReserveCount?: number
+  /** Resumo de versões das reservas (ex.: "11 V1 + 3 V2"), quando houver. */
+  teamReserveVersionSummary?: string | null
+  /** Evoluções (V2+) prontas aguardando instalação, em toda a equipe. */
+  readyEvolutionCount?: number
+  /** Nome canônico da evolução pronta mais recente, quando houver. */
+  readyEvolutionLabel?: string | null
 }
 
 function barColor(pct: number): string {
@@ -82,6 +90,10 @@ export function TeamCarOverview(props: TeamCarOverviewProps) {
     componentsCatalog,
     driverPortraitSrc,
     onOpenTab,
+    teamReserveCount = 0,
+    teamReserveVersionSummary = null,
+    readyEvolutionCount = 0,
+    readyEvolutionLabel = null,
   } = props
 
   const floorCondition = floorComponent ? Math.round(floorComponent.condition_pct) : 0
@@ -93,7 +105,7 @@ export function TeamCarOverview(props: TeamCarOverviewProps) {
     <div className="apx2car-vg">
       <dl className="apx2car-indicators">
         <div className="apx2car-panel apx2car-indicator">
-          <dt>PU ativa</dt>
+          <dt>PU instalada</dt>
           <dd>
             <span
               className={`apx2car-indicator-value ${valueClass(installedEngine?.condition_pct ?? 0)}`}
@@ -102,28 +114,8 @@ export function TeamCarOverview(props: TeamCarOverviewProps) {
             </span>
             <span className="apx2car-indicator-extra">
               {installedEngine
-                ? `PU #${installedEngine.engine_unit_number ?? '—'}`
+                ? `PU #${installedEngine.engine_unit_number ?? '—'} · ${installedEngine.mileage_km || 0} km`
                 : 'Sem PU instalada'}
-            </span>
-          </dd>
-        </div>
-        <div className="apx2car-panel apx2car-indicator">
-          <dt>PU utilizadas</dt>
-          <dd>
-            <span className="apx2car-indicator-value apx2car-value-cyan">
-              {usedEnginesCount} / {engineQuotaLimit}
-            </span>
-            <span className="apx2car-indicator-extra">Cota regulamentar</span>
-          </dd>
-        </div>
-        <div className="apx2car-panel apx2car-indicator">
-          <dt>Assoalho</dt>
-          <dd>
-            <span className={`apx2car-indicator-value ${valueClass(floorCondition)}`}>
-              {floorComponent ? `${floorCondition}%` : '—'}
-            </span>
-            <span className="apx2car-indicator-extra">
-              {floorComponent ? 'Condição atual' : 'Sem registro'}
             </span>
           </dd>
         </div>
@@ -136,7 +128,31 @@ export function TeamCarOverview(props: TeamCarOverviewProps) {
               {lowestComponent ? `${Math.round(lowestComponent.condition_pct)}%` : '—'}
             </span>
             <span className="apx2car-indicator-extra">
-              {lowestComponent ? `${lowestComponent.component_name} · atenção` : 'Sem registro'}
+              {lowestComponent
+                ? `${componentsCatalog[lowestComponent.component_type] ?? lowestComponent.component_name} · Carro ${activeCarTab}`
+                : 'Sem registro'}
+            </span>
+          </dd>
+        </div>
+        <div className="apx2car-panel apx2car-indicator">
+          <dt>Reservas da equipe</dt>
+          <dd>
+            <span className="apx2car-indicator-value apx2car-value-cyan">{teamReserveCount}</span>
+            <span className="apx2car-indicator-extra">
+              {teamReserveVersionSummary ?? 'Sem reservas em banco'}
+            </span>
+          </dd>
+        </div>
+        <div className="apx2car-panel apx2car-indicator">
+          <dt>Evoluções prontas</dt>
+          <dd>
+            <span className="apx2car-indicator-value apx2car-value-cyan">
+              {readyEvolutionCount}
+            </span>
+            <span className="apx2car-indicator-extra">
+              {readyEvolutionCount > 0
+                ? (readyEvolutionLabel ?? 'Evoluções aguardando instalação')
+                : 'Nenhuma evolução aguardando instalação'}
             </span>
           </dd>
         </div>
@@ -231,6 +247,29 @@ export function TeamCarOverview(props: TeamCarOverviewProps) {
           </div>
           <span className="apx2car-open-link">
             Abrir Chassi & Transmissão <ChevronRight className="w-3.5 h-3.5" />
+          </span>
+        </button>
+
+        {/* RECUPERAÇÃO 04 (PDF 04.01-R): terceiro card de acesso — Estoque e
+            Fabricação, com resumo REAL do banco compartilhado da equipe. */}
+        <button
+          type="button"
+          className="apx2car-panel apx2car-overview-card"
+          onClick={() => onOpenTab('team_stock')}
+        >
+          <span className="apx2car-card-kicker">Painel da equipe</span>
+          <span className="apx2car-card-title">Estoque e Fabricação</span>
+          <span className="apx2car-card-sub">Banco compartilhado pelos dois carros</span>
+          <div className="apx2car-vg-pu">
+            <p className="apx2car-card-sub">
+              <strong>{teamReserveCount}</strong> reservas disponíveis
+              {readyEvolutionCount > 0
+                ? ` · ${readyEvolutionCount} ${readyEvolutionCount === 1 ? 'evolução' : 'evoluções'} aguardam instalação`
+                : ''}
+            </p>
+          </div>
+          <span className="apx2car-open-link">
+            Abrir Estoque da Equipe <ChevronRight className="w-3.5 h-3.5" />
           </span>
         </button>
       </div>
