@@ -21,6 +21,12 @@
  * nada — apenas interpreta o estado persistido para HABILITAR ou BLOQUEAR o
  * botão de confirmação, com as mensagens canônicas pt-BR (terminologia APEX).
  *
+ * ESPELHO DO SERVIDOR (conferido por leitura em 07/12/2026): o filtro do hook
+ * `industrial_orders_emergency.js` é
+ *   operation = 'EMERGENCY_FABRICATION' && request_gp_id = {:gp} && state != 'CANCELADA'
+ * e o campo `operation` é gravado na ordem (linha 890). Este guard reproduz
+ * exatamente esse predicado.
+ *
  * Proibições respeitadas: sem `any`, sem supressão de TypeScript.
  */
 

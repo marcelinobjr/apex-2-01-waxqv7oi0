@@ -20,7 +20,16 @@ import { RdFabricationCancelDialog } from '@/components/team/industrial/RdFabric
 import { RdFabricationOrderDetailsDialog } from '@/components/team/industrial/RdFabricationOrderDetailsDialog'
 import { RdEmergencyFabricationConfirmDialog } from '@/components/team/industrial/RdEmergencyFabricationConfirmDialog'
 import type { RdEmergencySelection } from '@/components/team/industrial/RdNewFabricationPanel'
-import { deriveEmergencyGpId, pickCurrentEvent } from '@/services/emergencyFabricationContext'
+import {
+  buildEmergencyWindowFacts,
+  deriveEmergencyGpId,
+  pickCurrentEvent,
+} from '@/services/emergencyFabricationContext'
+import type { EmergencyWindowFacts } from '@/services/emergencyFabricationAvailability'
+import {
+  EMERGENCY_SUCCESS_REFRESH_FAILED_MESSAGE,
+  isEmergencyUsedInGpFromOrders,
+} from '@/services/emergencyFabricationGuard'
 import {
   authorizeActionLabel,
   cancelAuthorizedKicker,
@@ -201,6 +210,12 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
   const [emergencySelection, setEmergencySelection] = useState<RdEmergencySelection | null>(null)
   /** GP corrente derivado do calendário (R<n>) — exigido pelo servidor. */
   const [emergencyGpId, setEmergencyGpId] = useState<string | null>(null)
+  /**
+   * E4.3B.2c.2 — janela operacional derivada do MESMO evento que originou o
+   * GP. Antes ficava `window={null}` no diálogo, o que forçava a condição de
+   * janela para "a verificar" em toda operação e impedia o custo ser afirmado.
+   */
+  const [emergencyWindow, setEmergencyWindow] = useState<EmergencyWindowFacts | null>(null)
   /** Resultado da confirmação enviado ao diálogo (sucesso ou recusa). */
   const [emergencyFeedback, setEmergencyFeedback] = useState<string | null>(null)
 
@@ -254,8 +269,10 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
             currentRound: null,
           })
           setEmergencyGpId(deriveEmergencyGpId(corrente))
+          setEmergencyWindow(buildEmergencyWindowFacts({ event: corrente }))
         } catch {
           setEmergencyGpId(null)
+          setEmergencyWindow(null)
         }
 
         // Fila completa do escopo (ativas + concluídas/canceladas para
@@ -475,7 +492,19 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
                 serial ? ` — unidade ${serial}` : ''
               }. Débito, recibo, estoque e limite foram aplicados pelo servidor.`,
         )
-        await load(true)
+        // CORREÇÃO (E4.3B.2c.2) — SUCESSO × FALHA DE REFRESH.
+        // Antes, `await load(true)` ficava dentro do try: se o refresh falhasse
+        // por rede, o catch externo engolia um SUCESSO já debitado e exibia
+        // "não foi possível confirmar o resultado — recarregue antes de nova
+        // tentativa". Numa operação que move dinheiro, isso convidava o jogador
+        // a repetir o que já tinha acontecido. Agora o refresco é ISOLADO: a
+        // operação deu certo, o servidor é a autoridade, e a mensagem manda
+        // recarregar a VISUALIZAÇÃO — nunca repetir.
+        try {
+          await load(true)
+        } catch (_refreshError) {
+          setEmergencyFeedback(EMERGENCY_SUCCESS_REFRESH_FAILED_MESSAGE)
+        }
       } else {
         setEmergencyFeedback(null)
         setFlowError(
@@ -512,6 +541,33 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
   ])
 
   /* --------------------------- derivados --------------------------- */
+
+  /**
+   * E4.3B.2c.2 — DISPONIBILIDADE EMERGENCIAL DERIVADA DO ESTADO PERSISTIDO.
+   *
+   * Fonte: `orders`, a fila carregada de `industrial_orders` — não estado de
+   * sessão. Por isso o bloqueio sobrevive ao recarregamento da página (a fila
+   * é reconsultada no load), é o MESMO em qualquer aba (todas derivam da mesma
+   * coleção) e não depende de `useState` que morre ao desmontar.
+   *
+   * `null` quando a fila não foi consultável (gate desligado ou erro de load):
+   * ausência de leitura NÃO é prova de disponibilidade — a interface mostra
+   * "disponibilidade não confirmada" e a confirmação fica bloqueada.
+   *
+   * A autoridade final contra concorrência entre abas continua sendo a
+   * transação do servidor (índice único + revalidação no hook emergencial).
+   */
+  const emergencyUsedThisGp =
+    gateDisabled || loadError ? null : isEmergencyUsedInGpFromOrders(orders, emergencyGpId)
+
+  /**
+   * Parque fechado. Não existe fonte canônica própria de `isParcFerme`
+   * implementada no painel (a que existe está nas suítes isoladas), então
+   * usamos a ÚNICA evidência real disponível aqui: resultado já homologado.
+   * A duplicação com a janela é intencional — o servidor também revalida os
+   * dois estados.
+   */
+  const parcFerme = emergencyWindow?.resultHomologated === true
 
   // Indicadores consolidados consideram SEMPRE o conjunto completo de ordens —
   // os filtros afetam apenas a exibição da fila.
@@ -679,7 +735,9 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
             setFlowError(null)
             setEmergencySelection(selection)
           }}
-          industrialQueue={orders.length > 0 ? orders : null}
+          industrialQueue={gateDisabled ? null : orders}
+          emergencyWindow={emergencyWindow}
+          parcFerme={parcFerme}
         />
       </div>
 
@@ -786,12 +844,14 @@ export function RdFabricationPanel({ careerId }: RdFabricationPanelProps) {
               : null
           }
           hasEligibleReserve={emergencySelection.hasEligibleReserve}
-          queue={orders.length > 0 ? orders : null}
-          window={null}
-          parcFerme={false}
+          queue={gateDisabled ? null : orders}
+          window={emergencyWindow}
+          parcFerme={parcFerme}
           submitting={busyAction === 'emergency'}
           errorMessage={emergencyFeedback ?? flowError}
-          canConfirm={Boolean(!gateDisabled && emergencyGpId)}
+          canConfirm={Boolean(!gateDisabled && emergencyGpId && emergencyUsedThisGp === false)}
+          emergencyUsedThisGp={emergencyUsedThisGp}
+          queueLoading={loading}
           onConfirm={() => void confirmEmergency()}
           onCancel={() => {
             if (busyAction === 'emergency') return

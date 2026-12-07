@@ -83,6 +83,17 @@ export interface RdEmergencyFabricationConfirmDialogProps {
    * Padrão false: o componente nunca habilita por conta própria.
    */
   canConfirm?: boolean
+  /**
+   * E4.3B.2c.2 — disponibilidade emergencial do GP derivada do ESTADO
+   * PERSISTIDO (fila de industrial_orders), não de estado de sessão:
+   *   true   → já consumida neste GP (1 por equipe por GP);
+   *   false  → provada livre;
+   *   null   → não confirmada (fila não consultada / em carregamento / erro).
+   * `null` NUNCA é tratado como "livre".
+   */
+  emergencyUsedThisGp?: boolean | null
+  /** True enquanto a fila persistida está sendo (re)consultada. */
+  queueLoading?: boolean
   onConfirm: () => void
   onCancel: () => void
 }
@@ -112,6 +123,8 @@ export function RdEmergencyFabricationConfirmDialog({
   submitting,
   errorMessage,
   canConfirm = false,
+  emergencyUsedThisGp = null,
+  queueLoading = false,
   onConfirm,
   onCancel,
 }: RdEmergencyFabricationConfirmDialogProps) {
@@ -259,6 +272,52 @@ export function RdEmergencyFabricationConfirmDialog({
               </li>
             ))}
           </ul>
+        </div>
+
+        {/*
+          E4.3B.2c.2 — DISPONIBILIDADE DERIVADA DO ESTADO PERSISTIDO.
+          Quatro estados explícitos; nenhum deles inventa disponibilidade.
+          A proteção definitiva contra concorrência entre abas é do backend
+          (índice único + revalidação transacional no hook emergencial).
+        */}
+        <div className="apx2rd-emg__conditions">
+          <p className="apx2rd-emg__conditions-title">Disponibilidade emergencial do GP</p>
+          <ul>
+            {emergencyUsedThisGp === true && (
+              <li className="apx2rd-emg__cond apx2rd-emg__cond--blocked">
+                <span className="apx2rd-emg__cond-dot" aria-hidden="true" />
+                <span>Fabricação emergencial já utilizada neste GP</span>
+                <span className="apx2rd-emg__cond-tag">consumida</span>
+              </li>
+            )}
+            {emergencyUsedThisGp === false && !queueLoading && (
+              <li className="apx2rd-emg__cond apx2rd-emg__cond--ok">
+                <span className="apx2rd-emg__cond-dot" aria-hidden="true" />
+                <span>Fabricação emergencial disponível</span>
+                <span className="apx2rd-emg__cond-tag">disponível</span>
+              </li>
+            )}
+            {(queueLoading || emergencyUsedThisGp === null) && (
+              <li className="apx2rd-emg__cond">
+                <span className="apx2rd-emg__cond-dot" aria-hidden="true" />
+                <span>
+                  {queueLoading
+                    ? 'Verificando disponibilidade...'
+                    : 'Disponibilidade não confirmada'}
+                </span>
+                <span className="apx2rd-emg__cond-tag">
+                  {queueLoading ? 'verificando' : 'a verificar'}
+                </span>
+              </li>
+            )}
+          </ul>
+          {emergencyUsedThisGp !== false && !queueLoading && (
+            <p className="apx2rd-emg__conditions-note">
+              A confirmação permanece bloqueada enquanto a disponibilidade não estiver provada no
+              estado persistido. A liberação só ocorre depois que a fila industrial é reconsultada e
+              nenhuma ordem emergencial do GP corrente aparece.
+            </p>
+          )}
         </div>
 
         {blockers.length > 0 && (
