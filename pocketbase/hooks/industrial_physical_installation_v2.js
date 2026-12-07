@@ -197,7 +197,18 @@ routerAdd('POST', '/backend/v1/engineering/v2/physical-installation', (c) => {
   const carComponentsCol = $app.findCollectionByNameOrId('car_components')
 
   const now = new Date().toISOString()
-  const receiptKey = 'INSTV2#' + idempotencyKey
+  // career_receipts.idempotency_key tem max:120 (migração 0004). A chave do
+  // cliente é validada ≤100 e o prefixo curto 'F1A:' reserva folga para o
+  // limite do campo — nunca estourar (F1A-17: a chave É a identidade).
+  const receiptKey = 'F1A:' + idempotencyKey
+  if (receiptKey.length > 120) {
+    throw new BadRequestError(
+      'Chave de idempotência inválida: excede o tamanho máximo suportado (120).',
+    )
+  }
+  if (idempotencyKey.length > 100) {
+    throw new BadRequestError('idempotency_key do cliente deve ter no máximo 100 caracteres.')
+  }
 
   let response = null
   $app.runInTransaction(function (txApp) {
@@ -515,8 +526,10 @@ routerAdd('POST', '/backend/v1/engineering/v2/physical-installation', (c) => {
       // (item 8): ID, serial, especificação, versão, integridade, quilometragem
       // e históricos INTACTOS. Instalação ≠ revisão: nunca 100%, nunca 0 km.
       const recoverable = removedCondition > MIN_INTEGRITY_PCT
+      // PRESERVAR o car_index original (schema: number min:1/max:2 — gravar 0
+      // violaria a validação do campo e abortaria a transação). A retirada do
+      // cockpit fica provada por is_installed=false + status no estoque.
       removedUnit.set('is_installed', false)
-      removedUnit.set('car_index', 0)
       removedUnit.set('status', recoverable ? 'AVAILABLE_BENCH' : 'MAINTENANCE')
       removedUnit.set(
         'installation_history',
@@ -524,7 +537,7 @@ routerAdd('POST', '/backend/v1/engineering/v2/physical-installation', (c) => {
           {
             action: 'REMOVED_TO_STOCK',
             timestamp: now,
-            car_index: targetCockpit - 1,
+            carIndex: targetCockpit,
             counterpartyUnitId: newUnitId,
             idempotencyKey: idempotencyKey,
             reason:
@@ -557,7 +570,7 @@ routerAdd('POST', '/backend/v1/engineering/v2/physical-installation', (c) => {
         {
           action: 'INSTALLED',
           timestamp: now,
-          car_index: targetCockpit - 1,
+          carIndex: targetCockpit,
           counterpartyUnitId: removedId || null,
           idempotencyKey: idempotencyKey,
           reason:

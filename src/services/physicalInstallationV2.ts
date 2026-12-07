@@ -72,8 +72,15 @@ export const PHYSICAL_UNIT_INELIGIBLE_STATUSES: readonly PhysicalUnitStatus[] = 
 /** Integridade mínima para instalação (> 25%). */
 export const PHYSICAL_INSTALLATION_MIN_INTEGRITY_PCT = 25
 
-/** Estados de especificação considerados LIBERADOS. */
-export const RELEASED_SPECIFICATION_STATES = ['LIBERADO', 'RELEASED'] as const
+/** Estado canônico de especificação LIBERADA (contrato 0125). */
+export const RELEASED_SPECIFICATION_STATES = ['LIBERADA'] as const
+
+/**
+ * Limite canônico da chave de idempotência DO CLIENTE (F1A-17). O servidor
+ * grava a chave em career_receipts.idempotency_key (max:120) com prefixo
+ * curto 'F1A:' — a chave do cliente fica ≤100, com folga para o prefixo.
+ */
+export const PHYSICAL_INSTALLATION_IDEMPOTENCY_KEY_MAX = 100
 
 // ============================== CONTRATOS ==================================
 
@@ -236,17 +243,18 @@ export function buildInstallationIdempotencyKey(input: {
   /** Sequência da operação (nonce): V1→V2, V2→V1, V1→V2 têm sequências distintas. */
   sequence: number
 }): string {
+  // Formato compacto: o servidor grava com prefixo 'F1A:' em um campo max:120.
   return [
-    'INSTV2',
+    'I',
     input.careerId,
     input.teamId,
     input.seasonYear,
     input.family,
-    `cockpit${input.targetCockpit}`,
-    `new:${input.newUnitId}`,
-    `prev:${input.previousUnitId ?? 'none'}`,
-    `seq:${input.sequence}`,
-  ].join('|')
+    input.targetCockpit,
+    input.newUnitId,
+    input.previousUnitId ?? '-',
+    input.sequence,
+  ].join('~')
 }
 
 function cloneUnits(units: PhysicalInstallationUnit[]): PhysicalInstallationUnit[] {
@@ -559,9 +567,11 @@ export function executePhysicalInstallationSimulation(
     : undefined
 
   // (3)+(4) Retirar a anterior e retornar ao estoque quando recuperável.
+  // car_index é PRESERVADO: o campo é number min:1/max:2 (migração 0004) —
+  // gravar 0 violaria a validação. A retirada é provada por is_installed=false
+  // + estado de estoque (espelho do hook transacional).
   if (removedUnit) {
     removedUnit.is_installed = false
-    removedUnit.car_index = 0
     removedUnit.status =
       removedUnit.condition_pct > PHYSICAL_INSTALLATION_MIN_INTEGRITY_PCT
         ? 'AVAILABLE_BENCH'
@@ -571,7 +581,7 @@ export function executePhysicalInstallationSimulation(
       {
         at: now,
         kind: 'REMOVED_TO_STOCK',
-        cockpit: request.targetCockpit,
+        carIndex: request.targetCockpit,
         counterpartyUnitId: newUnit.id,
         idempotencyKey: request.idempotencyKey,
       },
@@ -598,7 +608,7 @@ export function executePhysicalInstallationSimulation(
     {
       at: now,
       kind: 'INSTALLED',
-      cockpit: request.targetCockpit,
+      carIndex: request.targetCockpit,
       counterpartyUnitId: removedUnit?.id ?? null,
       idempotencyKey: request.idempotencyKey,
     },

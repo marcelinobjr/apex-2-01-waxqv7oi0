@@ -100,7 +100,7 @@ function result(
 export function buildEmergencyGuardScopeScenarios(): IndustrialEmergencyScenarioResult[] {
   return [
     result('G-01', 'Escopo idêntico consome o limite', () => {
-      const r = resolveEmergencyGpLimit({ orders: [emergencyOrder()], scope: SCOPE })
+      const r = resolveEmergencyGpLimit({ orders: [emergencyOrder({})], scope: SCOPE })
       expect(r.verdict === 'CONSUMIDO', `Esperado CONSUMIDO, veio ${r.verdict}.`)
       expect(r.consumingOrderId === 'ord_e4rf_0001', 'A ordem consumidora deve ser identificada.')
       return {
