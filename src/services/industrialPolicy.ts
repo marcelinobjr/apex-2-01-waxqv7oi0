@@ -605,7 +605,15 @@ export function buildIndustrialCycleKey(params: {
   seasonYear: number
   gpId: IndustrialCycleGpIdentifier
 }): string {
-  if (!params.careerId || !params.teamId || !params.gpId) {
+  // E3B2C-01 (corrigido em 07/12/2026): `'   '` é truthy, então um identificador
+  // de GP só com espaços PASSAVA na validação e gerava a chave "...-   " — o
+  // teste "capacidade industrial exige identificador canônico do GP" reprovava
+  // com razão. Agora os três campos são comparados já aparados.
+  if (
+    !String(params.careerId ?? '').trim() ||
+    !String(params.teamId ?? '').trim() ||
+    !String(params.gpId ?? '').trim()
+  ) {
     throw new IndustrialPolicyError(
       'Chave de ciclo inválida: carreira, equipe e identificador canônico do GP são obrigatórios.',
     )

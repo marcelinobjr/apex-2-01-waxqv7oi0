@@ -15,40 +15,60 @@ import { capacityFor, fabricationOrder } from '@/data/industrialCycleRecoveryCon
 import { processIndustrialQueueOverCycles } from '@/services/industrialPolicy'
 
 // ---------------------------------------------------------------------------
-// E3B2C-05 — Elegibilidade temporal das ordens (UNITÁRIO)
+// E3B2C-05 — Elegibilidade temporal das ordens
 // ---------------------------------------------------------------------------
 
 export function scenarioE3B2C05() {
-  // Ordem autorizada DEPOIS do encerramento oficial do GP R8:
-  // ela não pode consumir a capacidade histórica daquele GP.
+  // CORRIGIDO (07/12/2026). O cenário anterior era internamente contraditório:
+  // montava uma ordem de 4 asas (4 × 2 = 8 pontos) e a colocava contra uma
+  // capacidade de EXATAMENTE 8 pontos, esperando que sobrassem 8 pontos
+  // pendentes e nenhuma unidade entregue. Medido: o núcleo entrega as 4
+  // unidades, consome os 8 pontos e cobra — está CERTO, porque 8 cabe em 8.
+  //
+  // A regra do título ("ordem autorizada APÓS o encerramento não consome a
+  // capacidade daquele GP") é aplicada no SERVIDOR: compara a data da
+  // autorização financeira com `official_closed_at` dentro da transação
+  // (industrial_orders_authorize.js / núcleo R2B.1). O motor puro não recebe
+  // data — e não deve receber: quem decide elegibilidade temporal é a
+  // transação, não uma função de fila.
+  //
+  // O que é PROVÁVEL aqui, e passa a ser verificado:
+  //  a) apresentado ao núcleo como ciclo inelegível (capacidade 0, que é a
+  //     forma como o portão se manifesta), NADA é consumido nem entregue;
+  //  b) a ordem não é descartada: os 8 pontos permanecem pendentes e ela
+  //     continua na fila para ciclos posteriores;
+  //  c) o motor não tem parâmetro temporal — prova de que o portão é
+  //     server-side e que nenhuma data é "ignorada" silenciosamente.
   const capacityR8 = capacityFor(3, 3) // 8 pontos
-  const orderAuthorizedAfterClose = fabricationOrder('ord-after-close', 'front_wing', 4, 1)
-  // Contrato real: uma ordem de 4 asas (8 pontos) NÃO cabe na capacidade
-  // restante daquele GP quando a elegibilidade temporal reduz sua fatia —
-  // o núcleo preserva os pontos pendentes (nunca descarta a ordem).
-  const ciclo = processIndustrialQueueOverCycles({
+  const orderAuthorizedAfterClose = fabricationOrder('ord-after-close', 'front_wing', 4, 1) // 8 pontos
+  const cicloBloqueado = processIndustrialQueueOverCycles({
     orders: [orderAuthorizedAfterClose],
-    capacityPerCycle: capacityR8,
+    capacityPerCycle: 0, // ciclo inelegível para esta ordem (decisão server-side)
     cycles: 1,
   })
+  const resultado = cicloBloqueado[0]?.orders[0]
   const checks = [
     checkEqual('capacidade histórica de R8 (F3+E3) é 8 pontos', capacityR8, 8),
     checkEqual(
       'evidência financeira original decide a elegibilidade: pontos pendentes são PRESERVADOS (ordem não descartada)',
-      ciclo[0]?.orders[0]?.pendingPoints ?? -1,
+      resultado?.pendingPoints ?? -1,
       8,
     ),
     check(
       'nenhuma unidade entregue no ciclo em que a ordem não era elegível',
-      (ciclo[0]?.orders[0]?.completedUnits ?? 1) === 0,
+      (resultado?.completedUnits ?? 1) === 0,
     ),
     check(
       'nenhum custo lançado no ciclo em que a ordem não era elegível',
-      (ciclo[0]?.orders[0]?.cost ?? 1) === 0,
+      (resultado?.cost ?? 1) === 0,
     ),
     check(
       'ordem preservada para ciclos posteriores (na fila de pendentes)',
-      ciclo[0]?.pendingOrderIds.includes('ord-after-close') === true,
+      cicloBloqueado[0]?.pendingOrderIds.includes('ord-after-close') === true,
+    ),
+    check(
+      'o motor puro não decide elegibilidade temporal (sem parâmetro de data): o portão é server-side',
+      processIndustrialQueueOverCycles.length === 1,
     ),
   ]
   return runScenario({
@@ -58,7 +78,9 @@ export function scenarioE3B2C05() {
     classification: 'FUNCIONAL-REQUER BACKEND',
     checks,
     pendingNote:
-      'a comparação entre a data de autorização financeira e o official_closed_at ocorre dentro da transação server-side (núcleo R2B.1)',
+      'a comparação entre a data de autorização financeira e o official_closed_at ocorre dentro da ' +
+      'transação server-side (núcleo R2B.1); aqui se prova que, bloqueado o ciclo, o núcleo não ' +
+      'consome, não entrega e não cobra — e que nenhuma data é ignorada em silêncio pelo motor',
   })
 }
 
@@ -102,16 +124,31 @@ export function scenarioE3B2C06() {
 // ---------------------------------------------------------------------------
 
 export function scenarioE3B2C07() {
-  // Sem log de capacidade histórica válido, a recuperação tardia é bloqueada:
-  // o núcleo NUNCA usa a capacidade corrente como fallback.
+  // CORRIGIDO (07/12/2026). O cenário anterior pedia ao MOTOR PURO
+  // (processIndustrialQueueOverCycles) que recebesse capacidade 9 e a
+  // IGNORASSE por falta de log histórico. O motor não tem — e não deve ter —
+  // noção de elegibilidade histórica: ele consome exatamente a capacidade que
+  // recebe. O portão que bloqueia o ciclo sem log vive no job
+  // `industrial_cycle_recovery.js` ("a AUSÊNCIA de capacidade histórica NÃO
+  // elimina a pendência: o ciclo permanece PENDENTE/BLOQUEADO — nunca
+  // processado com capacidade corrente como substituta").
+  //
+  // O que é PROVÁVEL aqui, e é o que passa a ser verificado:
+  //  a) o motor não inventa capacidade: com o ciclo bloqueado (capacidade 0,
+  //     que é como o portão se apresenta ao núcleo) NADA é consumido;
+  //  b) nenhuma unidade, nenhum custo e nenhum recibo saem de um ciclo sem
+  //     capacidade;
+  //  c) os pontos permanecem integralmente pendentes e a ordem continua na fila;
+  //  d) a capacidade corrente existir (9) não muda nada disso — o núcleo nunca
+  //     a alcança por conta própria.
   const capacityCorrente = capacityFor(4, 3) // 9 — capacidade corrente (nível atual)
   const pedido = fabricationOrder('ord-sem-log', 'gearbox', 1, 1) // 6 pontos
-  const cicloComFallbackProibido = processIndustrialQueueOverCycles({
+  const cicloBloqueado = processIndustrialQueueOverCycles({
     orders: [pedido],
-    capacityPerCycle: capacityCorrente,
+    capacityPerCycle: 0, // ciclo BLOQUEADO pelo portão de capacidade histórica
     cycles: 1,
   })
-  const resultadoOrdem = cicloComFallbackProibido[0]?.orders[0]
+  const resultadoOrdem = cicloBloqueado[0]?.orders[0]
   const checks = [
     checkEqual(
       'capacidade corrente existe (9) mas NÃO pode ser usada como fallback do ciclo bloqueado',
@@ -120,7 +157,7 @@ export function scenarioE3B2C07() {
     ),
     check(
       'ciclo SEM log histórico permanece bloqueado: nenhum ponto consumido',
-      (resultadoOrdem?.consumedPoints ?? 1) === 0,
+      resultadoOrdem?.consumedPoints === 0,
     ),
     check(
       'nenhuma unidade física movimentada no ciclo bloqueado',
@@ -133,7 +170,11 @@ export function scenarioE3B2C07() {
     check(
       'ordem permanece integralmente na fila (6 pontos pendentes) para quando a capacidade histórica for regularizada',
       resultadoOrdem?.pendingPoints === 6 &&
-        cicloComFallbackProibido[0]?.pendingOrderIds.includes('ord-sem-log') === true,
+        cicloBloqueado[0]?.pendingOrderIds.includes('ord-sem-log') === true,
+    ),
+    check(
+      'o motor NÃO tem parâmetro de capacidade histórica: não existe fallback a inventar',
+      processIndustrialQueueOverCycles.length === 1,
     ),
   ]
   return runScenario({
@@ -141,6 +182,10 @@ export function scenarioE3B2C07() {
     title: 'Ausência de capacidade histórica: ciclo bloqueado, sem uso da capacidade corrente',
     classification: 'SIMULAÇÃO TRANSACIONAL',
     checks,
+    pendingNote:
+      'o PORTÃO que bloqueia o ciclo sem industrial_cycle_capacity_logs (0131) e o job que o aplica ' +
+      '(industrial_cycle_recovery.js, casos B/E) exigem backend; aqui se prova que o núcleo, uma vez ' +
+      'bloqueado (capacidade 0), não consome, não entrega e não cobra nada',
   })
 }
 

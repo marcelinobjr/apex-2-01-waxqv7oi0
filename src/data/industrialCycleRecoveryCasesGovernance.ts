@@ -90,8 +90,14 @@ function nextRetryAllowed(params: {
   if (params.previousAttempts >= params.maxAttemptsPerRun) {
     return { allowed: false, backoffSeconds: 0 } // limite por execução atingido
   }
-  // Backoff exponencial canônico: 60s * 2^(tentativas-1), teto de 3600s.
-  const backoff = Math.min(3600, 60 * Math.pow(2, Math.max(0, params.previousAttempts - 1)))
+  // Backoff exponencial canônico: 60s * 2^(tentativas), teto de 3600s.
+  //
+  // CORRIGIDO (07/12/2026): a fórmula usava `2^(previousAttempts - 1)`, o que
+  // devolvia 60s tanto com 0 quanto com 1 tentativa anterior — o backoff NÃO
+  // crescia entre a primeira e a segunda tentativa, exatamente o que o próprio
+  // teste cobrava ("backoff cresce entre tentativas"). Com `2^previousAttempts`
+  // a progressão é 60 → 120 → 240 → 480 ... (teto 3600), crescente e finita.
+  const backoff = Math.min(3600, 60 * Math.pow(2, Math.max(0, params.previousAttempts)))
   return { allowed: true, backoffSeconds: backoff }
 }
 
