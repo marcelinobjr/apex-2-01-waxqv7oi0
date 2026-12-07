@@ -200,6 +200,11 @@ export function TeamCarPage() {
   // RECUPERAÇÃO 04-A: contratos de pilotos (cockpits) e próximo evento do calendário
   const [driverContracts, setDriverContracts] = useState<DriverContractRecord[]>([])
   const [nextEvent, setNextEvent] = useState<SeasonEventRecord | null>(null)
+  /* APEX201-UX-04C — total de etapas da temporada corrente, para a sidebar
+   * mostrar "Etapa 8 de 24". Sai da CONTAGEM dos eventos já carregados com o
+   * mesmo season_id (nenhuma consulta nova, nenhum número fixo). Fica null
+   * quando não há evento ativo — aí a linha mostra só a etapa. */
+  const [seasonTotalRounds, setSeasonTotalRounds] = useState<number | null>(null)
 
   // MUDANÇA 2: Estado da seção recolhível "Outras equipes — somente consulta"
   const [otherTeamsOpen, setOtherTeamsOpen] = useState(false)
@@ -273,6 +278,11 @@ export function TeamCarPage() {
           })
           const activeEv = events.find((ev) => ev.status !== 'COMPLETED')
           setNextEvent(activeEv ?? null)
+          setSeasonTotalRounds(
+            activeEv
+              ? events.filter((ev) => ev.season_id === activeEv.season_id).length || null
+              : null,
+          )
           if (activeEv) {
             const wkState = weekendStateService.getWeekendState(activeEv, c)
             const currentStage = wkState.currentStage
@@ -530,7 +540,13 @@ export function TeamCarPage() {
     installedEngine?.component_name ??
     engines.find((e) => e.id === CANONICAL_TEAM_ENGINES[career.managed_team_id])?.nome ??
     '—'
-  const nextEventLabel = nextEvent ? `Etapa ${nextEvent.round} · ${nextEvent.track_name}` : '—'
+  /* "Etapa 8 de 24" só quando os DOIS números são conhecidos: com o total
+   * ausente (sem evento ativo) mostra apenas a etapa — nunca "Etapa 8 de —". */
+  const nextEventLabel = nextEvent
+    ? seasonTotalRounds
+      ? `Etapa ${nextEvent.round} de ${seasonTotalRounds} · ${nextEvent.track_name}`
+      : `Etapa ${nextEvent.round} · ${nextEvent.track_name}`
+    : '—'
 
   // Etapa C2 (prancha 04.03.M02-N): pilotos reais dos dois cockpits (driver_contracts
   // ACTIVE) para a ficha do banco — sem fallback ilustrativo.
