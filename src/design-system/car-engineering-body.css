@@ -1377,6 +1377,20 @@
   margin: 0.25rem auto 0;
 }
 
+/* F1A-VIS-04B — AJUSTE FINAL DA PU: o corte da parte superior do motor vinha
+   do object-fit: cover herdado de .apx2car-card-art img (o asset é quadrado
+   1254×1254 e a moldura compacta é 4:3 com ~5rem de altura — o cover recorta
+   topo e base). Nesta variante do card da Visão Geral o motor é exibido
+   INTEGRALMENTE: object-fit: contain + centralização, preservando a
+   proporção original e a altura compacta. Escopo restrito ao card da PU —
+   Dashboard/Landing (mesma fonte de asset) e demais artes do jogo ficam
+   intactas. */
+.apx2car-card-art-compact.apx2car-card-art img {
+  object-fit: contain;
+  object-position: center;
+  margin: 0 auto;
+}
+
 /* Dados compactos da PU — linhas rótulo/valor, exclusivamente dados reais. */
 .apx2car-vg-pu-data {
   display: flex;

@@ -541,8 +541,22 @@ export function TeamCarPage() {
         ).length
   }
 
+  // F1A-VIS-04B: rótulo de apresentação simplificado "PU #X · Carro #Y".
+  // O registro original (component_name) permanece intocado — este é apenas
+  // o texto exibido na Visão Geral. Números ausentes = indisponível (null).
+  const overviewPuIdentification = installedEngine
+    ? [
+        installedEngine.engine_unit_number !== undefined
+          ? `PU #${installedEngine.engine_unit_number}`
+          : null,
+        `Carro #${activeCarTab}`,
+      ]
+        .filter((part): part is string => part !== null)
+        .join(' · ')
+    : null
+
   const overviewPu: OverviewPuData = {
-    identification: installedEngine?.component_name ?? null,
+    identification: overviewPuIdentification,
     supplier:
       engines.find((e) => e.id === CANONICAL_TEAM_ENGINES[career.managed_team_id])?.nome ?? null,
     conditionPct: installedEngine?.condition_pct ?? null,
@@ -617,9 +631,12 @@ export function TeamCarPage() {
       tone: 'cyan',
     },
     {
+      // F1A-VIS-04B — desambiguação das PUs: instalada x banco x utilizadas
+      // em pista. A regra oficial de "utilizadas" (km > 0 OU histórico de
+      // pista) e a cota regulamentar NÃO mudam — só a apresentação.
       label: 'Unidades de potência',
-      value: `${usedEnginesCount} de ${engineQuotaLimit} utilizadas`,
-      extra: `${availableBenchCount} no banco`,
+      value: `${installedEngine ? 1 : 0} instalada · ${availableBenchCount} no banco`,
+      extra: `${usedEnginesCount} de ${engineQuotaLimit} utilizadas em pista`,
       tone: 'neutral',
     },
   ]
