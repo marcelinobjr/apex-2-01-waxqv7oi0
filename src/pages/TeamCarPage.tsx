@@ -397,13 +397,12 @@ export function TeamCarPage() {
   const enginesPool = carComponents.filter((c) => c.component_type === 'engine')
   const installedEngine = enginesPool.find((e) => e.is_installed)
 
-  // Motores utilizados na temporada ativa (que já acumularam km ou histórico de pista)
-  const usedEnginesCount = enginesPool.filter(
-    (e) => (e.mileage_km || 0) > 0 || (e.usage_history && e.usage_history.length > 0),
-  ).length
   const availableBenchCount = enginesPool.filter(
     (e) => e.status === 'AVAILABLE_BENCH' || (!e.is_installed && e.status !== 'RETIRED'),
   ).length
+  // F1A-VIS-04C: a regra oficial de PUs "utilizadas em pista" (km > 0 OU
+  // histórico de uso) segue o código canônico em engineConditionConfig —
+  // a Visão Geral apenas deixa de exibi-la (mudança de apresentação).
 
   // Componentes da equipe consultada para verificar se possui inventário
   const otherTeamComponents = otherTeamComponentsState.filter(
@@ -561,10 +560,13 @@ export function TeamCarPage() {
       engines.find((e) => e.id === CANONICAL_TEAM_ENGINES[career.managed_team_id])?.nome ?? null,
     conditionPct: installedEngine?.condition_pct ?? null,
     mileageKm: installedEngine?.mileage_km ?? null,
-    usedCount: usedEnginesCount,
+    // F1A-VIS-04C: "utilizadas" = unidade INSTALADA/em uso no carro, sobre a
+    // cota regulamentar; "no banco" = unidades disponíveis, sobre a mesma cota.
+    // Contagens reais (installedEngine / availableBenchCount) — nada fixo.
+    usedCount: installedEngine ? 1 : 0,
     usedTotal: engineQuotaLimit,
     benchCount: availableBenchCount,
-    benchTotal: enginesPool.length,
+    benchTotal: engineQuotaLimit,
   }
 
   const overviewStock: OverviewStockData = {
@@ -631,12 +633,10 @@ export function TeamCarPage() {
       tone: 'cyan',
     },
     {
-      // F1A-VIS-04B — desambiguação das PUs: instalada x banco x utilizadas
-      // em pista. A regra oficial de "utilizadas" (km > 0 OU histórico de
-      // pista) e a cota regulamentar NÃO mudam — só a apresentação.
+      // F1A-VIS-04C — KPI simplificado: apenas unidades instaladas sobre a
+      // cota regulamentar, sem linha secundária. Contagem real (installedEngine).
       label: 'Unidades de potência',
-      value: `${installedEngine ? 1 : 0} instalada · ${availableBenchCount} no banco`,
-      extra: `${usedEnginesCount} de ${engineQuotaLimit} utilizadas em pista`,
+      value: `${installedEngine ? 1 : 0} de ${engineQuotaLimit}`,
       tone: 'neutral',
     },
   ]
