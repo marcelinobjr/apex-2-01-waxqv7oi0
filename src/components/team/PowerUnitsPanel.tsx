@@ -16,8 +16,8 @@ import {
 } from 'lucide-react'
 import { CarComponentRecord, ComponentUsageEvent } from '@/services/teamManagement'
 import { CareerRecord, CareerStateRecord } from '@/services/career'
-import { findCanonicalDriver, drivers } from '@/data/game'
-import { assetsResolver } from '@/services/assetsResolver'
+import { findCanonicalDriver, drivers, engines } from '@/data/game'
+import { assetsResolver, buildAssetUrl } from '@/services/assetsResolver'
 import { DRIVER_PORTRAIT_PLACEHOLDER } from '@/data/driverResolver'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -122,8 +122,7 @@ function computeReliability(conditionPct: number): ReliabilityInfo {
       label: 'Risco Crítico',
       badgeColor: 'bg-rose-500/20 text-rose-400 border-rose-500/40',
       textColor: 'text-rose-400',
-      description:
-        'Degradação crítica: Perda severa de potência (~15-20%) e alto risco de quebra mecânica súbita.',
+      description: 'Perda severa de potência e risco elevado de quebra mecânica súbita.',
     }
   }
   if (conditionPct < 30) {
@@ -131,8 +130,7 @@ function computeReliability(conditionPct: number): ReliabilityInfo {
       label: 'Risco Elevado',
       badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
       textColor: 'text-amber-400',
-      description:
-        'Desgaste elevado: Perda perceptível de potência (~5-8%) e risco moderado de falha de ignição.',
+      description: 'Perda perceptível de potência e risco moderado de falha de ignição.',
     }
   }
   if (conditionPct < 50) {
@@ -140,7 +138,7 @@ function computeReliability(conditionPct: number): ReliabilityInfo {
       label: 'Risco Moderado',
       badgeColor: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40',
       textColor: 'text-yellow-400',
-      description: 'Desgaste moderado: Leve perda de rendimento em altas rotações (~2-3%).',
+      description: 'Leve perda de rendimento em altas rotações.',
     }
   }
   if (conditionPct < 75) {
@@ -148,14 +146,14 @@ function computeReliability(conditionPct: number): ReliabilityInfo {
       label: 'Operação Estável',
       badgeColor: 'bg-blue-500/20 text-blue-300 border-blue-500/40',
       textColor: 'text-blue-400',
-      description: 'Confiabilidade nominal: Desgaste regular sem perda perceptível de potência.',
+      description: 'Desgaste regular, sem perda perceptível de potência.',
     }
   }
   return {
     label: 'Confiabilidade Ótima',
     badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
     textColor: 'text-emerald-400',
-    description: 'Integridade máxima: Desgaste mínimo e risco residual nulo de falha de ignição.',
+    description: 'Integridade máxima: desgaste mínimo e falha de ignição improvável.',
   }
 }
 
@@ -407,6 +405,78 @@ function PuInstallContent(props: {
         </button>
       </DialogFooter>
     </>
+  )
+}
+
+/** F1A-VIS-05 — Painel técnico da unidade instalada, ao lado do card da PU.
+ *  Somente dados reais do registro: fornecedor, identificação compacta,
+ *  serial físico, integridade, quilometragem, vida útil (cálculo canônico
+ *  computeLifespanEstimate) e estado de confiabilidade (computeReliability).
+ *  Imagem: estruturas/PU.jpg do repo canônico, integral (object-fit: contain). */
+function PuTechnicalPanel(props: {
+  comp: CarComponentRecord
+  carNumber: 1 | 2
+  supplier: string | null
+}) {
+  const { comp, carNumber, supplier } = props
+  const unitNumber = comp.engine_unit_number || 1
+  const condition = comp.condition_pct ?? 100
+  const tone = conditionTone(condition)
+  const mileageKm = comp.mileage_km || 0
+  const reliability = computeReliability(condition)
+  const lifespanEstimate = computeLifespanEstimate(condition)
+
+  return (
+    <aside
+      className="apx2car-putechnical"
+      aria-label="Painel técnico da unidade de potência instalada"
+    >
+      <span className="apx2car-putechnical-title">Painel técnico</span>
+      <div className="apx2car-putechnical-media">
+        <img
+          src={buildAssetUrl('estruturas/PU.jpg')}
+          alt="Unidade de potência — imagem técnica de referência"
+          width={640}
+          height={640}
+          loading="lazy"
+          onError={(e) => {
+            e.currentTarget.style.display = 'none'
+          }}
+        />
+      </div>
+      <dl className="apx2car-putechnical-stats">
+        <div>
+          <dt>Fornecedor</dt>
+          <dd>{supplier || '—'}</dd>
+        </div>
+        <div>
+          <dt>Unidade instalada</dt>
+          <dd>
+            PU #{unitNumber} · Carro #{carNumber}
+          </dd>
+        </div>
+        <div>
+          <dt>Serial físico</dt>
+          <dd>{comp.physical_serial || '—'}</dd>
+        </div>
+        <div>
+          <dt>Integridade atual</dt>
+          <dd className={`apx2car-putechnical-${tone}`}>{condition}%</dd>
+        </div>
+        <div>
+          <dt>Quilometragem</dt>
+          <dd>{mileageKm.toLocaleString('pt-BR')} km</dd>
+        </div>
+        <div>
+          <dt>Vida útil restante</dt>
+          <dd>{lifespanEstimate}</dd>
+        </div>
+        <div>
+          <dt>Confiabilidade</dt>
+          <dd>{reliability.label}</dd>
+        </div>
+      </dl>
+    </aside>
   )
 }
 
@@ -808,7 +878,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
               <span className="text-[11px] font-mono text-muted-foreground">
                 {isInstalled ? (
                   <span className="text-emerald-400 font-bold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Unidade Instalada / Em Uso Ativo
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Instalada no carro
                   </span>
                 ) : (
                   <span>Banco de motores</span>
@@ -852,7 +922,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
                     className="w-full h-8 text-xs font-bold font-mono bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm"
                     onClick={handleOpenInstallDialog}
                   >
-                    <Zap className="w-3.5 h-3.5 mr-1.5" /> Instalar este Motor
+                    <Zap className="w-3.5 h-3.5 mr-1.5" /> Instalar PU
                   </Button>
                 ) : (
                   <Button
@@ -929,6 +999,15 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
        (1) unidade instalada em destaque, (2) controle regulamentar com a
        cota EFETIVA da carreira (effectiveQuota, nunca fixa em 4) e
        (3) banco de unidades disponíveis. Reutiliza renderEngineUnitCard. */
+    /* F1A-VIS-05 — Fornecedor real da PU instalada do cockpit: contracts_ledger.
+       engineSupplier.engineId resolvido no catálogo canônico de motores (sem fallback fictício). */
+    const supplierLabel = React.useMemo(() => {
+      const engineId =
+        state.contracts_ledger?.engineSupplier?.engineId || teamConfig?.engineId || null
+      const eng = engineId ? engines.find((e) => e.id === engineId) : undefined
+      return eng?.nome || null
+    }, [state.contracts_ledger?.engineSupplier?.engineId, teamConfig?.engineId])
+
     const renderCockpitSection = (carNumber: 1 | 2) => {
       const engines = carNumber === 1 ? enginesCar1 : enginesCar2
       const pool = buildCockpitPoolView(engines)
@@ -964,7 +1043,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
                   <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-primary/20 text-primary border border-primary/30">
                     Carro #{carNumber} · Cockpit Titular
                   </span>
-                  <span className="text-xs font-mono text-muted-foreground">OV {driverOv}</span>
+                  <span className="text-xs font-mono text-muted-foreground">OVR {driverOv}</span>
                 </div>
                 <h3 className="text-xl font-extrabold tracking-tight mt-1 text-foreground truncate">
                   {driverName}
@@ -982,7 +1061,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
                   className="text-xs font-mono font-bold whitespace-normal text-left border-amber-500/40 text-amber-300 hover:bg-amber-500/10 hover:text-amber-200 shadow-sm"
                 >
                   <PlusCircle className="w-3.5 h-3.5 mr-1.5 text-amber-400 shrink-0" />
-                  Solicitar Nova Unidade de Potência (PU #{nextUnit})
+                  Solicitar nova PU
                 </Button>
               </div>
             )}
@@ -991,14 +1070,19 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
           {/* BLOCO 1 — Unidade de potência instalada (destaque) */}
           <div className="space-y-3 min-w-0">
             <div className="apx2car-section-head">
-              <span className="apx2car-section-title">Unidade de Potência Instalada</span>
+              <span className="apx2car-section-title">Unidade de potência instalada</span>
               <span className="apx2car-card-sub">
-                Carro #{carNumber} · {driverName} — unidade em uso ativo na pista
+                Carro #{carNumber} · {driverName} — instalada no carro
               </span>
             </div>
             {pool.installed ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              <div className="apx2car-pu-installed-grid">
                 {renderEngineUnitCard(pool.installed, carNumber)}
+                <PuTechnicalPanel
+                  comp={pool.installed}
+                  carNumber={carNumber}
+                  supplier={supplierLabel}
+                />
               </div>
             ) : (
               <p className="apx2car-empty">
@@ -1019,14 +1103,14 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
             </div>
             <dl className="apx2car-indicators">
               <div className="apx2car-indicator">
-                <dt>Cota Regulamentar Efetiva</dt>
+                <dt>Cota da temporada</dt>
                 <dd>
                   <span className="apx2car-indicator-value">{effectiveQuota}</span>
-                  <span className="apx2car-indicator-extra">PU/piloto (rules_frozen)</span>
+                  <span className="apx2car-indicator-extra">PU por piloto</span>
                 </dd>
               </div>
               <div className="apx2car-indicator">
-                <dt>Unidades Adquiridas</dt>
+                <dt>Total de unidades</dt>
                 <dd>
                   <span className="apx2car-indicator-value">{engines.length}</span>
                   <span className="apx2car-indicator-extra">
@@ -1037,18 +1121,18 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
                 </dd>
               </div>
               <div className="apx2car-indicator">
-                <dt>Unidades Instaladas</dt>
+                <dt>Instalada no carro</dt>
                 <dd>
                   <span className="apx2car-indicator-value">{pool.installed ? 1 : 0}</span>
                   <span className="apx2car-indicator-extra">
                     {pool.installed
-                      ? `PU #${pool.installed.engine_unit_number || 1} em uso ativo`
-                      : 'nenhuma em pista'}
+                      ? `PU #${pool.installed.engine_unit_number || 1} instalada`
+                      : 'nenhuma instalada'}
                   </span>
                 </dd>
               </div>
               <div className="apx2car-indicator">
-                <dt>Utilizadas em Pista</dt>
+                <dt>Utilizadas em pista</dt>
                 <dd>
                   <span className="apx2car-indicator-value">{pool.usedInTrack.length}</span>
                   <span className="apx2car-indicator-extra">
@@ -1072,10 +1156,11 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
           {/* BLOCO 3 — Banco de unidades disponíveis */}
           <div className="space-y-3 min-w-0">
             <div className="apx2car-section-head">
-              <span className="apx2car-section-title">Banco de Unidades Disponíveis</span>
+              <span className="apx2car-section-title">Banco de unidades de potência</span>
               <span className="apx2car-card-sub">
-                {engines.length} unidade(s) no inventário do Carro #{carNumber} — a instalada está
-                em destaque acima; as demais seguem no banco com estado próprio.
+                {pool.bank.length === 1
+                  ? '1 unidade disponível para instalação.'
+                  : `${pool.bank.length} unidades disponíveis para instalação.`}
               </span>
             </div>
             {pool.bank.length === 0 ? (
@@ -1108,10 +1193,9 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
               <div className="min-w-0">
                 <h2 className="text-2xl font-black tracking-tight">Unidades de Potência</h2>
                 <p className="text-xs font-mono text-muted-foreground mt-0.5">
-                  Painel canônico do pool de unidades de potência por piloto (Doc Mestre 13.3). Cota
-                  regulamentar desta carreira:{' '}
-                  <strong className="text-foreground">{effectiveQuota} PU/piloto</strong>. Rastreio
-                  individual de desgaste, quilometragem, sessões e confiabilidade mecânica.
+                  Gerencie as unidades de potência do cockpit selecionado. Acompanhe desgaste,
+                  quilometragem, confiabilidade e disponibilidade dentro da cota regulamentar (
+                  <strong className="text-foreground">{effectiveQuota} PU/piloto</strong>).
                 </p>
               </div>
             </div>
