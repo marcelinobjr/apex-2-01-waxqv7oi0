@@ -427,56 +427,41 @@ function PuTechnicalPanel(props: {
   const lifespanEstimate = computeLifespanEstimate(condition)
 
   return (
-    <aside
-      className="apx2car-putechnical"
+    <dl
+      className="apx2car-putechnical-stats"
       aria-label="Painel técnico da unidade de potência instalada"
     >
-      <span className="apx2car-putechnical-title">Painel técnico</span>
-      <div className="apx2car-putechnical-media">
-        <img
-          src={buildAssetUrl('estruturas/PU.jpg')}
-          alt="Unidade de potência — imagem técnica de referência"
-          width={640}
-          height={640}
-          loading="lazy"
-          onError={(e) => {
-            e.currentTarget.style.display = 'none'
-          }}
-        />
+      <div>
+        <dt>Fornecedor</dt>
+        <dd>{supplier || '—'}</dd>
       </div>
-      <dl className="apx2car-putechnical-stats">
-        <div>
-          <dt>Fornecedor</dt>
-          <dd>{supplier || '—'}</dd>
-        </div>
-        <div>
-          <dt>Unidade instalada</dt>
-          <dd>
-            PU #{unitNumber} · Carro #{carNumber}
-          </dd>
-        </div>
-        <div>
-          <dt>Serial físico</dt>
-          <dd>{comp.physical_serial || '—'}</dd>
-        </div>
-        <div>
-          <dt>Integridade atual</dt>
-          <dd className={`apx2car-putechnical-${tone}`}>{condition}%</dd>
-        </div>
-        <div>
-          <dt>Quilometragem</dt>
-          <dd>{mileageKm.toLocaleString('pt-BR')} km</dd>
-        </div>
-        <div>
-          <dt>Vida útil restante</dt>
-          <dd>{lifespanEstimate}</dd>
-        </div>
-        <div>
-          <dt>Confiabilidade</dt>
-          <dd>{reliability.label}</dd>
-        </div>
-      </dl>
-    </aside>
+      <div>
+        <dt>Unidade instalada</dt>
+        <dd>
+          PU #{unitNumber} · Carro #{carNumber}
+        </dd>
+      </div>
+      <div>
+        <dt>Número de série físico</dt>
+        <dd>{comp.physical_serial || '—'}</dd>
+      </div>
+      <div>
+        <dt>Integridade atual</dt>
+        <dd className={`apx2car-putechnical-${tone}`}>{condition}%</dd>
+      </div>
+      <div>
+        <dt>Quilometragem</dt>
+        <dd>{mileageKm.toLocaleString('pt-BR')} km</dd>
+      </div>
+      <div>
+        <dt>Vida útil restante</dt>
+        <dd>{lifespanEstimate}</dd>
+      </div>
+      <div>
+        <dt>Confiabilidade</dt>
+        <dd>{reliability.label}</dd>
+      </div>
+    </dl>
   )
 }
 
@@ -786,13 +771,16 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
               </div>
             </div>
 
-            {/* Nome e Serial */}
+            {/* Identificação compacta da unidade (F1A-VIS-05-R2) */}
             <div className="mt-3">
               <h4 className="font-extrabold text-sm text-foreground tracking-tight">
-                {comp.component_name}
+                PU #{unitNumber} · Carro #{carNumber}
               </h4>
               <p className="text-[11px] font-mono text-muted-foreground mt-0.5 truncate">
-                Serial Físico: {comp.physical_serial || '—'}
+                {comp.component_name}
+              </p>
+              <p className="text-[11px] font-mono text-muted-foreground mt-0.5 truncate">
+                Serial físico: {comp.physical_serial || '—'}
               </p>
             </div>
 
@@ -881,7 +869,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
                     <CheckCircle2 className="w-3.5 h-3.5" /> Instalada no carro
                   </span>
                 ) : (
-                  <span>Banco de motores</span>
+                  <span>Banco de unidades</span>
                 )}
               </span>
 
@@ -941,7 +929,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
             {readOnly && !isInstalled && (
               <div className="pt-1">
                 <span className="text-[11px] font-mono text-muted-foreground block text-center py-1 bg-secondary/30 rounded border border-border/30">
-                  Unidade em Banco (Somente Consulta)
+                  Unidade no banco — somente consulta
                 </span>
               </div>
             )}
@@ -1011,6 +999,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
     const renderCockpitSection = (carNumber: 1 | 2) => {
       const engines = carNumber === 1 ? enginesCar1 : enginesCar2
       const pool = buildCockpitPoolView(engines)
+      const installedComp = pool.installed
       const driverId = carNumber === 1 ? d1Id : d2Id
       const driver = carNumber === 1 ? driver1 : driver2
       const driverName = carNumber === 1 ? driver1Name : driver2Name
@@ -1067,89 +1056,137 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
             )}
           </div>
 
-          {/* BLOCO 1 — Unidade de potência instalada (destaque) */}
-          <div className="space-y-3 min-w-0">
-            <div className="apx2car-section-head">
-              <span className="apx2car-section-title">Unidade de potência instalada</span>
-              <span className="apx2car-card-sub">
-                Carro #{carNumber} · {driverName} — instalada no carro
-              </span>
-            </div>
-            {pool.installed ? (
-              <div className="apx2car-pu-installed-grid">
-                {renderEngineUnitCard(pool.installed, carNumber)}
-                <PuTechnicalPanel
-                  comp={pool.installed}
-                  carNumber={carNumber}
-                  supplier={supplierLabel}
-                />
+          {/* F1A-VIS-05-R2 — grade horizontal aprovada: PU instalada (57%) |
+              Controle regulamentar (43%); banco ocupa a largura inteira abaixo. */}
+          <div className="apx2car-pu-maingrid">
+            {/* PAINEL ESQUERDO — unidade de potência instalada (card único) */}
+            <div className="space-y-3 min-w-0">
+              <div className="apx2car-section-head">
+                <span className="apx2car-section-title">Unidade de potência instalada</span>
+                <span className="apx2car-card-sub">
+                  Carro #{carNumber} · {driverName} — instalada no carro
+                </span>
               </div>
-            ) : (
-              <p className="apx2car-empty">
-                Nenhuma unidade de potência instalada no Carro #{carNumber} no momento — selecione
-                uma unidade do banco abaixo para instalar.
-              </p>
-            )}
-          </div>
+              {installedComp ? (
+                <article className="apx2car-pu-installed-card">
+                  <div className="apx2car-pu-installed-media">
+                    <img
+                      src={buildAssetUrl('estruturas/PU.jpg')}
+                      alt="Unidade de potência — imagem técnica de referência"
+                      width={640}
+                      height={640}
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none'
+                      }}
+                    />
+                  </div>
+                  <div className="apx2car-pu-installed-body">
+                    <PuTechnicalPanel
+                      comp={installedComp}
+                      carNumber={carNumber}
+                      supplier={supplierLabel}
+                    />
+                    <div className="apx2car-pu-installed-foot">
+                      <span className="apx2car-pu-installed-state">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        Instalada no Carro #{carNumber} ·{' '}
+                        {computeReliability(installedComp.condition_pct ?? 100).label}
+                      </span>
+                      <div className="apx2car-pu-installed-actions">
+                        {onViewHistory && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs font-mono text-primary hover:text-primary hover:bg-primary/10"
+                            onClick={() => onViewHistory(installedComp)}
+                          >
+                            <History className="w-3.5 h-3.5 mr-1" /> Telemetria
+                          </Button>
+                        )}
+                        {!readOnly && onRequestRepair && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={
+                              installedComp.condition_pct >= 99 || repairingId === installedComp.id
+                            }
+                            className="h-7 text-xs font-mono"
+                            onClick={() => onRequestRepair(installedComp)}
+                          >
+                            <Wrench className="w-3.5 h-3.5 mr-1.5" />
+                            {repairingId === installedComp.id ? 'Revisando...' : 'Revisar PU'}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              ) : (
+                <p className="apx2car-empty">
+                  Nenhuma unidade de potência instalada no Carro #{carNumber} no momento — selecione
+                  uma unidade do banco abaixo para instalar.
+                </p>
+              )}
+            </div>
 
-          {/* BLOCO 2 — Controle regulamentar (cota efetiva da carreira) */}
-          <div className="space-y-3 min-w-0">
-            <div className="apx2car-section-head">
-              <span className="apx2car-section-title">Controle Regulamentar (FIA Art. 28.3)</span>
-              <span className="apx2car-card-sub">
-                Cota regulamentar efetiva desta carreira: {effectiveQuota} unidade(s) de potência
-                por piloto — distinguindo unidades adquiridas, instaladas e utilizadas em pista.
-              </span>
-            </div>
-            <dl className="apx2car-indicators">
-              <div className="apx2car-indicator">
-                <dt>Cota da temporada</dt>
-                <dd>
-                  <span className="apx2car-indicator-value">{effectiveQuota}</span>
-                  <span className="apx2car-indicator-extra">PU por piloto</span>
-                </dd>
+            {/* PAINEL DIREITO — controle regulamentar (indicadores + situação) */}
+            <div className="space-y-3 min-w-0">
+              <div className="apx2car-section-head">
+                <span className="apx2car-section-title">Controle regulamentar</span>
+                <span className="apx2car-card-sub">
+                  Situação das unidades de potência em relação à cota regulamentar da temporada.
+                </span>
               </div>
-              <div className="apx2car-indicator">
-                <dt>Total de unidades</dt>
-                <dd>
-                  <span className="apx2car-indicator-value">{engines.length}</span>
-                  <span className="apx2car-indicator-extra">
-                    {engines.length > effectiveQuota
-                      ? `${engines.length - effectiveQuota} extra(s) · pool físico`
-                      : 'no pool físico'}
-                  </span>
-                </dd>
+              <dl className="apx2car-indicators">
+                <div className="apx2car-indicator">
+                  <dt>Cota da temporada</dt>
+                  <dd>
+                    <span className="apx2car-indicator-value">{effectiveQuota}</span>
+                    <span className="apx2car-indicator-extra">PU por piloto</span>
+                  </dd>
+                </div>
+                <div className="apx2car-indicator">
+                  <dt>Total de unidades</dt>
+                  <dd>
+                    <span className="apx2car-indicator-value">{engines.length}</span>
+                    <span className="apx2car-indicator-extra">
+                      {engines.length > effectiveQuota
+                        ? `${engines.length - effectiveQuota} extra(s) · pool físico`
+                        : 'no pool físico'}
+                    </span>
+                  </dd>
+                </div>
+                <div className="apx2car-indicator">
+                  <dt>Instalada no carro</dt>
+                  <dd>
+                    <span className="apx2car-indicator-value">{installedComp ? 1 : 0}</span>
+                    <span className="apx2car-indicator-extra">
+                      {installedComp
+                        ? `PU #${installedComp.engine_unit_number || 1} instalada`
+                        : 'nenhuma instalada'}
+                    </span>
+                  </dd>
+                </div>
+                <div className="apx2car-indicator">
+                  <dt>No banco</dt>
+                  <dd>
+                    <span className="apx2car-indicator-value">{pool.bank.length}</span>
+                    <span className="apx2car-indicator-extra">
+                      {pool.bank.length === 1 ? 'unidade disponível' : 'unidades disponíveis'}
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+              <div className={`apx2car-pending-item${overQuota ? ' critico' : ''}`}>
+                <span className="apx2car-pending-label">
+                  {overQuota ? 'Cota Excedida' : 'Dentro da Cota'}
+                </span>
+                <span className="apx2car-pending-text">
+                  {overQuota
+                    ? `${engines.length} unidades adquiridas para uma cota de ${effectiveQuota} PU/piloto. A introdução da próxima unidade extra (PU #${nextUnit}) em evento oficial gera sanção de ${penalty} posição(ões) no grid (FIA Art. 28.3).`
+                    : `${pool.bank.length === 1 ? '1 unidade disponível' : `${pool.bank.length} unidades disponíveis`} para instalação · ${pool.usedInTrack.length} utilizada(s) em pista.`}
+                </span>
               </div>
-              <div className="apx2car-indicator">
-                <dt>Instalada no carro</dt>
-                <dd>
-                  <span className="apx2car-indicator-value">{pool.installed ? 1 : 0}</span>
-                  <span className="apx2car-indicator-extra">
-                    {pool.installed
-                      ? `PU #${pool.installed.engine_unit_number || 1} instalada`
-                      : 'nenhuma instalada'}
-                  </span>
-                </dd>
-              </div>
-              <div className="apx2car-indicator">
-                <dt>Utilizadas em pista</dt>
-                <dd>
-                  <span className="apx2car-indicator-value">{pool.usedInTrack.length}</span>
-                  <span className="apx2car-indicator-extra">
-                    {pool.bank.length} disponível(is) no banco
-                  </span>
-                </dd>
-              </div>
-            </dl>
-            <div className={`apx2car-pending-item${overQuota ? ' critico' : ''}`}>
-              <span className="apx2car-pending-label">
-                {overQuota ? 'Cota Excedida' : 'Dentro da Cota'}
-              </span>
-              <span className="apx2car-pending-text">
-                {overQuota
-                  ? `${engines.length} unidades adquiridas para uma cota de ${effectiveQuota} PU/piloto. A introdução da próxima unidade extra (PU #${nextUnit}) em evento oficial gera sanção de ${penalty} posição(ões) no grid (FIA Art. 28.3).`
-                  : `A carreira homologa ${effectiveQuota} PU/piloto e o pool físico respeita a cota. Banco com ${pool.bank.length} unidade(s) disponível(is) — ${pool.bankFresh} ainda nova(s), sem rodagem em pista.`}
-              </span>
             </div>
           </div>
 
@@ -1194,8 +1231,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
                 <h2 className="text-2xl font-black tracking-tight">Unidades de Potência</h2>
                 <p className="text-xs font-mono text-muted-foreground mt-0.5">
                   Gerencie as unidades de potência do cockpit selecionado. Acompanhe desgaste,
-                  quilometragem, confiabilidade e disponibilidade dentro da cota regulamentar (
-                  <strong className="text-foreground">{effectiveQuota} PU/piloto</strong>).
+                  quilometragem, confiabilidade e disponibilidade dentro da cota regulamentar.
                 </p>
               </div>
             </div>
