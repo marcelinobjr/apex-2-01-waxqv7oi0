@@ -1360,3 +1360,160 @@
 .apx2car-projects-nav__btn svg {
   flex: none;
 }
+
+/* ======================================================================
+   F1A-VIS-04A — PREENCHIMENTO DOS PAINÉIS DA VISÃO GERAL
+   Apêndice: nenhuma regra existente é sobrescrita; apenas classes novas
+   para os dados compactos dentro dos três cards.
+   ====================================================================== */
+
+/* AJUSTE 1 — imagem do motor ~50% menor: a moldura 4:3 é preservada
+   (proporção/qualidade), a altura cai de ~9.75rem para ~5rem na faixa
+   desktop, limitada também por max-height para não ditar a altura dos
+   três cards. */
+.apx2car-card-art-compact {
+  max-width: 12rem;
+  max-height: 5.5rem;
+  margin: 0.25rem auto 0;
+}
+
+/* Dados compactos da PU — linhas rótulo/valor, exclusivamente dados reais. */
+.apx2car-vg-pu-data {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.25rem 0 0;
+}
+
+.apx2car-vg-pu-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.apx2car-vg-pu-row dt {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-disabled));
+  white-space: nowrap;
+}
+
+.apx2car-vg-pu-row dd {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Mini régua de integridade da PU, ao lado do percentual. */
+.apx2car-mini-track {
+  display: inline-block;
+  width: 3.5rem;
+  height: 4px;
+  border-radius: 999px;
+  background: hsl(var(--ds-bg) / 0.9);
+  overflow: hidden;
+  flex: none;
+}
+
+.apx2car-mini-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: hsl(var(--ds-success));
+}
+
+.apx2car-mini-track.apx2car-amber > span {
+  background: hsl(var(--ds-accent));
+}
+
+.apx2car-mini-track.apx2car-red > span {
+  background: hsl(var(--ds-danger));
+}
+
+/* AJUSTE 2 — barras de integridade dentro do card Chassi & Transmissão:
+   mesma implementação (.apx2car-bar-*), coluna de nome um pouco mais larga
+   porque o card é mais estreito que o painel antigo. */
+.apx2car-bars-card {
+  gap: 0.3125rem;
+  margin: 0.25rem 0 0;
+}
+
+.apx2car-bar-row-card {
+  grid-template-columns: minmax(0, 1fr) 56px 34px;
+  gap: 0.375rem;
+}
+
+@media (max-width: 520px) {
+  .apx2car-bar-row-card {
+    grid-template-columns: minmax(0, 1fr) 44px 30px;
+  }
+}
+
+/* AJUSTE 3 — reservas por família no card Estoque & Fabricação:
+   quantidade alinhada à direita em coluna independente, total em destaque. */
+.apx2car-stock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.apx2car-stock-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.apx2car-stock-name {
+  font-size: 0.75rem;
+  color: hsl(var(--ds-text-muted));
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apx2car-stock-count {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  flex: none;
+}
+
+.apx2car-stock-total {
+  margin-top: 0.375rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid hsl(var(--ds-border) / 0.6);
+}
+
+.apx2car-stock-total .apx2car-stock-name {
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.6875rem;
+}
+
+.apx2car-stock-total .apx2car-stock-count {
+  font-size: 1rem;
+  font-weight: 800;
+  color: hsl(var(--ds-primary));
+}

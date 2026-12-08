@@ -1,30 +1,30 @@
-import {
-  AlertTriangle,
-  ArrowRight,
-  Boxes,
-  CheckCircle2,
-  Gauge,
-  Layers,
-  Package,
-} from 'lucide-react'
+import { AlertTriangle, ArrowRight, Boxes, CheckCircle2, Gauge, Package } from 'lucide-react'
 import type { CarComponentRecord } from '@/services/teamManagement'
 import { canonicalFamilyByType, canonicalFamilyOrder } from '@/services/componentFamilyNames'
 import { buildAssetUrl } from '@/services/assetsResolver'
 
 /**
- * Visão Geral de Carro & Engenharia — F1A-VIS-03 (RESTAURAÇÃO).
+ * Visão Geral de Carro & Engenharia — F1A-VIS-04A (PREENCHIMENTO).
  *
- * Estrutura visual da versão aprovada pelo proprietário (v0.0.290), restaurada
- * sem alteração do contrato de dados vigente: a mesma marcação de classes que
- * o CSS `car-engineering-body.css` SEMPRE estilizou — fileira de 4 indicadores,
- * cards operacionais horizontais (PU com imagem técnica, Chassi, Estoque),
- * barras de integridade por família e lista de pendências.
+ * Estrutura visual aprovada pelo proprietário (F1A-VIS-03, v0.0.295) é
+ * preservada: fileira de 4 indicadores e três cards operacionais lado a lado.
+ * Esta rodada apenas PREENCHE os painéis com os dados reais que antes
+ * apareciam num painel separado de integridade abaixo dos cards:
  *
- * Diferenças conscientes em relação a v0.0.290, por decisão do proprietário:
- * os cards redundantes de "Próximo GP" e "Cockpit selecionado" NÃO voltam —
- * essas informações já existem na sidebar da página. Os props `driverInfo` e
- * `nextGp` permanecem aceitos (a página continua repassando-os) para não
- * tocar no código de dados, porém deixam de ser renderizados.
+ *  - Card Unidade de Potência: imagem técnica ~50% menor (moldura 4:3
+ *    preservada) e dados compactos reais (fornecedor, PU #X · Carro #Y,
+ *    integridade, quilometragem, unidades utilizadas e no banco).
+ *  - Card Chassi & Transmissão: as oito barras de integridade por família
+ *    VIVEM DENTRO do card (mesma implementação .apx2car-bar-*); o painel
+ *    separado de integridade abaixo dos cards foi eliminado — toda a
+ *    informação foi preservada nos cards. As reservas por família migraram
+ *    para o card de Estoque & Fabricação.
+ *  - Card Estoque & Fabricação: reservas reais das oito famílias canônicas
+ *    com total em destaque; total = soma das linhas (mesmo escopo).
+ *
+ * Diferenças conscientes mantidas da F1A-VIS-03: os props `driverInfo` e
+ * `nextGp` permanecem aceitos (a página continua repassando-os), porém não
+ * são renderizados — a sidebar da página já exibe essas informações.
  *
  * Preservado de F1A-VIS-02-R1: null = indisponível (nunca 0) em integridade,
  * reservas e estoque; zero só é exibido onde é contagem real.
@@ -174,7 +174,7 @@ export function TeamCarOverview({
               <span className="apx2car-vg-pu-serial">{pu.identification}</span>
             ) : null}
           </span>
-          <span className="apx2car-card-art">
+          <span className="apx2car-card-art apx2car-card-art-compact">
             <img
               src={MOTOR_TECH_IMAGE}
               alt="Imagem técnica da unidade de potência"
@@ -185,24 +185,61 @@ export function TeamCarOverview({
             />
           </span>
           <span className="apx2car-card-title">Unidades de potência</span>
-          <span className="apx2car-card-sub">
-            {pu.identification
-              ? `${formatPct(puCondition)} · ${formatKm(pu.mileageKm)}`
-              : `${UNKNOWN}: nenhuma unidade em uso no carro selecionado.`}
-            {pu.identification &&
-            pu.usedCount !== null &&
-            pu.usedTotal !== null &&
-            pu.benchCount !== null
-              ? ` · ${pu.usedCount}/${pu.usedTotal} em uso · ${pu.benchCount} no banco`
-              : ''}
-          </span>
+          <dl className="apx2car-vg-pu-data">
+            <div className="apx2car-vg-pu-row">
+              <dt>Fornecedor</dt>
+              <dd>{pu.supplier ?? UNKNOWN}</dd>
+            </div>
+            <div className="apx2car-vg-pu-row">
+              <dt>Identificação</dt>
+              <dd>{pu.identification ?? UNKNOWN}</dd>
+            </div>
+            <div className="apx2car-vg-pu-row">
+              <dt>Integridade</dt>
+              <dd>
+                {pu.identification ? formatPct(puCondition) : UNKNOWN}
+                {puCondition !== null ? (
+                  <span
+                    className={`apx2car-mini-track${
+                      puTone === 'amber' ? ' apx2car-amber' : puTone === 'red' ? ' apx2car-red' : ''
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <span style={{ width: `${puCondition}%` }} />
+                  </span>
+                ) : null}
+              </dd>
+            </div>
+            <div className="apx2car-vg-pu-row">
+              <dt>Quilometragem</dt>
+              <dd>{pu.identification ? formatKm(pu.mileageKm) : UNKNOWN}</dd>
+            </div>
+            <div className="apx2car-vg-pu-row">
+              <dt>Unidades utilizadas</dt>
+              <dd>
+                {pu.usedCount !== null && pu.usedTotal !== null
+                  ? `${pu.usedCount} de ${pu.usedTotal}`
+                  : UNKNOWN}
+              </dd>
+            </div>
+            <div className="apx2car-vg-pu-row">
+              <dt>Unidades no banco</dt>
+              <dd>
+                {pu.benchCount !== null && pu.benchTotal !== null
+                  ? `${pu.benchCount} de ${pu.benchTotal}`
+                  : UNKNOWN}
+              </dd>
+            </div>
+          </dl>
           <span className="apx2car-open-link">
             Acessar módulo
             <ArrowRight aria-hidden="true" />
           </span>
         </button>
 
-        {/* Card do chassi — integridade detalhada nas barras abaixo. */}
+        {/* Card do chassi — integridade real das oito famílias, barras dentro
+            do card (F1A-VIS-04A). Reservas por família vivem no card de
+            Estoque & Fabricação. */}
         <button
           type="button"
           className="apx2car-panel apx2car-overview-card"
@@ -210,81 +247,84 @@ export function TeamCarOverview({
         >
           <span className="apx2car-card-kicker">Chassi &amp; transmissão</span>
           <span className="apx2car-card-title">Integridade do carro</span>
-          <span className="apx2car-card-sub">
-            Oito famílias de componentes com condição real; as barras completas estão logo abaixo.
-          </span>
+          <span className="apx2car-card-sub">Condição real por família de componente.</span>
+          <ul className="apx2car-bars apx2car-bars-card" aria-label="Integridade por família">
+            {families.map((fam) => {
+              const tone = fam.condition === null ? null : conditionTone(fam.condition)
+              return (
+                <li key={fam.type} className="apx2car-bar-row apx2car-bar-row-card">
+                  <span
+                    className="apx2car-bar-name"
+                    title={fam.installed ? fam.name : `${fam.name} · sem unidade instalada`}
+                  >
+                    {fam.name}
+                    {!fam.installed ? ' · sem unidade instalada' : ''}
+                  </span>
+                  <span
+                    className="apx2car-bar-track"
+                    role="img"
+                    aria-label={
+                      fam.condition === null
+                        ? `${fam.name}: integridade indisponível`
+                        : `Integridade de ${fam.name}: ${Math.round(fam.condition)}%`
+                    }
+                  >
+                    <span
+                      className={`apx2car-bar-fill${
+                        tone === 'amber' ? ' apx2car-amber' : tone === 'red' ? ' apx2car-red' : ''
+                      }`}
+                      style={{
+                        width:
+                          fam.condition === null
+                            ? '0%'
+                            : `${Math.max(0, Math.min(100, fam.condition))}%`,
+                      }}
+                    />
+                  </span>
+                  <span className="apx2car-bar-value">
+                    {fam.condition === null ? '—' : `${Math.round(fam.condition)}%`}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
           <span className="apx2car-open-link">
             Abrir Chassi &amp; Transmissão
             <ArrowRight aria-hidden="true" />
           </span>
         </button>
 
-        {/* Card de estoque e fabricação. */}
+        {/* Card de estoque e fabricação — reservas reais por família (F1A-VIS-04A).
+            Mesmo escopo de consulta das barras (overviewSpareCountByType); total
+            = soma das linhas, coerente por construção. null = indisponível. */}
         <button type="button" className="apx2car-panel apx2car-overview-card" onClick={onOpenStock}>
           <span className="apx2car-card-kicker">Estoque &amp; fabricação</span>
-          <span className="apx2car-card-title">Estoque da equipe</span>
+          <span className="apx2car-card-title">Reservas por família</span>
           <span className="apx2car-card-sub">
-            {stockAvailable
-              ? `${stock.chassisSpares} reserva${stock.chassisSpares === 1 ? '' : 's'} de chassi · ${stock.v2ReadyCount} pronta${stock.v2ReadyCount === 1 ? '' : 's'} para instalação`
-              : `${UNKNOWN}: o resumo do estoque será exibido quando a consulta for concluída.`}
+            Unidades no banco da equipe, prontas para instalação.
           </span>
+          <ul className="apx2car-stock-list" aria-label="Reservas por família">
+            {families.map((fam) => (
+              <li key={fam.type} className="apx2car-stock-row">
+                <span className="apx2car-stock-name">{fam.name}</span>
+                <span className="apx2car-stock-count">
+                  {fam.spareCount === null ? '—' : String(fam.spareCount)}
+                </span>
+              </li>
+            ))}
+            <li className="apx2car-stock-row apx2car-stock-total">
+              <span className="apx2car-stock-name">Total de reservas</span>
+              <span className="apx2car-stock-count">
+                {stockAvailable ? String(stock.chassisSpares) : '—'}
+              </span>
+            </li>
+          </ul>
           <span className="apx2car-open-link">
             Abrir Estoque
             <ArrowRight aria-hidden="true" />
           </span>
         </button>
       </div>
-
-      {/* ── BARRAS DE INTEGRIDADE POR FAMÍLIA ─────────────────────────────── */}
-      <section className="apx2car-panel" aria-label="Integridade por família">
-        <header className="apx2car-section-head">
-          <h3 className="apx2car-section-title">Integridade do carro selecionado</h3>
-        </header>
-        <ul className="apx2car-bars">
-          {families.map((fam) => {
-            const tone = fam.condition === null ? null : conditionTone(fam.condition)
-            return (
-              <li key={fam.type} className="apx2car-bar-row">
-                <span className="apx2car-bar-name">
-                  {fam.name}
-                  {!fam.installed ? ' · sem unidade instalada' : ''}
-                </span>
-                <span
-                  className="apx2car-bar-track"
-                  role="img"
-                  aria-label={
-                    fam.condition === null
-                      ? `${fam.name}: integridade indisponível`
-                      : `Integridade de ${fam.name}: ${Math.round(fam.condition)}%`
-                  }
-                >
-                  <span
-                    className={`apx2car-bar-fill${
-                      tone === 'amber' ? ' apx2car-amber' : tone === 'red' ? ' apx2car-red' : ''
-                    }`}
-                    style={{
-                      width:
-                        fam.condition === null
-                          ? '0%'
-                          : `${Math.max(0, Math.min(100, fam.condition))}%`,
-                    }}
-                  />
-                </span>
-                <span className="apx2car-bar-value">
-                  {fam.condition === null ? '—' : `${Math.round(fam.condition)}%`}
-                  {fam.spareCount !== null && fam.spareCount > 0 ? ` · ${fam.spareCount} res.` : ''}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-        <div className="apx2car-floor-actions">
-          <button type="button" className="apx2car-pu-btn" onClick={onOpenChassis}>
-            <Layers className="apx2car-pu-icon-inline" aria-hidden="true" />
-            Abrir Chassi &amp; Transmissão
-          </button>
-        </div>
-      </section>
 
       {/* ── PENDÊNCIAS ANTES DO GP ────────────────────────────────────────── */}
       <section className="apx2car-panel" aria-label="Pendências antes do GP">
