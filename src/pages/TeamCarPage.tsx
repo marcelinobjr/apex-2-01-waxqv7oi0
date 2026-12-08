@@ -971,8 +971,8 @@ export function TeamCarPage() {
           <div className="apx2car-title-wrap">
             <h1 className="apx2car-title">Carro & Engenharia</h1>
             <p className="apx2car-panel-sub">
-              Gestão de componentes aerodinâmicos, chassi, suspensão, freios, câmbio e do pool
-              regulamentar de motores físicos por piloto (Doc Mestre 13.3 / 13.4).
+              Gerencie os componentes dos carros, as unidades de potência e o estoque compartilhado
+              da equipe.
             </p>
           </div>
 
