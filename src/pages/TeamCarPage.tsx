@@ -14,23 +14,28 @@ import {
   Boxes,
 } from 'lucide-react'
 import { careerService, CareerRecord, CareerStateRecord } from '@/services/career'
-import {
-  teamManagementService,
-  CarComponentRecord,
-  type ComponentType,
-} from '@/services/teamManagement'
+import { teamManagementService, CarComponentRecord } from '@/services/teamManagement'
 import {
   PowerUnitsPanel,
   PowerUnitsPanelRef,
   checkEngineInstallationEligibility,
 } from '@/components/team/PowerUnitsPanel'
 import { FloorDiffuserPanel } from '@/components/team/FloorDiffuserPanel'
-import { TeamCarOverview, type OverviewDriverInfo } from '@/components/team/TeamCarOverview'
+import {
+  TeamCarOverview,
+  type OverviewIndicator,
+  type OverviewPendingItem,
+  type OverviewPuData,
+  type OverviewStockData,
+} from '@/components/team/TeamCarOverview'
+import { canonicalFamilyByType, canonicalFamilyOrder } from '@/services/componentFamilyNames'
 import {
   teams,
   engines,
+  circuits,
   CANONICAL_TEAM_ENGINES,
   findCanonicalDriver,
+  getCircuitById,
   type Driver,
 } from '@/data/game'
 import { driverMarketService, type DriverContractRecord } from '@/services/driverMarketService'
@@ -113,13 +118,6 @@ function mechanicalOperationalLabel(comp: CarComponentRecord): string {
   }
 }
 
-/** Verde ≥70, âmbar 40–69, vermelho <40 — mesma régua do banco de motores. */
-function conditionTone(condition: number): 'green' | 'amber' | 'red' {
-  if (condition >= 70) return 'green'
-  if (condition >= 40) return 'amber'
-  return 'red'
-}
-
 /**
  * Etapa A (prancha 04.03-R): versão do projeto (P&D) efetivamente associada ao
  * componente físico — via manufactured_component_id dos projetos de fabricação
@@ -137,19 +135,6 @@ function resolveChassisProjectVersionLabel(
   if (!linked) return null
   const suffix = linked.component_serial || linked.name
   return suffix ? `${suffix}` : null
-}
-
-// APEX201-UX-04A: rótulos pt-BR dos componentes para a Visão Geral
-const COMPONENT_LABELS_PTBR: Partial<Record<ComponentType, string>> = {
-  front_wing: 'Asa dianteira',
-  rear_wing: 'Asa traseira',
-  floor: 'Assoalho',
-  diffuser: 'Difusor',
-  sidepods: 'Sidepods',
-  suspension: 'Suspensão',
-  brakes: 'Freios',
-  gearbox: 'Câmbio',
-  engine: 'Motor',
 }
 
 export function TeamCarPage() {
@@ -436,10 +421,6 @@ export function TeamCarPage() {
    * canônico. Agora busca pelo campo `id`, contrato do próprio array. */
   const managedTeam = teams.find((t) => t.id === career.managed_team_id) ?? null
   const managedTeamName = managedTeam?.nome || career.managed_team_id
-  const floorComponents = aeroAndChassis.filter((c) => String(c.component_type).includes('floor'))
-  const overviewFloor = floorComponents.find((c) => c.is_installed) ?? floorComponents[0] ?? null
-  const overviewFloorSpare = floorComponents.find((c) => !c.is_installed) ?? null
-  const overviewChassis = aeroAndChassis.filter((c) => !String(c.component_type).includes('floor'))
   const engineQuotaLimit = career.rules_frozen?.engineAllocationPerDriver ?? 4
 
   // RECUPERAÇÃO 04 (PDF 04.01-R): resumo REAL do banco compartilhado da
@@ -467,9 +448,6 @@ export function TeamCarPage() {
     resolveChassisProjectVersionLabel(c, rdProjects)?.includes('V2'),
   )
   const readyEvolutionCount = readyEvolutionUnits.length
-  const readyEvolutionLabel = readyEvolutionUnits[0]
-    ? (resolveChassisProjectVersionLabel(readyEvolutionUnits[0], rdProjects) ?? 'Evolução pronta')
-    : null
 
   // RECUPERAÇÃO 04-A: piloto real do cockpit consultado. Fonte primária:
   // driver_contracts ACTIVE; fallback ao ledger/config congelada apenas em
@@ -521,15 +499,10 @@ export function TeamCarPage() {
     ? assetsResolver.driver(cockpitDriver.id, cockpitDriver.imagem)
     : ''
   const managedTeamEmblemUrl = assetsResolver.teamEmblem(career.managed_team_id)
-  const overviewDriverInfo: OverviewDriverInfo | null = cockpitDriver
-    ? {
-        driverId: cockpitDriver.id,
-        primeiroNome: cockpitDriver.primeiroNome,
-        sobrenome: cockpitDriver.sobrenome,
-        overall: cockpitDriver.overall,
-        imagem: cockpitDriver.imagem,
-      }
-    : null
+  const overviewDriverInfo: { label: string; name: string; ovr: number | null } | null =
+    cockpitDriver
+      ? { label: `Carro #${activeCarTab}`, name: cockpitDriver.nome, ovr: cockpitDriver.overall }
+      : null
   // Fornecedor de PU: unidade instalada, senão o fornecedor canônico da equipe
   const puSupplierLabel =
     installedEngine?.component_name ??
@@ -542,6 +515,129 @@ export function TeamCarPage() {
       ? `Etapa ${nextEvent.round} de ${seasonTotalRounds} · ${nextEvent.track_name}`
       : `Etapa ${nextEvent.round} · ${nextEvent.track_name}`
     : '—'
+
+  /* APEX 2.01 — F1A-VIS-02-R1: dados reais da Visão Geral. Tudo derivado dos
+   * registros físicos já carregados pela página (escopo carreira + equipe +
+   * temporada ativa + cockpit selecionado). Dado indisponível é null — nunca
+   * 0 (zero é um valor medido, indisponível é ausência de evidência). */
+  const overviewInstalledByType: Partial<Record<CarComponentRecord['component_type'], boolean>> = {}
+  const overviewConditionByType: Partial<
+    Record<CarComponentRecord['component_type'], number | null>
+  > = {}
+  const overviewSpareCountByType: Partial<
+    Record<CarComponentRecord['component_type'], number | null>
+  > = {}
+  for (const type of canonicalFamilyOrder()) {
+    const installedUnit = aeroAndChassis.find((c) => c.component_type === type && c.is_installed)
+    overviewInstalledByType[type] = Boolean(installedUnit)
+    // Sem unidade instalada = integridade indisponível (null), não zero.
+    overviewConditionByType[type] = installedUnit ? installedUnit.condition_pct : null
+    // Reservas do cockpit consultado: contagem real (0 é um valor válido);
+    // null só quando a consulta de inventário falhou (sem evidência física).
+    overviewSpareCountByType[type] = componentsLoadFailed
+      ? null
+      : aeroAndChassis.filter(
+          (c) => c.component_type === type && !c.is_installed && c.status !== 'RETIRED',
+        ).length
+  }
+
+  const overviewPu: OverviewPuData = {
+    identification: installedEngine?.component_name ?? null,
+    supplier:
+      engines.find((e) => e.id === CANONICAL_TEAM_ENGINES[career.managed_team_id])?.nome ?? null,
+    conditionPct: installedEngine?.condition_pct ?? null,
+    mileageKm: installedEngine?.mileage_km ?? null,
+    usedCount: usedEnginesCount,
+    usedTotal: engineQuotaLimit,
+    benchCount: availableBenchCount,
+    benchTotal: enginesPool.length,
+  }
+
+  const overviewStock: OverviewStockData = {
+    chassisSpares: componentsLoadFailed ? null : teamReserveCount,
+    v2ReadyCount: componentsLoadFailed ? null : readyEvolutionCount,
+    unavailable: componentsLoadFailed,
+  }
+
+  // Pendências: apenas condições medidas nos registros reais. Sem unidade
+  // instalada, integridade crítica (<40) ou em atenção (<70) por família;
+  // unidade de potência segue a mesma régua canônica.
+  const overviewPendingItems: OverviewPendingItem[] = []
+  if (!componentsLoadFailed) {
+    for (const fam of canonicalFamilyOrder()) {
+      const condition = overviewConditionByType[fam]
+      if (!overviewInstalledByType[fam]) {
+        overviewPendingItems.push({
+          title: canonicalFamilyByType(fam),
+          detail: 'Sem unidade instalada no carro selecionado.',
+          tone: 'red',
+        })
+      } else if (condition !== null && condition !== undefined) {
+        const name = canonicalFamilyByType(fam)
+        if (condition < 40) {
+          overviewPendingItems.push({
+            title: name,
+            detail: `Integridade crítica: ${Math.round(condition)}%.`,
+            tone: 'red',
+          })
+        } else if (condition < 70) {
+          overviewPendingItems.push({
+            title: name,
+            detail: `Integridade em atenção: ${Math.round(condition)}%.`,
+            tone: 'amber',
+          })
+        }
+      }
+    }
+    const puCondition = installedEngine?.condition_pct ?? null
+    if (puCondition !== null && puCondition < 40) {
+      overviewPendingItems.push({
+        title: 'Unidade de potência',
+        detail: `Integridade crítica: ${Math.round(puCondition)}%.`,
+        tone: 'red',
+      })
+    }
+  }
+
+  const overviewIndicators: OverviewIndicator[] = [
+    {
+      label: 'Temporada',
+      value: String(activeYear),
+      extra: isHistoricYear ? 'Histórico' : undefined,
+      tone: isHistoricYear ? 'amber' : 'neutral',
+    },
+    {
+      label: 'Reservas de chassi',
+      value: componentsLoadFailed ? 'Indisponível' : String(teamReserveCount),
+      tone: 'neutral',
+    },
+    {
+      label: 'Evoluções V2 prontas',
+      value: componentsLoadFailed ? 'Indisponível' : String(readyEvolutionCount),
+      tone: 'cyan',
+    },
+    {
+      label: 'Unidades de potência',
+      value: `${usedEnginesCount} de ${engineQuotaLimit} utilizadas`,
+      extra: `${availableBenchCount} no banco`,
+      tone: 'neutral',
+    },
+  ]
+
+  const overviewNextGp: { name: string; circuit: string; stage: string } | null = nextEvent
+    ? {
+        name: nextEvent.track_name,
+        circuit: circuits.find((c) => c.id === nextEvent.circuit_id)?.nome ?? nextEvent.circuit_id,
+        stage: seasonTotalRounds
+          ? `Etapa ${nextEvent.round} de ${seasonTotalRounds}`
+          : `Etapa ${nextEvent.round}`,
+      }
+    : null
+
+  const handleOverviewManage = (type: CarComponentRecord['component_type']) => {
+    const spec = CHASSIS_COMPONENT_SPECS.find((s) => s.type === type)
+    if (spec) setBankSheetSpec(spec)
+  }
 
   // Etapa C2 (prancha 04.03.M02-N): pilotos reais dos dois cockpits (driver_contracts
   // ACTIVE) para a ficha do banco — sem fallback ilustrativo.
@@ -1001,25 +1097,20 @@ export function TeamCarPage() {
 
           {activeInventoryTab === 'visao_geral' && (
             <TeamCarOverview
-              activeCarTab={activeCarTab}
-              installedEngine={installedEngine ?? null}
-              enginesPool={enginesPool}
-              usedEnginesCount={usedEnginesCount}
-              engineQuotaLimit={engineQuotaLimit}
-              availableBenchCount={availableBenchCount}
-              chassisComponents={overviewChassis}
-              floorComponent={overviewFloor}
-              floorSpare={overviewFloorSpare}
+              indicators={overviewIndicators}
+              conditionByType={overviewConditionByType}
+              installedByType={overviewInstalledByType}
+              spareCountByType={overviewSpareCountByType}
+              pu={overviewPu}
+              stock={overviewStock}
+              pendingItems={overviewPendingItems}
+              pendingComplete={!componentsLoadFailed}
               driverInfo={overviewDriverInfo}
-              teamsCatalog={teams}
-              componentsCatalog={COMPONENT_LABELS_PTBR}
-              driverPortraitSrc={cockpitDriverPortrait}
-              onOpenTab={(tab) => setActiveInventoryTab(tab)}
-              teamReserveCount={teamReserveCount}
-              teamReserveVersionSummary={teamReserveVersionSummary}
-              readyEvolutionCount={readyEvolutionCount}
-              readyEvolutionLabel={readyEvolutionLabel}
-              reserveUnits={teamReserveUnits}
+              nextGp={overviewNextGp}
+              onManage={handleOverviewManage}
+              onOpenChassis={() => setActiveInventoryTab('chassis')}
+              onOpenPu={() => setActiveInventoryTab('power_units')}
+              onOpenStock={() => setActiveInventoryTab('team_stock')}
             />
           )}
 
