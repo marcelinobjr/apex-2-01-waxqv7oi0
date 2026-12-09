@@ -255,7 +255,8 @@
   color: hsl(var(--ds-danger));
 }
 
-/* Reservas: número em destaque; zero fica discreto, não vermelho. */
+/* Reservas: na referencia, zero e AMARELO (alerta de que nao ha peca de
+   reserva) e quantidade positiva e CIANO. Medido no print do dono. */
 .apx2car-est-reservas {
   display: inline-block;
   min-width: 20px;
@@ -263,7 +264,7 @@
   font-size: 0.85rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: hsl(var(--ds-text-disabled));
+  color: hsl(var(--ds-warning));
 }
 
 .apx2car-est-reservas.has {
