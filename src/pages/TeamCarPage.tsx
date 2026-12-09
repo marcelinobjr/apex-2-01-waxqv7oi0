@@ -914,7 +914,7 @@ export function TeamCarPage() {
 
           {/* ── BLOCO 2 · COCKPIT EM CONSULTA ─────────────────────────────── */}
           <div className="apx2car-panel apx2car-sb">
-            <span className="apx2car-sb-label">Cockpit em consulta</span>
+            <span className="apx2car-sb-label">Cockpit selecionado</span>
             {cockpitDriver ? (
               <div className="apx2car-driver">
                 <span className="apx2car-portrait">
@@ -1252,7 +1252,7 @@ export function TeamCarPage() {
             />
           )}
 
-          {/* MUDANÇA 2: Seção recolhível "Outras equipes — somente consulta" */}
+          {/* MUDANÇA 2: Seção recolhível "Outras equipes" (F1A-VIS-05-R3) */}
           <div className="rounded-2xl border border-border/60 bg-card/30 backdrop-blur overflow-hidden transition-all">
             <button
               type="button"
@@ -1267,10 +1267,10 @@ export function TeamCarPage() {
               <div className="flex items-center gap-2">
                 <Search className="w-4 h-4 text-primary" />
                 <span className="font-extrabold text-sm sm:text-base tracking-tight text-foreground">
-                  Outras equipes — somente consulta
+                  Outras equipes
                 </span>
                 <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-secondary text-secondary-foreground border border-border/40 ml-1">
-                  Somente leitura
+                  Consulta técnica
                 </span>
               </div>
               <div className="flex items-center gap-2 text-muted-foreground text-xs font-mono">
@@ -1350,7 +1350,7 @@ export function TeamCarPage() {
                   </div>
                 </div>
 
-                {/* Renderização dos painéis em modo somente leitura ou mensagem de indisponibilidade */}
+                {/* Renderização dos painéis em modo consulta técnica ou mensagem de indisponibilidade */}
                 {loadingOtherTeam ? (
                   <div className="p-8 rounded-xl border border-dashed border-border/60 bg-card/30 text-center flex items-center justify-center gap-2 text-xs font-mono text-muted-foreground">
                     <RefreshCw className="w-4 h-4 animate-spin text-primary" />

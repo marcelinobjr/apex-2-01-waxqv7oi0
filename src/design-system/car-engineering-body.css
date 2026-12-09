@@ -1531,3 +1531,211 @@
   font-weight: 800;
   color: hsl(var(--ds-primary));
 }
+
+/* ======================================================================
+   F1A-VIS-05-R3 — ABA UNIDADES DE POTÊNCIA: GRADE PRINCIPAL 57/43
+   Apêndice: nenhuma regra existente é sobrescrita. Define as classes que
+   o PowerUnitsPanel já usa (estavam órfãs — textos saíam sem layout).
+   Referência visual desktop: 1648×928 (imagem aprovada pelo proprietário).
+   ====================================================================== */
+
+/* 1. GRADE PRINCIPAL — unidade instalada (esquerda, 57%) e controle
+   regulamentar (direita, 43%) LADO A LADO em desktop, mesma linha,
+   com minmax(0, …) contra estouro horizontal. */
+.apx2car-pu-maingrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: stretch;
+}
+
+@media (min-width: 1100px) {
+  .apx2car-pu-maingrid {
+    grid-template-columns: 57fr 43fr;
+    gap: 1rem;
+  }
+}
+
+/* 2. PAINEL ESQUERDO — card único da unidade instalada: segunda grade
+   interna com imagem (~45%) à esquerda e dados técnicos (~55%) ao lado
+   (nunca abaixo em desktop). */
+.apx2car-pu-installed-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  padding: 0.75rem;
+  border-radius: 0.625rem;
+  border: 1px solid hsl(var(--ds-primary) / 0.3);
+  background: hsl(var(--ds-primary) / 0.05);
+}
+
+@media (min-width: 900px) {
+  .apx2car-pu-installed-card {
+    grid-template-columns: 45fr 55fr;
+  }
+}
+
+.apx2car-pu-installed-media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: radial-gradient(
+    120% 100% at 50% 0%,
+    hsl(var(--ds-surface-raised) / 0.9),
+    hsl(var(--ds-bg) / 0.9)
+  );
+}
+
+/* Imagem INTEGRAL: width 100% do slot, max-height ~240px, contain e
+   centralizada — proporção preservada, sem ocupar o painel inteiro e
+   sem determinar a altura do card. */
+.apx2car-pu-installed-media img {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+  object-position: center;
+  margin: 0 auto;
+}
+
+.apx2car-pu-installed-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* 2.1 Dados técnicos — linhas compactas rótulo à esquerda / valor à
+   direita com divisórias discretas. */
+.apx2car-putechnical-stats {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  min-width: 0;
+}
+
+.apx2car-putechnical-stats > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.3125rem 0;
+  border-bottom: 1px solid hsl(var(--ds-border) / 0.3);
+}
+
+.apx2car-putechnical-stats > div:last-child {
+  border-bottom: 0;
+}
+
+.apx2car-putechnical-stats dt {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-disabled));
+  white-space: nowrap;
+}
+
+.apx2car-putechnical-stats dd {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apx2car-putechnical-stats dd.apx2car-putechnical-green {
+  color: hsl(var(--ds-success));
+}
+
+.apx2car-putechnical-stats dd.apx2car-putechnical-amber {
+  color: hsl(var(--ds-accent));
+}
+
+.apx2car-putechnical-stats dd.apx2car-putechnical-red {
+  color: hsl(var(--ds-danger));
+}
+
+/* 2.2 Rodapé do card da instalada: estado à esquerda, ações à direita. */
+.apx2car-pu-installed-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid hsl(var(--ds-border) / 0.35);
+  margin-top: auto;
+}
+
+.apx2car-pu-installed-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: hsl(var(--ds-success));
+  min-width: 0;
+}
+
+.apx2car-pu-installed-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+/* 3. PAINEL DIREITO — os 4 indicadores regulamentares como mini-cards
+   com bordas e preenchimento, horizontais quando houver largura. */
+.apx2car-pu-maingrid .apx2car-indicators {
+  gap: 0.5rem;
+}
+
+.apx2car-pu-maingrid .apx2car-indicator {
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.625rem;
+  border: 1px solid hsl(var(--ds-border) / 0.5);
+  background: hsl(var(--ds-surface) / 0.6);
+}
+
+@media (max-width: 1100px) {
+  .apx2car-pu-maingrid .apx2car-indicators {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.apx2car-pu-maingrid .apx2car-indicator-value {
+  font-size: 1.5rem;
+}
+
+/* Situação da cota em destaque dentro do painel direito. */
+.apx2car-pu-maingrid .apx2car-pending-item {
+  gap: 0.25rem;
+  padding: 0.625rem 0.75rem;
+}
+
+/* 4. BANCO — grade de cards (3 por linha em desktop). */
+.apx2car-pu-bankgrid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .apx2car-pu-bankgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .apx2car-pu-bankgrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

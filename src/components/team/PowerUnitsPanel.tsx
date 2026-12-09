@@ -715,7 +715,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
       return (
         <div
           key={comp.id}
-          className={`rounded-2xl border p-5 backdrop-blur flex flex-col justify-between space-y-4 transition-all relative overflow-hidden ${
+          className={`rounded-2xl border p-3 backdrop-blur flex flex-col justify-between space-y-2 transition-all relative overflow-hidden ${
             isInstalled
               ? 'border-emerald-500/60 bg-gradient-to-b from-emerald-500/10 via-card/70 to-card/90 shadow-xl shadow-emerald-500/10 ring-1 ring-emerald-500/40'
               : 'border-border/50 bg-card/40 hover:border-border/80'
@@ -772,7 +772,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
             </div>
 
             {/* Identificação compacta da unidade (F1A-VIS-05-R2) */}
-            <div className="mt-3">
+            <div className="mt-1.5">
               <h4 className="font-extrabold text-sm text-foreground tracking-tight">
                 PU #{unitNumber} · Carro #{carNumber}
               </h4>
@@ -785,7 +785,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
             </div>
 
             {/* Barra de Integridade Visual */}
-            <div className="w-full h-2 rounded-full bg-secondary/80 overflow-hidden mt-3">
+            <div className="w-full h-2 rounded-full bg-secondary/80 overflow-hidden mt-1.5">
               <div
                 className={`h-full transition-all duration-500 ${
                   condition > 70
@@ -798,8 +798,8 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
               />
             </div>
 
-            {/* Grid de Métricas do Motor */}
-            <div className="grid grid-cols-2 gap-2 mt-4 pt-2 border-t border-border/30 text-xs font-mono">
+            {/* F1A-VIS-05-R3 — os 4 indicadores em UMA linha quando há largura */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 mt-2 pt-1.5 border-t border-border/30 text-xs font-mono">
               <div className="bg-background/40 p-2 rounded-lg border border-border/20">
                 <span className="text-[10px] uppercase text-muted-foreground block">Desgaste</span>
                 <span className="font-bold text-foreground">
@@ -828,7 +828,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
             </div>
 
             {/* Vida Útil Estimada */}
-            <div className="mt-2.5 p-2 rounded-lg bg-background/50 border border-border/30 text-xs font-mono">
+            <div className="mt-1.5 p-1.5 rounded-lg bg-background/50 border border-border/30 text-xs font-mono">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] uppercase text-muted-foreground">
                   Vida Útil Restante
@@ -838,7 +838,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
             </div>
 
             {/* Risco de Falha / Confiabilidade */}
-            <div className="mt-2.5 p-2.5 rounded-lg bg-background/50 border border-border/30 text-xs font-mono space-y-1">
+            <div className="mt-1.5 p-1.5 rounded-lg bg-background/50 border border-border/30 text-xs font-mono space-y-0.5">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] uppercase text-muted-foreground flex items-center gap-1">
                   {condition < 30 ? (
@@ -860,80 +860,70 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
             </div>
           </div>
 
-          {/* Rodapé: Acesso aos logs de telemetria canônica e ação de instalação */}
-          <div className="pt-2 border-t border-border/30 flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-mono text-muted-foreground">
-                {isInstalled ? (
-                  <span className="text-emerald-400 font-bold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Instalada no carro
-                  </span>
-                ) : (
-                  <span>Banco de unidades</span>
-                )}
-              </span>
-
-              {onViewHistory && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 text-xs font-mono text-primary hover:text-primary hover:bg-primary/10 px-2"
-                  onClick={() => onViewHistory(comp)}
-                >
-                  <History className="w-3.5 h-3.5 mr-1" /> Telemetria
-                </Button>
-              )}
-            </div>
-
-            {/* Revisar: mesma ação que existia no bloco "Oficina" da página.
-                Portada para cá para que a remoção daquele bloco não retire do
-                jogador a possibilidade de revisar a integridade da unidade. */}
-            {!readOnly && onRequestRepair && (
+          {/* F1A-VIS-05-R3 — Rodapé compacto: Telemetria · Revisar PU ·
+              Instalar PU na mesma linha (callbacks e bloqueios preservados;
+              o estado da unidade já está no badge do cabeçalho do card). */}
+          <div className="pt-2 border-t border-border/30 flex items-center justify-between gap-1.5 flex-wrap">
+            {onViewHistory && (
               <Button
                 size="sm"
-                variant="outline"
-                disabled={comp.condition_pct >= 99 || repairingId === comp.id}
-                className="w-full h-8 text-xs font-mono mt-1"
-                onClick={() => onRequestRepair(comp)}
+                variant="ghost"
+                className="h-7 text-xs font-mono text-primary hover:text-primary hover:bg-primary/10 px-2"
+                onClick={() => onViewHistory(comp)}
               >
-                <Wrench className="w-3.5 h-3.5 mr-1.5" />
-                {repairingId === comp.id ? 'Revisando...' : 'Revisar PU'}
+                <History className="w-3.5 h-3.5 mr-1" /> Telemetria
               </Button>
             )}
 
-            {/* Botão de instalação canônico conforme especificação (oculto e bloqueado se modo somente leitura) */}
-            {!readOnly && !isInstalled && (
-              <div className="pt-1">
-                {isEligible ? (
+            <div className="flex items-center gap-1.5 ml-auto">
+              {/* Revisar: mesma ação que existia no bloco "Oficina" da página.
+                  Portada para cá para que a remoção daquele bloco não retire do
+                  jogador a possibilidade de revisar a integridade da unidade. */}
+              {!readOnly && onRequestRepair && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={comp.condition_pct >= 99 || repairingId === comp.id}
+                  className="h-7 px-2.5 text-xs font-mono"
+                  onClick={() => onRequestRepair(comp)}
+                >
+                  <Wrench className="w-3.5 h-3.5 mr-1" />
+                  {repairingId === comp.id ? 'Revisando...' : 'Revisar PU'}
+                </Button>
+              )}
+
+              {/* Botão de instalação canônico conforme especificação (oculto e bloqueado se modo somente leitura) */}
+              {!readOnly &&
+                !isInstalled &&
+                (isEligible ? (
                   <Button
                     size="sm"
-                    className="w-full h-8 text-xs font-bold font-mono bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm"
+                    className="h-7 px-2.5 text-xs font-bold font-mono bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm"
                     onClick={handleOpenInstallDialog}
                   >
-                    <Zap className="w-3.5 h-3.5 mr-1.5" /> Instalar PU
+                    <Zap className="w-3.5 h-3.5 mr-1" /> Instalar PU
                   </Button>
                 ) : (
                   <Button
                     size="sm"
                     variant="outline"
                     disabled
-                    className="w-full h-8 text-xs font-mono opacity-60 cursor-not-allowed border-border/50 text-muted-foreground"
+                    className="h-7 px-2.5 text-xs font-mono opacity-60 cursor-not-allowed border-border/50 text-muted-foreground"
                     title={ineligibleReason || 'Unidade não elegível para instalação'}
                   >
-                    <AlertTriangle className="w-3.5 h-3.5 mr-1.5 text-muted-foreground" />
+                    <AlertTriangle className="w-3.5 h-3.5 mr-1 text-muted-foreground" />
                     {ineligibleReason || 'Instalação Bloqueada'}
                   </Button>
-                )}
-              </div>
-            )}
-            {readOnly && !isInstalled && (
-              <div className="pt-1">
-                <span className="text-[11px] font-mono text-muted-foreground block text-center py-1 bg-secondary/30 rounded border border-border/30">
-                  Unidade no banco — somente consulta
-                </span>
-              </div>
-            )}
+                ))}
+            </div>
           </div>
+          {readOnly && !isInstalled && (
+            <div className="pt-1">
+              <span className="text-[11px] font-mono text-muted-foreground block text-center py-1 bg-secondary/30 rounded border border-border/30">
+                Unidade no banco — consulta técnica
+              </span>
+            </div>
+          )}
         </div>
       )
     }
@@ -1010,13 +1000,13 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
 
       return (
         <section
-          className="apx2car-panel space-y-6"
+          className="apx2car-panel space-y-4"
           aria-labelledby={`apx2car-pu-cockpit-${carNumber}`}
         >
           {/* Cabeçalho do cockpit */}
           <div
             id={`apx2car-pu-cockpit-${carNumber}`}
-            className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/30"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/30"
           >
             <div className="flex items-center gap-4 min-w-0">
               <img
@@ -1209,7 +1199,7 @@ export const PowerUnitsPanel = React.forwardRef<PowerUnitsPanelRef, PowerUnitsPa
                     : `Todas as unidades do Carro #${carNumber} estão instaladas ou fora do banco.`}
               </p>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              <div className="apx2car-pu-bankgrid">
                 {pool.bank.map((comp) => renderEngineUnitCard(comp, carNumber))}
               </div>
             )}
