@@ -77,7 +77,7 @@ export const CHASSIS_COMPONENT_SPECS: ChassisComponentSpec[] = [
     name: 'Suspensão Push-rod',
     description: 'Transmite o movimento das rodas a molas e amortecedores.',
     influence: 'Aderência · controle da altura',
-    imageUrl: `${ASSET_BASE}/suspens%C3%A3o.jpg`,
+    imageUrl: `${ASSET_BASE}/Suspensao.jpg`,
   },
 ]
 
@@ -92,7 +92,7 @@ export interface ChassisComponentCardProps {
   comp: CarComponentRecord
   spec: ChassisComponentSpec
   fabricationCost: number
-  /** Reservas fisicamente existentes do tipo para o Cockpit consultado (não ilustrativo). */
+  /** Reservas fisicamente existentes do tipo (estoque compartilhado, não ilustrativo). */
   spareCount: number
   /** Estoque indisponível (falha de consulta): exibe "Indisponível", não zero. */
   stockUnavailable: boolean

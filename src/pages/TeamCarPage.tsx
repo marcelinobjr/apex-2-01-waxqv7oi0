@@ -63,9 +63,9 @@ import {
   ComponentHistoryContent,
   summarizePUUsage,
 } from '@/components/team/ComponentHistoryContent'
-// APEX 2.01 — Etapa C1 (prancha 04.05-N): 4ª aba "Estoque da Equipe" (consulta)
+// APEX 2.01 — 4ª aba "Estoque da Equipe" (consulta)
 import { TeamStockPanel } from '@/components/team/TeamStockPanel'
-// APEX 2.01 — Etapa C2 (prancha 04.03.M02-N): ficha técnica e banco do componente
+// APEX 2.01 — ficha técnica e banco do componente
 import { ComponentBankSheet, type ComponentBankSpec } from '@/components/team/ComponentBankSheet'
 import {
   ComponentSubstitutionDialog,
@@ -89,12 +89,10 @@ import { INDUSTRIAL_PERSISTENCE_DISABLED_MESSAGE } from '@/services/industrialSt
 import type { ChassisComponentCostKey } from '@/config/economyComponentCosts'
 
 /**
- * Etapa A (prancha 04.03-R): imagens técnicas canônicas e descrições dos 8
- * componentes migraram para o cartão padronizado ChassisComponentCard
- * (CHASSIS_COMPONENT_SPECS), com custos de fabricação centralizados em
- * economyComponentCosts. Caminhos confirmados na pasta estruturas/ do repo
- * oficial de assets (APEX-ASSET-CANON-01); arquivo inexistente = cartão sem
- * mídia via onError, nunca placeholder.
+ * Imagens técnicas e descrições dos 8 componentes migraram para o cartão
+ * padronizado ChassisComponentCard (CHASSIS_COMPONENT_SPECS), com custos de
+ * fabricação centralizados em economyComponentCosts. Arquivo inexistente =
+ * cartão sem mídia via onError, nunca placeholder.
  */
 import {
   ChassisComponentCard,
@@ -102,26 +100,10 @@ import {
 } from '@/components/team/ChassisComponentCard'
 import { CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS } from '@/config/economyComponentCosts'
 
-// Rótulos operacionais (pt-BR) do estado persistido — sem regra nova.
-function mechanicalOperationalLabel(comp: CarComponentRecord): string {
-  switch (comp.status) {
-    case 'ACTIVE_INSTALLED':
-      return 'Operacional'
-    case 'AVAILABLE_BENCH':
-      return 'Em banco'
-    case 'MAINTENANCE':
-      return 'Em manutenção'
-    case 'RETIRED':
-      return 'Aposentado'
-    default:
-      return comp.is_installed ? 'Operacional' : 'Em banco'
-  }
-}
-
 /**
- * Etapa A (prancha 04.03-R): versão do projeto (P&D) efetivamente associada ao
- * componente físico — via manufactured_component_id dos projetos de fabricação
- * (rd_projects, pipeline 04-D). Sem projeto associado = "Não disponível".
+ * Versão do projeto (P&D) efetivamente associada ao componente físico — via
+ * manufactured_component_id dos projetos de fabricação (rd_projects). Sem
+ * projeto associado = "Indisponível" (nunca inferida de legado).
  */
 function resolveChassisProjectVersionLabel(
   comp: CarComponentRecord,
@@ -153,12 +135,12 @@ export function TeamCarPage() {
     null,
   )
   const [loadingHistory, setLoadingHistory] = useState(false)
-  // Etapa C2: ficha técnica/banco do componente aberta (Gerenciar ou Abrir Banco)
+  // Ficha técnica/banco do componente aberta (Gerenciar ou Abrir Banco)
   const [bankSheetSpec, setBankSheetSpec] = useState<ComponentBankSpec | null>(null)
-  // Etapa C3: unidade de reserva selecionada para confirmação de substituição.
+  // Unidade de reserva selecionada para confirmação de substituição.
   const [substitutionUnit, setSubstitutionUnit] = useState<PhysicalInventoryUnit | null>(null)
   const [substitutionSpec, setSubstitutionSpec] = useState<ComponentBankSpec | null>(null)
-  // Etapa C2: falha real no carregamento do inventário (distinta de "sem reservas")
+  // Falha real no carregamento do inventário (distinta de "sem reservas")
   const [componentsLoadFailed, setComponentsLoadFailed] = useState(false)
   // E4.3A: revisão de componente físico. O alvo guarda a unidade + a família;
   // a ficha fecha antes (mesmo padrão da C3) para não sobrepor modais.
@@ -240,7 +222,7 @@ export function TeamCarPage() {
         } catch {
           setDriverContracts([])
         }
-        // Etapa A (04.03-R): projetos de P&D para versão do projeto dos cartões.
+        // Projetos de P&D para versão do projeto dos cartões.
         try {
           const rd = await rdService.getState(c.id)
           setRdProjects(rd.projects ?? [])
@@ -422,9 +404,9 @@ export function TeamCarPage() {
   const managedTeamName = managedTeam?.nome || career.managed_team_id
   const engineQuotaLimit = career.rules_frozen?.engineAllocationPerDriver ?? 4
 
-  // RECUPERAÇÃO 04 (PDF 04.01-R): resumo REAL do banco compartilhado da
-  // equipe (Carros 1+2), na temporada ativa — reservas, mistura de versões
-  // e evoluções prontas (V2+). Nenhum valor ilustrativo.
+  // Resumo REAL do banco compartilhado da equipe (Carros 1+2), na temporada
+  // ativa — reservas, mistura de versões e evoluções prontas (V2+). Nenhum
+  // valor ilustrativo.
   const teamReserveUnits = managedTeamComponents.filter(
     (c) =>
       !c.is_installed &&
@@ -656,7 +638,7 @@ export function TeamCarPage() {
     if (spec) setBankSheetSpec(spec)
   }
 
-  // Etapa C2 (prancha 04.03.M02-N): pilotos reais dos dois cockpits (driver_contracts
+  // Pilotos reais dos dois cockpits (driver_contracts
   // ACTIVE) para a ficha do banco — sem fallback ilustrativo.
   const bankCarDriverNames = (() => {
     const forRole = (role: 'PRIMARY_1' | 'PRIMARY_2') => {
@@ -769,7 +751,7 @@ export function TeamCarPage() {
       setRevisionSubmitting(false)
     }
   }
-  // Etapa C3: unidades da família/temporada já CLASSIFICADAS pela camada B2
+  // Unidades da família/temporada já CLASSIFICADAS pela camada B2
   // (mesmo organizer da ficha — nenhuma contagem/classificação duplicada),
   // consumidas pelo modal de confirmação para localizar a instalada do
   // cockpit de destino e a do cockpit vizinho (bloqueio simultâneo).
@@ -1078,7 +1060,7 @@ export function TeamCarPage() {
             </div>
           </div>
 
-          {/* APEX201-UX-04-D: banner de modo histórico (prancha 04.04) — ano consultado
+          {/* APEX201-UX-04-D: banner de modo histórico — ano consultado
               em destaque, marcação HISTÓRICO/SOMENTE LEITURA e comando de retorno. */}
           {isHistoricYear && (
             <div className="apx2car-hist-banner" role="status">
@@ -1152,46 +1134,38 @@ export function TeamCarPage() {
             </>
           )}
 
-          {/* Componentes Aerodinâmicos e Estruturais (Inventário Completo) */}
           {activeInventoryTab === 'chassis' && (
-            <div className="space-y-6 pt-2">
-              {/* CAR-COMPONENTS-01B: Painel Operacional Canônico de Substituição de Assoalho e Difusor */}
-              <FloorDiffuserPanel
-                career={career}
-                state={state}
-                components={components}
-                seasonYear={activeYear}
-                activeCarTab={activeCarTab}
-                isSessionInProgress={isSessionInProgress}
-                isParcFerme={isParcFerme}
-                readOnly={isHistoricYear}
-                onViewHistory={(comp) => handleOpenComponentHistory(comp)}
-                onComponentSubstituted={loadData}
-                onRepairComponent={handleRepair}
-                repairingId={repairingId}
-              />
-
-              <div className="pt-4 border-t border-border/40">
-                <h2 className="text-xl font-bold flex items-center gap-2">
-                  <Layers className="w-5 h-5 text-primary" /> Chassi & Transmissão — Padrão 04.03-R
-                  (Carro #{activeCarTab})
+            <section className="space-y-4 pt-2" aria-labelledby="apx2car-chassis-title">
+              <div className="apx2car-title-wrap">
+                <h2 id="apx2car-chassis-title" className="apx2car-title">
+                  Chassi & Transmissão
                 </h2>
-                <p className="text-xs font-mono text-muted-foreground mt-0.5">
-                  Os oito componentes estruturais com apresentação padronizada: imagem técnica
-                  canônica, descrição e influência, integridade, quilometragem, versão do projeto,
-                  reservas existentes e custo nominal de fabricação (referência da futura Etapa E).
+                <p className="apx2car-panel-sub">
+                  Gerencie os componentes do carro, acompanhe sua integridade e quilometragem e
+                  consulte as peças disponíveis para substituição.
                 </p>
               </div>
 
-              {/* Etapa A (prancha 04.03-R): grid padronizado dos 8 componentes — a partir
-                  do catálogo canônico, cada cartão renderiza os registros FISICAMENTE
-                  existentes do tipo (instalado + reservas). Nenhum valor ilustrativo. */}
+              {/* Grid padronizado dos 8 componentes — a partir do catálogo canônico,
+                  cada cartão renderiza os registros FISICAMENTE existentes do tipo
+                  (instalado + reservas). Nenhum valor ilustrativo. */}
               <div className="apx2car-r-grid">
                 {CHASSIS_COMPONENT_SPECS.map((spec) => {
                   const typeComps = aeroAndChassis.filter((c) => c.component_type === spec.type)
                   const installedComp =
                     typeComps.find((c) => c.is_installed) ?? typeComps[0] ?? null
-                  const spareCount = typeComps.filter((c) => !c.is_installed).length
+                  // Sobressalentes: estoque COMPARTILHADO da equipe na temporada
+                  // consultada — não conta unidades instaladas, em manutenção,
+                  // destruídas, aposentadas nem arquivadas (o estoque legado por
+                  // cockpit fica de fora).
+                  const familyPool = managedTeamComponents.filter(
+                    (c) =>
+                      c.component_type === spec.type &&
+                      (c.season_year || career.current_year) === activeYear,
+                  )
+                  const spareCount = organizePhysicalInventory({
+                    records: familyPool.filter((c) => !c.is_installed),
+                  }).available.length
                   const fabricationCost = CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS[spec.type]
                   const projectVersionLabel = installedComp
                     ? resolveChassisProjectVersionLabel(installedComp, rdProjects)
@@ -1204,6 +1178,7 @@ export function TeamCarPage() {
                       spec={spec}
                       fabricationCost={fabricationCost}
                       spareCount={spareCount}
+                      stockUnavailable={componentsLoadFailed}
                       projectVersionLabel={projectVersionLabel}
                       activeCarTab={activeCarTab}
                       readOnly={isHistoricYear}
@@ -1230,7 +1205,7 @@ export function TeamCarPage() {
                   )
                 })}
               </div>
-            </div>
+            </section>
           )}
 
           {/* APEX 2.01 — Engenharia V2, Etapa C1 (prancha 04.05-N): 4ª aba
@@ -1529,7 +1504,7 @@ export function TeamCarPage() {
           />
 
           {/* APEX201-UX-04-B2.3: Modal de Histórico de Instalação e Utilizações do Componente
-              (mesmo Dialog para PU e demais componentes mecânicos; identidade da prancha
+              (mesmo Dialog para PU e demais componentes mecânicos; identidade
               04.02.M03 via ComponentHistoryContent + classes apx2car-pu-*). */}
           <Dialog
             open={!!selectedCompForHistory}
