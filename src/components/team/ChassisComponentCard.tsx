@@ -1,19 +1,21 @@
-import { History, Layers, Wrench } from 'lucide-react'
+import { History, RotateCw, Wrench } from 'lucide-react'
 import type { CarComponentRecord } from '@/services/teamManagement'
 
 /**
- * APEX 2.01 — Etapa A (prancha 04.03-R): catálogo canônico dos 8 componentes
- * de Chassi & Transmissão. Descrições técnicas aprovadas verbatim; custos de
- * fabricação centralizados em economyComponentCosts (nunca dispersos na UI).
- * As descrições são INFORMATIVAS — sem efeito no motor esportivo.
+ * APEX 2.01 — F1A-VIS-06A: catálogo dos 8 componentes de Chassi & Transmissão.
+ * Descrições e influências já aprovadas pelo dono; custos de fabricação NÃO
+ * vivem aqui — a fonte é CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS
+ * (economyComponentCosts), recebida via prop. Imagens da pasta estruturas/ do
+ * repo oficial de assets (APEX-ASSET-CANON-01); arquivo inexistente = cartão
+ * sem mídia via onError, nunca placeholder.
  */
 export interface ChassisComponentSpec {
   type: CarComponentRecord['component_type']
-  /** Nome canônico da prancha 04.03-R. */
+  /** Nome canônico do componente. */
   name: string
   description: string
   influence: string
-  /** Imagem técnica canônica do repo oficial de assets (estruturas/). */
+  /** Imagem técnica do repo oficial de assets (estruturas/). */
   imageUrl: string
 }
 
@@ -86,51 +88,39 @@ export function chassisConditionTone(condition: number): 'green' | 'amber' | 're
   return 'red'
 }
 
-/** Rótulos pt-BR do estado persistido, sem regra nova. */
-function operationalLabel(comp: CarComponentRecord): string {
-  switch (comp.status) {
-    case 'ACTIVE_INSTALLED':
-      return 'Operacional'
-    case 'AVAILABLE_BENCH':
-      return 'Em banco'
-    case 'MAINTENANCE':
-      return 'Em manutenção'
-    case 'RETIRED':
-      return 'Aposentado'
-    default:
-      return comp.is_installed ? 'Operacional' : 'Em banco'
-  }
-}
-
 export interface ChassisComponentCardProps {
   comp: CarComponentRecord
   spec: ChassisComponentSpec
   fabricationCost: number
-  /** Número de reservas fisicamente existentes deste tipo (nunca ilustrativo). */
+  /** Reservas fisicamente existentes do tipo para o Cockpit consultado (não ilustrativo). */
   spareCount: number
-  /** Versão do projeto (P&D) efetivamente associada, quando existente. */
+  /** Estoque indisponível (falha de consulta): exibe "Indisponível", não zero. */
+  stockUnavailable: boolean
+  /** Versão do projeto (P&D) efetivamente associada — null = não comprovada. */
   projectVersionLabel: string | null
   activeCarTab: 1 | 2
   readOnly: boolean
   repairInFlight: boolean
+  /** Abre a ficha técnica/banco (origem do Histórico, Revisar e reservas). */
   onManage: () => void
   onRepair: () => void
 }
 
 /**
- * Cartão da prancha 04.03-R.
+ * Cartão padronizado F1A-VIS-06A (imagem de referência aprovada).
  *
- * FIDELIDADE AO PDF (07/12/2026): a arte fica à ESQUERDA ocupando a altura
- * inteira do cartão, e o conteúdo corre em duas colunas à direita — nome e
- * integridade na primeira linha, descrição e influência abaixo, e a barra com
- * quilometragem/versão na base. A versão anterior punha a imagem numa faixa
- * no topo, o que mudava a silhueta do cartão em relação à prancha.
+ * Arte à ESQUERDA em caixa integral (object-fit: contain, sem corte nem
+ * deformação — padrão comprovado nas rodadas F1A-VIS-04B/05); conteúdo à
+ * direita: nome, versão instalada (ou "indisponível"), integridade em
+ * destaque com barra, quilometragem, sobressalentes em destaque, custo de
+ * fabricação e as ações Substituir / Revisar / Histórico.
  */
 export function ChassisComponentCard({
   comp,
   spec,
   fabricationCost,
   spareCount,
+  stockUnavailable,
   projectVersionLabel,
   activeCarTab,
   readOnly,
@@ -141,17 +131,20 @@ export function ChassisComponentCard({
   const condition = comp.condition_pct ?? 100
   const tone = chassisConditionTone(condition)
 
-  /** Custo no formato da prancha: "US$ 300 mil" (não "$300,000"). A prancha
-   *  escreve em milhares porque o valor é referência nominal, não caixa. */
-  const custo =
-    fabricationCost >= 1000
-      ? `US$ ${Math.round(fabricationCost / 1000)} mil`
-      : `US$ ${fabricationCost.toLocaleString('pt-BR')}`
+  /** Custo nominal de fabricação de uma nova unidade: "US$ 300.000". */
+  const custo = `US$ ${Math.round(fabricationCost).toLocaleString('pt-BR')}`
+
+  const spareLabel = stockUnavailable
+    ? 'Estoque indisponível'
+    : spareCount > 0
+      ? `${spareCount} ${spareCount > 1 ? 'peças' : 'peça'}`
+      : 'Nenhuma peça'
 
   return (
     <article className="apx2car-cc" aria-label={spec.name}>
-      {/* ARTE À ESQUERDA — altura inteira, como na prancha. Some sozinha se o
-          arquivo não existir no catálogo canônico (APEX-ASSET-CANON-01). */}
+      {/* ARTE À ESQUERDA, caixa integral — contain (sem corte), como na
+          referência aprovada. Some sozinha se o arquivo não existir no
+          catálogo canônico (APEX-ASSET-CANON-01). */}
       <div className="apx2car-cc-media">
         <img
           src={spec.imageUrl}
@@ -170,8 +163,16 @@ export function ChassisComponentCard({
           <span className={`apx2car-cc-pct ${tone}`}>{Math.round(condition)}%</span>
         </div>
 
-        <p className="apx2car-cc-desc">{spec.description}</p>
-        <p className="apx2car-cc-influence">{spec.influence}</p>
+        <p className="apx2car-cc-desc">
+          {spec.description} <strong>{spec.influence}.</strong>
+        </p>
+
+        {/* Versão tecnológica efetivamente instalada — só quando comprovada
+            via projeto de fabricação associado (nunca inferida). */}
+        <p className="apx2car-cc-version">
+          <span className="apx2car-cc-version-label">Versão instalada</span>
+          <span className="apx2car-cc-version-value">{projectVersionLabel ?? 'Indisponível'}</span>
+        </p>
 
         <div
           className="apx2car-cc-meter"
@@ -186,22 +187,27 @@ export function ChassisComponentCard({
           </span>
         </div>
 
-        <div className="apx2car-cc-foot">
-          <span className="apx2car-cc-km">
-            {Math.round(comp.mileage_km ?? 0).toLocaleString('pt-BR')} km
-            {projectVersionLabel ? ` · ${projectVersionLabel}` : ''}
-          </span>
-          <span className="apx2car-cc-reserves">
-            {spareCount > 0 ? `${spareCount} reserva${spareCount > 1 ? 's' : ''}` : 'Sem reserva'}
-            {' · '}
-            {custo}/nova
-          </span>
+        <div className="apx2car-cc-stats">
+          <div className="apx2car-cc-stat">
+            <span className="apx2car-cc-stat-label">Quilometragem</span>
+            <span className="apx2car-cc-stat-value">
+              {Math.round(comp.mileage_km ?? 0).toLocaleString('pt-BR')} km
+            </span>
+          </div>
+          <div className="apx2car-cc-stat">
+            <span className="apx2car-cc-stat-label">Sobressalentes</span>
+            <span className="apx2car-cc-stat-value accent">{spareLabel}</span>
+          </div>
+          <div className="apx2car-cc-stat">
+            <span className="apx2car-cc-stat-label">Fabricação</span>
+            <span className="apx2car-cc-stat-value">{custo}</span>
+          </div>
         </div>
 
         <div className="apx2car-cc-actions">
-          <button type="button" className="apx2car-cc-btn gerenciar" onClick={onManage}>
-            <Layers className="apx2car-cc-icon" aria-hidden="true" />
-            Gerenciar
+          <button type="button" className="apx2car-cc-btn primary" onClick={onManage}>
+            <RotateCw className="apx2car-cc-icon" aria-hidden="true" />
+            Substituir
           </button>
           {!readOnly && (
             <button
@@ -211,7 +217,7 @@ export function ChassisComponentCard({
               onClick={onRepair}
             >
               <Wrench className="apx2car-cc-icon" aria-hidden="true" />
-              {repairInFlight ? 'Revisando...' : 'Revisar'}
+              {repairInFlight ? 'Revisando…' : 'Revisar'}
             </button>
           )}
           <button type="button" className="apx2car-cc-btn ghost" onClick={onManage}>
@@ -226,5 +232,3 @@ export function ChassisComponentCard({
     </article>
   )
 }
-
-export { operationalLabel as chassisOperationalLabel }
