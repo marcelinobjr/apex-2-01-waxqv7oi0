@@ -60,6 +60,10 @@ import './design-system/car-engineering-recovery-3.css'
  * deixou de fora (.apx2car-pu-maingrid 57fr/43fr, .apx2car-pu-installed-card
  * 45fr/55fr, banco de PUs em 2/3 colunas, virar cartoes no estoque). */
 import './design-system/car-engineering-recovery-4.css'
+/* F1A-VIS-05 — ficha tecnica/substituicao em largura util e com rolagem
+ * (max-w-lg do shadcn espremia a coluna do banco) + barras de integridade
+ * preenchidas (faltava a regra .apx2car-bar-fill no bundle). */
+import './design-system/car-engineering-fix-05.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador

@@ -1,0 +1,263 @@
+/* ==========================================================================
+   APEX 2.01 — F1A-VIS-05 (09/12/2026): dois ajustes pedidos pelo dono.
+   --------------------------------------------------------------------------
+   1. FICHA E SUBSTITUICAO LEGIVEIS E INTEIRAS NA TELA
+      O DialogContent do shadcn vem com `max-w-lg` (512px) e o nosso
+      `.apx2car-bank-modal` nao sobrescrevia isso: a grade de 380px fixos mais
+      o resto deixava a coluna do banco com ~110px, e a frase virava uma
+      palavra por linha ("BANCO / DA / EQUIPE / O unidades / fora dos...").
+      A peca ainda cortava embaixo porque o conteudo passa da altura da tela.
+      Aqui o modal ganha largura util, a grade passa a 2 colunas de verdade, e
+      a ficha tem uma unica area de rolagem com respiro no rodape.
+
+   2. BARRAS DE INTEGRIDADE PREENCHIDAS
+      Faltava `background` no proprio `.apx2car-bar-track` (uma trilha de 6px
+      hsl(204 35% 8% / .9) sobre um cartao tambem escuro fica praticamente
+      invisivel) e nao havia NENHUMA regra `.apx2car-bar-fill` no bundle:
+      o `<span>` de preenchimento ficava com altura zero, sem cor e sem
+      largura visivel. Resultado: 100% aparecia como barra vazia.
+      Agora o preenchimento herda a altura da trilha e a cor vai de verde
+      (>=70%) a ambar (>=40%) e vermelho (<40%), conforme desgasta.
+   ========================================================================== */
+
+/* ---------- 1. Ficha tecnica: largura util e rolagem unica ---------- */
+
+.apx2car-bank-modal {
+  /* Sobrescreve o max-w-lg do shadcn: a ficha e uma tela de dados, nao um
+     formulario. 1100px cabe a grade 380px + banco sem espremer nada. */
+  max-width: min(1100px, calc(100vw - 32px)) !important;
+  width: min(1100px, calc(100vw - 32px)) !important;
+  /* Nunca maior que a janela: o conteudo rola por dentro. */
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+  /* Fundo menos "preto": sobe um degrau na escala de superficie do DS. */
+  background: linear-gradient(150deg, hsl(var(--ds-surface)) 0%, hsl(var(--ds-bg)) 100%);
+  border: 1px solid hsl(var(--ds-border) / 0.8);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.55);
+}
+
+/* A grade da ficha: imagem + carros a esquerda, banco a direita.
+   Antes a coluna esquerda era fixa em 380px mesmo com o modal estreito. */
+.apx2car-bank-modal .apx2car-bank2-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+
+@media (max-width: 900px) {
+  .apx2car-bank-modal .apx2car-bank2-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+}
+
+/* As duas colunas nunca encolhem abaixo do conteudo. */
+.apx2car-bank-modal .apx2car-bank2-left,
+.apx2car-bank-modal .apx2car-bank2-right {
+  min-width: 0;
+}
+
+/* Cabecalho do banco: titulo e subtitulo em bloco legivel, sem espremer. */
+.apx2car-bank-modal .apx2car-bank2-stock-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.apx2car-bank-modal .apx2car-bank2-stock-title {
+  display: block;
+  white-space: nowrap;
+}
+
+.apx2car-bank-modal .apx2car-bank2-stock-sub {
+  display: block;
+  margin-top: 2px;
+  max-width: 46ch;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: hsl(var(--ds-text-muted));
+}
+
+/* A area rolavel e a ficha inteira, com o rodape fora dela. */
+.apx2car-bank-modal > [data-radix-scroll-area-viewport],
+.apx2car-bank-modal .apx2car-bank2 {
+  min-height: 0;
+}
+
+.apx2car-bank-modal .apx2car-bank2 {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  /* reserva para a barra de rolagem nao cobrir o ultimo cartao */
+  scrollbar-gutter: stable;
+}
+
+.apx2car-bank-modal-footer {
+  flex: none;
+  padding-top: 10px;
+}
+
+/* Cabecalho e rodape fixos, corpo rolando. */
+.apx2car-bank-modal > header,
+.apx2car-bank-modal [class*='apx2car-bank-modal'] {
+  flex: none;
+}
+
+/* O X do shadcn fica acima do titulo, sem brigar com ele. */
+.apx2car-bank-modal > button[type='button'].absolute {
+  top: 12px;
+  right: 12px;
+}
+
+.apx2car-bank-modal-title {
+  padding-right: 36px;
+}
+
+/* ---------- 2. Barras de integridade ---------- */
+
+/* A trilha precisa contrastar com o cartao, senao some. */
+.apx2car-bar-track {
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: hsl(var(--ds-border) / 0.55);
+  overflow: hidden;
+}
+
+/* O PREENCHIMENTO — a regra que nao existia em nenhum bundle. */
+.apx2car-bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  border-radius: inherit;
+  background: hsl(var(--ds-success));
+  transition: width 180ms ease;
+}
+
+/* Desgaste: verde -> ambar -> vermelho. As classes vem do TSX
+   (conditionTone: >=70 green, >=40 amber, <40 red). */
+.apx2car-bar-fill.apx2car-amber {
+  background: hsl(var(--ds-warning));
+}
+
+.apx2car-bar-fill.apx2car-red {
+  background: hsl(var(--ds-danger));
+}
+
+/* Estado indisponivel (sem unidade instalada): trilha neutra e sem brilho. */
+.apx2car-bar-track[aria-label$='indisponível'] {
+  background: hsl(var(--ds-border) / 0.35);
+}
+
+/* O mesmo vale para as barras dos cartoes de servico/dossie que usam
+   largura inline e as classes de tom do arquivo. */
+.apx2car-bar-fill.apx2car-green {
+  background: hsl(var(--ds-success));
+}
+
+/* Valor em % ao lado da barra: cor acompanha o tom. */
+.apx2car-bar-value.apx2car-amber,
+.apx2car-value-amber {
+  color: hsl(var(--ds-warning));
+}
+
+.apx2car-bar-value.apx2car-red,
+.apx2car-value-red {
+  color: hsl(var(--ds-danger));
+}
+
+.apx2car-value-green {
+  color: hsl(var(--ds-success));
+}
+
+/* ---------- Barras do box de substituicao (mesma familia) ---------- */
+
+.apx2car-pick-meter-track,
+.apx2car-sub-side-meter-track {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: hsl(var(--ds-border) / 0.55);
+}
+
+.apx2car-pick-meter-fill,
+.apx2car-sub-side-meter-fill {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  border-radius: inherit;
+  background: hsl(var(--ds-success));
+  transition: width 180ms ease;
+}
+
+.apx2car-pick-meter-fill.warn,
+.apx2car-sub-side-meter-fill.warn {
+  background: hsl(var(--ds-warning));
+}
+
+.apx2car-pick-meter-fill.danger,
+.apx2car-sub-side-meter-fill.danger {
+  background: hsl(var(--ds-danger));
+}
+
+.apx2car-pick-meter-fill.ok,
+.apx2car-sub-side-meter-fill.ok {
+  background: hsl(var(--ds-success));
+}
+
+/* ---------- 3. Dialogo de substituicao: sem corte e com respiro ---------- */
+
+/* O DialogContent do shadcn centraliza com translate; o conteudo da
+   substituicao e mais alto que a janela em telas pequenas. Aqui ele
+   ganha rolagem propria e nao estoura embaixo. */
+.apx2car-bank-modal .apx2car-sub {
+  min-height: 0;
+  max-height: calc(100vh - 240px);
+  display: flex;
+  flex-direction: column;
+}
+
+.apx2car-bank-modal .apx2car-sub-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  max-height: none;
+  padding-right: 4px;
+  scrollbar-gutter: stable;
+}
+
+@media (max-width: 900px) {
+  .apx2car-bank-modal {
+    max-width: calc(100vw - 16px) !important;
+    width: calc(100vw - 16px) !important;
+    max-height: calc(100vh - 16px);
+  }
+
+  .apx2car-bank-modal .apx2car-sub {
+    max-height: calc(100vh - 220px);
+  }
+}
+
+/* ---------- 4. Veu do overlay: nao precisa ser preto ---------- */
+
+/* O DialogContent do shadcn usa bg-black/90 no overlay. Esses dois dialogos
+   sao consulta de dados, nao confirmacao destrutiva: o veu fica no azul do
+   DS para a pagina continuar legivel atras. Escopado por :has() para nao
+   tocar em nenhum outro Dialog do jogo. */
+body:has(.apx2car-page) [data-radix-portal] > div[data-state] {
+  background: hsl(var(--ds-bg) / 0.78) !important;
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+/* Dialogos dentro da ficha (substituicao, historico) herdam o mesmo veu. */
+body:has(.apx2car-bank-modal) [data-radix-portal] > div[data-state] {
+  background: hsl(var(--ds-bg) / 0.78) !important;
+}
