@@ -13,7 +13,7 @@
  * movimentação de estoque, nenhuma gravação.
  */
 
-import { AlertTriangle, Boxes, Layers } from 'lucide-react'
+import { AlertTriangle, Boxes, Coins, Factory, Layers } from 'lucide-react'
 import type { CarComponentRecord } from '@/services/teamManagement'
 // APEX 2.01 — Etapa C2 (prancha 04.03.M02-N): abre a MESMA ficha da aba
 // Chassi & Transmissão — a TeamCarPage hospedeira mantém o estado e o Dialog.
@@ -63,6 +63,11 @@ function specLabel(unit: PhysicalInventoryUnit | null): string {
 function unitChip(unit: PhysicalInventoryUnit | null): string {
   if (!unit) return '—'
   return `${specLabel(unit)} · ${unit.conditionPct}%`
+}
+
+/** Custo cheio no formato da referência: "US$ 300.000". */
+function formatFull(value: number): string {
+  return `US$ ${Math.round(value).toLocaleString('pt-BR')}`
 }
 
 /** Formata valores nominais em pt-BR (mil / mi). */
@@ -180,61 +185,72 @@ export function TeamStockPanel({
 
   return (
     <div className="apx2car-est">
-      {/* Escopo da consulta (prancha 04.05-N): consulta da EQUIPE inteira */}
-      <div className="apx2car-est-scope">
-        <span className="apx2car-est-scope-label">Escopo da consulta</span>
-        <span className="apx2car-est-scope-title">
-          {archivedSeason ? 'Inventário histórico' : 'Estoque da equipe'}
+      {/* Cabeçalho (referência visual do dono, 09/12/2026): título com ícone
+          e uma linha dizendo de quem é o estoque. */}
+      <div className="apx2car-est-head">
+        <span className="apx2car-est-head-icon" aria-hidden="true">
+          <Layers className="size-5" />
         </span>
-        <span className="apx2car-est-scope-sub">
-          {archivedSeason
-            ? `Temporada ${seasonYear} encerrada · somente leitura — sem revisão, troca ou fabricação`
-            : 'Equipe · Carros 1 + 2 · Peças compartilhadas'}
-        </span>
+        <div className="apx2car-est-head-text">
+          <h2 className="apx2car-est-head-title">
+            {archivedSeason ? 'Inventário histórico' : 'Estoque da Equipe'}
+          </h2>
+          <p className="apx2car-est-head-sub">
+            {archivedSeason
+              ? `Temporada ${seasonYear} encerrada · somente leitura — sem revisão, troca ou fabricação`
+              : `Inventário compartilhado pelos dois carros · Temporada ${seasonYear}`}
+          </p>
+        </div>
       </div>
 
-      {/* Indicadores superiores (prancha 04.05-N) */}
+      {/* Indicadores superiores — quatro números que respondem sozinhos:
+          quantas estão nos carros, quantas sobram, quanto está em fabricação
+          e quanto o estoque vale. */}
       <div className="apx2car-est-indicators">
         <div className="apx2car-est-indicator">
+          <span className="apx2car-est-indicator-icon" aria-hidden="true">
+            <Boxes className="size-4" />
+          </span>
           <span className="apx2car-est-indicator-label">Instaladas</span>
           <span className="apx2car-est-indicator-value">{installedSubtotal}</span>
-          {hasInstalled && (
-            <span className="apx2car-est-indicator-sub">8 componentes por carro</span>
-          )}
+          <span className="apx2car-est-indicator-sub">
+            {hasInstalled ? '8 por carro' : 'Nenhuma unidade instalada'}
+          </span>
         </div>
         <div className="apx2car-est-indicator">
-          <span className="apx2car-est-indicator-label">Disponíveis</span>
+          <span className="apx2car-est-indicator-icon" aria-hidden="true">
+            <Boxes className="size-4" />
+          </span>
+          <span className="apx2car-est-indicator-label">Sobressalentes disponíveis</span>
           <span className="apx2car-est-indicator-value">{indicators.availableTotal}</span>
           {hasAvailableStock && (
             <span className="apx2car-est-indicator-sub">
-              {(() => {
-                const parts = Object.entries(indicators.countBySpecLevel)
-                return parts
-                  .filter(([spec]) => spec !== 'SEM_ESPECIFICACAO')
-                  .map(([spec, n]) => `${n} ${spec}`)
-                  .join(' + ')
-              })()}
+              {Object.entries(indicators.countBySpecLevel)
+                .filter(([spec]) => spec !== 'SEM_ESPECIFICACAO')
+                .map(([spec, n]) => `${n} ${spec}`)
+                .join(' + ')}
             </span>
           )}
         </div>
         <div className="apx2car-est-indicator">
+          <span className="apx2car-est-indicator-icon" aria-hidden="true">
+            <Factory className="size-4" />
+          </span>
           <span className="apx2car-est-indicator-label">Em fabricação</span>
           <span className="apx2car-est-indicator-value indisp">—</span>
-          {/* APEX201-UX-04C: não é "indisponível", é DESLIGADO por decisão. Dizer
-              só "etapa futura" esconde do jogador que o modelo existe e está
-              pronto — o que falta é a autorização de ativação. */}
-          <span className="apx2car-est-indicator-sub">
-            Modelo implementado e desligado nesta temporada. As ordens passam a aparecer aqui quando
-            a fabricação industrial for ativada.
-          </span>
+          {/* Desligado por decisão, não indisponível: o modelo existe. */}
+          <span className="apx2car-est-indicator-sub">Fabricação desativada</span>
         </div>
         <div className="apx2car-est-indicator">
-          <span className="apx2car-est-indicator-label">Custo nominal</span>
+          <span className="apx2car-est-indicator-icon" aria-hidden="true">
+            <Coins className="size-4" />
+          </span>
+          <span className="apx2car-est-indicator-label">Valor nominal do estoque</span>
           <span className="apx2car-est-indicator-value">
             {formatNominal(indicators.availableReserveNominalFabricationCost)}
           </span>
           <span className="apx2car-est-indicator-sub">
-            Peças disponíveis · valor nominal de fabricação
+            Reservas disponíveis · valor de fabricação
           </span>
         </div>
       </div>
@@ -260,30 +276,51 @@ export function TeamStockPanel({
           </div>
         )}
 
-        {/* Desktop: matriz consolidada (Componente · Carro 1 · Carro 2 · V1 · V2 · custo novo) */}
+        {/* Desktop: tabela da referência visual do dono (09/12/2026) —
+            COMPONENTE · CARRO #1 · CARRO #2 · RESERVAS · VERSÕES NO ESTOQUE ·
+            CUSTO DE FABRICAÇÃO · AÇÃO. Uma linha por família. */}
         <div className="apx2car-est-matrix-wrap">
           <table className="apx2car-est-matrix">
             <thead>
               <tr>
                 <th scope="col">Componente</th>
-                <th scope="col">Carro 1</th>
-                <th scope="col">Carro 2</th>
-                <th scope="col">V1 em estoque</th>
-                <th scope="col">V2 em estoque</th>
-                <th scope="col">Custo novo</th>
+                <th scope="col">Carro #1</th>
+                <th scope="col">Carro #2</th>
+                <th scope="col" className="is-num">
+                  Reservas
+                </th>
+                <th scope="col">Versões no estoque</th>
+                <th scope="col">Custo de fabricação</th>
+                <th scope="col">Ação</th>
               </tr>
             </thead>
             <tbody>
               {familyRows.map((row) => {
-                const v1 = row.availableBySpec['V1'] ?? 0
-                const v2 = row.availableBySpec['V2'] ?? 0
-                const otherSpecs = Object.entries(row.availableBySpec).filter(
-                  ([spec]) => spec !== 'V1' && spec !== 'V2' && spec !== 'SEM_ESPECIFICACAO',
+                const especs = Object.entries(row.availableBySpec).filter(
+                  ([spec, n]) => spec !== 'SEM_ESPECIFICACAO' && n > 0,
                 )
+                const semEspec = row.availableBySpec['SEM_ESPECIFICACAO'] ?? 0
                 return (
                   <tr key={row.type}>
                     <th scope="row" className="apx2car-est-matrix-family">
-                      <span className="apx2car-est-family-name">{row.name}</span>
+                      <span className="apx2car-est-matrix-id">
+                        {row.imageUrl ? (
+                          <img
+                            src={row.imageUrl}
+                            alt=""
+                            loading="lazy"
+                            width={40}
+                            height={40}
+                            className="apx2car-est-matrix-thumb"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none'
+                            }}
+                          />
+                        ) : (
+                          <span className="apx2car-est-matrix-thumb is-empty" aria-hidden="true" />
+                        )}
+                        <span className="apx2car-est-family-name">{row.name}</span>
+                      </span>
                       {row.unavailableCount > 0 && (
                         <span className="apx2car-est-unavail">
                           {row.unavailableCount} indisponível{row.unavailableCount > 1 ? 'eis' : ''}
@@ -292,37 +329,54 @@ export function TeamStockPanel({
                     </th>
                     <td>
                       <span
-                        className={`apx2car-est-chip ${conditionTone(row.car1?.conditionPct ?? -1)}`}
+                        className={`apx2car-est-car ${conditionTone(row.car1?.conditionPct ?? -1)}`}
                       >
-                        {unitChip(row.car1)}
+                        <span className="apx2car-est-car-pct">
+                          {row.car1 ? `${row.car1.conditionPct}%` : '—'}
+                        </span>
+                        <span className="apx2car-est-car-spec">
+                          {row.car1 ? specLabel(row.car1) : 'Sem unidade'}
+                        </span>
                       </span>
                     </td>
                     <td>
                       <span
-                        className={`apx2car-est-chip ${conditionTone(row.car2?.conditionPct ?? -1)}`}
+                        className={`apx2car-est-car ${conditionTone(row.car2?.conditionPct ?? -1)}`}
                       >
-                        {unitChip(row.car2)}
+                        <span className="apx2car-est-car-pct">
+                          {row.car2 ? `${row.car2.conditionPct}%` : '—'}
+                        </span>
+                        <span className="apx2car-est-car-spec">
+                          {row.car2 ? specLabel(row.car2) : 'Sem unidade'}
+                        </span>
                       </span>
                     </td>
                     <td className="apx2car-est-matrix-num">
-                      {v1 > 0 ? v1 : '—'}
-                      {row.availableBySpec['SEM_ESPECIFICACAO'] ? (
-                        <span className="apx2car-est-matrix-nospec">
-                          {' '}
-                          + {row.availableBySpec['SEM_ESPECIFICACAO']} sem espec.
-                        </span>
-                      ) : null}
+                      <span
+                        className={`apx2car-est-reservas${row.availableCount > 0 ? ' has' : ''}`}
+                      >
+                        {row.availableCount}
+                      </span>
                     </td>
-                    <td className="apx2car-est-matrix-num">{v2 > 0 ? v2 : '—'}</td>
-                    <td className="apx2car-est-matrix-cost">
-                      {formatNominal(row.unitCost)}
-                      {row.totalReserveCost > 0 && (
-                        <span className="apx2car-est-matrix-cost-total">
-                          {' '}
-                          · {formatNominal(row.totalReserveCost)} em reservas
-                        </span>
+                    <td className="apx2car-est-matrix-specs">
+                      {row.availableCount === 0 ? (
+                        '—'
+                      ) : (
+                        <>
+                          {especs.map(([spec, n]) => (
+                            <span key={spec} className="apx2car-est-matrix-spec">
+                              {n} {spec}
+                            </span>
+                          ))}
+                          {semEspec > 0 && (
+                            <span className="apx2car-est-matrix-spec is-none">
+                              {semEspec} sem especificação
+                            </span>
+                          )}
+                        </>
                       )}
                     </td>
+                    <td className="apx2car-est-matrix-cost">{formatFull(row.unitCost)}</td>
                     <td className="apx2car-est-matrix-action-cell">
                       {row.bankSpec && (
                         <button
@@ -331,7 +385,7 @@ export function TeamStockPanel({
                           onClick={() => onOpenBank(row.bankSpec!)}
                           aria-label={`Abrir banco do componente ${row.name}`}
                         >
-                          Abrir Banco
+                          Abrir banco
                         </button>
                       )}
                     </td>

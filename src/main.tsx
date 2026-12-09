@@ -64,6 +64,10 @@ import './design-system/car-engineering-recovery-4.css'
  * (max-w-lg do shadcn espremia a coluna do banco) + barras de integridade
  * preenchidas (faltava a regra .apx2car-bar-fill no bundle). */
 import './design-system/car-engineering-fix-05.css'
+/* F1A-VIS-06 — Estoque da Equipe na referência visual do dono (09/12/2026):
+ * cabeçalho, 4 indicadores com ícone e tabela COMPONENTE · CARRO #1 · CARRO #2 ·
+ * RESERVAS · VERSÕES NO ESTOQUE · CUSTO DE FABRICAÇÃO · AÇÃO. */
+import './design-system/team-stock-05.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador
