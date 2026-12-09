@@ -56,6 +56,10 @@ import './design-system/car-engineering-body.css'
 import './design-system/car-engineering-recovery-1.css'
 import './design-system/car-engineering-recovery-2.css'
 import './design-system/car-engineering-recovery-3.css'
+/* F1A-VIS-REC-04 — media queries e regras compostas que a primeira extracao
+ * deixou de fora (.apx2car-pu-maingrid 57fr/43fr, .apx2car-pu-installed-card
+ * 45fr/55fr, banco de PUs em 2/3 colunas, virar cartoes no estoque). */
+import './design-system/car-engineering-recovery-4.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador
