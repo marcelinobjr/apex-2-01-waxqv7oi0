@@ -17,8 +17,10 @@ export type { ComponentSpecificationRecord }
 
 /**
  * Caminho canônico da imagem técnica da família na pasta `estruturas/` do repo
- * canônico de assets (APEX-ASSET-CANON-01). Grafia conforme a pasta — a
- * suspensão usa "Suspensao.jpg" (sem til), confirmando a pasta canônica.
+ * canônico de assets (APEX-ASSET-CANON-01). Grafia conforme a pasta real:
+ * F1A-VIS-06B-R2 confirmou via API do GitHub que o arquivo da suspensão se
+ * chama "suspensão.jpg" (minúscula, com acento) — "Suspensao.jpg" não existe
+ * nos dois repositórios (404 nas duas origens).
  */
 const SPECIFICATION_FAMILY_IMAGE_PATHS: Record<ChassisComponentCostKey, string> = {
   floor: 'estruturas/Assoalho.jpg',
@@ -28,7 +30,7 @@ const SPECIFICATION_FAMILY_IMAGE_PATHS: Record<ChassisComponentCostKey, string> 
   rear_wing: 'estruturas/Asa_Traseira.jpg',
   gearbox: 'estruturas/Transmissao.jpg',
   sidepods: 'estruturas/Laterais.jpg',
-  suspension: 'estruturas/Suspensao.jpg',
+  suspension: 'estruturas/suspensão.jpg',
 }
 
 /** URL da imagem técnica canônica da família (repo canônico, pasta estruturas). */

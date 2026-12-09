@@ -104,6 +104,7 @@
 /* Enquadramento uniforme: proporção original preservada (contain),
    moldura técnica idêntica nas 8 famílias. */
 .apx2car-cc-media {
+  position: relative;
   width: 96px;
   height: 96px;
   border-radius: 0.625rem;
@@ -201,6 +202,37 @@
 
 .apx2car-cc-bar-fill.is-bad {
   background: hsl(var(--ds-danger));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apx2car-cc-bar-fill {
+    transition: none;
+  }
+}
+
+/* Coluna direita da área intermediária (versão + barra + aviso de imagem). */
+.apx2car-cc-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Aviso de asset indisponível (só aparece após falha de carregamento). */
+.apx2car-cc-hint {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: hsl(var(--ds-muted-foreground));
+}
+
+.apx2car-cc-hint-icon {
+  width: 0.75rem;
+  height: 0.75rem;
+  flex-shrink: 0;
 }
 
 /* Indicadores inferiores: QUILOMETRAGEM | SOBRESSALENTES | FABRICAÇÃO. */

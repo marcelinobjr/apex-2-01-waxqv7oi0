@@ -156,13 +156,18 @@ function warnFallback(entityType: string, id: string | null | undefined, reason:
 /**
  * Constrói URL direta para asset no repositório canônico
  */
-// F1A-VIS-05-R2 — override pontual de origem: estruturas/PU.jpg existe apenas no
-// repositório atual da carreira (apex-2-01-waxqv7oi0, branch main). Demais assets
-// continuam servidos do repositório canônico antigo, sem alteração.
+// F1A-VIS-05-R2 / F1A-VIS-06B-R2 — override pontual de origem: arquivos que
+// existem apenas no repositório atual da carreira (apex-2-01-waxqv7oi0, branch
+// main). Demais assets continuam servidos do repositório canônico antigo, sem
+// alteração. Nesta pasta, a grafia real do arquivo da suspensão é
+// "suspensão.jpg" (minúscula, com acento) — confirmada via API do GitHub.
 const CURRENT_REPO_ASSETS_BASE_URL =
   'https://raw.githubusercontent.com/marcelinobjr/apex-2-01-waxqv7oi0/main'
 
-const CURRENT_REPO_ASSET_OVERRIDES: ReadonlySet<string> = new Set(['estruturas/PU.jpg'])
+const CURRENT_REPO_ASSET_OVERRIDES: ReadonlySet<string> = new Set([
+  'estruturas/PU.jpg',
+  'estruturas/suspensão.jpg',
+])
 
 export function buildAssetUrl(relativePath: string): string {
   const encoded = relativePath.split('/').map(encodeURIComponent).join('/')
