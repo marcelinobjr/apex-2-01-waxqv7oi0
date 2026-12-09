@@ -164,12 +164,18 @@ export function TeamStockPanel({
   if (!hasAnyPhysicalRecord) {
     return (
       <div className="apx2car-est">
-        <div className="apx2car-est-scope">
-          <span className="apx2car-est-scope-label">Escopo da consulta</span>
-          <span className="apx2car-est-scope-title">Estoque da equipe</span>
-          <span className="apx2car-est-scope-sub">
-            Equipe · Carros 1 + 2 · Peças compartilhadas
+        {/* Mesmo cabeçalho do estado cheio: a aba não muda de cara quando
+            ainda não há unidade registrada. */}
+        <div className="apx2car-est-head">
+          <span className="apx2car-est-head-icon" aria-hidden="true">
+            <Layers className="size-5" />
           </span>
+          <div className="apx2car-est-head-text">
+            <h2 className="apx2car-est-head-title">Estoque da Equipe</h2>
+            <p className="apx2car-est-head-sub">
+              Inventário compartilhado pelos dois carros · Temporada {seasonYear}
+            </p>
+          </div>
         </div>
         <div className="apx2car-est-empty" role="status">
           <Boxes className="apx2car-est-empty-icon" aria-hidden="true" />
