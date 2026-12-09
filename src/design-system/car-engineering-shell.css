@@ -1143,13 +1143,17 @@
 /* ==========================================================================
    F1A-VIS-REC-01-R1 — RESTAURAÇÃO DAS CLASSES ESTRUTURAIS PERDIDAS
    --------------------------------------------------------------------------
-   Causa da regressão: as classes apx2car-sb*, apx2car-tabs*, apx2car-seg* e
-   apx2car-r-* são usadas pelo JSX de TeamCarPage/ChassisComponentCard mas
-   perderam as definições CSS — as QUATRO abas (Visão Geral, Unidades de
-   Potência, Chassi & Transmissão, Estoque da Equipe) renderizavam sem grade,
-   sem sidebar estilizada e sem barra de abas. Este apêndice restaura as
-   definições no estado funcional de v0.0.303/v0.0.306, usando apenas tokens
-   --ds-* existentes. Nada aqui é global: todo seletor é .apx2car-*.
+   Causa da regressão: as classes apx2car-sb*, apx2car-tabs* e apx2car-seg* são
+   usadas pelo JSX de TeamCarPage mas não tinham definição própria — restauradas
+   aqui no estado funcional de v0.0.303/v0.0.306, usando apenas tokens --ds-*
+   existentes. F1A-VIS-REC-02: as regras deste apêndice que DUPLICAVAM seletores
+   do bloco estrutural original (emblem, kicker, team-name, driver, portrait,
+   ovr, empty, ops, back, breadcrumb, title, r-grid, r-card) foram REMOVIDAS —
+   duas definições com valores diferentes para o mesmo seletor misturavam
+   propriedades na cascata e quebravam as QUATRO abas (Visão Geral, Unidades de
+   Potência, Chassi & Transmissão, Estoque da Equipe). A definição única de cada
+   seletor fica no bloco estrutural original (topo deste arquivo) e em
+   car-engineering-body.css. Nada aqui é global: todo seletor é .apx2car-*.
    ========================================================================== */
 
 /* ---------------------- sidebar: blocos rotulados ---------------------- */
@@ -1194,187 +1198,11 @@
   color: hsl(var(--ds-text-muted));
 }
 
-.apx2car-emblem {
-  flex: none;
-  width: 3rem;
-  height: 3rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.5rem;
-  border: 1px solid hsl(var(--ds-border) / 0.55);
-  background: hsl(var(--ds-surface-raised) / 0.6);
-  overflow: hidden;
-}
-
-.apx2car-emblem img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.apx2car-team-name {
-  font-size: 1rem;
-  font-weight: 800;
-  color: hsl(var(--ds-text));
-}
-
-.apx2car-kicker {
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-accent));
-}
-
-/* retrato + OVR do cockpit em consulta */
-
-.apx2car-driver {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
-.apx2car-portrait {
-  flex: none;
-  width: 3.5rem;
-  height: 3.5rem;
-  border-radius: 0.5rem;
-  overflow: hidden;
-  border: 1px solid hsl(var(--ds-border) / 0.55);
-  background: hsl(var(--ds-surface-raised) / 0.6);
-}
-
-/* APEX-PORTRAIT-01: cover, centro-topo, sem distorção */
-.apx2car-portrait img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center top;
-}
-
-.apx2car-driver-name {
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: hsl(var(--ds-text));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.apx2car-driver-meta {
-  font-size: 0.75rem;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-ovr {
-  margin-left: auto;
-  text-align: center;
-  flex: none;
-}
-
-.apx2car-ovr-num {
-  font-size: 1.25rem;
-  font-weight: 800;
-  line-height: 1;
-  color: hsl(var(--ds-primary));
-}
-
-.apx2car-ovr-label {
-  font-size: 0.625rem;
-  letter-spacing: 0.08em;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-empty {
-  font-size: 0.8125rem;
-  color: hsl(var(--ds-text-muted));
-  border: 1px dashed hsl(var(--ds-border) / 0.6);
-  border-radius: 0.5rem;
-  padding: 0.625rem 0.75rem;
-}
-
-/* estado operacional (limiares homologados: ok / atencao / bloqueado) */
-
-.apx2car-ops-state {
-  font-size: 0.875rem;
-  font-weight: 800;
-  color: hsl(var(--ds-text));
-}
-
-.apx2car-ops-state.ok {
-  color: hsl(var(--ds-primary));
-}
-
-.apx2car-ops-state.atencao {
-  color: hsl(var(--ds-accent));
-}
-
-.apx2car-ops-state.bloqueado {
-  color: hsl(var(--ds-danger, 0 84% 60%));
-}
-
-.apx2car-ops-note {
-  margin: 0;
-  font-size: 0.75rem;
-  line-height: 1.45;
-  color: hsl(var(--ds-text-muted));
-}
-
-/* link de retorno à Central da Equipe */
-
-.apx2car-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: hsl(var(--ds-text-muted));
-  text-decoration: none;
-  padding: 0.5rem 0.25rem;
-}
-
-.apx2car-back:hover {
-  color: hsl(var(--ds-primary));
-}
-
-/* -------------------- breadcrumb e título da página -------------------- */
-
-.apx2car-breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.8125rem;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-breadcrumb a {
-  color: hsl(var(--ds-text-muted));
-  text-decoration: none;
-}
-
-.apx2car-breadcrumb a:hover {
-  color: hsl(var(--ds-primary));
-}
-
-.apx2car-crumb-current {
-  color: hsl(var(--ds-text));
-  font-weight: 600;
-}
-
-.apx2car-title-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.apx2car-title {
-  margin: 0;
-  font-size: 1.375rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  color: hsl(var(--ds-accent));
-}
+/* F1A-VIS-REC-02: os seletores desta faixa (emblem, kicker, team-name,
+   driver, portrait, ovr, empty, ops, back, breadcrumb, title) existiam
+   DUPLICADOS aqui com valores diferentes dos do bloco estrutural original
+   (topo deste arquivo). A definição única de cada um é a do bloco
+   estrutural original — estado aprovado de v0.0.306. */
 
 /* ------------------- barra das 4 abas + seletores ---------------------- */
 
@@ -1431,69 +1259,8 @@
   color: hsl(var(--ds-primary));
 }
 
-/* -------------------- Chassi & Transmissão (apx2car-r-*) ---------------
-   Escopo exclusivo da aba "Chassi & Transmissão": grade de 8 cartões,
-   incluindo o estado vazio (sem componente físico registrado). ---------- */
-
-.apx2car-r-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 1rem;
-  align-items: stretch;
-}
-
-@media (max-width: 680px) {
-  .apx2car-r-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.apx2car-r-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  border: 1px solid hsl(var(--ds-border) / 0.55);
-  border-radius: 0.75rem;
-  background: linear-gradient(180deg, hsl(var(--ds-surface) / 0.92), hsl(var(--ds-surface) / 0.72));
-  padding: 1rem;
-  min-width: 0;
-}
-
-.apx2car-r-card.empty {
-  border-style: dashed;
-  justify-content: flex-start;
-}
-
-.apx2car-r-title {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 800;
-  color: hsl(var(--ds-text));
-}
-
-.apx2car-r-desc {
-  margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-r-influence {
-  margin: 0;
-  font-size: 0.75rem;
-  line-height: 1.5;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-r-influence strong {
-  color: hsl(var(--ds-accent));
-}
-
-.apx2car-r-empty-note {
-  margin: auto 0 0;
-  font-size: 0.75rem;
-  font-style: italic;
-  color: hsl(var(--ds-text-muted));
-  border-top: 1px solid hsl(var(--ds-border) / 0.4);
-  padding-top: 0.5rem;
-}
+/* F1A-VIS-REC-02: a grade .apx2car-r-grid já é definida no bloco estrutural
+   original (duas colunas fixas da prancha 04.03-R, media 1100px) e os cartões
+   .apx2car-r-* vivem em car-engineering-body.css (apêndice VIS-06B). As
+   redefinições desta faixa (auto-fill 300px, media 680px, cartões duplicados)
+   conflitavam com o estado aprovado de v0.0.306 e foram removidas. */
