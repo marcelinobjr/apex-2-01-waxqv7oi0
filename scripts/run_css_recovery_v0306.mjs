@@ -27,7 +27,12 @@ const FILES = [
 
 function run(cmd, args, cwd) {
   try {
-    const out = execFileSync(cmd, args, { cwd, encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] })
+    const out = execFileSync(cmd, args, {
+      cwd,
+      encoding: 'utf8',
+      timeout: 30000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
     return { ok: true, out }
   } catch (err) {
     return { ok: false, err: (err && err.message) || String(err) }
@@ -118,7 +123,9 @@ function readPackObject(pack, offset, seen) {
     pos += 20
     if (seen.has(baseSha)) return null
     seen.add(baseSha)
-    let base = pack.offsets.has(baseSha) ? readPackObject(pack, pack.offsets.get(baseSha), seen) : null
+    let base = pack.offsets.has(baseSha)
+      ? readPackObject(pack, pack.offsets.get(baseSha), seen)
+      : null
     if (!base) {
       const loose = readLooseSync(baseSha)
       if (loose) base = readHeader(loose)
@@ -134,8 +141,14 @@ function readPackObject(pack, offset, seen) {
 function applyDelta(base, delta) {
   let pos = 0
   const rv = () => {
-    let r = 0, s = 0, b
-    do { b = delta[pos++]; r |= (b & 0x7f) << s; s += 7 } while (b & 0x80)
+    let r = 0,
+      s = 0,
+      b
+    do {
+      b = delta[pos++]
+      r |= (b & 0x7f) << s
+      s += 7
+    } while (b & 0x80)
     return r
   }
   rv()
@@ -145,7 +158,8 @@ function applyDelta(base, delta) {
   while (pos < delta.length) {
     const op = delta[pos++]
     if (op & 0x80) {
-      let off = 0, size = 0
+      let off = 0,
+        size = 0
       if (op & 0x01) off |= delta[pos++]
       if (op & 0x02) off |= delta[pos++] << 8
       if (op & 0x04) off |= delta[pos++] << 16
@@ -240,7 +254,9 @@ async function main() {
       }
     }
     if (!gitDir) {
-      console.log('[git] binário git presente, mas nenhum repositório localizado (raiz, pais, homedir).')
+      console.log(
+        '[git] binário git presente, mas nenhum repositório localizado (raiz, pais, homedir).',
+      )
       return 3
     }
   }
@@ -311,7 +327,9 @@ async function main() {
     if (!obj || obj.type !== 'commit') break
     const msg = obj.body.toString('utf8')
     if (subjects.length < 30) {
-      const subject = msg.split('\n').find((l) => l && !/^(tree|parent|author|committer|gpgsig) /.test(l)) || '(sem assunto)'
+      const subject =
+        msg.split('\n').find((l) => l && !/^(tree|parent|author|committer|gpgsig) /.test(l)) ||
+        '(sem assunto)'
       subjects.push(`${cursor.slice(0, 7)} ${subject}`)
     }
     const pm = msg.match(/^parent ([0-9a-f]{40})/m)

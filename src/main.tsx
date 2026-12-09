@@ -47,6 +47,15 @@ import './design-system/car-engineering-shell.css'
  * cartões do chassi, Estoque da equipe e Assoalho/Difusor). Importado DEPOIS
  * do shell: as 4 classes compartilhadas ficam definidas só no shell. */
 import './design-system/car-engineering-body.css'
+/* F1A-VIS-REC-03 — o car-engineering-body.css foi reescrito em 09/12 (commit
+ * 8ac67950) e ~150 blocos .apx2car-* que o TSX usa ficaram sem definicao: a aba
+ * Carro & Engenharia perdeu grade, cartoes e tipografia. Estes tres arquivos
+ * trazem de volta os blocos, extraidos dos commits em que ainda resolviam,
+ * mais as 11 classes do box de substituicao que nunca tiveram CSS. Apendice
+ * puro: nenhum seletor existente e reescrito. */
+import './design-system/car-engineering-recovery-1.css'
+import './design-system/car-engineering-recovery-2.css'
+import './design-system/car-engineering-recovery-3.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador
