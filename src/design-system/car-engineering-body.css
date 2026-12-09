@@ -1,1741 +1,736 @@
-/* ==========================================================================
-   APEX 2.01 — CARRO & ENGENHARIA — CORPO DAS TELAS (prancha 04.03 / 04.05)
-   ==========================================================================
-
-   POR QUE ESTE BLOCO EXISTE
-   O `car-engineering.css` estiliza os DIÁLOGOS (ficha do componente, ficha
-   industrial, substituição) e as telas de P&D — mas os 4 componentes que
-   montam o CORPO de "Carro & Engenharia" estavam sem CSS:
-
-     TeamCarOverview.tsx ........ 33 classes  (Visão Geral, prancha 04.01)
-     ChassisComponentCard.tsx ... 18 classes  (os 8 cartões, prancha 04.03)
-     TeamStockPanel.tsx ......... 43 classes  (Estoque da equipe, 04.05)
-     FloorDiffuserPanel.tsx ..... 29 classes  (Assoalho/Difusor, 04.02)
-
-   Total: 123 classes sem nenhuma regra. Sem elas o corpo da página ficava
-   com o "empilhamento natural" do navegador, por melhor que a moldura
-   (`car-engineering-shell.css`) estivesse.
-
-   REGRA DE ESCRITA: só entram aqui classes que NÃO tinham definição em
-   nenhum CSS do projeto. Nenhuma regra existente é sobrescrita. Por isso
-   não há `!important` e não se repete nada de car-engineering.css.
-
-   As 4 classes compartilhadas com o shell (page, panel, panel-sub, empty,
-   r-card, r-title, r-desc, r-influence, pu-btn) NÃO são redefinidas aqui:
-   a definição única vive no shell, importado antes deste arquivo.
-   Os cartões (.apx2car-r-*) SÃO definidos aqui porque o shell só tinha a
-   grade (.apx2car-r-grid) — a definição de r-card saiu do shell nesta rodada
-   para não haver duas com valores diferentes.
-
-   MEDIDAS: derivadas da prancha (fundo #101F29, superfície #15242E, ouro
-   #FFC600 para título, ciano #00D9F0 para ação, verde #20D69B / âmbar
-   #FFC400 / vermelho só como semáforo de integridade).
-   ========================================================================== */
-
-/* ======================================================================
-   1. VISÃO GERAL — TeamCarOverview (prancha 04.01)
-   ====================================================================== */
-
-.apx2car-vg {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.apx2car-vg-intro {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-/* Barra de 4 indicadores no topo — a fileira de números da prancha. */
-.apx2car-indicators {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin: 0;
-}
-
-@media (max-width: 1100px) {
-  .apx2car-indicators {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 560px) {
-  .apx2car-indicators {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.apx2car-indicator {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin: 0;
-}
-
-.apx2car-indicator dt {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-disabled));
-}
-
-.apx2car-indicator dd {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.apx2car-indicator-value {
-  font-size: 1.75rem;
-  font-weight: 800;
-  line-height: 1.05;
-  color: hsl(var(--ds-text));
-  font-variant-numeric: tabular-nums;
-}
-
-.apx2car-indicator-extra {
-  font-size: 0.6875rem;
-  line-height: 1.35;
-  color: hsl(var(--ds-text-muted));
-}
-
-/* Cores semânticas de valor: ciano = informação; verde/âmbar/vermelho =
-   semáforo de integridade (mesmo vocabulário do resto do jogo). */
-.apx2car-value-cyan {
-  color: hsl(var(--ds-primary));
-}
-
-.apx2car-value-green {
-  color: hsl(var(--ds-success));
-}
-
-.apx2car-value-amber {
-  color: hsl(var(--ds-accent));
-}
-
-.apx2car-value-red {
-  color: hsl(var(--ds-danger));
-}
-
-/* Títulos de seção internos da visão geral. */
-.apx2car-section-head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.apx2car-section-title {
-  font-size: 1rem;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-  color: hsl(var(--ds-text));
-  margin: 0;
-}
-
-/* Cartões grandes de navegação (PU, Chassi, Estoque). */
-.apx2car-overview-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 0.75rem;
-}
-
-.apx2car-overview-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 160ms ease;
-}
-
-.apx2car-overview-card:hover {
-  border-color: hsl(var(--ds-primary) / 0.5);
-}
-
-.apx2car-overview-card:focus-visible {
-  outline: 2px solid hsl(var(--ds-primary) / 0.7);
-  outline-offset: 2px;
-}
-
-.apx2car-card-kicker {
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-primary));
-}
-
-.apx2car-card-title {
-  font-size: 1rem;
-  font-weight: 800;
-  color: hsl(var(--ds-text));
-  margin: 0;
-}
-
-.apx2car-card-sub {
-  font-size: 0.75rem;
-  line-height: 1.45;
-  color: hsl(var(--ds-text-muted));
-  margin: 0;
-}
-
-.apx2car-open-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-top: auto;
-  padding-top: 0.375rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: hsl(var(--ds-primary));
-}
-
-/* APEX201-UX-04E — arte técnica do motor no card de Unidades de Potência.
-   Motor.jpg é um render 3D QUADRADO (1254×1254), igual às demais artes de
-   estruturas/. Por isso a moldura é 4:3 e não 16:9/16:7: medido no render,
-   numa faixa larga o corte de cima e de baixo comia bloco e turbo e sobrava
-   um pedaço do escapamento. Em 4:3 (cover) o motor inteiro aparece e o corte
-   fica restrito às bordas do fundo cinza. */
-.apx2car-card-art {
-  display: block;
-  position: relative;
-  aspect-ratio: 4 / 3;
-  margin: 0.25rem 0 0.125rem;
-  border-radius: 0.5rem;
-  overflow: hidden;
-  background: radial-gradient(
-    120% 100% at 50% 0%,
-    hsl(var(--ds-surface-raised) / 0.9),
-    hsl(var(--ds-bg) / 0.9)
-  );
-}
-
-.apx2car-card-art img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-/* Painel da PU dentro da visão geral. */
-.apx2car-vg-pu {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.apx2car-vg-pu-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.apx2car-vg-pu-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.125rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  border: 1px solid hsl(var(--ds-primary) / 0.4);
-  background: hsl(var(--ds-primary) / 0.1);
-  color: hsl(var(--ds-primary));
-}
-
-.apx2car-vg-pu-serial {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.6875rem;
-  color: hsl(var(--ds-text-muted));
-}
-
-/* Barras de integridade por componente. */
-.apx2car-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  margin: 0;
-}
-
-.apx2car-bar-row {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr) 44px;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-@media (max-width: 520px) {
-  .apx2car-bar-row {
-    grid-template-columns: 92px minmax(0, 1fr) 40px;
-  }
-}
-
-.apx2car-bar-name {
-  font-size: 0.75rem;
-  color: hsl(var(--ds-text-muted));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.apx2car-bar-track {
-  display: block;
-  height: 6px;
-  border-radius: 999px;
-  background: hsl(var(--ds-bg) / 0.9);
-  overflow: hidden;
-}
-
-.apx2car-bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: hsl(var(--ds-success));
-}
-
-.apx2car-bar-fill.apx2car-amber {
-  background: hsl(var(--ds-accent));
-}
-
-.apx2car-bar-fill.apx2car-red {
-  background: hsl(var(--ds-danger));
-}
-
-.apx2car-bar-value {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  text-align: right;
-  color: hsl(var(--ds-text));
-  font-variant-numeric: tabular-nums;
-}
-
-/* Lista de pendências. */
-.apx2car-pendings {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.apx2car-pending-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.5rem 0.625rem;
-  border-radius: 0.5rem;
-  border: 1px solid hsl(var(--ds-border) / 0.4);
-  background: hsl(var(--ds-bg) / 0.35);
-}
-
-.apx2car-pending-label {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: hsl(var(--ds-text));
-}
-
-.apx2car-pending-text {
-  font-size: 0.6875rem;
-  line-height: 1.4;
-  color: hsl(var(--ds-text-muted));
-}
-
-/* ======================================================================
-   2. OS 8 CARTÕES DO CHASSI — ChassisComponentCard (prancha 04.03)
-   ====================================================================== */
-
-.apx2car-r-card {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid hsl(var(--ds-border) / 0.55);
-  border-radius: 0.75rem;
-  background: hsl(var(--ds-surface) / 0.55);
-  transition: border-color 160ms ease;
-}
-
-.apx2car-r-card:hover {
-  border-color: hsl(var(--ds-border) / 0.9);
-}
-
-/* A mídia é a faixa superior: a arte técnica canônica, recortada. */
-.apx2car-r-media {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  background: radial-gradient(
-    120% 100% at 50% 0%,
-    hsl(var(--ds-surface-raised) / 0.9),
-    hsl(var(--ds-bg) / 0.9)
-  );
-  overflow: hidden;
-}
-
-.apx2car-r-media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.apx2car-r-badge {
-  position: absolute;
-  left: 0.5rem;
-  bottom: 0.5rem;
-  display: inline-flex;
-  align-items: center;
-  padding: 0.125rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.5625rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  border: 1px solid hsl(var(--ds-success) / 0.5);
-  background: hsl(var(--ds-bg) / 0.85);
-  color: hsl(var(--ds-success));
-  backdrop-filter: blur(4px);
-}
-
-.apx2car-r-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.75rem 0.875rem 0.875rem;
-  min-width: 0;
-}
-
-.apx2car-r-title {
-  margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 800;
-  line-height: 1.2;
-  color: hsl(var(--ds-text));
-}
-
-.apx2car-r-desc {
-  margin: 0;
-  font-size: 0.75rem;
-  line-height: 1.45;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-r-influence {
-  margin: 0;
-  font-size: 0.6875rem;
-  line-height: 1.4;
-  color: hsl(var(--ds-primary));
-}
-
-.apx2car-r-influence strong {
-  font-weight: 700;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-r-empty-note {
-  margin: 0;
-  font-size: 0.75rem;
-  color: hsl(var(--ds-text-muted));
-}
-
-/* Medidor de integridade. */
-.apx2car-r-meter {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin-top: 0.125rem;
-}
-
-.apx2car-r-meter-track {
-  display: block;
-  height: 6px;
-  border-radius: 999px;
-  background: hsl(var(--ds-bg) / 0.9);
-  overflow: hidden;
-}
-
-.apx2car-r-meter-fill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: hsl(var(--ds-success));
-}
-
-.apx2car-r-meter-fill.amber {
-  background: hsl(var(--ds-accent));
-}
-
-.apx2car-r-meter-fill.red {
-  background: hsl(var(--ds-danger));
-}
-
-.apx2car-r-meter-text {
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-muted));
-}
-
-/* Grade rótulo/valor do cartão. */
-.apx2car-r-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.375rem 0.75rem;
-  margin: 0;
-  padding-top: 0.375rem;
-  border-top: 1px solid hsl(var(--ds-border) / 0.35);
-}
-
-.apx2car-r-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 0.0625rem;
-  min-width: 0;
-}
-
-.apx2car-r-stat.wide {
-  grid-column: 1 / -1;
-}
-
-.apx2car-r-stat dt {
-  font-size: 0.5625rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-disabled));
-}
-
-.apx2car-r-stat dd {
-  margin: 0;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: hsl(var(--ds-text));
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.apx2car-r-stat-note {
-  font-weight: 400;
-  color: hsl(var(--ds-text-disabled));
-}
-
-/* Ações do cartão. */
-.apx2car-r-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
-  padding-top: 0.375rem;
-  margin-top: auto;
-}
-
-.apx2car-r-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.3125rem 0.5rem;
-  border-radius: 0.375rem;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  cursor: pointer;
-  border: 1px solid hsl(var(--ds-border) / 0.6);
-  background: hsl(var(--ds-bg) / 0.5);
-  color: hsl(var(--ds-text));
-  transition:
-    border-color 140ms ease,
-    color 140ms ease;
-}
-
-.apx2car-r-btn.manage {
-  border-color: hsl(var(--ds-primary) / 0.45);
-  background: hsl(var(--ds-primary) / 0.1);
-  color: hsl(var(--ds-primary));
-}
-
-.apx2car-r-btn.ghost:hover:not(:disabled) {
-  border-color: hsl(var(--ds-primary) / 0.5);
-  color: hsl(var(--ds-primary));
-}
-
-.apx2car-r-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.apx2car-r-icon {
-  width: 12px;
-  height: 12px;
-  flex: none;
-}
-
-.apx2car-r-readonly {
-  font-size: 0.625rem;
-  font-style: italic;
-  color: hsl(var(--ds-text-disabled));
-}
-
-/* ======================================================================
-   3. ESTOQUE DA EQUIPE — TeamStockPanel (prancha 04.05)
-   ====================================================================== */
-
-.apx2car-est {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-/* Cabeçalho "Escopo da consulta". */
-.apx2car-est-scope {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.75rem 0.875rem;
-  border-radius: 0.625rem;
-  border: 1px solid hsl(var(--ds-border) / 0.5);
-  background: hsl(var(--ds-bg) / 0.4);
-}
-
-.apx2car-est-scope-label {
-  font-size: 0.5625rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-disabled));
-}
-
-.apx2car-est-scope-title {
-  font-size: 1rem;
-  font-weight: 800;
-  color: hsl(var(--ds-accent));
-}
-
-.apx2car-est-scope-sub {
-  font-size: 0.6875rem;
-  color: hsl(var(--ds-text-muted));
-}
-
-/* 4 indicadores do estoque. */
-.apx2car-est-indicators {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-
-@media (max-width: 1100px) {
-  .apx2car-est-indicators {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 560px) {
-  .apx2car-est-indicators {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.apx2car-est-indicator {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.625rem 0.75rem;
-  border-radius: 0.625rem;
-  border: 1px solid hsl(var(--ds-border) / 0.45);
-  background: hsl(var(--ds-surface) / 0.5);
-}
-
-.apx2car-est-indicator-label {
-  font-size: 0.5625rem;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-disabled));
-}
-
-.apx2car-est-indicator-value {
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1.1;
-  color: hsl(var(--ds-text));
-  font-variant-numeric: tabular-nums;
-}
-
-.apx2car-est-indicator-value.indisp {
-  color: hsl(var(--ds-text-disabled));
-}
-
-.apx2car-est-indicator-sub {
-  font-size: 0.625rem;
-  line-height: 1.3;
-  color: hsl(var(--ds-text-muted));
-}
-
-/* Seção de inventário. */
-.apx2car-est-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.apx2car-est-section-title {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 800;
-  color: hsl(var(--ds-text));
-}
-
-.apx2car-est-section-icon {
-  width: 16px;
-  height: 16px;
-  color: hsl(var(--ds-primary));
-  flex: none;
-}
-
-.apx2car-est-section-sub {
-  margin: 0;
-  font-size: 0.6875rem;
-  line-height: 1.4;
-  color: hsl(var(--ds-text-muted));
-}
-
-/* Matriz consolidada (desktop). */
-.apx2car-est-matrix-wrap {
-  overflow-x: auto;
-  border-radius: 0.625rem;
-  border: 1px solid hsl(var(--ds-border) / 0.5);
-}
-
-.apx2car-est-matrix {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.75rem;
-}
-
-.apx2car-est-matrix thead th {
-  text-align: left;
-  padding: 0.5rem 0.625rem;
-  font-size: 0.5625rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-disabled));
-  background: hsl(var(--ds-bg) / 0.6);
-  border-bottom: 1px solid hsl(var(--ds-border) / 0.5);
-  white-space: nowrap;
-}
-
-.apx2car-est-matrix tbody th,
-.apx2car-est-matrix tbody td {
-  padding: 0.5rem 0.625rem;
-  border-bottom: 1px solid hsl(var(--ds-border) / 0.25);
-  vertical-align: middle;
-  text-align: left;
-}
-
-.apx2car-est-matrix tbody tr:last-child th,
-.apx2car-est-matrix tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.apx2car-est-matrix tbody tr:hover {
-  background: hsl(var(--ds-surface) / 0.45);
-}
-
-.apx2car-est-matrix-family {
-  font-weight: 700;
-  color: hsl(var(--ds-text));
-  white-space: nowrap;
-}
-
-.apx2car-est-family-name {
-  display: block;
-}
-
-.apx2car-est-unavail {
-  display: block;
-  font-size: 0.5625rem;
-  font-weight: 600;
-  color: hsl(var(--ds-accent));
-}
-
-.apx2car-est-matrix-num {
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  color: hsl(var(--ds-text));
-}
-
-.apx2car-est-matrix-nospec {
-  font-size: 0.5625rem;
-  font-weight: 500;
-  color: hsl(var(--ds-text-disabled));
-}
-
-.apx2car-est-matrix-cost {
-  font-variant-numeric: tabular-nums;
-  color: hsl(var(--ds-text-muted));
-  white-space: nowrap;
-}
-
-.apx2car-est-matrix-cost-total {
-  color: hsl(var(--ds-text-disabled));
-}
-
-.apx2car-est-matrix-action-cell {
-  text-align: right;
-}
-
-/* Chip de integridade por cockpit. */
-.apx2car-est-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.125rem 0.4375rem;
-  border-radius: 999px;
-  font-size: 0.625rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  border: 1px solid hsl(var(--ds-border) / 0.5);
-  background: hsl(var(--ds-bg) / 0.5);
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-est-chip.green {
-  border-color: hsl(var(--ds-success) / 0.45);
-  background: hsl(var(--ds-success) / 0.1);
-  color: hsl(var(--ds-success));
-}
-
-.apx2car-est-chip.amber {
-  border-color: hsl(var(--ds-accent) / 0.45);
-  background: hsl(var(--ds-accent) / 0.1);
-  color: hsl(var(--ds-accent));
-}
-
-.apx2car-est-chip.red {
-  border-color: hsl(var(--ds-danger) / 0.45);
-  background: hsl(var(--ds-danger) / 0.1);
-  color: hsl(var(--ds-danger));
-}
-
-/* Cartões (mobile) — mesmos dados da matriz. */
-.apx2car-est-cards {
-  display: none;
-  flex-direction: column;
-  gap: 0.625rem;
-}
-
-@media (max-width: 900px) {
-  .apx2car-est-matrix-wrap {
-    display: none;
-  }
-
-  .apx2car-est-cards {
-    display: flex;
-  }
-}
-
-.apx2car-est-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.625rem 0.75rem;
-  border-radius: 0.625rem;
-  border: 1px solid hsl(var(--ds-border) / 0.5);
-  background: hsl(var(--ds-surface) / 0.45);
-}
-
-.apx2car-est-card-head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.apx2car-est-card-img {
-  width: 36px;
-  height: 36px;
-  border-radius: 0.375rem;
-  object-fit: cover;
-  background: hsl(var(--ds-bg) / 0.8);
-  flex: none;
-}
-
-.apx2car-est-card-title-wrap {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.apx2car-est-card-title {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: hsl(var(--ds-text));
-}
-
-.apx2car-est-card-sub {
-  font-size: 0.625rem;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-est-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.apx2car-est-card-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.6875rem;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-est-card-cost {
-  font-weight: 700;
-  color: hsl(var(--ds-text));
-  font-variant-numeric: tabular-nums;
-}
-
-/* Estados vazio / aviso. */
-.apx2car-est-state,
-.apx2car-est-empty {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  padding: 0.75rem 0.875rem;
-  border-radius: 0.625rem;
-  border: 1px solid hsl(var(--ds-border) / 0.5);
-  background: hsl(var(--ds-bg) / 0.4);
-  font-size: 0.75rem;
-  line-height: 1.45;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-est-empty {
-  align-items: center;
-  flex-direction: column;
-  text-align: center;
-  gap: 0.25rem;
-  padding: 2rem 1rem;
-}
-
-.apx2car-est-state-icon {
-  width: 16px;
-  height: 16px;
-  color: hsl(var(--ds-accent));
-  flex: none;
-}
-
-.apx2car-est-empty-icon {
-  width: 28px;
-  height: 28px;
-  color: hsl(var(--ds-text-disabled));
-}
-
-.apx2car-est-empty-title {
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: hsl(var(--ds-text));
-}
-
-.apx2car-est-empty-note {
-  margin: 0;
-  max-width: 46ch;
-  font-size: 0.75rem;
-  line-height: 1.45;
-  color: hsl(var(--ds-text-muted));
-}
-
-/* Rodapé de notas. */
-.apx2car-est-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid hsl(var(--ds-border) / 0.35);
-}
-
-.apx2car-est-footer-main {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-est-footer-note {
-  font-size: 0.6875rem;
-  line-height: 1.4;
-  color: hsl(var(--ds-text-disabled));
-}
-
-/* ======================================================================
-   4. PAINEL DE ASSOALHO E DIFUSOR — FloorDiffuserPanel (prancha 04.02)
-   ====================================================================== */
-
-.apx2car-floor-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-}
-
-.apx2car-floor-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 0.875rem;
-}
-
-.apx2car-floor-count {
-  font-size: 0.625rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-disabled));
-}
-
-/* Bloco "Componente instalado no chassi". */
-.apx2car-floor-block {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.apx2car-floor-block-label {
-  font-size: 0.5625rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-disabled));
-}
-
-.apx2car-floor-installed {
-  display: flex;
-  gap: 0.75rem;
-  padding: 0.625rem;
-  border-radius: 0.625rem;
-  border: 1px solid hsl(var(--ds-primary) / 0.25);
-  background: hsl(var(--ds-primary) / 0.04);
-}
-
-@media (max-width: 620px) {
-  .apx2car-floor-installed {
-    flex-direction: column;
-  }
-}
-
-.apx2car-floor-media {
-  position: relative;
-  width: 132px;
-  aspect-ratio: 4 / 3;
-  border-radius: 0.5rem;
-  overflow: hidden;
-  background: hsl(var(--ds-bg) / 0.75);
-  flex: none;
-}
-
-@media (max-width: 620px) {
-  .apx2car-floor-media {
-    width: 100%;
-  }
-}
-
-.apx2car-floor-media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.apx2car-floor-badge-installed {
-  position: absolute;
-  left: 0.25rem;
-  bottom: 0.25rem;
-  padding: 0.0625rem 0.375rem;
-  border-radius: 999px;
-  font-size: 0.5rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  border: 1px solid hsl(var(--ds-success) / 0.5);
-  background: hsl(var(--ds-bg) / 0.9);
-  color: hsl(var(--ds-success));
-}
-
-.apx2car-floor-info {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-width: 0;
-}
-
-.apx2car-floor-name {
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 800;
-  color: hsl(var(--ds-text));
-}
-
-/* Medidor (prefixo pu- reaproveitado pelo painel de assoalho). */
-.apx2car-pu-meter {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.apx2car-pu-meter-track {
-  display: block;
-  height: 6px;
-  border-radius: 999px;
-  background: hsl(var(--ds-bg) / 0.9);
-  overflow: hidden;
-}
-
-.apx2car-pu-meter-fill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: hsl(var(--ds-success));
-}
-
-.apx2car-pu-meter-fill.amber {
-  background: hsl(var(--ds-accent));
-}
-
-.apx2car-pu-meter-fill.red {
-  background: hsl(var(--ds-danger));
-}
-
-.apx2car-pu-meter-text {
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-pu-serial {
-  margin: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.6875rem;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-pu-id {
-  font-size: 0.625rem;
-  color: hsl(var(--ds-text-disabled));
-}
-
-.apx2car-pu-cond {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  color: hsl(var(--ds-text));
-}
-
-.apx2car-pu-icon-inline {
-  width: 14px;
-  height: 14px;
-  flex: none;
-}
-
-/* Etiquetas de estado (disponível / indisponível / parque fechado). */
-.apx2car-floor-flags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-}
-
-.apx2car-floor-flag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.1875rem;
-  padding: 0.0625rem 0.4375rem;
-  border-radius: 999px;
-  font-size: 0.5625rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  border: 1px solid hsl(var(--ds-border) / 0.5);
-  background: hsl(var(--ds-bg) / 0.6);
-  color: hsl(var(--ds-text-muted));
-}
-
-.apx2car-floor-availability {
-  font-size: 0.6875rem;
-  line-height: 1.4;
-  color: hsl(var(--ds-text-muted));
-}
-
-/* Estatísticas da peça. */
-.apx2car-floor-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.25rem 0.75rem;
-  margin: 0;
-  padding-top: 0.375rem;
-  border-top: 1px solid hsl(var(--ds-border) / 0.3);
-}
-
-.apx2car-floor-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 0.0625rem;
-  min-width: 0;
-}
-
-.apx2car-floor-stat dt {
-  font-size: 0.5625rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-disabled));
-}
-
-.apx2car-floor-stat dd {
-  margin: 0;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: hsl(var(--ds-text));
-}
-
-/* Ações do painel. */
-.apx2car-floor-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
-  margin-top: 0.25rem;
-}
-
-.apx2car-floor-readonly-tag {
-  font-size: 0.625rem;
-  font-style: italic;
-  color: hsl(var(--ds-text-disabled));
-}
-
-/* Cartão de peça (o .apx2car-pu-btn vem do shell). */
-.apx2car-pu-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  padding: 0.625rem 0.75rem;
-  border-radius: 0.625rem;
-  border: 1px solid hsl(var(--ds-border) / 0.45);
-  background: hsl(var(--ds-surface) / 0.45);
-}
-
-.apx2car-pu-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.apx2car-pu-card-label {
-  font-size: 0.5625rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-disabled));
-}
-
-/* ======================================================================
-   5. SIDEBAR EM BLOCOS e ABAS COM SELETOR À DIREITA (prancha p.1/p.2)
-   ====================================================================== */
-
-/* Bloco rotulado da sidebar (EQUIPE / COCKPIT / PU / PRÓXIMO GP / ESTADO). */
-.apx2car-sb {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-}
-
-.apx2car-sb-head {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-}
-
-.apx2car-sb-head-text {
-  display: flex;
-  flex-direction: column;
-  gap: 0.0625rem;
-  min-width: 0;
-}
-
-/* Rótulo em caixa alta: é o que dá o desenho "bloco" da prancha. */
-.apx2car-sb-label {
-  font-size: 0.5625rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-disabled));
-}
-
-.apx2car-sb-value {
-  font-size: 0.875rem;
-  font-weight: 700;
-  line-height: 1.25;
-  color: hsl(var(--ds-text));
-}
-
-.apx2car-sb-note {
-  font-size: 0.6875rem;
-  line-height: 1.35;
-  color: hsl(var(--ds-text-muted));
-}
-
-/* Fileira de abas: abas à esquerda, seletores à direita. */
-.apx2car-tabs-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.apx2car-tabs {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.apx2car-tabs-side {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-/* Seletor segmentado (CARRO #1/#2 e TEMPORADA). */
-.apx2car-seg {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  border: 1px solid hsl(var(--ds-border) / 0.6);
-  border-radius: 0.5rem;
-  background: hsl(var(--ds-surface) / 0.55);
-}
-
-.apx2car-seg__btn {
-  appearance: none;
-  border: 1px solid transparent;
-  border-radius: 0.375rem;
-  padding: 0.3125rem 0.625rem;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  white-space: nowrap;
-  color: hsl(var(--ds-text-muted));
-  background: transparent;
-  cursor: pointer;
-  transition:
-    color 140ms ease,
-    background-color 140ms ease,
-    border-color 140ms ease;
-}
-
-.apx2car-seg__btn:hover {
-  color: hsl(var(--ds-text));
-  background: hsl(var(--ds-surface-raised) / 0.7);
-}
-
-.apx2car-seg__btn:focus-visible {
-  outline: 2px solid hsl(var(--ds-primary) / 0.7);
-  outline-offset: 2px;
-}
-
-.apx2car-seg__btn.is-active {
-  color: hsl(var(--ds-primary));
-  border-color: hsl(var(--ds-primary) / 0.45);
-  background: hsl(var(--ds-primary) / 0.12);
-}
-
-/* O ícone dentro do botão de aba acompanha a cor do texto. */
-.apx2car-projects-nav__btn svg {
-  flex: none;
-}
-
-/* ======================================================================
-   F1A-VIS-04A — PREENCHIMENTO DOS PAINÉIS DA VISÃO GERAL
-   Apêndice: nenhuma regra existente é sobrescrita; apenas classes novas
-   para os dados compactos dentro dos três cards.
-   ====================================================================== */
-
-/* AJUSTE 1 — imagem do motor ~50% menor: a moldura 4:3 é preservada
-   (proporção/qualidade), a altura cai de ~9.75rem para ~5rem na faixa
-   desktop, limitada também por max-height para não ditar a altura dos
-   três cards. */
-.apx2car-card-art-compact {
-  max-width: 12rem;
-  max-height: 5.5rem;
-  margin: 0.25rem auto 0;
-}
-
-/* F1A-VIS-04B — AJUSTE FINAL DA PU: o corte da parte superior do motor vinha
-   do object-fit: cover herdado de .apx2car-card-art img (o asset é quadrado
-   1254×1254 e a moldura compacta é 4:3 com ~5rem de altura — o cover recorta
-   topo e base). Nesta variante do card da Visão Geral o motor é exibido
-   INTEGRALMENTE: object-fit: contain + centralização, preservando a
-   proporção original e a altura compacta. Escopo restrito ao card da PU —
-   Dashboard/Landing (mesma fonte de asset) e demais artes do jogo ficam
-   intactas. */
-.apx2car-card-art-compact.apx2car-card-art img {
-  object-fit: contain;
-  object-position: center;
-  margin: 0 auto;
-}
-
-/* Dados compactos da PU — linhas rótulo/valor, exclusivamente dados reais. */
-.apx2car-vg-pu-data {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin: 0.25rem 0 0;
-}
-
-.apx2car-vg-pu-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.apx2car-vg-pu-row dt {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-disabled));
-  white-space: nowrap;
-}
-
-.apx2car-vg-pu-row dd {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: hsl(var(--ds-text));
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Mini régua de integridade da PU, ao lado do percentual. */
-.apx2car-mini-track {
-  display: inline-block;
-  width: 3.5rem;
-  height: 4px;
-  border-radius: 999px;
-  background: hsl(var(--ds-bg) / 0.9);
-  overflow: hidden;
-  flex: none;
-}
-
-.apx2car-mini-track > span {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: hsl(var(--ds-success));
-}
-
-.apx2car-mini-track.apx2car-amber > span {
-  background: hsl(var(--ds-accent));
-}
-
-.apx2car-mini-track.apx2car-red > span {
-  background: hsl(var(--ds-danger));
-}
-
-/* AJUSTE 2 — barras de integridade dentro do card Chassi & Transmissão:
-   mesma implementação (.apx2car-bar-*), coluna de nome um pouco mais larga
-   porque o card é mais estreito que o painel antigo. */
-.apx2car-bars-card {
-  gap: 0.3125rem;
-  margin: 0.25rem 0 0;
-}
-
-.apx2car-bar-row-card {
-  grid-template-columns: minmax(0, 1fr) 56px 34px;
-  gap: 0.375rem;
-}
-
-@media (max-width: 520px) {
-  .apx2car-bar-row-card {
-    grid-template-columns: minmax(0, 1fr) 44px 30px;
-  }
-}
-
-/* AJUSTE 3 — reservas por família no card Estoque & Fabricação:
-   quantidade alinhada à direita em coluna independente, total em destaque. */
-.apx2car-stock-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin: 0.25rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.apx2car-stock-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.apx2car-stock-name {
-  font-size: 0.75rem;
-  color: hsl(var(--ds-text-muted));
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.apx2car-stock-count {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: hsl(var(--ds-text));
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  flex: none;
-}
-
-.apx2car-stock-total {
-  margin-top: 0.375rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid hsl(var(--ds-border) / 0.6);
-}
-
-.apx2car-stock-total .apx2car-stock-name {
-  font-weight: 700;
-  color: hsl(var(--ds-text));
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  font-size: 0.6875rem;
-}
-
-.apx2car-stock-total .apx2car-stock-count {
-  font-size: 1rem;
-  font-weight: 800;
-  color: hsl(var(--ds-primary));
-}
-
-/* ======================================================================
-   F1A-VIS-05-R3 — ABA UNIDADES DE POTÊNCIA: GRADE PRINCIPAL 57/43
-   Apêndice: nenhuma regra existente é sobrescrita. Define as classes que
-   o PowerUnitsPanel já usa (estavam órfãs — textos saíam sem layout).
-   Referência visual desktop: 1648×928 (imagem aprovada pelo proprietário).
-   ====================================================================== */
-
-/* 1. GRADE PRINCIPAL — unidade instalada (esquerda, 57%) e controle
-   regulamentar (direita, 43%) LADO A LADO em desktop, mesma linha,
-   com minmax(0, …) contra estouro horizontal. */
-.apx2car-pu-maingrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  align-items: stretch;
-}
-
-@media (min-width: 1100px) {
-  .apx2car-pu-maingrid {
-    grid-template-columns: 57fr 43fr;
-    gap: 1rem;
-  }
-}
-
-/* 2. PAINEL ESQUERDO — card único da unidade instalada: segunda grade
-   interna com imagem (~45%) à esquerda e dados técnicos (~55%) ao lado
-   (nunca abaixo em desktop). */
-.apx2car-pu-installed-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.875rem;
-  padding: 0.75rem;
-  border-radius: 0.625rem;
-  border: 1px solid hsl(var(--ds-primary) / 0.3);
-  background: hsl(var(--ds-primary) / 0.05);
-}
-
-@media (min-width: 900px) {
-  .apx2car-pu-installed-card {
-    grid-template-columns: 45fr 55fr;
-  }
-}
-
-.apx2car-pu-installed-media {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.5rem;
-  overflow: hidden;
-  background: radial-gradient(
-    120% 100% at 50% 0%,
-    hsl(var(--ds-surface-raised) / 0.9),
-    hsl(var(--ds-bg) / 0.9)
-  );
-}
-
-/* Imagem INTEGRAL: width 100% do slot, max-height ~240px, contain e
-   centralizada — proporção preservada, sem ocupar o painel inteiro e
-   sem determinar a altura do card. */
-.apx2car-pu-installed-media img {
-  display: block;
-  width: 100%;
-  max-height: 240px;
-  object-fit: contain;
-  object-position: center;
-  margin: 0 auto;
-}
-
-.apx2car-pu-installed-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-/* 2.1 Dados técnicos — linhas compactas rótulo à esquerda / valor à
-   direita com divisórias discretas. */
-.apx2car-putechnical-stats {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  min-width: 0;
-}
-
-.apx2car-putechnical-stats > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.3125rem 0;
-  border-bottom: 1px solid hsl(var(--ds-border) / 0.3);
-}
-
-.apx2car-putechnical-stats > div:last-child {
-  border-bottom: 0;
-}
-
-.apx2car-putechnical-stats dt {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-disabled));
-  white-space: nowrap;
-}
-
-.apx2car-putechnical-stats dd {
-  margin: 0;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: hsl(var(--ds-text));
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.apx2car-putechnical-stats dd.apx2car-putechnical-green {
-  color: hsl(var(--ds-success));
-}
-
-.apx2car-putechnical-stats dd.apx2car-putechnical-amber {
-  color: hsl(var(--ds-accent));
-}
-
-.apx2car-putechnical-stats dd.apx2car-putechnical-red {
-  color: hsl(var(--ds-danger));
-}
-
-/* 2.2 Rodapé do card da instalada: estado à esquerda, ações à direita. */
-.apx2car-pu-installed-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid hsl(var(--ds-border) / 0.35);
-  margin-top: auto;
-}
-
-.apx2car-pu-installed-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3125rem;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  color: hsl(var(--ds-success));
-  min-width: 0;
-}
-
-.apx2car-pu-installed-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-}
-
-/* 3. PAINEL DIREITO — os 4 indicadores regulamentares como mini-cards
-   com bordas e preenchimento, horizontais quando houver largura. */
-.apx2car-pu-maingrid .apx2car-indicators {
-  gap: 0.5rem;
-}
-
-.apx2car-pu-maingrid .apx2car-indicator {
-  padding: 0.5rem 0.625rem;
-  border-radius: 0.625rem;
-  border: 1px solid hsl(var(--ds-border) / 0.5);
-  background: hsl(var(--ds-surface) / 0.6);
-}
-
-@media (max-width: 1100px) {
-  .apx2car-pu-maingrid .apx2car-indicators {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.apx2car-pu-maingrid .apx2car-indicator-value {
-  font-size: 1.5rem;
-}
-
-/* Situação da cota em destaque dentro do painel direito. */
-.apx2car-pu-maingrid .apx2car-pending-item {
-  gap: 0.25rem;
-  padding: 0.625rem 0.75rem;
-}
-
-/* 4. BANCO — grade de cards (3 por linha em desktop). */
-.apx2car-pu-bankgrid {
+/* ============================================================
+   F1A-VIS-06B — Chassi & Transmissão
+   Apêndice: cards 04.03-R, box de substituição, placeholders.
+   Todas as classes novas definidas aqui e aplicadas no JSX.
+   ============================================================ */
+
+/* ---------- 1. Cards 04.03-R (8 famílias, 2 colunas) ---------- */
+
+.apx2car-chassis-grid {
   display: grid;
   grid-template-columns: repeat(1, minmax(0, 1fr));
   gap: 0.75rem;
 }
 
-@media (min-width: 640px) {
-  .apx2car-pu-bankgrid {
+@media (min-width: 1024px) {
+  .apx2car-chassis-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (min-width: 1280px) {
-  .apx2car-pu-bankgrid {
+/* Card: coluna flex com rodapé de ações sempre ancorado embaixo
+   (alturas equilibradas sem esticar conteúdo). */
+.apx2car-cc {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  padding: 0.875rem;
+  border-radius: 0.875rem;
+  border: 1px solid hsl(var(--ds-border) / 0.55);
+  background: hsl(var(--ds-card) / 0.85);
+  box-shadow: 0 10px 24px rgb(0 0 0 / 0.18);
+  gap: 0.625rem;
+}
+
+/* Cabeçalho: nome + integridade à direita. */
+.apx2car-cc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.apx2car-cc-name {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: hsl(var(--ds-fg));
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.apx2car-cc-integrity {
+  flex-shrink: 0;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--ds-fg));
+}
+
+.apx2car-cc-integrity.is-ok {
+  color: hsl(var(--ds-success));
+}
+
+.apx2car-cc-integrity.is-warn {
+  color: hsl(var(--ds-warning));
+}
+
+.apx2car-cc-integrity.is-bad {
+  color: hsl(var(--ds-danger));
+}
+
+.apx2car-cc-integrity.is-na {
+  color: hsl(var(--ds-muted-foreground));
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* Descrição técnica curta + influência no desempenho. */
+.apx2car-cc-desc {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: hsl(var(--ds-muted-foreground));
+}
+
+/* Área intermediária: imagem + versão instalada + barra de integridade. */
+.apx2car-cc-body {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+@media (max-width: 480px) {
+  .apx2car-cc-body {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+}
+
+/* Enquadramento uniforme: proporção original preservada (contain),
+   moldura técnica idêntica nas 8 famílias. */
+.apx2car-cc-media {
+  width: 96px;
+  height: 96px;
+  border-radius: 0.625rem;
+  border: 1px solid hsl(var(--ds-border) / 0.5);
+  background: linear-gradient(135deg, hsl(var(--ds-surface) / 0.9), hsl(var(--ds-card) / 0.9));
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.apx2car-cc-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+/* Placeholder técnico padronizado (nunca espaço vazio). */
+.apx2car-cc-media-ph {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1875rem;
+  color: hsl(var(--ds-muted-foreground) / 0.85);
+  text-align: center;
+  padding: 0.375rem;
+}
+
+.apx2car-cc-media-ph svg {
+  width: 26px;
+  height: 26px;
+  opacity: 0.75;
+}
+
+.apx2car-cc-media-ph span {
+  font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.apx2car-cc-version {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4375rem;
+  min-width: 0;
+}
+
+.apx2car-cc-version-label {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-muted-foreground));
+}
+
+.apx2car-cc-version-value {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: hsl(var(--ds-fg));
+  overflow-wrap: anywhere;
+}
+
+.apx2car-cc-version-value.is-na {
+  color: hsl(var(--ds-muted-foreground));
+  font-weight: 500;
+  font-style: italic;
+}
+
+/* Barra de integridade (fora da imagem, linha própria). */
+.apx2car-cc-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: hsl(var(--ds-muted) / 0.6);
+  overflow: hidden;
+}
+
+.apx2car-cc-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: hsl(var(--ds-success));
+  transition: width 0.25s ease;
+}
+
+.apx2car-cc-bar-fill.is-warn {
+  background: hsl(var(--ds-warning));
+}
+
+.apx2car-cc-bar-fill.is-bad {
+  background: hsl(var(--ds-danger));
+}
+
+/* Indicadores inferiores: QUILOMETRAGEM | SOBRESSALENTES | FABRICAÇÃO. */
+.apx2car-cc-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+
+.apx2car-cc-stat {
+  min-width: 0;
+  padding: 0.4375rem 0.5rem;
+  border-radius: 0.5rem;
+  border: 1px solid hsl(var(--ds-border) / 0.45);
+  background: hsl(var(--ds-surface) / 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.apx2car-cc-stat-label {
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-muted-foreground));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.apx2car-cc-stat-value {
+  font-size: 0.8125rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--ds-fg));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.apx2car-cc-stat-value.is-cyan {
+  color: hsl(var(--ds-accent));
+}
+
+.apx2car-cc-stat-value.is-muted {
+  color: hsl(var(--ds-muted-foreground));
+}
+
+/* Rodapé: ações à direita, alinhadas e consistentes. */
+.apx2car-cc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+  border-top: 1px solid hsl(var(--ds-border) / 0.35);
+}
+
+.apx2car-cc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3125rem 0.625rem;
+  border-radius: 0.5rem;
+  border: 1px solid hsl(var(--ds-border) / 0.6);
+  background: transparent;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: hsl(var(--ds-muted-foreground));
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.apx2car-cc-btn:hover:not(:disabled) {
+  color: hsl(var(--ds-fg));
+  border-color: hsl(var(--ds-border));
+  background: hsl(var(--ds-surface) / 0.7);
+}
+
+.apx2car-cc-btn:focus-visible {
+  outline: 2px solid hsl(var(--ds-accent));
+  outline-offset: 1px;
+}
+
+.apx2car-cc-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Ação primária (Substituir) em ciano — padrão aba Unidades de Potência. */
+.apx2car-cc-btn--primary {
+  color: hsl(var(--ds-accent));
+  border-color: hsl(var(--ds-accent) / 0.55);
+}
+
+.apx2car-cc-btn--primary:hover:not(:disabled) {
+  color: hsl(var(--ds-background));
+  background: hsl(var(--ds-accent));
+  border-color: hsl(var(--ds-accent));
+}
+
+/* ---------- 2. Box de substituição (ComponentSubstitutionDialog) ---------- */
+
+/* Centralizado, largura limitada à área disponível, altura ≤ 85dvh,
+   cabeçalho/rodapé fixos e rolagem apenas no conteúdo. */
+.apx2car-chassis-swap {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: min(1000px, calc(100vw - 2rem));
+  max-height: 85dvh;
+  margin: auto;
+  overflow: hidden;
+  gap: 0;
+  border-radius: 0.875rem;
+  border: 1px solid hsl(var(--ds-border) / 0.7);
+  background: hsl(var(--ds-card));
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.45);
+  text-align: left;
+}
+
+.apx2car-chassis-swap-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid hsl(var(--ds-border) / 0.5);
+  background: hsl(var(--ds-surface) / 0.5);
+}
+
+.apx2car-chassis-swap-titles {
+  min-width: 0;
+}
+
+.apx2car-chassis-swap-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: hsl(var(--ds-fg));
+}
+
+.apx2car-chassis-swap-sub {
+  margin: 0.125rem 0 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: hsl(var(--ds-muted-foreground));
+  overflow-wrap: anywhere;
+}
+
+.apx2car-chassis-swap-close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 0.5rem;
+  border: 1px solid hsl(var(--ds-border) / 0.6);
+  background: transparent;
+  color: hsl(var(--ds-muted-foreground));
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.apx2car-chassis-swap-close:hover {
+  color: hsl(var(--ds-fg));
+  background: hsl(var(--ds-surface) / 0.8);
+  border-color: hsl(var(--ds-border));
+}
+
+.apx2car-chassis-swap-close:focus-visible {
+  outline: 2px solid hsl(var(--ds-accent));
+  outline-offset: 1px;
+}
+
+/* Corpo: duas colunas, rolagem interna só aqui. */
+.apx2car-chassis-swap-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1rem 1.25rem;
+}
+
+.apx2car-chassis-swap-cols {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .apx2car-chassis-swap-cols {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+}
+
+.apx2car-chassis-swap-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.apx2car-chassis-swap-coltitle {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-muted-foreground));
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid hsl(var(--ds-border) / 0.4);
+}
+
+/* Coluna esquerda: componente instalado. */
+.apx2car-chassis-swap-inst {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.apx2car-chassis-swap-instmedia {
+  flex-shrink: 0;
+  width: 88px;
+  height: 88px;
+  border-radius: 0.625rem;
+  border: 1px solid hsl(var(--ds-border) / 0.5);
+  background: linear-gradient(135deg, hsl(var(--ds-surface) / 0.9), hsl(var(--ds-card) / 0.9));
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.apx2car-chassis-swap-instmedia img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.apx2car-chassis-swap-instinfo {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.apx2car-chassis-swap-instname {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  color: hsl(var(--ds-fg));
+  overflow-wrap: anywhere;
+}
+
+.apx2car-chassis-swap-instline {
+  font-size: 0.75rem;
+  color: hsl(var(--ds-muted-foreground));
+}
+
+.apx2car-chassis-swap-instline strong {
+  color: hsl(var(--ds-fg));
+  font-variant-numeric: tabular-nums;
+}
+
+/* Coluna direita: lista de sobressalentes individuais. */
+.apx2car-chassis-spare-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.apx2car-chassis-spare {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5625rem 0.6875rem;
+  border-radius: 0.625rem;
+  border: 1px solid hsl(var(--ds-border) / 0.55);
+  background: hsl(var(--ds-surface) / 0.5);
+  color: hsl(var(--ds-fg));
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.apx2car-chassis-spare:hover {
+  border-color: hsl(var(--ds-accent) / 0.6);
+  background: hsl(var(--ds-surface) / 0.8);
+}
+
+.apx2car-chassis-spare:focus-visible {
+  outline: 2px solid hsl(var(--ds-accent));
+  outline-offset: 1px;
+}
+
+.apx2car-chassis-spare.is-selected {
+  border-color: hsl(var(--ds-accent));
+  background: hsl(var(--ds-accent) / 0.12);
+  box-shadow: 0 0 0 1px hsl(var(--ds-accent));
+}
+
+.apx2car-chassis-spare-radio {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 2px solid hsl(var(--ds-border));
+  flex-shrink: 0;
+}
+
+.apx2car-chassis-spare.is-selected .apx2car-chassis-spare-radio {
+  border-color: hsl(var(--ds-accent));
+  background: hsl(var(--ds-accent));
+  box-shadow: inset 0 0 0 2.5px hsl(var(--ds-card));
+}
+
+.apx2car-chassis-spare-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.apx2car-chassis-spare-serial {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--ds-fg));
+  overflow-wrap: anywhere;
+}
+
+.apx2car-chassis-spare-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.6875rem;
+  color: hsl(var(--ds-muted-foreground));
+  font-variant-numeric: tabular-nums;
+}
+
+.apx2car-chassis-spare-tag {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 0.125rem 0.375rem;
+  border-radius: 999px;
+  border: 1px solid hsl(var(--ds-border) / 0.6);
+  color: hsl(var(--ds-muted-foreground));
+  white-space: nowrap;
+}
+
+.apx2car-chassis-spare-tag.is-ok {
+  color: hsl(var(--ds-success));
+  border-color: hsl(var(--ds-success) / 0.5);
+}
+
+.apx2car-chassis-spare-tag.is-warn {
+  color: hsl(var(--ds-warning));
+  border-color: hsl(var(--ds-warning) / 0.5);
+}
+
+.apx2car-chassis-spare-tag.is-bad {
+  color: hsl(var(--ds-danger));
+  border-color: hsl(var(--ds-danger) / 0.5);
+}
+
+/* Estados da lista (vazio / erro) — nunca painel vazio genérico. */
+.apx2car-chassis-swap-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 1.5rem 1rem;
+  border-radius: 0.625rem;
+  border: 1px dashed hsl(var(--ds-border) / 0.6);
+  background: hsl(var(--ds-surface) / 0.4);
+  text-align: center;
+}
+
+.apx2car-chassis-swap-empty svg {
+  width: 28px;
+  height: 28px;
+  opacity: 0.7;
+}
+
+.apx2car-chassis-swap-empty p {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: hsl(var(--ds-muted-foreground));
+}
+
+.apx2car-chassis-swap-empty.is-error p {
+  color: hsl(var(--ds-danger));
+}
+
+/* Rodapé: Cancelar + Confirmar (confirmação segue bloqueada pelos gates). */
+.apx2car-chassis-swap-foot {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.875rem 1.25rem;
+  border-top: 1px solid hsl(var(--ds-border) / 0.5);
+  background: hsl(var(--ds-surface) / 0.5);
+}
+
+.apx2car-chassis-swap-note {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: hsl(var(--ds-muted-foreground));
+}
+
+.apx2car-chassis-swap-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.apx2car-chassis-swap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.5rem 0.9375rem;
+  border-radius: 0.5625rem;
+  border: 1px solid hsl(var(--ds-border) / 0.6);
+  background: transparent;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: hsl(var(--ds-fg));
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.apx2car-chassis-swap-btn:hover:not(:disabled) {
+  background: hsl(var(--ds-surface) / 0.8);
+}
+
+.apx2car-chassis-swap-btn:focus-visible {
+  outline: 2px solid hsl(var(--ds-accent));
+  outline-offset: 1px;
+}
+
+.apx2car-chassis-swap-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.apx2car-chassis-swap-btn--primary {
+  color: hsl(var(--ds-background));
+  background: hsl(var(--ds-accent));
+  border-color: hsl(var(--ds-accent));
+}
+
+.apx2car-chassis-swap-btn--primary:hover:not(:disabled) {
+  background: hsl(var(--ds-accent) / 0.85);
+  border-color: hsl(var(--ds-accent));
+}
+
+.apx2car-chassis-swap-btn--primary:disabled {
+  background: hsl(var(--ds-accent) / 0.25);
+  border-color: hsl(var(--ds-accent) / 0.35);
+  color: hsl(var(--ds-background) / 0.75);
+}
+
+@media (max-width: 640px) {
+  .apx2car-chassis-swap-head,
+  .apx2car-chassis-swap-body,
+  .apx2car-chassis-swap-foot {
+    padding-left: 0.875rem;
+    padding-right: 0.875rem;
+  }
+
+  .apx2car-chassis-swap-foot {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .apx2car-chassis-swap-actions {
+    justify-content: stretch;
+  }
+
+  .apx2car-chassis-swap-actions .apx2car-chassis-swap-btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* ---------- 3. Responsividade fina dos cards ---------- */
+
+@media (max-width: 400px) {
+  .apx2car-cc-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .apx2car-cc-stat-label {
+    font-size: 0.5rem;
+  }
+
+  .apx2car-cc-stat-value {
+    font-size: 0.6875rem;
   }
 }
