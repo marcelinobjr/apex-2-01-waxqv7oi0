@@ -178,6 +178,7 @@ onRecordUpdate((e) => {
     }
   } catch (err) {
     autorizado = false
+    console.log('[ESPEC-GUARD-01] erro ao consultar autorização: ' + String(err))
   }
 
   if (!autorizado) {
