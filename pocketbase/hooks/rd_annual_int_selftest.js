@@ -503,6 +503,182 @@ routerAdd('POST', '/backend/v1/qa/rd-annual-int', (c) => {
     } catch (_) {}
     item('INT-09', 'Nenhum delta ultrapassa o limite tecnológico', tetoOk, '')
 
+    // ---------------- 9B. Continuidade também só congela no último GP -------
+    // A regra de tempo vale para TODAS as filosofias. Continuidade contrata com
+    // custo e prazo zero, então não há pesquisa a concluir — mas o congelamento
+    // continua sendo do ANO, não da contratação.
+    let contOk = false
+    let contDetalhe = ''
+    try {
+      const sufC = sufixo + 'c'
+      const u3 = new Record(uc)
+      u3.setEmail('qa_aintc_' + sufC + '@apex-test.invalid')
+      u3.setPassword('QaInt!' + sufC + 'x9')
+      u3.setVerified(true)
+      u3.set('name', 'QA_FIXTURE_ANNUAL_CONT')
+      u3.set('role', 'PLAYER')
+      $app.save(u3)
+
+      const car3 = new Record(cc)
+      car3.set('user_id', u3.id)
+      car3.set('name', 'QA_INTC_' + sufC)
+      car3.set('initial_year', 2026)
+      car3.set('current_year', 2026)
+      car3.set('universe_type', 'REAL')
+      car3.set('manager_archetype_id', 'balanced')
+      car3.set('managed_team_id', 'team_intc_' + sufC)
+      car3.set('managed_team_power_factor', 100)
+      car3.set('master_seed', 'aintc_' + sufC)
+      car3.set('rules_frozen', { qa_dev_env: true, QA_FIXTURE: true })
+      car3.set('sponsor_income_annual', 60000000)
+      car3.set('team_morale', 70)
+      $app.save(car3)
+
+      const st3 = new Record(sc)
+      st3.set('career_id', car3.id)
+      st3.set('user_id', u3.id)
+      st3.set('cash_balance', 500000000)
+      st3.set('reserved_cash', 0)
+      st3.set('cost_cap_budget', 500000000)
+      st3.set('cost_cap_spent', 0)
+      st3.set('reserved_cost_cap', 0)
+      st3.set('sponsor_income_annual', 60000000)
+      st3.set('team_morale', 70)
+      $app.save(st3)
+
+      const se3 = new Record(sec)
+      se3.set('career_id', car3.id)
+      se3.set('user_id', u3.id)
+      se3.set('year', 2026)
+      se3.set('name', 'QA INTC 2026')
+      se3.set('status', 'ACTIVE')
+      se3.set('current_round', 12)
+      se3.set('total_rounds', 24)
+      $app.save(se3)
+
+      const ev3 = []
+      for (let i = 1; i <= 24; i++) {
+        const e3 = new Record(ec)
+        e3.set('season_id', se3.id)
+        e3.set('career_id', car3.id)
+        e3.set('user_id', u3.id)
+        e3.set('round', i)
+        e3.set('name', 'QA INTC GP ' + i)
+        e3.set('weekend_format', 'STANDARD')
+        e3.set('circuit_id', 'qa_intc_' + i)
+        e3.set('track_name', 'QA INTC Circuit ' + i)
+        e3.set('country_code', 'QA')
+        e3.set('status', 'SCHEDULED')
+        if (i <= 12) e3.set('official_closed_at', '2026-05-01 12:00:00.000Z')
+        $app.save(e3)
+        ev3.push(e3.id)
+      }
+
+      const tok3 = u3.newAuthToken()
+      const chamar3 = (rota, corpo) => {
+        const r3 = $http.send({
+          url: baseUrl + rota,
+          method: 'POST',
+          timeout: 60,
+          headers: { 'Content-Type': 'application/json', Authorization: tok3 },
+          body: JSON.stringify(corpo),
+        })
+        let j3 = null
+        try {
+          j3 = r3.json
+        } catch (_) {}
+        return { status: r3.statusCode, body: j3 }
+      }
+
+      const rC = chamar3('/backend/v1/rd/v2/annual/start', {
+        career_id: car3.id,
+        philosophy: 'CONTINUIDADE',
+      })
+      const custo = rC.body && rC.body.project ? rC.body.project.investment : -1
+
+      // um GP do meio: Continuidade tem prazo zero, mas NÃO congela antes do fim
+      const eMeio = $app.findRecordById('season_events', ev3[13])
+      eMeio.set('official_closed_at', '2026-06-20 12:00:00.000Z')
+      $app.save(eMeio)
+      chamar3('/backend/v1/rd/v2/annual/process-gp', {
+        career_id: car3.id,
+        event_id: ev3[13],
+      })
+      const pC = $app.findRecordsByFilter('rd_annual_projects', 'career_id = {:c}', '', 1, 0, {
+        c: car3.id,
+      })
+      const estadoMeioC = pC[0].getString('state')
+
+      for (let i = 14; i < 24; i++) {
+        const e4 = $app.findRecordById('season_events', ev3[i])
+        e4.set('official_closed_at', '2026-07-' + ('0' + (i - 13)).slice(-2) + ' 12:00:00.000Z')
+        $app.save(e4)
+      }
+      chamar3('/backend/v1/rd/v2/annual/process-gp', {
+        career_id: car3.id,
+        event_id: ev3[23],
+      })
+      const pC2 = $app.findRecordsByFilter('rd_annual_projects', 'career_id = {:c}', '', 1, 0, {
+        c: car3.id,
+      })
+      const estadoFimC = pC2[0].getString('state')
+      const frozenC = Number(pC2[0].get('frozen_after_gp') || 0)
+
+      contOk = custo === 0 && estadoMeioC !== 'FROZEN' && estadoFimC === 'FROZEN' && frozenC === 24
+      contDetalhe =
+        'custo=' +
+        custo +
+        ' · meio=' +
+        estadoMeioC +
+        ' · fim=' +
+        estadoFimC +
+        ' · frozen_after_gp=' +
+        frozenC
+
+      try {
+        for (let i = 0; i < ev3.length; i++) {
+          try {
+            $app.delete($app.findRecordById('season_events', ev3[i]))
+          } catch (_) {}
+        }
+        const pr3 = $app.findRecordsByFilter('rd_annual_projects', 'career_id = {:c}', '', 10, 0, {
+          c: car3.id,
+        })
+        for (const p3 of pr3) {
+          const ms3 = $app.findRecordsByFilter(
+            'rd_annual_gp_marks',
+            'annual_project_id = {:p}',
+            '',
+            100,
+            0,
+            { p: p3.id },
+          )
+          for (const m3 of ms3) {
+            try {
+              $app.delete(m3)
+            } catch (_) {}
+          }
+          try {
+            $app.delete(p3)
+          } catch (_) {}
+        }
+        const st3f = $app.findRecordsByFilter('career_state', 'career_id = {:c}', '', 1, 0, {
+          c: car3.id,
+        })
+        for (const x of st3f) {
+          try {
+            $app.delete(x)
+          } catch (_) {}
+        }
+        $app.delete($app.findRecordById('seasons', se3.id))
+        $app.delete($app.findRecordById('careers', car3.id))
+        $app.delete($app.findRecordById('users', u3.id))
+      } catch (_) {}
+    } catch (e) {
+      contDetalhe = 'ERRO ' + String(e).slice(0, 120)
+    }
+    item('INT-09B', 'Continuidade também só congela no último GP oficial', contOk, contDetalhe)
+
     // ---------------- 10. abandono após consumo preserva o gasto ----------------
     // projeto novo em carreira separada para não interferir no congelado
     const sufixo2 = sufixo + 'b'
