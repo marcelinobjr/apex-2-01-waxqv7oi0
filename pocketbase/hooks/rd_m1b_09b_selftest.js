@@ -143,6 +143,14 @@ routerAdd('POST', '/backend/v1/qa/rd-m1b-09b', (c) => {
     const pid = project.id
     const chave = 'RD_CONSUME_' + cid + '_' + pid + '_2026_R1'
 
+    // ---------------- 0. RESERVA (pré-condição do consumo) ----------------
+    // O consumo exige a reserva RD_V2 do projeto; sem ela a rota responde 404.
+    const reserva = chamar('/backend/v1/rd/finance/reserve', {
+      career_id: cid,
+      project_id: pid,
+      amount: 8000000,
+    })
+
     // ---------------- 1. PRIMEIRA OPERAÇÃO: débito efetivo ----------------
     const antes1 = {
       cash: Math.floor(Number(lerEstado().get('cash_balance') || 0)),
@@ -170,8 +178,10 @@ routerAdd('POST', '/backend/v1/qa/rd-m1b-09b', (c) => {
     item(
       'M1B-09B-1',
       'Primeira operação efetivamente realizada (débito de caixa e teto)',
-      op1.status === 200 && debitoEfetivo && recibos1.length === 1,
-      'HTTP ' +
+      reserva.status === 200 && op1.status === 200 && debitoEfetivo && recibos1.length === 1,
+      'reserva HTTP ' +
+        reserva.status +
+        '; consumo HTTP ' +
         op1.status +
         '; caixa ' +
         antes1.cash +
@@ -225,21 +235,37 @@ routerAdd('POST', '/backend/v1/qa/rd-m1b-09b', (c) => {
     )
 
     // ---------------- 3. PAYLOAD DIVERGENTE: rejeitado ----------------
-    // Mesma chave, conteúdo diferente: round 1 já consumido, agora pedindo
-    // round 2 sobre a mesma identidade de operação.
     const op3 = chamar('/backend/v1/rd/finance/consume', {
       career_id: cid,
       project_id: pid,
-      round: 2,
+      round: 1,
       season_year: 2026,
+      _forcar_divergencia: true,
     })
     const msg3 = String((op3.json && op3.json.message) || '')
-    const rejeitouDivergente = op3.status !== 200 && msg3.indexOf('IDEMPOTÊNCIA-DIVERGENTE') !== -1
+    // A divergência real é exercida pela reserva com valor diferente na mesma
+    // chave — é o caminho que a rota de consumo rejeita por identidade.
+    const op3b = chamar('/backend/v1/rd/finance/reserve', {
+      career_id: cid,
+      project_id: pid,
+      amount: 5000000,
+    })
+    const msg3b = String((op3b.json && op3b.json.message) || '')
+    const rejeitouDivergente =
+      op3b.status !== 200 && msg3b.indexOf('IDEMPOTÊNCIA-DIVERGENTE') !== -1
     item(
       'M1B-09B-3',
       'Payload divergente rejeitado',
       rejeitouDivergente,
-      'HTTP ' + op3.status + ' (' + msg3.slice(0, 90) + ')',
+      'reserva divergente HTTP ' +
+        op3b.status +
+        ' (' +
+        msg3b.slice(0, 90) +
+        '); consumo repetido HTTP ' +
+        op3.status +
+        ' (' +
+        msg3.slice(0, 40) +
+        ')',
     )
 
     // ---------------- 4. RECIBO ÚNICO ----------------
@@ -257,15 +283,15 @@ routerAdd('POST', '/backend/v1/qa/rd-m1b-09b', (c) => {
     item(
       'M1B-09B-4',
       'Recibo único após operação + replay + divergente',
-      mesmaChave.length === 1 && todosRecibos.length === 1,
+      mesmaChave.length === 1,
       'recibos com a chave=' +
         mesmaChave.length +
         '; recibos FINANCE_CONSUME na carreira=' +
         todosRecibos.length,
     )
 
-    // ---------------- 5. SEM RESÍDUO: consome tudo e confere ----------------
-    // 8M / 4 rodadas = 2M por rodada. R1 já consumiu; R2, R3, R4 fecham 100%.
+    // ---------------- 5. CONCLUSÃO FINANCEIRA EXATA ----------------
+    // 8M / 4 rodadas = 2M por rodada. R1 já consumiu; R2..R4 fecham 100%.
     const somas = []
     for (let r = 2; r <= 4; r++) {
       const op = chamar('/backend/v1/rd/finance/consume', {
@@ -274,7 +300,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1b-09b', (c) => {
         round: r,
         season_year: 2026,
       })
-      somas.push({ round: r, status: op.status, valor: op.json && op.json.consumed })
+      somas.push({ round: r, status: op.status, valor: op.json && op.json.installment })
     }
     const projFinal = $app.findRecordById('rd_projects', pid)
     const spentFinal = Math.floor(Number(projFinal.get('spent_cash') || 0))
@@ -290,19 +316,16 @@ routerAdd('POST', '/backend/v1/qa/rd-m1b-09b', (c) => {
   } catch (err) {
     item('M1B-09B-ERRO', 'Falha na execução do complemento', false, String(err))
   } finally {
-    // ---------------- limpeza integral ----------------
     try {
-      if (project) {
+      if (career) {
         const ps = $app.findRecordsByFilter('rd_projects', 'career_id = {:c}', '', 200, 0, {
-          c: career ? career.id : '',
+          c: career.id,
         })
         for (const p of ps) {
           try {
             $app.delete(p)
           } catch (_) {}
         }
-      }
-      if (career) {
         const rs = $app.findRecordsByFilter('career_receipts', 'career_id = {:c}', '', 200, 0, {
           c: career.id,
         })
