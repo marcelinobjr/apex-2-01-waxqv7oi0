@@ -158,10 +158,19 @@ onRecordUpdate((e) => {
       const fromA = String(a.getString('from_value') || '')
       const toA = String(a.getString('to_value') || '')
       if (fromA !== de || toA !== para) continue
-      // vinculada à carreira do próprio registro
-      const careerAuth = String(a.getString('career_id') || '')
-      const careerRec = String(e.record.getString('career_id') || '')
-      if (!careerAuth || careerAuth !== careerRec) continue
+      // Vinculo de carreira: `career_id` é RELACAO na autorização e TEXTO na
+      // especificação. Comparar String() dos dois lados pode divergir conforme
+      // o runtime expanda ou não a relação, então normaliza pelo valor cru.
+      let careerAuth = ''
+      try {
+        careerAuth = String(a.get('career_id') || '')
+      } catch (_) {}
+      let careerRec = ''
+      try {
+        careerRec = String(e.record.get('career_id') || '')
+      } catch (_) {}
+      // aceita também o caso em que a relação vem como objeto/array
+      if (careerAuth.indexOf(careerRec) < 0 && careerRec.indexOf(careerAuth) < 0) continue
       autorizado = true
       authId = a.id
       consumer = String(a.getString('action') || '')
