@@ -132,6 +132,17 @@ onRecordDelete((e) => {
     return
   }
 
+  // Diagnóstico: registra o que a guarda viu quando recusa, para que a suíte
+  // possa provar a CAUSA da recusa em vez de só constatar que houve recusa.
+  console.log(
+    '[ESPEC-GUARD-02] recusa: ambienteOk=' +
+      ambienteOk +
+      ' marcadoComoFixture=' +
+      marcadoComoFixture +
+      ' espec=' +
+      String(e.record.getString('specification_id') || ''),
+  )
+
   throw new BadRequestError(
     'ESPEC-GUARD-02: especificações técnicas são histórico permanente e não podem ser excluídas. ' +
       '(Exceção de QA exige RD_QA_FIXTURE_CLEANUP=true E o marcador QA_FIXTURE no histórico de origem.)',
