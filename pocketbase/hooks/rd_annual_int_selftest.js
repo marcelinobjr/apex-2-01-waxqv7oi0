@@ -311,7 +311,10 @@ routerAdd('POST', '/backend/v1/qa/rd-annual-int', (c) => {
       const evId = criados.events[g]
       const evr = $app.findRecordById('season_events', evId)
       evr.set('weekend_format', 'STANDARD')
-      evr.set('official_closed_at', '2026-07-' + (g - 17) + ' 12:00:00.000Z')
+      // dia com DOIS dígitos: '2026-07-1' é data inválida e o PocketBase
+      // descarta o campo em silêncio, deixando o GP "não encerrado"
+      const dia = ('0' + (g - 17)).slice(-2)
+      evr.set('official_closed_at', '2026-07-' + dia + ' 12:00:00.000Z')
       $app.save(evr)
       const rr = chamar('/backend/v1/rd/v2/annual/process-gp', {
         career_id: criados.career,
