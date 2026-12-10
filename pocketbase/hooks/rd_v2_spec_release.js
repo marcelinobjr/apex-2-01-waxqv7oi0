@@ -180,7 +180,13 @@ routerAdd('POST', '/backend/v1/rd/v2/spec-release', (c) => {
   autorizacao.set('actor_user_id', String(auth.id))
   autorizacao.set('reason', body.reason ? String(body.reason).slice(0, 200) : '')
   autorizacao.set('expires_at', new Date(Date.now() + 60 * 1000).toISOString())
-  $app.save(autorizacao)
+  try {
+    $app.save(autorizacao)
+  } catch (errAuth) {
+    throw new BadRequestError(
+      'Falha ao registrar a autorização de ciclo de vida: ' + String(errAuth),
+    )
+  }
 
   // ÚNICO campo reescrito é release_state. technical_result, version_number,
   // deltas e predecessor continuam IMUTÁVEIS (append-only).
