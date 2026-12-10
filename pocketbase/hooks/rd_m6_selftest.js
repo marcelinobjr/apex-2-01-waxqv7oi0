@@ -51,6 +51,8 @@ routerAdd('POST', '/backend/v1/qa/rd-m6', (c) => {
       gps24: 0,
       envelopeMin: 0,
       envelopeMax: 0,
+      normal: null,
+      erro: null,
       risco: null,
     },
     EVOLUCAO: {
@@ -59,6 +61,8 @@ routerAdd('POST', '/backend/v1/qa/rd-m6', (c) => {
       gps24: 6,
       envelopeMin: -1,
       envelopeMax: 3,
+      normal: { min: 0, mode: 1.5, max: 3 },
+      erro: { min: -1, mode: -0.5, max: 0 },
       risco: { 1: 0.15, 2: 0.12, 3: 0.09, 4: 0.06, 5: 0.03 },
     },
     REFORMULACAO: {
@@ -67,6 +71,8 @@ routerAdd('POST', '/backend/v1/qa/rd-m6', (c) => {
       gps24: 8,
       envelopeMin: -4,
       envelopeMax: 6,
+      normal: { min: 0, mode: 3, max: 6 },
+      erro: { min: -4, mode: -2, max: 0 },
       risco: { 1: 0.3, 2: 0.24, 3: 0.18, 4: 0.12, 5: 0.08 },
     },
     REVOLUCAO: {
@@ -75,6 +81,8 @@ routerAdd('POST', '/backend/v1/qa/rd-m6', (c) => {
       gps24: 10,
       envelopeMin: -8,
       envelopeMax: 10,
+      normal: { min: 0, mode: 7, max: 10 },
+      erro: { min: -8, mode: -4, max: 0 },
       risco: { 1: 0.5, 2: 0.4, 3: 0.3, 4: 0.22, 5: 0.15 },
     },
   }
@@ -91,8 +99,13 @@ routerAdd('POST', '/backend/v1/qa/rd-m6', (c) => {
     },
     {
       id: 'transmissao_freios',
-      atributos: ['brakingPerformance', 'chassisReliability'],
+      atributos: ['brakingPerformance', 'chassisBalance'],
       instalacoes: ['design_center', 'factory'],
+    },
+    {
+      id: 'pneus',
+      atributos: ['tyrePreservation', 'mechanicalGrip'],
+      instalacoes: ['design_center', 'wind_tunnel'],
     },
     {
       id: 'integracao_pu',
@@ -113,10 +126,25 @@ routerAdd('POST', '/backend/v1/qa/rd-m6', (c) => {
   const EVENTOS = [
     { id: 'INTEGRACAO_PU', areas: ['integracao_pu', 'gestao_termica', 'confiabilidade'] },
     { id: 'PLATAFORMA_AERO', areas: ['aerodinamica', 'gestao_termica'] },
-    { id: 'CINEMATICA', areas: ['chassi_suspensao', 'transmissao_freios'] },
+    { id: 'CINEMATICA', areas: ['chassi_suspensao', 'transmissao_freios', 'pneus'] },
     { id: 'ESTRUTURA', areas: ['confiabilidade', 'chassi_suspensao'] },
   ]
 
+  // Distribuição TRIANGULAR por inversão da CDF (v2 do motor anual).
+  function triangular(u, t) {
+    if (!t) return 0
+    const a = Number(t.min),
+      b = Number(t.max),
+      cm = Number(t.mode)
+    if (b === a) return a
+    const modo = clamp(cm, a, b)
+    const Fc = (modo - a) / (b - a)
+    const x =
+      u < Fc
+        ? a + Math.sqrt(u * (b - a) * (modo - a))
+        : b - Math.sqrt((1 - u) * (b - a) * (b - modo))
+    return clamp(x, a, b)
+  }
   function clamp(v, lo, hi) {
     if (!Number.isFinite(v)) return lo
     return v < lo ? lo : v > hi ? hi : v
@@ -166,6 +194,16 @@ routerAdd('POST', '/backend/v1/qa/rd-m6', (c) => {
     const pErro = risco(f.id, nivel)
     const erro = seededUnit(seed + '::erro') < pErro
     const ev = EVENTOS[Math.floor(seededUnit(seed + '::evento') * EVENTOS.length) % EVENTOS.length]
+    const atingidos = {}
+    if (erro) {
+      for (let i = 0; i < ev.areas.length; i++) {
+        for (let k = 0; k < AREAS.length; k++) {
+          if (AREAS[k].id !== ev.areas[i]) continue
+          for (let j = 0; j < AREAS[k].atributos.length; j++)
+            atingidos[AREAS[k].atributos[j]] = true
+        }
+      }
+    }
     const deltas = {}
     const vistos = {}
     for (let i = 0; i < AREAS.length; i++) {
@@ -173,22 +211,19 @@ routerAdd('POST', '/backend/v1/qa/rd-m6', (c) => {
         const attr = AREAS[i].atributos[j]
         if (vistos[attr]) continue
         vistos[attr] = true
-        const u = seededUnit(seed + '::mag::' + attr)
-        let pos = f.envelopeMin + u * (f.envelopeMax - f.envelopeMin)
-        let noEvento = false
-        for (let k = 0; k < AREAS.length; k++) {
-          if (AREAS[k].atributos.indexOf(attr) < 0) continue
-          if (erro && ev.areas.indexOf(AREAS[k].id) >= 0) noEvento = true
-        }
-        if (noEvento) {
-          const u2 = seededUnit(seed + '::erro::mag::' + attr)
-          pos = f.envelopeMin + u2 * (f.envelopeMin < 0 ? f.envelopeMin * 0.5 : 0)
-          if (pos > 0) pos = f.envelopeMin
-        }
-        deltas[attr] = Math.round(clamp(pos, f.envelopeMin, f.envelopeMax) * 100) / 100
+        const afetado = erro && atingidos[attr] === true
+        const dist = afetado ? f.erro : f.normal
+        let v = triangular(seededUnit(seed + '::mag::' + attr), dist)
+        deltas[attr] = Math.round(clamp(v, f.envelopeMin, f.envelopeMax) * 100) / 100
       }
     }
-    return { filosofia: f.id, erroConceito: erro, evento: erro ? ev : null, deltas: deltas }
+    return {
+      filosofia: f.id,
+      erroConceito: erro,
+      evento: erro ? ev : null,
+      atributosAfetados: erro ? Object.keys(atingidos).sort() : [],
+      deltas: deltas,
+    }
   }
   function janela(p) {
     const m = metade(p.totalGPs)
