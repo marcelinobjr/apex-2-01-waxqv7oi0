@@ -12,17 +12,18 @@
 // organiza a saída.
 //
 // AUTENTICAÇÃO — só por ambiente. O token NUNCA é impresso, gravado ou
-// versionado. Ordem de precedência (a mesma dos hooks, fail-closed):
+// versionado. Precedência (a mesma dos hooks, fail-closed):
 //   QA_SELFTEST_TOKEN  |  QA_BOOTSTRAP_TOKEN
-// Sem token no ambiente, o comando aborta com exit 4 e explica onde configurar.
+// Sem token no ambiente, aborta com exit 4 e explica onde configurar.
 //
-// AMBIENTE — a suíte nunca roda em produção: as rotas de QA existem apenas no
-// backend de desenvolvimento e respondem 403 sem a credencial.
+// AMBIENTE — nunca roda em produção: as rotas de QA existem apenas no backend
+// de desenvolvimento e respondem 403 sem a credencial.
 //
 // Para incorporar uma suíte futura (M1C-B, M1C-C), basta registrar mais um item
 // no array SUITES abaixo, com o mesmo contrato de saída.
 
 import { spawn } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 
 const BACKEND = String(
   process.env.APEX_BACKEND ||
@@ -40,11 +41,9 @@ const SO_LISTAR = argv.includes('--list')
 
 // ---------------------------------------------------------------------------
 // Registro das suítes.
-//   id          identificador curto
-//   nome        nome legível
-//   tipo        'server' executa no hook  |  'runner' executa este script externo
-//   executar    função que devolve { testes: [...] }
-// Cada teste: { id, nome, estado } onde estado é
+//   tipo 'server'  -> executa no hook (rota de selftest)
+//   tipo 'runner'  -> executa este script externo (precisa de concorrência real)
+// Cada teste: { id, nome, estado } com estado em
 //   PASS | FAIL | NAO_EXECUTADO | BLOQUEADO
 // ---------------------------------------------------------------------------
 const SUITES = [
@@ -83,17 +82,20 @@ function marcador(estado) {
   return estado
 }
 
+/**
+ * Versão canônica e commit testados.
+ * A versão vem do package.json (é ele que o Skip incrementa), não de um numero
+ * digitado à mão. O commit vem do ambiente quando o CI o fornece.
+ */
 async function versaoAtual() {
+  let versao = null
   try {
-    const res = await fetch(BACKEND + '/api/health')
-    if (!res.ok) return { ok: false }
+    const pkg = JSON.parse(await readFile('package.json', 'utf8'))
+    versao = pkg.version || null
   } catch (_) {}
-  // A versão/commit vem do projeto; aqui tentamos o endpoint de saúde e caímos
-  // para o informado no ambiente.
   return {
-    ok: true,
-    versao: process.env.APEX_VERSION || null,
-    commit: process.env.APEX_COMMIT || null,
+    versao: versao || process.env.APEX_VERSION || '(desconhecida)',
+    commit: process.env.APEX_COMMIT || process.env.GIT_COMMIT || '(informe em APEX_COMMIT)',
   }
 }
 
@@ -116,10 +118,7 @@ async function httpJson(caminho, metodo, corpo) {
 async function rodarServidor(s) {
   const r = await httpJson(s.rota, s.metodo, { _qa_token: TOKEN })
   if (r.status === 403) {
-    return {
-      erro: 'BLOQUEADO: credencial recusada pela rota de QA',
-      testes: [],
-    }
+    return { erro: 'BLOQUEADO: credencial recusada pela rota de QA', testes: [] }
   }
   if (r.status !== 200 || !r.json || !Array.isArray(r.json.results)) {
     return {
@@ -154,8 +153,7 @@ async function rodarRunner(s) {
     filho.on('close', (codigo) => {
       // O runner imprime "[PASS] 01 — nome" / "[NÃO EXECUTADO] ..." / "[FAIL] ..."
       const testes = []
-      const linhas = saida.split('\n')
-      for (const linha of linhas) {
+      for (const linha of saida.split('\n')) {
         const m = linha.match(/^\[(PASS|FAIL|NÃO EXECUTADO)\]\s+(\S+)\s+—\s+(.+)$/)
         if (m) {
           testes.push({
@@ -197,7 +195,7 @@ async function main() {
 
   const selecionadas = SUITES.filter((s) => !ONLY || ONLY.includes(s.id))
   if (!selecionadas.length) {
-    console.error(`Nenhuma suíte corresponde a --only=${ONLY}`)
+    console.error(`Nenhuma suíte corresponde a --only=${JSON.stringify(ONLY)}`)
     return 4
   }
 
@@ -208,12 +206,7 @@ async function main() {
     console.log('='.repeat(74))
     console.log(cor('APEX 2.01 — QA funcional das suítes de P&D', 'negrito'))
     console.log('Backend: ' + BACKEND)
-    console.log(
-      'Versão: ' +
-        (info.versao || '(env APEX_VERSION)') +
-        ' | commit: ' +
-        (info.commit || '(env APEX_COMMIT)'),
-    )
+    console.log('Versão: ' + info.versao + ' | commit: ' + info.commit)
     console.log('Suítes: ' + selecionadas.map((s) => s.id).join(', '))
     console.log('='.repeat(74) + '\n')
   }
@@ -244,6 +237,10 @@ async function main() {
         estado: 'BLOQUEADO',
         erro: resultado.erro,
         testes: [],
+        pass: 0,
+        fail: 0,
+        nao_executados: 0,
+        total: 0,
       })
       if (!COMO_JSON) console.log(`    ${cor('BLOQUEADO', 'amarelo')}: ${resultado.erro}\n`)
       continue
@@ -268,11 +265,8 @@ async function main() {
     if (!COMO_JSON) console.log('')
   }
 
-  // ---- resíduos ----
-  const residuos = await auditarResiduos()
-  laudo.residuos = residuos
+  laudo.residuos = await auditarResiduos()
 
-  // ---- resumo agregado ----
   let totalPass = 0
   let totalFail = 0
   let totalNE = 0
@@ -298,7 +292,6 @@ async function main() {
   if (COMO_JSON) {
     console.log(JSON.stringify(laudo, null, 2))
   } else {
-    // ---- laudo individual ----
     console.log('='.repeat(74))
     console.log(cor('LAUDO INDIVIDUAL', 'negrito'))
     console.log('='.repeat(74))
@@ -319,7 +312,6 @@ async function main() {
       }
     }
 
-    // ---- resumo ----
     console.log('\n' + '='.repeat(74))
     console.log(cor('RESUMO AGREGADO', 'negrito'))
     console.log('='.repeat(74))
@@ -336,21 +328,20 @@ async function main() {
           : ''),
     )
 
-    // ---- resíduos ----
     console.log('\n' + cor('LIMPEZA DE FIXTURES', 'negrito'))
-    if (!residuos || residuos.indisponivel) {
+    if (!laudo.residuos || laudo.residuos.indisponivel) {
       console.log(
         cor('   NÃO VERIFICADO', 'amarelo') +
           ' — rota de auditoria indisponível: ' +
-          (residuos && residuos.erro),
+          (laudo.residuos && laudo.residuos.erro),
       )
-    } else if (residuos.limpo) {
+    } else if (laudo.residuos.limpo) {
       console.log(cor('   LIMPO', 'verde') + ' — nenhum fixture de teste no banco.')
     } else {
       console.log(
-        cor(`   RESÍDUO: ${residuos.total_residuo}`, 'vermelho') +
+        cor(`   RESÍDUO: ${laudo.residuos.total_residuo}`, 'vermelho') +
           ' — ' +
-          JSON.stringify(residuos.detalhe),
+          JSON.stringify(laudo.residuos.detalhe),
       )
     }
 
@@ -358,16 +349,16 @@ async function main() {
     console.log(
       cor('QA ESTRUTURAL (Skip: setup/lint/build/integrations) é resolvido pelo', 'cinza') +
         '\n' +
-        cor('pipeline do Skip e NÃO é o QA funcional medido aqui. test.ran=false no', 'cinza') +
+        cor('pipeline do Skip e NÃO é o QA funcional medido aqui. test.ran=false', 'cinza') +
         '\n' +
-        cor('pipeline NÃO significa aprovação funcional.', 'cinza'),
+        cor('no pipeline NÃO significa aprovação funcional.', 'cinza'),
     )
     console.log(`Duração: ${(laudo.duracao_ms / 1000).toFixed(1)}s`)
     console.log('='.repeat(74))
   }
 
-  // código de saída: 0 só quando não há FAIL e nenhuma suíte bloqueada.
-  // NÃO_EXECUTADO por limitação de ambiente não derruba o comando (é declarado).
+  // Exit 0 só sem FAIL e sem suíte bloqueada. NÃO_EXECUTADO por limitação de
+  // ambiente é declarado no laudo e não derruba o comando.
   if (totalFail > 0 || totalBloq > 0) return 1
   return 0
 }
