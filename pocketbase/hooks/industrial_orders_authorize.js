@@ -720,6 +720,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
     response = {
       ok: true,
       idempotent: false,
+      authorized: true,
       order: orderDto(order),
       receipt: receiptDto(receipt),
       state: stateDto(state),

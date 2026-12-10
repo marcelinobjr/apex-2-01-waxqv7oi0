@@ -17,28 +17,31 @@
  *     → conferência no resolvedor por cockpit
  *
  * ════════════════════════════════════════════════════════════════════════
- * SOBRE A FIXTURE DO GP HOMOLOGADO (por que ela é legítima)
+ * FIXTURE DO GP HOMOLOGADO — por que é legítima
  * ════════════════════════════════════════════════════════════════════════
- * O ciclo produtivo exige, no SERVIDOR, TODAS as evidências abaixo. Nenhuma
- * foi enfraquecida: a fixture produz registros com a MESMA forma que o
- * fechamento real de GP grava, e cada um carrega marca de origem de teste
- * (`QA_FIXTURE`), de modo que nunca se confundem com um GP real.
+ * O ciclo produtivo exige, NO SERVIDOR, todas as evidências abaixo. Nenhuma
+ * foi enfraquecida: a fixture grava registros com a MESMA forma do fechamento
+ * real de GP, cada um com marca de origem de teste (QA_FIXTURE).
  *
  *   1. season_events.status = 'COMPLETED'
- *   2. season_events.results.homologatedResult presente (RESULT-AUTHORITY-01)
- *   3. season_events.official_closed_at persistido (instante do servidor)
- *   4. industrial_event_close_evidence do evento (prova real do encerramento)
- *   5. industrial_activation_marks carreira+equipe+temporada, anterior ao close
- *   6. capacidade: window path (≤5 min do close) ou log histórico válido
+ *   2. season_events.results.homologatedResult (RESULT-AUTHORITY-01)
+ *   3. season_events.official_closed_at persistido
+ *   4. industrial_event_close_evidence do evento (prova real, não backfill)
+ *   5. industrial_activation_marks carreira+equipe+temporada, antes do close
+ *   6. capacidade na janela do encerramento (≤5 min)
  *   7. ordem autorizada financeiramente ANTES do close oficial
  *
- * A ordem de criação reproduz a cronologia real: a ordem é autorizada
- * PRIMEIRO e o GP encerra DEPOIS. Uma ordem autorizada depois do encerramento
- * é corretamente ignorada pelo ciclo (PROTEÇÃO 1) — e há teste para isso.
+ * A ORDEM DE CRIAÇÃO reproduz a cronologia real: a ordem é autorizada
+ * PRIMEIRO e o GP encerra DEPOIS. Uma ordem autorizada após o encerramento é
+ * corretamente ignorada pelo ciclo (PROTEÇÃO 1) — e há teste para isso.
  *
- * NOTA DE AMBIENTE: as famílias canônicas da INDÚSTRIA são `suspension`,
- * `floor`, etc. A fixture visual usa os nomes da missão 4 (`suspensao`).
- * Esta suíte cria as próprias especificações com o nome industrial.
+ * REQUISITOS DE ESTADO ESPORTIVO (medidos na rota de instalação física):
+ *   - seasons.status tem de ser 'IN_PROGRESS' (não basta 'ACTIVE');
+ *   - precisa existir um GP em janela operacional (status != COMPLETED) e ele
+ *     NÃO pode ter homologação — por isso R2 fica SCHEDULED e sem resultado.
+ *
+ * NOTA: as famílias canônicas da INDÚSTRIA são `suspension`, `floor`, etc.
+ * A fixture visual usa os nomes da missão 4 (`suspensao`).
  */
 routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
   const qaEsperado = String(
@@ -88,8 +91,6 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     evidences: [],
   }
 
-  // Separação em MILISSEGUNDOS entre a autorização da ordem e o encerramento
-  // oficial do GP: a cronologia real exige autorização ANTES do close.
   const esperarMs = (ms) => {
     const t = Date.now()
     while (Date.now() - t < ms) {}
@@ -98,7 +99,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
   try {
     const suf = Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
 
-    // ═══════════════════ fixtures básicos ═══════════════════
+    // ═══════════════════ usuário + carreira ═══════════════════
     const uc = $app.findCollectionByNameOrId('users')
     const u = new Record(uc)
     u.setEmail('qa_ind_' + suf + '@apex-test.invalid')
@@ -149,8 +150,8 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     se.set('career_id', car.id)
     se.set('user_id', u.id)
     se.set('year', 2026)
-    se.set('status', 'ACTIVE')
-    se.set('current_round', 1)
+    se.set('status', 'IN_PROGRESS')
+    se.set('current_round', 2)
     se.set('total_rounds', 24)
     $app.save(se)
     criado.seasons.push(se.id)
@@ -171,8 +172,9 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       criado.events.push(ev.id)
       return ev
     }
-    // R1 é o GP do ciclo produtivo; R2 fica agendado (prova de que um GP não
-    // encerrado NÃO autoriza produção).
+    // R1 encerra homologado (ciclo produtivo). R2 fica SCHEDULED e SEM
+    // resultado: é a janela operacional aberta que a instalação exige, e prova
+    // que GP não encerrado NÃO autoriza produção.
     const evR1 = criarEvento(1, 'SCHEDULED')
     criarEvento(2, 'SCHEDULED')
 
@@ -276,8 +278,6 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     }
     const ordem = (r2.body && (r2.body.order || r2.body.order_dto)) || {}
     const ordemId = ordem.id || (r2.body && r2.body.orderId) || ''
-    // `authorized` só vem na PRIMEIRA resposta; o replay idempotente devolve a
-    // ordem original com idempotent:true — ambos são sucesso legítimo.
     const autorizou =
       r2.status === 200 &&
       !!(r2.body && (r2.body.authorized === true || r2.body.idempotent === true)) &&
@@ -354,16 +354,14 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     criado.marks.push(mark.id)
 
     // ═════════ IND-04: processar e entregar ao estoque ═════════
-    let entrega = null
-    let ultimo = null
-    ultimo = postar('/backend/v1/engineering/industrial-orders/process-cycle', {
+    const ultimo = postar('/backend/v1/engineering/industrial-orders/process-cycle', {
       career_id: car.id,
       team_id: 'team_qa_ind',
       season_year: 2026,
       gp_id: 'R1',
       order_id: ordemId,
     })
-    if (ultimo.status === 200) entrega = ultimo.body || null
+    const entrega = ultimo.status === 200 ? ultimo.body || null : null
 
     const unidades = (() => {
       try {
@@ -377,7 +375,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     const capacidade = Number((entrega && entrega.capacityPoints) || 0)
     const consumido = Number((entrega && entrega.consumedPoints) || 0)
     const detalheFalha =
-      ultimo && ultimo.status !== 200
+      ultimo.status !== 200
         ? String((ultimo.body && ultimo.body.message) || ultimo.body).slice(0, 150)
         : ''
     item(
@@ -391,11 +389,11 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
         ' (4=2+1+1) · consumido=' +
         consumido +
         ' (2) · HTTP=' +
-        (ultimo ? ultimo.status : 0) +
+        ultimo.status +
         (detalheFalha ? ' · ' + detalheFalha : ''),
     )
 
-    // ═════════ IND-05: identificação individual e destino no estoque ═════════
+    // ═════════ IND-05: serial, vínculo e destino no estoque ═════════
     const un = unidades.length > 0 ? unidades[0] : null
     const serial = un ? String(un.getString('physical_serial') || '') : ''
     const temSpec = un ? String(un.getString('specification_id') || '') === ID_V2 : false
@@ -437,7 +435,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       'HTTP ' +
         r6.status +
         (r6.status !== 200
-          ? ' · ' + String((r6.body && r6.body.message) || '').slice(0, 110)
+          ? ' · ' + String((r6.body && r6.body.message) || '').slice(0, 130)
           : '') +
         ' · caixa ' +
         caixaAntes +
@@ -521,7 +519,8 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     item(
       'IND-09',
       'Versão ANTERIOR liberada também pode ser fabricada',
-      r9.status === 200 && !!(r9.body && (r9.body.authorized || r9.body.idempotent)),
+      r9.status === 200 &&
+        !!(r9.body && (r9.body.authorized === true || r9.body.idempotent === true)),
       'HTTP ' + r9.status + ' · ' + String((r9.body && r9.body.message) || '').slice(0, 80),
     )
 
@@ -603,8 +602,6 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     item('IND-ERRO', 'Falha na execução da suíte', false, (stack || String(err)).slice(0, 700))
   } finally {
     try {
-      // Limpeza PROFUNDA: remove tudo que a fixture criou, na ordem das
-      // dependências. Só toca registros das carreiras criadas AQUI.
       for (const cid of criado.careers) {
         const apagarPorCarreira = (colecao) => {
           try {
