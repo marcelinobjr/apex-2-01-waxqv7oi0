@@ -8,32 +8,32 @@
 // O QUE ESTE HOOK FAZ: ao encerrar oficialmente um GP (primeira fixação de
 // `official_closed_at` em season_events), dispara o processamento do P&D.
 //
-// DECISÃO DE ENGENHARIA — POR QUE CHAMA A ROTA E NÃO O NÚCLEO DIRETO:
+// DECISÃO DE ENGENHARIA — POR QUE CHAMA A ROTA E NÃO UM NÚCLEO IMPORTADO:
 // A JSVM do PocketBase avalia cada arquivo de hook isoladamente: uma função
-// declarada em `rd_gp_processor_core.js` NÃO é visível dentro do callback deste
-// arquivo (medido: `ReferenceError: buildRdGpProcessorCore is not defined` no
-// log do servidor). O padrão que funciona em arquivo próprio é `routerAdd`
-// (registro de rota), não exportação de função.
+// declarada em outro arquivo NÃO fica visível dentro deste callback. Medido no
+// servidor:
+//     ReferenceError: buildRdGpProcessorCore is not defined
+// O padrão que atravessa arquivos é o registro de rota (`routerAdd`), que é
+// global ao processo. Exportar função entre arquivos não funciona.
 //
-// Então o núcleo é reutilizado pela ROTA que já o expõe — `POST
-// /backend/v1/rd/gp/process` — via chamada interna HTTP com o token de QA.
-// Vantagens, e são as razões da escolha:
-//   - UM caminho de processamento só (nada duplicado, nada que possa divergir);
+// Então o motor é reutilizado pela ROTA que já o expõe — `POST
+// /backend/v1/rd/gp/process` — por chamada interna HTTP autenticada. Assim:
+//   - existe UM caminho de processamento só (nada duplicado, nada divergente);
 //   - o gatilho herda TODAS as validações e proteções já homologadas;
-//   - falha de P&D não toca o resultado esportivo: a chamada é isolada e o
-//     resultado só é logado.
+//   - falha de P&D não toca o resultado esportivo.
 // Custo: uma requisição interna por GP encerrado — irrelevante (um GP por
 // rodada) e o processamento é idempotente de qualquer forma.
 //
-// TRÊS GARANTIAS QUE DEFINEM O DESENHO:
+// AUTENTICAÇÃO (medida): a rota exige `requireAuth`. Chamada interna não
+// carrega sessão de jogador — sem token ela responde 401 (visto no log). O hook
+// emite um token do DONO da carreira, que é o mesmo usuário que o jogo usaria.
 //
+// TRÊS GARANTIAS DO DESENHO:
 // 1. NUNCA invalida nem duplica o resultado esportivo. Qualquer falha vira log
-//    e o evento segue válido. O resultado homologado da corrida não é tocado.
-//
+//    e o evento segue válido; o resultado homologado não é tocado.
 // 2. DESLIGADO POR PADRÃO. `RD_V2_GP_AUTOPROCESS` precisa ser exatamente
-//    'true' ou '1'. Ausente, vazio, 'false' ou qualquer outra coisa → não
-//    processa nada. Não há presunção: o valor é inspecionado.
-//
+//    'true' ou '1'. Ausente, vazio, 'false' ou outro valor → não processa.
+//    O valor é inspecionado, não presumido.
 // 3. CARREIRA DE FIXTURE exercita o caminho completo mesmo com a flag
 //    desligada, via `rules_frozen.qa_dev_env = true`. Carreira real com a flag
 //    desligada não é processada.
@@ -66,6 +66,7 @@ onRecordUpdate((e) => {
     // Fixture de QA: prova o caminho real com a flag desligada, sem tocar
     // carreira real.
     let ehFixture = false
+    let tokenDono = ''
     try {
       const car = e.app.findRecordById('careers', careerId)
       let regras = {}
@@ -75,6 +76,8 @@ onRecordUpdate((e) => {
         regras = {}
       }
       ehFixture = regras.qa_dev_env === true
+      const dono = e.app.findRecordById('users', car.getString('user_id'))
+      tokenDono = dono.newAuthToken()
     } catch (_) {
       ehFixture = false
     }
@@ -85,8 +88,6 @@ onRecordUpdate((e) => {
     const formato = String(ev.get('weekend_format') || '').toUpperCase()
     if (formato.indexOf('SPRINT') >= 0) return e.next()
 
-    // Chama a rota homologada com o token de QA. O token é do ambiente — nunca
-    // escrito no código.
     const baseUrl = String($os.getenv('PB_INSTANCE_URL') || '').replace(/\/+$/, '')
     const qaToken = String(
       $os.getenv('QA_SELFTEST_TOKEN') || $os.getenv('QA_BOOTSTRAP_TOKEN') || '',
@@ -100,6 +101,7 @@ onRecordUpdate((e) => {
         timeout: 30,
         headers: {
           'Content-Type': 'application/json',
+          Authorization: tokenDono,
           'x-apex-qa-token': qaToken,
         },
         body: JSON.stringify({
