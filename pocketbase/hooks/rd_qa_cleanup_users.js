@@ -127,6 +127,27 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
             } catch (_) {}
           }
         } catch (_) {}
+
+        // EVIDÊNCIA INDUSTRIAL: coleção append-only gerada pelo encerramento de
+        // GP de fixture. Ela referencia career_id e user_id — sem apagar, o
+        // usuário nunca sai ("required reference"). Só é tocada quando o
+        // registro pertence a uma carreira de fixture.
+        try {
+          const evid = $app.findRecordsByFilter(
+            'industrial_event_close_evidence',
+            'career_id = {:c}',
+            '',
+            200,
+            0,
+            { c: cid },
+          )
+          for (const e of evid) {
+            try {
+              $app.delete(e)
+            } catch (_) {}
+          }
+        } catch (_) {}
+
         try {
           $app.delete(car)
         } catch (_) {}
