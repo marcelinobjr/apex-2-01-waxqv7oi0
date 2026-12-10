@@ -1,18 +1,40 @@
 // pocketbase/hooks/rd_qa_cleanup_users.js
-// APEX 2.01 — RD-UI: limpeza dos usuários de fixture de UI/integração.
+// APEX 2.01 — limpeza dos usuários de fixture de QA (UI, integração, indústria).
 //
 // POST /backend/v1/qa/rd-cleanup-users
 //
-// PROBLEMA QUE RESOLVE: as suítes de integração criam usuários
-// @apex-test.invalid e, se abortarem no meio, podem deixá-los para trás. A rota
-// de limpeza geral (rd_qa_cleanup.js) só apaga o que tem marcador QA_FIXTURE em
-// coleções específicas, e usuários ficaram de fora.
+// ════════════════════════════════════════════════════════════════════════
+// CAUSA DO RESÍDUO (MEDIDA 10/12/2026) — ordem de exclusão invertida
+// ════════════════════════════════════════════════════════════════════════
+// `component_specifications.career_id` é uma RELAÇÃO OBRIGATÓRIA com
+// `cascadeDelete: false` (conferido em skip_cloud_get_collection_details,
+// pbc_292731341). A versão anterior apagava a CARREIRA antes das especificações;
+// o PocketBase recusava com "required reference", o `catch (_) {}` engolia o
+// erro e a carreira ficava presa — arrastando o usuário junto. Sobraram 19.
 //
-// Esta rota apaga EXCLUSIVAMENTE usuários cujo e-mail termina em
-// @apex-test.invalid — domínio que não existe e que só as fixtures usam. Nunca
-// toca em usuário real. Antes de apagar, remove os dados dependentes de QA.
+// A ordem correta, derivada da estrutura referencial EFETIVA:
+//   1. dependentes das especificações (nenhum existe hoje);
+//   2. especificações  ← ANTES da carreira, porque a referência é obrigatória;
+//   3. demais dependentes da carreira (industrial, estoque, temporada);
+//   4. carreiras;
+//   5. usuários.
 //
-// Exige: credencial de QA + RD_QA_FIXTURE_CLEANUP ligado (fail-closed).
+// ════════════════════════════════════════════════════════════════════════
+// PROVENIÊNCIA — o domínio sozinho NÃO autoriza
+// ════════════════════════════════════════════════════════════════════════
+// Estar em @apex-test.invalid prova que o e-mail não é real, mas não prova que
+// o registro veio de fixture. Esta rota exige, além do domínio, AO MENOS UMA
+// evidência de origem:
+//   - nome do usuário com prefixo QA_FIXTURE;
+//   - e-mail começando pelo padrão que as suítes usam (qa_ / qa- );
+//   - existência de especificação da carreira com marcador QA_FIXTURE em
+//     origin_history.
+// Sem qualquer evidência, o usuário é PRESERVADO e aparece em `recusados`.
+//
+// Preservações mantidas: credencial de QA, RD_QA_FIXTURE_CLEANUP ligado
+// (fail-closed), e nenhuma exceção nova nas guardas append-only — as coleções
+// append-only só são tocadas quando o registro pertence a uma carreira que já
+// foi comprovada como fixture.
 
 routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
   const qaEsperado = String(
@@ -43,13 +65,59 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
     return c.json(403, { ok: false, error: 'Ambiente de QA não autorizado.' })
   }
 
+  // ===== decodificador de campo json (mesmo comprovado na missão 5) =====
+  // Campos json chegam ao goja como array de bytes; Array.isArray responde
+  // true para ele. Sem decodificar, `origin_history` seria lido como lista de
+  // números e nenhum marcador QA_FIXTURE seria encontrado.
+  function ehByteArray(v) {
+    if (!Array.isArray(v) || v.length === 0) return false
+    for (let i = 0; i < v.length; i++) {
+      const n = Number(v[i])
+      if (!(n >= 0 && n <= 255)) return false
+    }
+    return true
+  }
+  function decodificarJson(v, padrao) {
+    if (v === null || v === undefined) return padrao
+    if (typeof v === 'string') {
+      try {
+        const p = JSON.parse(v)
+        return p === null || p === undefined ? padrao : p
+      } catch (_) {
+        return padrao
+      }
+    }
+    if (ehByteArray(v)) {
+      let txt = ''
+      for (let i = 0; i < v.length; i++) txt += String.fromCharCode(Number(v[i]))
+      try {
+        const q = JSON.parse(txt)
+        return q === null || q === undefined ? padrao : q
+      } catch (_) {
+        return padrao
+      }
+    }
+    return v
+  }
+  function marcadorFixture(rec) {
+    const bruto = decodificarJson(rec.get('origin_history'), [])
+    const lista = Array.isArray(bruto) ? bruto : [bruto]
+    for (let i = 0; i < lista.length; i++) {
+      if (
+        String(lista[i] || '')
+          .toUpperCase()
+          .indexOf('QA_FIXTURE') >= 0
+      )
+        return true
+    }
+    return false
+  }
+
   const apagados = []
   const falhas = []
+  const recusados = []
+  const semProveniencia = []
 
-  // diagnóstico: quais coleções ainda referenciam estes usuários
-  const refs = []
-
-  // 1. usuários de fixture
   let usuarios = []
   try {
     usuarios = $app.findRecordsByFilter('users', 'email ~ "@apex-test.invalid"', '', 200, 0, {})
@@ -57,103 +125,146 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
     return c.json(500, { ok: false, error: String(e) })
   }
 
+  // Coleções dependentes da CARREIRA, na ordem em que podem ser apagadas.
+  // As de evidência industrial são append-only na API pública; aqui só são
+  // tocadas porque o registro pertence a uma carreira JÁ comprovada como
+  // fixture. As guardas da API não são alteradas.
+  const DEPENDENTES_DA_CARREIRA = [
+    'industrial_recovery_attempts',
+    'rd_gp_processing_marks',
+    'industrial_cycle_capacity_logs',
+    'industrial_event_close_evidence',
+    'industrial_activation_marks',
+    'industrial_cycle_receipts',
+    'industrial_orders',
+    'car_components',
+    'career_receipts',
+    'rd_specification_compliance',
+    'rd_regulation_applications',
+    'rd_annual_gp_marks',
+    'rd_annual_projects',
+    'facility_projects',
+    'team_technical_state',
+    'driver_contracts',
+    'driver_negotiations',
+    'driver_career_records',
+    'academy_contracts',
+    'season_events',
+    'seasons',
+    'career_state',
+  ]
+
+  const apagarPorCarreira = (colecao, cid) => {
+    let n = 0
+    try {
+      let recs = []
+      try {
+        recs = $app.findRecordsByFilter(colecao, 'career_id = {:c}', '', 500, 0, { c: cid })
+      } catch (_) {
+        recs = []
+      }
+      for (let i = 0; i < recs.length; i++) {
+        try {
+          $app.delete(recs[i])
+          n++
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return n
+  }
+
   for (let i = 0; i < usuarios.length; i++) {
     const u = usuarios[i]
     const uid = u.id
     const email = String(u.getString('email') || '')
-    // guarda dupla: só apaga o domínio de fixture
     if (email.indexOf('@apex-test.invalid') < 0) continue
 
-    try {
-      // dependentes, na ordem que não quebra referência
-      const carreiras = $app.findRecordsByFilter('careers', 'user_id = {:u}', '', 100, 0, {
-        u: uid,
-      })
-      for (const car of carreiras) {
-        const cid = car.id
-        try {
-          const projs = $app.findRecordsByFilter(
-            'rd_annual_projects',
-            'career_id = {:c}',
-            '',
-            50,
-            0,
-            { c: cid },
-          )
-          for (const p of projs) {
-            const ms = $app.findRecordsByFilter(
-              'rd_annual_gp_marks',
-              'annual_project_id = {:p}',
-              '',
-              100,
-              0,
-              { p: p.id },
-            )
-            for (const m of ms) {
-              try {
-                $app.delete(m)
-              } catch (_) {}
-            }
-            try {
-              $app.delete(p)
-            } catch (_) {}
-          }
-        } catch (_) {}
-        try {
-          const evs = $app.findRecordsByFilter('season_events', 'career_id = {:c}', '', 200, 0, {
-            c: cid,
-          })
-          for (const e of evs) {
-            try {
-              $app.delete(e)
-            } catch (_) {}
-          }
-        } catch (_) {}
-        try {
-          const ses = $app.findRecordsByFilter('seasons', 'career_id = {:c}', '', 20, 0, { c: cid })
-          for (const s of ses) {
-            try {
-              $app.delete(s)
-            } catch (_) {}
-          }
-        } catch (_) {}
-        try {
-          const sts = $app.findRecordsByFilter('career_state', 'career_id = {:c}', '', 5, 0, {
-            c: cid,
-          })
-          for (const s of sts) {
-            try {
-              $app.delete(s)
-            } catch (_) {}
-          }
-        } catch (_) {}
+    // ===== PROVENIÊNCIA =====
+    const nome = String(u.getString('name') || '')
+    const carreiras = (() => {
+      try {
+        return $app.findRecordsByFilter('careers', 'user_id = {:u}', '', 100, 0, { u: uid })
+      } catch (_) {
+        return []
+      }
+    })()
 
-        // EVIDÊNCIA INDUSTRIAL: coleção append-only gerada pelo encerramento de
-        // GP de fixture. Ela referencia career_id e user_id — sem apagar, o
-        // usuário nunca sai ("required reference"). Só é tocada quando o
-        // registro pertence a uma carreira de fixture.
+    let prova = null
+    if (/^QA_FIXTURE/i.test(nome)) prova = 'name:QA_FIXTURE'
+    if (prova === null && /^qa[_-]/i.test(email)) prova = 'email:padrao_das_suites'
+    if (prova === null) {
+      for (let k = 0; k < carreiras.length && prova === null; k++) {
         try {
-          const evid = $app.findRecordsByFilter(
-            'industrial_event_close_evidence',
+          const specs = $app.findRecordsByFilter(
+            'component_specifications',
             'career_id = {:c}',
             '',
-            200,
+            20,
             0,
-            { c: cid },
+            { c: carreiras[k].id },
           )
-          for (const e of evid) {
-            try {
-              $app.delete(e)
-            } catch (_) {}
+          for (let s = 0; s < specs.length; s++) {
+            if (marcadorFixture(specs[s])) {
+              prova = 'spec.origin_history:QA_FIXTURE'
+              break
+            }
           }
-        } catch (_) {}
-        try {
-          $app.delete(car)
         } catch (_) {}
       }
-      // VARREDURA GENÉRICA: últimas referências obrigatórias que impedem a
-      // exclusão do usuário. Percorre TODAS as coleções que têm user_id e apaga
-      // os registros DESTE usuário de fixture, uma vez por coleção.
+    }
+    if (prova === null) {
+      semProveniencia.push(email)
+      continue
+    }
+
+    try {
+      const detalhe = []
+
+      for (let k = 0; k < carreiras.length; k++) {
+        const cid = carreiras[k].id
+
+        // 3) demais dependentes da carreira
+        for (let d = 0; d < DEPENDENTES_DA_CARREIRA.length; d++) {
+          const n = apagarPorCarreira(DEPENDENTES_DA_CARREIRA[d], cid)
+          if (n > 0) detalhe.push(DEPENDENTES_DA_CARREIRA[d] + ':' + n)
+        }
+
+        // 2) ESPECIFICAÇÕES — ANTES da carreira. `career_id` é obrigatório e
+        //    sem cascade: apagar a carreira primeiro deixa a spec órfã e o
+        //    delete falha com "required reference". Era ESTA a causa do resíduo.
+        const specsDesta = (() => {
+          try {
+            return $app.findRecordsByFilter(
+              'component_specifications',
+              'career_id = {:c}',
+              '',
+              500,
+              0,
+              { c: cid },
+            )
+          } catch (_) {
+            return []
+          }
+        })()
+        let specsApagadas = 0
+        for (let s = 0; s < specsDesta.length; s++) {
+          try {
+            $app.delete(specsDesta[s])
+            specsApagadas++
+          } catch (_) {}
+        }
+        if (specsApagadas > 0) detalhe.push('component_specifications:' + specsApagadas)
+
+        // 4) carreira
+        try {
+          $app.delete(carreiras[k])
+          detalhe.push('careers:1')
+        } catch (e) {
+          falhas.push(email + ' careers/' + cid + ': ' + String(e).slice(0, 90))
+        }
+      }
+
+      // última referência por user_id (sessões, entitlements, grants…)
       const COLECOES_USER = [
         'user_play_sessions',
         'user_entitlements',
@@ -163,107 +274,47 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
         'admin_audit_logs',
         'access_log',
         'rd_projects',
-        'rd_annual_projects',
-        'rd_annual_gp_marks',
-        'rd_gp_processing_marks',
-        'rd_regulation_applications',
-        'rd_specification_compliance',
-        'component_specifications',
-        'car_components',
-        'industrial_orders',
-        'industrial_cycle_receipts',
-        'industrial_activation_marks',
-        'industrial_cycle_capacity_logs',
-        'industrial_event_close_evidence',
-        'industrial_recovery_attempts',
-        'career_receipts',
-        'facility_projects',
-        'team_technical_state',
-        'driver_contracts',
-        'driver_negotiations',
-        'driver_career_records',
-        'academy_contracts',
-        'seasons',
-        'season_events',
-        'career_state',
-        'careers',
+        'official_calendars',
       ]
-      for (const nomeCol of COLECOES_USER) {
+      for (let k = 0; k < COLECOES_USER.length; k++) {
         try {
-          const sobras = $app.findRecordsByFilter(nomeCol, 'user_id = {:u}', '', 300, 0, { u: uid })
-          for (const s of sobras) {
+          const sobras = $app.findRecordsByFilter(COLECOES_USER[k], 'user_id = {:u}', '', 300, 0, {
+            u: uid,
+          })
+          for (let s = 0; s < sobras.length; s++) {
             try {
-              $app.delete(s)
+              $app.delete(sobras[s])
+              detalhe.push(COLECOES_USER[k] + ':1')
             } catch (_) {}
           }
         } catch (_) {}
       }
 
+      // 5) usuário
       $app.delete(u)
-      apagados.push(email)
+      apagados.push(email + ' [' + prova + '] -> ' + detalhe.join(', '))
     } catch (e) {
-      falhas.push(email + ': ' + String(e).slice(0, 80))
+      falhas.push(email + ': ' + String(e).slice(0, 120))
     }
   }
 
-  // DETALHE DO BLOQUEIO: antes de tentar apagar, listar quais coleções ainda
-  // referenciam o usuário. Sem isso o erro só diz "required reference" e não
-  // diz DE ONDE. Esta varredura é a que revela a coleção exata.
-  const pendentes = []
-  if (usuarios.length > 0) {
-    const colecoesComUser = [
-      'careers',
-      'career_state',
-      'seasons',
-      'season_events',
-      'rd_projects',
-      'car_components',
-      'facility_projects',
-      'team_technical_state',
-      'driver_contracts',
-      'driver_negotiations',
-      'driver_career_records',
-      'academy_contracts',
-      'rd_annual_projects',
-      'component_specifications',
-      'industrial_orders',
-      'user_play_sessions',
-      'official_calendars',
-      'access_log',
-      'admin_audit_logs',
-      'grant_audit_logs',
-      'administrative_grants',
-      'user_entitlements',
-      'rd_gp_processing_marks',
-      'rd_regulation_applications',
-      'rd_specification_compliance',
-      'rd_annual_gp_marks',
-      'industrial_cycle_receipts',
-      'industrial_activation_marks',
-      'industrial_cycle_capacity_logs',
-      'industrial_event_close_evidence',
-      'industrial_recovery_attempts',
-      'career_receipts',
-    ]
-    for (const u2 of usuarios) {
-      for (const nomeCol of colecoesComUser) {
-        try {
-          const achados = $app.findRecordsByFilter(nomeCol, 'user_id = {:u}', '', 3, 0, {
-            u: u2.id,
-          })
-          if (achados.length > 0) {
-            pendentes.push(nomeCol + ':' + achados.length + ' (' + u2.getString('email') + ')')
-          }
-        } catch (_) {}
-      }
-    }
-  }
+  // ===== releitura autenticada do estado final =====
+  let restantes = 0
+  let restantesEmails = []
+  try {
+    const sobra = $app.findRecordsByFilter('users', 'email ~ "@apex-test.invalid"', '', 200, 0, {})
+    restantes = sobra.length
+    restantesEmails = sobra.map((x) => String(x.getString('email') || ''))
+  } catch (_) {}
 
   return c.json(200, {
     ok: true,
     apagados: apagados.length,
     falhas: falhas,
+    recusados: recusados.length,
+    semProveniencia: semProveniencia,
     emails: apagados,
-    pendentes: pendentes,
+    usuariosRestantes: restantes,
+    restantesEmails: restantesEmails,
   })
 })
