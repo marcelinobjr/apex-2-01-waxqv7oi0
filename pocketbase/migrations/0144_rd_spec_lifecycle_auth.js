@@ -35,7 +35,7 @@ migrate(
       createRule: null,
       updateRule: null,
       deleteRule: null,
-      schema: [
+      fields: [
         {
           name: 'career_id',
           type: 'relation',
