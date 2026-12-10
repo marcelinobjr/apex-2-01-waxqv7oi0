@@ -582,10 +582,29 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
           throw new BadRequestError(
             'Ordem de revisão sem unidade física vinculada — entrega bloqueada.',
           )
-        if (newState !== prevState && (TRANSITIONS[prevState] || []).indexOf(newState) < 0)
-          throw new BadRequestError(
-            'Transição de estado industrial proibida: ' + prevState + ' → ' + newState + '.',
-          )
+        // MÁQUINA DE ESTADOS: a guarda valida a TRANSIÇÃO COMPOSTA. Uma ordem
+        // que entra na fila e conclui no MESMO ciclo percorre NA_FILA →
+        // EM_EXECUCAO → CONCLUIDA dentro desta transação; exigir que ela pare em
+        // EM_EXECUCAO entre ciclos seria inventar uma regra que o domínio não
+        // tem. Medido nesta suíte (IND-04): sem isto, toda ordem cuja capacidade
+        // cabe no primeiro ciclo era RECUSADA com "Transição de estado
+        // industrial proibida: NA_FILA → CONCLUIDA" e o ciclo revertia inteiro.
+        if (newState !== prevState) {
+          const caminho = []
+          let cursor = prevState
+          for (let passo = 0; passo < 6 && cursor !== newState; passo++) {
+            const destinos = TRANSITIONS[cursor] || []
+            const proximo = destinos.indexOf(newState) >= 0 ? newState : destinos[0]
+            if (proximo === undefined || proximo === null) break
+            caminho.push(proximo)
+            cursor = proximo
+          }
+          if (cursor !== newState) {
+            throw new BadRequestError(
+              'Transição de estado industrial proibida: ' + prevState + ' → ' + newState + '.',
+            )
+          }
+        }
 
         var unitProgress = asArray(ord.get('unit_progress'))
         var completedUnits
