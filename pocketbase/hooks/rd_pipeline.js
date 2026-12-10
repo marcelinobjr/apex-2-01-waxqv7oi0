@@ -156,6 +156,11 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
   function facilityUsage(app, cid) {
     const usage = {}
     for (const code of FACILITY_CODES) usage[code] = 0
+    // RD-V2-M1A: os projetos que EFETIVAMENTE ocupam capacidade de pesquisa
+    // (RESERVED e RESEARCHING) agora têm suas facility_allocations contabilizadas
+    // — antes a consulta existia, mas o resultado era descartado (variável morta).
+    // Estados encerrados (INSTALLED/FAILED/CANCELLED/COMPLETED) e DESIGNED não
+    // ocupam capacidade de pesquisa. Escopo estrito: mesma carreira (career_id).
     const actives = app.findRecordsByFilter(
       'rd_projects',
       'career_id = {:cid} && status_canonical != "" && status_canonical != {:d1} && status_canonical != {:d2} && status_canonical != {:d3} && status_canonical != {:d4} && status_canonical != {:d5}',
@@ -164,21 +169,22 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
       0,
       { cid: cid, d1: 'INSTALLED', d2: 'FAILED', d3: 'CANCELLED', d4: 'COMPLETED', d5: 'DESIGNED' },
     )
-    const mfg = app.findRecordsByFilter(
-      'rd_projects',
-      'career_id = {:cid} && status_canonical = {:s}',
-      '-created',
-      500,
-      0,
-      { cid: cid, s: 'MANUFACTURING' },
-    )
-    for (const p of mfg) {
+    for (const p of actives) {
+      const st = p.get('status_canonical')
       const alloc = JSON.parse(p.get('facility_allocations') || '{}') || {}
       if (Array.isArray(alloc)) continue
+      if (st === 'MANUFACTURING') {
+        // Fabricação legada preservada: projeto em MANUFACTURING consoma apenas
+        // Fábrica e Estrutura Industrial (regra 05C3 original, sem dupla
+        // contabilização da capacidade de pesquisa do mesmo projeto).
+        usage['factory'] = (usage['factory'] || 0) + Number(alloc['factory'] || 0)
+        usage['industrial_structure'] =
+          (usage['industrial_structure'] || 0) + Number(alloc['industrial_structure'] || 0)
+        continue
+      }
+      // RESERVED / RESEARCHING: ocupação integral das instalações reservadas.
       for (const code of Object.keys(alloc)) {
-        if (code === 'factory' || code === 'industrial_structure') {
-          usage[code] = (usage[code] || 0) + Number(alloc[code] || 0)
-        }
+        usage[code] = (usage[code] || 0) + Number(alloc[code] || 0)
       }
     }
     return usage
@@ -282,87 +288,99 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
   }
 
   const career = loadCareer($app, careerId, userId)
-  const state = loadState($app, careerId)
-  const seasonYear = Number(career.get('current_year') || 2026)
 
-  // Capacidade disponível de CFD / túnel / fábrica (teste de aceite 9)
-  const usage = facilityUsage($app, careerId)
-  const caps = capacities(state, usage)
-  const need = FACILITY_COST[category]
-  for (const code of Object.keys(need)) {
-    if (caps[code].available < need[code]) {
-      throw new BadRequestError(
-        'Capacidade insuficiente em ' +
-          code +
-          ': requerido ' +
-          need[code] +
-          ', disponível ' +
-          caps[code].available +
-          '.',
-      )
+  // RD-V2-M1A: validação de capacidade, reserva financeira e criação do projeto
+  // executam em UMA transação — a rejeição por capacidade ocorre ANTES de
+  // qualquer reserva (nenhum ledger/reserva FINANCE nasce de uma rejeição) e a
+  // checagem autoritativa é refeita dentro da transação (proteção básica
+  // contra concorrência na criação de projetos).
+  let proposeResult = null
+  $app.runInTransaction(function (txApp) {
+    const state = loadState(txApp, careerId)
+    const seasonYear = Number(career.get('current_year') || 2026)
+
+    // Capacidade disponível de CFD / túnel / fábrica (teste de aceite 9)
+    const usage = facilityUsage(txApp, careerId)
+    const caps = capacities(state, usage)
+    const need = FACILITY_COST[category]
+    for (const code of Object.keys(need)) {
+      if (caps[code].available < need[code]) {
+        throw new BadRequestError(
+          'Capacidade insuficiente em ' +
+            code +
+            ': requerido ' +
+            need[code] +
+            ', disponível ' +
+            caps[code].available +
+            '.',
+        )
+      }
     }
-  }
 
-  // Reserva financeira (orçamento reservado, ainda não gasto)
-  const reserveKey =
-    'RD_RESERVE_' +
-    careerId +
-    '_' +
-    hash32(
-      name + '|' + category + '|' + seasonYear + '|' + Date.now() + '|' + Math.random(),
-    ).toString(16)
-  reserveFunds($app, careerId, userId, reserveKey, cost, cost)
+    // Reserva financeira (orçamento reservado, ainda não gasto) — somente
+    // APÓS a validação de capacidade ter passado.
+    const reserveKey =
+      'RD_RESERVE_' +
+      careerId +
+      '_' +
+      hash32(
+        name + '|' + category + '|' + seasonYear + '|' + Date.now() + '|' + Math.random(),
+      ).toString(16)
+    reserveFunds(txApp, careerId, userId, reserveKey, cost, cost)
 
-  // Seed determinística do projeto (persistida; o resultado deriva dela)
-  const projectSeed =
-    'RDSEED_' +
-    hash32(careerId + '|' + name + '|' + category + '|' + seasonYear + '|' + reserveKey)
-      .toString(16)
-      .toUpperCase()
+    // Seed determinística do projeto (persistida; o resultado deriva dela)
+    const projectSeed =
+      'RDSEED_' +
+      hash32(careerId + '|' + name + '|' + category + '|' + seasonYear + '|' + reserveKey)
+        .toString(16)
+        .toUpperCase()
 
-  const allocations = {}
-  for (const code of Object.keys(need)) allocations[code] = need[code]
+    const allocations = {}
+    for (const code of Object.keys(need)) allocations[code] = need[code]
 
-  const now = new Date().toISOString()
-  const rdProjectsCol = $app.findCollectionByNameOrId('rd_projects')
-  const project = new Record(rdProjectsCol)
-  project.set('career_id', careerId)
-  project.set('user_id', userId)
-  project.set('name', name)
-  project.set('category', category)
-  project.set('cost', cost)
-  project.set('duration_rounds', durationRounds)
-  project.set('rounds_remaining', durationRounds)
-  project.set('status', 'IN_PROGRESS')
-  project.set('status_canonical', 'RESERVED')
-  project.set('target_attributes', JSON.stringify(targets))
-  project.set('risk_strategy', strategy)
-  // D2-B1: componente-alvo explícito gravado ANTES do início da pesquisa e
-  // permanentemente associado ao projeto (vazio = projeto legado).
-  project.set('target_component', targetComponent || '')
-  project.set('project_seed', projectSeed)
-  project.set('spent_cash', 0)
-  project.set('spend_cap_used', 0)
-  project.set('released_cash', 0)
-  project.set('released_cap', 0)
-  project.set('progress_pct', 0)
-  project.set('facility_allocations', allocations)
-  project.set('state_history', [
-    {
-      state: 'PROPOSED',
-      at: now,
-      note: 'Projeto definido: objetivo, atributos-alvo, custo, prazo e risco.',
-    },
-    {
-      state: 'RESERVED',
-      at: now,
-      note:
-        'Orçamento e capacidade operacional reservados ($' + (cost / 1000000).toFixed(2) + 'M).',
-    },
-  ])
-  $app.save(project)
+    const now = new Date().toISOString()
+    const rdProjectsCol = txApp.findCollectionByNameOrId('rd_projects')
+    const project = new Record(rdProjectsCol)
+    project.set('career_id', careerId)
+    project.set('user_id', userId)
+    project.set('name', name)
+    project.set('category', category)
+    project.set('cost', cost)
+    project.set('duration_rounds', durationRounds)
+    project.set('rounds_remaining', durationRounds)
+    project.set('status', 'IN_PROGRESS')
+    project.set('status_canonical', 'RESERVED')
+    project.set('target_attributes', JSON.stringify(targets))
+    project.set('risk_strategy', strategy)
+    // D2-B1: componente-alvo explícito gravado ANTES do início da pesquisa e
+    // permanentemente associado ao projeto (vazio = projeto legado).
+    project.set('target_component', targetComponent || '')
+    project.set('project_seed', projectSeed)
+    project.set('spent_cash', 0)
+    project.set('spend_cap_used', 0)
+    project.set('released_cash', 0)
+    project.set('released_cap', 0)
+    project.set('progress_pct', 0)
+    project.set('facility_allocations', allocations)
+    project.set('state_history', [
+      {
+        state: 'PROPOSED',
+        at: now,
+        note: 'Projeto definido: objetivo, atributos-alvo, custo, prazo e risco.',
+      },
+      {
+        state: 'RESERVED',
+        at: now,
+        note:
+          'Orçamento e capacidade operacional reservados ($' + (cost / 1000000).toFixed(2) + 'M).',
+      },
+    ])
+    txApp.save(project)
 
-  return c.json(200, { success: true, project: project, reserve_key: reserveKey })
+    proposeResult = { success: true, project: project, reserve_key: reserveKey }
+  })
+
+  return c.json(200, proposeResult)
 })
 
 // ============================================================
