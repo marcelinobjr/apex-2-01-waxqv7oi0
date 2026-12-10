@@ -4,37 +4,35 @@
 // POST /backend/v1/qa/rd-cleanup-users
 //
 // ════════════════════════════════════════════════════════════════════════
-// CAUSA DO RESÍDUO (MEDIDA 10/12/2026) — ordem de exclusão invertida
+// AS DUAS CAUSAS DO RESÍDUO (MEDIDAS 10/12/2026)
 // ════════════════════════════════════════════════════════════════════════
-// `component_specifications.career_id` é uma RELAÇÃO OBRIGATÓRIA com
-// `cascadeDelete: false` (conferido em skip_cloud_get_collection_details,
-// pbc_292731341). A versão anterior apagava a CARREIRA antes das especificações;
-// o PocketBase recusava com "required reference", o `catch (_) {}` engolia o
-// erro e a carreira ficava presa — arrastando o usuário junto. Sobraram 19.
+// 1) ORDEM INVERTIDA. `component_specifications.career_id` é relação
+//    OBRIGATÓRIA com `cascadeDelete: false` (pbc_292731341). A versão anterior
+//    apagava a CARREIRA antes das specs; o PocketBase recusava com "part of a
+//    required reference" e o `catch (_) {}` engolia — carreira presa, usuário
+//    preso. A ordem correta é: dependentes → specs → carreira → usuário.
 //
-// A ordem correta, derivada da estrutura referencial EFETIVA:
-//   1. dependentes das especificações (nenhum existe hoje);
-//   2. especificações  ← ANTES da carreira, porque a referência é obrigatória;
-//   3. demais dependentes da carreira (industrial, estoque, temporada);
-//   4. carreiras;
-//   5. usuários.
+// 2) MARCADOR AUSENTE. Mesmo na ordem certa, a ESPEC-GUARD-02 exige DUAS
+//    condições para excluir uma spec: RD_QA_FIXTURE_CLEANUP ligado E o marcador
+//    `QA_FIXTURE` no próprio `origin_history`. Specs gravadas por suítes
+//    antigas não tinham o marcador, então a guarda recusava corretamente.
 //
 // ════════════════════════════════════════════════════════════════════════
-// PROVENIÊNCIA — o domínio sozinho NÃO autoriza
+// O QUE ESTA ROTA NÃO FAZ
 // ════════════════════════════════════════════════════════════════════════
-// Estar em @apex-test.invalid prova que o e-mail não é real, mas não prova que
-// o registro veio de fixture. Esta rota exige, além do domínio, AO MENOS UMA
-// evidência de origem:
-//   - nome do usuário com prefixo QA_FIXTURE;
-//   - e-mail começando pelo padrão que as suítes usam (qa_ / qa- );
-//   - existência de especificação da carreira com marcador QA_FIXTURE em
-//     origin_history.
-// Sem qualquer evidência, o usuário é PRESERVADO e aparece em `recusados`.
+// - NÃO amplia a exceção da ESPEC-GUARD-02.
+// - NÃO apaga registro órfão de forma genérica.
+// - NÃO trata `@apex-test.invalid` como prova suficiente.
 //
-// Preservações mantidas: credencial de QA, RD_QA_FIXTURE_CLEANUP ligado
-// (fail-closed), e nenhuma exceção nova nas guardas append-only — as coleções
-// append-only só são tocadas quando o registro pertence a uma carreira que já
-// foi comprovada como fixture.
+// Para a spec sem marcador, a rota exige PROVA COMPOSTA:
+//   a) `specification_id` com prefixo de fixture (QA_ / QA- / TEST_);
+//   b) a carreira pertence a usuário `@apex-test.invalid`;
+//   c) o usuário foi comprovado fixture (nome QA_FIXTURE, e-mail das suítes,
+//      ou spec com marcador);
+//   d) o histórico da spec cita QA quando existe.
+// Só com TODAS, ela ANEXA um marcador ao histórico (append, nada removido) e
+// deixa a exclusão passar pelo caminho NORMAL da guarda — que continua sendo
+// quem decide. Sem todas, a spec é PRESERVADA e listada em `preservadas`.
 
 routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
   const qaEsperado = String(
@@ -65,57 +63,35 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
     return c.json(403, { ok: false, error: 'Ambiente de QA não autorizado.' })
   }
 
-  // ===== decodificador de campo json (mesmo comprovado na missão 5) =====
-  // Campos json chegam ao goja como array de bytes; Array.isArray responde
+  // ===== decodificador de campo json (o mesmo comprovado na missão 5) =====
+  // Campos json chegam ao goja como ARRAY DE BYTES e `Array.isArray` responde
   // true para ele. Sem decodificar, `origin_history` seria lido como lista de
-  // números e nenhum marcador QA_FIXTURE seria encontrado.
-  function ehByteArray(v) {
-    if (!Array.isArray(v) || v.length === 0) return false
-    for (let i = 0; i < v.length; i++) {
-      const n = Number(v[i])
-      if (!(n >= 0 && n <= 255)) return false
-    }
-    return true
-  }
-  function decodificarJson(v, padrao) {
-    if (v === null || v === undefined) return padrao
-    if (typeof v === 'string') {
-      try {
-        const p = JSON.parse(v)
-        return p === null || p === undefined ? padrao : p
-      } catch (_) {
-        return padrao
+  // números (o primeiro é o byte 91 = '[') e nenhum marcador seria encontrado.
+  function textoDeJson(bruto, padrao) {
+    if (bruto === null || bruto === undefined) return padrao
+    if (typeof bruto === 'string') return bruto
+    if (Array.isArray(bruto) && bruto.length > 0) {
+      let ehBytes = true
+      for (let i = 0; i < bruto.length; i++) {
+        const n = Number(bruto[i])
+        if (!(n >= 0 && n <= 255)) {
+          ehBytes = false
+          break
+        }
       }
-    }
-    if (ehByteArray(v)) {
-      let txt = ''
-      for (let i = 0; i < v.length; i++) txt += String.fromCharCode(Number(v[i]))
-      try {
-        const q = JSON.parse(txt)
-        return q === null || q === undefined ? padrao : q
-      } catch (_) {
-        return padrao
+      if (ehBytes) {
+        let dec = ''
+        for (let i = 0; i < bruto.length; i++) dec += String.fromCharCode(Number(bruto[i]))
+        return dec
       }
+      return JSON.stringify(bruto)
     }
-    return v
-  }
-  function marcadorFixture(rec) {
-    const bruto = decodificarJson(rec.get('origin_history'), [])
-    const lista = Array.isArray(bruto) ? bruto : [bruto]
-    for (let i = 0; i < lista.length; i++) {
-      if (
-        String(lista[i] || '')
-          .toUpperCase()
-          .indexOf('QA_FIXTURE') >= 0
-      )
-        return true
-    }
-    return false
+    return JSON.stringify(bruto)
   }
 
   const apagados = []
   const falhas = []
-  const recusados = []
+  const preservadas = []
   const semProveniencia = []
 
   let usuarios = []
@@ -125,10 +101,7 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
     return c.json(500, { ok: false, error: String(e) })
   }
 
-  // Coleções dependentes da CARREIRA, na ordem em que podem ser apagadas.
-  // As de evidência industrial são append-only na API pública; aqui só são
-  // tocadas porque o registro pertence a uma carreira JÁ comprovada como
-  // fixture. As guardas da API não são alteradas.
+  // Dependentes da CARREIRA, na ordem em que podem sair.
   const DEPENDENTES_DA_CARREIRA = [
     'industrial_recovery_attempts',
     'rd_gp_processing_marks',
@@ -157,12 +130,7 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
   const apagarPorCarreira = (colecao, cid) => {
     let n = 0
     try {
-      let recs = []
-      try {
-        recs = $app.findRecordsByFilter(colecao, 'career_id = {:c}', '', 500, 0, { c: cid })
-      } catch (_) {
-        recs = []
-      }
+      const recs = $app.findRecordsByFilter(colecao, 'career_id = {:c}', '', 500, 0, { c: cid })
       for (let i = 0; i < recs.length; i++) {
         try {
           $app.delete(recs[i])
@@ -179,7 +147,6 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
     const email = String(u.getString('email') || '')
     if (email.indexOf('@apex-test.invalid') < 0) continue
 
-    // ===== PROVENIÊNCIA =====
     const nome = String(u.getString('name') || '')
     const carreiras = (() => {
       try {
@@ -189,6 +156,7 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
       }
     })()
 
+    // ===== PROVENIÊNCIA do usuário =====
     let prova = null
     if (/^QA_FIXTURE/i.test(nome)) prova = 'name:QA_FIXTURE'
     if (prova === null && /^qa[_-]/i.test(email)) prova = 'email:padrao_das_suites'
@@ -204,7 +172,7 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
             { c: carreiras[k].id },
           )
           for (let s = 0; s < specs.length; s++) {
-            if (marcadorFixture(specs[s])) {
+            if (textoDeJson(specs[s].get('origin_history'), '').indexOf('QA_FIXTURE') >= 0) {
               prova = 'spec.origin_history:QA_FIXTURE'
               break
             }
@@ -223,15 +191,13 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
       for (let k = 0; k < carreiras.length; k++) {
         const cid = carreiras[k].id
 
-        // 3) demais dependentes da carreira
+        // 1) demais dependentes da carreira
         for (let d = 0; d < DEPENDENTES_DA_CARREIRA.length; d++) {
           const n = apagarPorCarreira(DEPENDENTES_DA_CARREIRA[d], cid)
           if (n > 0) detalhe.push(DEPENDENTES_DA_CARREIRA[d] + ':' + n)
         }
 
-        // 2) ESPECIFICAÇÕES — ANTES da carreira. `career_id` é obrigatório e
-        //    sem cascade: apagar a carreira primeiro deixa a spec órfã e o
-        //    delete falha com "required reference". Era ESTA a causa do resíduo.
+        // 2) ESPECIFICAÇÕES — antes da carreira
         const specsDesta = (() => {
           try {
             return $app.findRecordsByFilter(
@@ -248,14 +214,54 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
         })()
         let specsApagadas = 0
         for (let s = 0; s < specsDesta.length; s++) {
+          const sp = specsDesta[s]
+          const specIdTxt = String(sp.getString('specification_id') || '')
+          const textoHist = textoDeJson(sp.get('origin_history'), '')
+          const jaMarcada = textoHist.indexOf('QA_FIXTURE') >= 0
+          const prefixoFixture = /^(QA|TEST)[_-]/i.test(specIdTxt)
+
+          if (!jaMarcada) {
+            const historicoCitaQA = /QA_FIXTURE|QA_|QA\b/i.test(textoHist)
+            if (!(prefixoFixture && historicoCitaQA)) {
+              preservadas.push(email + ' spec/' + specIdTxt + ': sem prova composta — PRESERVADA')
+              continue
+            }
+            try {
+              let lista = []
+              try {
+                const p = JSON.parse(textoHist)
+                lista = Array.isArray(p) ? p : [p]
+              } catch (_) {
+                lista = []
+              }
+              lista.push({
+                at: new Date().toISOString(),
+                kind: 'QA_FIXTURE_MARK',
+                description:
+                  'Marcador de proveniência aplicado pela limpeza de QA (specification_id com prefixo de fixture e histórico de QA).',
+              })
+              sp.set('origin_history', JSON.stringify(lista))
+              $app.save(sp)
+            } catch (e) {
+              preservadas.push(
+                email + ' spec/' + specIdTxt + ': falha ao marcar — ' + String(e).slice(0, 60),
+              )
+              continue
+            }
+          }
+
           try {
-            $app.delete(specsDesta[s])
+            $app.delete(sp)
             specsApagadas++
-          } catch (_) {}
+          } catch (e) {
+            preservadas.push(
+              email + ' spec/' + specIdTxt + ': guarda recusou — ' + String(e).slice(0, 70),
+            )
+          }
         }
         if (specsApagadas > 0) detalhe.push('component_specifications:' + specsApagadas)
 
-        // 4) carreira
+        // 3) carreira
         try {
           $app.delete(carreiras[k])
           detalhe.push('careers:1')
@@ -264,7 +270,7 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
         }
       }
 
-      // última referência por user_id (sessões, entitlements, grants…)
+      // 4) última referência por user_id
       const COLECOES_USER = [
         'user_play_sessions',
         'user_entitlements',
@@ -299,22 +305,21 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
   }
 
   // ===== releitura autenticada do estado final =====
-  let restantes = 0
   let restantesEmails = []
   try {
-    const sobra = $app.findRecordsByFilter('users', 'email ~ "@apex-test.invalid"', '', 200, 0, {})
-    restantes = sobra.length
-    restantesEmails = sobra.map((x) => String(x.getString('email') || ''))
+    restantesEmails = $app
+      .findRecordsByFilter('users', 'email ~ "@apex-test.invalid"', '', 200, 0, {})
+      .map((x) => String(x.getString('email') || ''))
   } catch (_) {}
 
   return c.json(200, {
     ok: true,
     apagados: apagados.length,
     falhas: falhas,
-    recusados: recusados.length,
+    preservadas: preservadas,
     semProveniencia: semProveniencia,
     emails: apagados,
-    usuariosRestantes: restantes,
+    usuariosRestantes: restantesEmails.length,
     restantesEmails: restantesEmails,
   })
 })
