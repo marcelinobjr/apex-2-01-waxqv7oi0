@@ -283,7 +283,14 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
     const duracao = Number(p.get('duration_gps') || 0)
     const processados = Number(p.get('gps_processed') || 0)
     const estado = String(p.getString('state') || 'OPEN')
-    const pct = duracao > 0 ? Math.min(100, Math.round((processados / duracao) * 100)) : 0
+    // RESEARCH_COMPLETE = pesquisa 100% concluída, aguardando o último GP para
+    // congelar. Nesse estado o progresso é 100 mesmo antes do congelamento.
+    const pct =
+      estado === 'RESEARCH_COMPLETE' || estado === 'FROZEN'
+        ? 100
+        : duracao > 0
+          ? Math.min(100, Math.round((processados / duracao) * 100))
+          : 0
     // Progresso por área é DERIVADO do progresso global: o servidor não mede
     // área separadamente e a interface declara isso em vez de fingir medição.
     const areas = [
@@ -312,7 +319,11 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
       area_progress: areas,
       reports: relatorios,
       concept_result: resultado,
-      forecast_freeze_gp: Number(p.get('unlocked_after_gp') || 0) + duracao,
+      // o congelamento acontece no ÚLTIMO GP oficial (total_gps), não ao fim do
+      // prazo da pesquisa: são momentos distintos por definição do produto.
+      forecast_freeze_gp: Number(p.get('total_gps') || 0),
+      research_completed_after_gp: Number(p.get('research_completed_after_gp') || 0) || null,
+      frozen_after_gp: Number(p.get('frozen_after_gp') || 0) || null,
     }
   }
 
@@ -329,8 +340,9 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
     )
     for (let i = 0; i < projetos.length; i++) {
       const s = serializar(projetos[i])
-      if ((s.state === 'OPEN' || s.state === 'RUNNING') && !ativo) ativo = s
-      else if (s.state !== 'OPEN' && s.state !== 'RUNNING') historico.push(s)
+      const vivo = s.state === 'OPEN' || s.state === 'RUNNING' || s.state === 'RESEARCH_COMPLETE'
+      if (vivo && !ativo) ativo = s
+      else if (!vivo) historico.push(s)
     }
   } catch (_) {}
 

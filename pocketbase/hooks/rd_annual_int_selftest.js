@@ -272,20 +272,100 @@ routerAdd('POST', '/backend/v1/qa/rd-annual-int', (c) => {
       reservFinal = Number(sts2[0].get('reserved_cash') || 0)
       gastoFinal = Number(sts2[0].get('cost_cap_spent') || 0)
     } catch (_) {}
+    // PESQUISA CONCLUÍDA != ANO CONGELADO.
+    // No GP 18 (logo após a 6ª parcela) o estado tem de ser RESEARCH_COMPLETE,
+    // com progresso 100% e SEM congelamento.
+    const estadoNoGp18 = projFinal ? projFinal.getString('state') : '?'
+    const congelouNoGp18 = estadoNoGp18 === 'FROZEN'
     item(
       'INT-06',
-      'Congelamento após a última parcela, com reserva zero e gasto de teto de US$ 6M',
-      projFinal &&
-        projFinal.getString('state') === 'FROZEN' &&
-        reservFinal === 0 &&
-        gastoFinal === 6000000,
-      'estado=' +
-        (projFinal ? projFinal.getString('state') : '?') +
-        ' · reserva=' +
+      'GP 18 conclui a pesquisa (100%) mas NÃO congela o ano',
+      estadoNoGp18 === 'RESEARCH_COMPLETE' && reservFinal === 0 && gastoFinal === 6000000,
+      'estado no GP18 =' +
+        estadoNoGp18 +
+        ' (esperado RESEARCH_COMPLETE) · reserva=' +
         reservFinal +
         ' · teto gasto=' +
-        gastoFinal,
+        gastoFinal +
+        ' · congelou cedo=' +
+        congelouNoGp18,
     )
+
+    // ---------------- 6b. GPs 19-23: sem consumo, sem erro ----------------
+    let okMeio = true
+    let detalheMeio = ''
+    let consumidoAntesMeio = gastoFinal
+    for (let g = 18; g <= 22; g++) {
+      const evId = criados.events[g]
+      const evr = $app.findRecordById('season_events', evId)
+      evr.set('weekend_format', 'STANDARD')
+      evr.set('official_closed_at', '2026-07-' + (g - 17) + ' 12:00:00.000Z')
+      $app.save(evr)
+      const rr = chamar('/backend/v1/rd/v2/annual/process-gp', {
+        career_id: criados.career,
+        event_id: evId,
+      })
+      if (rr.status !== 200) {
+        okMeio = false
+        detalheMeio += 'GP' + (g + 1) + '=HTTP' + rr.status + ' '
+      } else if (rr.body && rr.body.consumed_total !== consumidoAntesMeio) {
+        okMeio = false
+        detalheMeio += 'GP' + (g + 1) + '=consumiu ' + rr.body.consumed_total + ' '
+      }
+    }
+    let estadoMeio = ''
+    try {
+      const pm = $app.findRecordsByFilter('rd_annual_projects', 'career_id = {:c}', '', 1, 0, {
+        c: criados.career,
+      })
+      estadoMeio = pm[0].getString('state')
+    } catch (_) {}
+    item(
+      'INT-06B',
+      'GPs 19-23 encerram normalmente, sem consumo e sem congelar',
+      okMeio && estadoMeio === 'RESEARCH_COMPLETE',
+      'estado após GP23=' + estadoMeio + ' ' + detalheMeio,
+    )
+
+    // ---------------- 6c. GP 24: congelamento definitivo ----------------
+    let estadoGp24 = ''
+    let frozenGp24 = null
+    try {
+      const evId24 = criados.events[23]
+      const evr24 = $app.findRecordById('season_events', evId24)
+      evr24.set('weekend_format', 'STANDARD')
+      evr24.set('official_closed_at', '2026-08-01 12:00:00.000Z')
+      $app.save(evr24)
+      const r24 = chamar('/backend/v1/rd/v2/annual/process-gp', {
+        career_id: criados.career,
+        event_id: evId24,
+      })
+      const pm24 = $app.findRecordsByFilter('rd_annual_projects', 'career_id = {:c}', '', 1, 0, {
+        c: criados.career,
+      })
+      estadoGp24 = pm24[0].getString('state')
+      frozenGp24 = Number(pm24[0].get('frozen_after_gp') || 0)
+      if (!estadoGp24) estadoGp24 = rrEstado(r24)
+    } catch (e) {
+      estadoGp24 = 'ERRO ' + String(e).slice(0, 60)
+    }
+    function rrEstado(r) {
+      return r && r.body ? String(r.body.state || '') : ''
+    }
+    item(
+      'INT-06C',
+      'GP 24 congela definitivamente o programa anual',
+      estadoGp24 === 'FROZEN' && frozenGp24 === 24,
+      'estado no GP24=' + estadoGp24 + ' · frozen_after_gp=' + frozenGp24 + ' (esperado 24)',
+    )
+
+    // relê o projeto congelado para os testes seguintes
+    try {
+      const prf = $app.findRecordsByFilter('rd_annual_projects', 'career_id = {:c}', '', 1, 0, {
+        c: criados.career,
+      })
+      projFinal = prf[0]
+    } catch (_) {}
 
     // ---------------- 7. conceito persistido usa o motor v2 ----------------
     // O registro é lido AGORA (antes do finally apagar a fixture).
@@ -351,9 +431,9 @@ routerAdd('POST', '/backend/v1/qa/rd-annual-int', (c) => {
     )
 
     // ---------------- 8. determinismo: reprocessar não sorteia de novo ----------------
-    // Depois de congelado NÃO existe programa "ativo": a rota devolve 400, que é
-    // o comportamento correto. A prova de imutabilidade é que o conceito
-    // persistido não muda depois disso.
+    // Depois de congelado o programa sai dos estados vivos, então a rota devolve
+    // 400 — comportamento correto. A prova de imutabilidade é que o conceito
+    // persistido NÃO muda depois de uma nova tentativa.
     // normaliza: compara SEMPRE o conceito decodificado, porque uma leitura
     // pode voltar objeto e outra byte-array (medido nesta instância).
     function normalizarConceito(v) {
