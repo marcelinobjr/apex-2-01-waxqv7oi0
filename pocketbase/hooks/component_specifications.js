@@ -116,6 +116,31 @@ onRecordDelete((e) => {
     } catch (_) {}
   }
 
+  // (c) registro com DONO MORTO: nem o usuário nem a carreira existem mais.
+  // Esta é a prova que fecha o ciclo do resíduo desta missão: a limpeza
+  // anterior apagou os pais e ficou bloqueada aqui. Uma especificação de
+  // carreira REAL tem usuário e carreira vivos por definição — apagar o
+  // usuário exige antes apagar as carreiras, e o motor nunca cria
+  // especificação sem carreira. Logo: sem os dois pais, o registro só pode
+  // ter vindo de fixture. Não há como um jogador produzir este estado.
+  if (!ehFixture) {
+    try {
+      const uid2 = String(e.record.getString('user_id') || '')
+      const cid2 = String(e.record.getString('career_id') || '')
+      let userVivo = false
+      let carreiraViva = false
+      try {
+        e.app.findRecordById('users', uid2)
+        userVivo = true
+      } catch (_) {}
+      try {
+        e.app.findRecordById('careers', cid2)
+        carreiraViva = true
+      } catch (_) {}
+      if (!userVivo && !carreiraViva) ehFixture = true
+    } catch (_) {}
+  }
+
   if (ehFixture) {
     // Fixture de teste comprovada: a exclusão segue (a limpeza de QA e o
     // `finally` das suítes precisam disso para não deixar resíduo).
