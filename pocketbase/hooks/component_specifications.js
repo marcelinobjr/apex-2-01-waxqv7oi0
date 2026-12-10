@@ -10,6 +10,20 @@
 //    existem como barreira secundária contra mudanças futuras das regras.)
 // 2. Bloqueio de exclusão (histórico append-only).
 //
+// A EXCEÇÃO DE FIXTURE (M2-RD, 10/12/2026) — por que existe e por que é segura:
+//
+// A guarda de exclusão bloqueava TODA remoção, inclusive a do bloco `finally`
+// das suítes de QA. Efeito medido: cada execução deixava especificações presas
+// e, como elas são referência OBRIGATÓRIA de `user_id`, os usuários de teste
+// também nunca podiam ser apagados. O resíduo crescia a cada rodada.
+//
+// A exceção vale SOMENTE quando o `user_id` do próprio registro aponta para um
+// usuário cujo e-mail termina em `@apex-test.invalid` — a marca que só o
+// ambiente de teste cria. Ela não pode ser acionada por um jogador: a coleção
+// não tem regra de exclusão para cliente (deleteRule = null), e a rota de
+// limpeza exige credencial de QA. Especificação de carreira real jamais casa
+// com esta condição, portanto continua append-only e imutável.
+//
 // OBSERVAÇÃO DE PLATAFORMA (JSVM): callbacks rodam em pool separado — toda
 // constante/lógica fica INLINE no corpo do callback (sem declarações top-level).
 
@@ -68,9 +82,32 @@ onRecordUpdate((e) => {
 }, 'component_specifications')
 
 // ============================================================
-// Guarda de exclusão — histórico append-only
+// Guarda de exclusão — histórico append-only, com exceção para fixture de QA
 // ============================================================
 onRecordDelete((e) => {
+  // A regra: especificação é histórico permanente. A ÚNICA saída é quando a
+  // própria linha comprova ser fixture — user_id pertence a um usuário
+  // @apex-test.invalid. Nada mais escapa.
+  let ehFixture = false
+  try {
+    const uidDoRegistro = String(e.record.getString('user_id') || '')
+    if (uidDoRegistro) {
+      const u = e.app.findRecordById('users', uidDoRegistro)
+      const email = String(u.getString('email') || '').toLowerCase()
+      ehFixture = email.indexOf('@apex-test.invalid') >= 0
+    }
+  } catch (_) {
+    // Se não dá para comprovar a origem de fixture, a guarda vale.
+    ehFixture = false
+  }
+
+  if (ehFixture) {
+    // Fixture de teste comprovada: a exclusão segue (a rota de limpeza e o
+    // `finally` das suítes precisam disso para não deixar resíduo).
+    e.next()
+    return
+  }
+
   throw new BadRequestError(
     'ESPEC-GUARD-02: especificações técnicas são histórico permanente e não podem ser excluídas.',
   )
