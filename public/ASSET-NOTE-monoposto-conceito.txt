@@ -1,0 +1,12 @@
+This file intentionally left as a marker.
+
+The conceptual car artwork (APEX_Monoposto_Conceito.jpg) has NOT been placed in
+public/ yet. See the delivery report for how to add it:
+
+  1. copy uploads/49dfe3c3-APEX_Monoposto_Conceito.jpg
+  2. paste it at public/APEX_Monoposto_Conceito.jpg
+  3. rebuild
+
+The Próxima Temporada tab already requests /APEX_Monoposto_Conceito.jpg and
+falls back to a discreet placeholder when the file is missing, so nothing
+breaks while the asset is absent. The original artwork is never edited.
