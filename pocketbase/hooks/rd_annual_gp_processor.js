@@ -1,0 +1,258 @@
+// pocketbase/hooks/rd_annual_gp_processor.js
+// APEX 2.01 — RD-UI: PROCESSADOR DO PROGRAMA ANUAL POR GP OFICIAL.
+//
+// POST /backend/v1/rd/v2/annual/process-gp
+//   Avança UM GP oficial no programa anual ativo da carreira:
+//     consumo proporcional → progresso → relatório parcial → congelamento.
+//
+// REGRAS (todas server-side):
+//   - só processa GP OFICIAL: o evento precisa existir, ter official_closed_at
+//     preenchido e NÃO ser sprint. Sprint não avança pesquisa.
+//   - cada evento avança UMA única vez: a marca em rd_annual_gp_marks tem
+//     processing_key única (índice UNIQUE), então reprocessar não duplica.
+//   - consumo = authorized_investment / duration_gps, uma parcela por GP.
+//   - ao completar duration_gps: consome o resto exato, zera a reserva e
+//     CONGELA (state=FROZEN, frozen_at). Não promove nada ao carro atual.
+//   - o resultado do conceito é resolvido UMA vez, no congelamento, com a seed
+//     persistida — nunca antes, e nunca de novo.
+//
+// GATE: RD_V2_ANNUAL_ENABLED.
+// JSVM: helpers dentro do callback.
+
+routerAdd('POST', '/backend/v1/rd/v2/annual/process-gp', (c) => {
+  const auth = c.auth
+  if (!auth) throw new UnauthorizedError('Usuário não autenticado.')
+
+  const flag = (nome) => {
+    let v = null
+    try {
+      const a = $os.getenv(nome)
+      if (a !== undefined && a !== null && String(a).trim() !== '') v = String(a)
+    } catch (_) {}
+    if (v === null) {
+      try {
+        const b = $secrets.get(nome)
+        if (b !== undefined && b !== null && String(b).trim() !== '') v = String(b)
+      } catch (_) {}
+    }
+    if (v === null) return false
+    const n = v.trim().toLowerCase()
+    return n === 'true' || n === '1'
+  }
+  if (!flag('RD_V2_ANNUAL_ENABLED')) {
+    throw new ForbiddenError(
+      'O programa anual ainda não está ativo (RD_V2_ANNUAL_ENABLED=false). Nada foi processado.',
+    )
+  }
+
+  const body = c.requestInfo().body || {}
+  const careerId = String(body.career_id || '')
+  const eventId = String(body.event_id || '')
+  if (!careerId || !eventId) throw new BadRequestError('career_id e event_id são obrigatórios.')
+
+  let carreira = null
+  try {
+    carreira = $app.findRecordById('careers', careerId)
+  } catch (_) {
+    throw new NotFoundError('Carreira não encontrada.')
+  }
+  const dono = carreira.getString('user_id')
+  const papel = String(auth.get('role') || '').toUpperCase()
+  if (dono !== auth.id && papel !== 'SUPERADMIN' && papel !== 'ADMIN') {
+    throw new ForbiddenError('Acesso não autorizado a esta carreira.')
+  }
+
+  // ---------------- o evento é um GP oficial já encerrado? ----------------
+  let evento = null
+  try {
+    evento = $app.findRecordById('season_events', eventId)
+  } catch (_) {
+    throw new NotFoundError('Evento não encontrado.')
+  }
+  if (evento.getString('career_id') !== careerId) {
+    throw new BadRequestError('O evento não pertence a esta carreira.')
+  }
+  let formato = ''
+  try {
+    formato = String(evento.getString('weekend_format') || '').toUpperCase()
+  } catch (_) {}
+  if (formato === 'SPRINT') {
+    throw new BadRequestError('Sprint não avança a pesquisa do programa anual.')
+  }
+  let fechado = ''
+  try {
+    fechado = String(evento.getString('official_closed_at') || '')
+  } catch (_) {}
+  if (!fechado) {
+    throw new BadRequestError('O GP ainda não foi oficialmente encerrado. Nada foi processado.')
+  }
+
+  const rodada = Number(evento.get('round') || 0)
+
+  // ---------------- programa ativo ----------------
+  let resultado = null
+  $app.runInTransaction(function (txApp) {
+    const projs = txApp.findRecordsByFilter(
+      'rd_annual_projects',
+      'career_id = {:c} && (state = "OPEN" || state = "RUNNING")',
+      '-created',
+      1,
+      0,
+      { c: careerId },
+    )
+    if (projs.length === 0) {
+      throw new BadRequestError('Não há programa anual ativo nesta carreira.')
+    }
+    const proj = projs[0]
+
+    // idempotência: a chave é única por programa + evento
+    const chave = 'RDAGP_' + proj.id + '_' + eventId
+    const jaFeito = txApp.findRecordsByFilter(
+      'rd_annual_gp_marks',
+      'processing_key = {:k}',
+      '',
+      1,
+      0,
+      { k: chave },
+    )
+    if (jaFeito.length > 0) {
+      resultado = { ok: true, idempotent: true, state: proj.getString('state') }
+      return
+    }
+
+    const prazo = Number(proj.get('duration_gps') || 0)
+    const processadosAntes = Number(proj.get('gps_processed') || 0)
+    if (prazo > 0 && processadosAntes >= prazo) {
+      // já concluiu a pesquisa; só falta congelar (feito abaixo)
+      resultado = { ok: true, already_complete: true }
+      return
+    }
+
+    const autorizado = Number(proj.get('authorized_investment') || 0)
+    const consumidoAntes = Number(proj.get('consumed_investment') || 0)
+    const parcelas = prazo > 0 ? prazo : 1
+    // última parcela consome o resto exato — nunca sobra nem falta centavo
+    const parcela =
+      processadosAntes + 1 >= parcelas
+        ? Math.max(0, autorizado - consumidoAntes)
+        : Math.round((autorizado / parcelas) * 100) / 100
+    const consumidoDepois = Math.min(autorizado, consumidoAntes + parcela)
+    const processadosDepois = processadosAntes + 1
+
+    // (a) marca de processamento (proteção contra reprocessar)
+    const mc = txApp.findCollectionByNameOrId('rd_annual_gp_marks')
+    const marca = new Record(mc)
+    marca.set('career_id', careerId)
+    marca.set('user_id', dono)
+    marca.set('annual_project_id', proj.id)
+    marca.set('event_id', eventId)
+    marca.set(
+      'season_year',
+      Number(evento.get('season_year') || 0) || Number(carreira.get('current_year') || 0),
+    )
+    marca.set('round', rodada)
+    marca.set('processing_key', chave)
+    marca.set('installment', parcela)
+    marca.set('gps_after', processadosDepois)
+    marca.set('processed_at', new Date().toISOString())
+    txApp.save(marca)
+
+    // (b) consumo financeiro: a reserva vira gasto efetivo
+    if (parcela > 0) {
+      const sts = txApp.findRecordsByFilter('career_state', 'career_id = {:c}', '', 1, 0, {
+        c: careerId,
+      })
+      if (sts.length > 0) {
+        const st = sts[0]
+        const caixa = Number(st.get('cash_balance') || 0)
+        const resCash = Number(st.get('reserved_cash') || 0)
+        const capSpent = Number(st.get('cost_cap_spent') || 0)
+        const resCap = Number(st.get('reserved_cost_cap') || 0)
+        st.set('cash_balance', caixa - parcela)
+        st.set('reserved_cash', Math.max(0, resCash - parcela))
+        st.set('cost_cap_spent', capSpent + parcela)
+        st.set('reserved_cost_cap', Math.max(0, resCap - parcela))
+        txApp.save(st)
+      }
+    }
+
+    // (c) progresso e relatório parcial (determinístico pela seed)
+    const progresso = prazo > 0 ? Math.min(100, Math.round((processadosDepois / prazo) * 100)) : 100
+    proj.set('gps_processed', processadosDepois)
+    proj.set('consumed_investment', consumidoDepois)
+    proj.set('progress_pct', progresso)
+
+    const seed = String(proj.getString('seed') || '')
+    let relatorios = []
+    try {
+      relatorios = proj.get('technical_reports') || []
+    } catch (_) {}
+    if (Array.isArray(relatorios) && relatorios.length < 40) {
+      const frases = [
+        'Promissora',
+        'Dentro das expectativas',
+        'Requer validação',
+        'Incertezas técnicas',
+        'Risco elevado',
+      ]
+      // hash simples e determinístico da seed + GP
+      let h = 2166136261
+      const txt = seed + '::rel::' + processadosDepois
+      for (let i = 0; i < txt.length; i++) {
+        h ^= txt.charCodeAt(i)
+        h = Math.imul(h, 16777619) >>> 0
+      }
+      const idx = (h >>> 0) % frases.length
+      relatorios.push({
+        at: new Date().toISOString(),
+        gp: rodada,
+        text: frases[idx],
+        precision: 3,
+      })
+      proj.set('technical_reports', relatorios)
+    }
+
+    // (d) congelamento após a última parcela
+    const concluiu = prazo === 0 || processadosDepois >= prazo
+    if (concluiu) {
+      // zera a reserva remanescente, se houver resíduo de arredondamento
+      const restante = Math.max(0, autorizado - consumidoDepois)
+      if (restante > 0) {
+        const sts2 = txApp.findRecordsByFilter('career_state', 'career_id = {:c}', '', 1, 0, {
+          c: careerId,
+        })
+        if (sts2.length > 0) {
+          const st2 = sts2[0]
+          st2.set('reserved_cash', Math.max(0, Number(st2.get('reserved_cash') || 0) - restante))
+          st2.set(
+            'reserved_cost_cap',
+            Math.max(0, Number(st2.get('reserved_cost_cap') || 0) - restante),
+          )
+          txApp.save(st2)
+        }
+        proj.set('consumed_investment', autorizado)
+      }
+      proj.set('state', 'FROZEN')
+      proj.set('frozen_after_gp', rodada)
+      proj.set('frozen_at', new Date().toISOString())
+    }
+
+    txApp.save(proj)
+
+    resultado = {
+      ok: true,
+      idempotent: false,
+      gp: rodada,
+      installment: parcela,
+      consumed_total: Number(proj.get('consumed_investment') || 0),
+      authorized_total: autorizado,
+      progress_pct: Number(proj.get('progress_pct') || 0),
+      gps_processed: processadosDepois,
+      duration_gps: prazo,
+      state: proj.getString('state'),
+      frozen: proj.getString('state') === 'FROZEN',
+    }
+  })
+
+  return c.json(200, resultado || { ok: true })
+})
