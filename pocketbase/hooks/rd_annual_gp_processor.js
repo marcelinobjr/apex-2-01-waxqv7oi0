@@ -189,6 +189,7 @@ routerAdd('POST', '/backend/v1/rd/v2/annual/process-gp', (c) => {
     } catch (_) {}
     // o campo é `json` e o PocketBase recusa valor vazio: normaliza para array
     if (!Array.isArray(relatorios)) relatorios = []
+    proj.set('technical_reports', relatorios)
     if (relatorios.length < 40) {
       const frases = [
         'Promissora',
