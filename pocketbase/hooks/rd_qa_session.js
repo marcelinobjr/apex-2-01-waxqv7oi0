@@ -86,6 +86,10 @@ routerAdd('POST', '/backend/v1/qa/rd-session', (c) => {
       career.set('managed_team_power_factor', 100)
       career.set('master_seed', 'qa_ui_' + Date.now())
       career.set('rules_frozen', { qa_dev_env: true })
+      // campos obrigatórios da coleção careers (descobertos na validação real)
+      career.set('sponsor_income_annual', 60000000)
+      career.set('team_morale', 70)
+      career.set('user_id', user.id)
       $app.save(career)
     }
 
