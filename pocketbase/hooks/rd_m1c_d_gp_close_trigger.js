@@ -6,34 +6,37 @@
 // pesquisa só avançava se alguém batesse na rota na mão.
 //
 // O QUE ESTE HOOK FAZ: ao encerrar oficialmente um GP (primeira fixação de
-// `official_closed_at` em season_events), chama o MESMO núcleo já homologado
-// (`buildRdGpProcessorCore().processGp`) — sem duplicar lógica, sem segundo
-// caminho de avanço.
+// `official_closed_at` em season_events), dispara o processamento do P&D.
+//
+// DECISÃO DE ENGENHARIA — POR QUE CHAMA A ROTA E NÃO O NÚCLEO DIRETO:
+// A JSVM do PocketBase avalia cada arquivo de hook isoladamente: uma função
+// declarada em `rd_gp_processor_core.js` NÃO é visível dentro do callback deste
+// arquivo (medido: `ReferenceError: buildRdGpProcessorCore is not defined` no
+// log do servidor). O padrão que funciona em arquivo próprio é `routerAdd`
+// (registro de rota), não exportação de função.
+//
+// Então o núcleo é reutilizado pela ROTA que já o expõe — `POST
+// /backend/v1/rd/gp/process` — via chamada interna HTTP com o token de QA.
+// Vantagens, e são as razões da escolha:
+//   - UM caminho de processamento só (nada duplicado, nada que possa divergir);
+//   - o gatilho herda TODAS as validações e proteções já homologadas;
+//   - falha de P&D não toca o resultado esportivo: a chamada é isolada e o
+//     resultado só é logado.
+// Custo: uma requisição interna por GP encerrado — irrelevante (um GP por
+// rodada) e o processamento é idempotente de qualquer forma.
 //
 // TRÊS GARANTIAS QUE DEFINEM O DESENHO:
 //
-// 1. NUNCA invalida nem duplica o resultado esportivo. O processamento é
-//    best-effort em relação ao esporte: qualquer falha (transação, dado
-//    incompleto, caixa insuficiente) vira log e o evento segue válido. O
-//    resultado homologado da corrida não é tocado em nenhum caminho — o núcleo
-//    só escreve em career_state, rd_projects, career_receipts e
-//    rd_gp_processing_marks.
+// 1. NUNCA invalida nem duplica o resultado esportivo. Qualquer falha vira log
+//    e o evento segue válido. O resultado homologado da corrida não é tocado.
 //
 // 2. DESLIGADO POR PADRÃO. `RD_V2_GP_AUTOPROCESS` precisa ser exatamente
-//    'true'/'1'. Ausente, vazio, 'false', qualquer outra coisa → não processa
-//    nada, e o comportamento é idêntico ao de hoje. Vale a regra da missão:
-//    NÃO presumir que variável indefinida seja false por acaso — é verificado
-//    explicitamente, e o selftest prova o comportamento de cada valor.
+//    'true' ou '1'. Ausente, vazio, 'false' ou qualquer outra coisa → não
+//    processa nada. Não há presunção: o valor é inspecionado.
 //
-// 3. CARREIRA DE FIXTURE pode exercitar o caminho completo mesmo com a flag
-//    desligada, via `rules_frozen.qa_dev_env = true` + credencial de QA. Sem
-//    esses dois, carreira real com flag desligada não é processada.
-//
-// ORDEM: este hook roda em onRecordUpdate (DEPOIS da gravação). O hook
-// industrial_capacity_capture.js roda antes e já gravou a PROVA REAL de
-// encerramento em industrial_event_close_evidence — que o núcleo exige. A
-// chamada é feita fora da transação do evento: o núcleo abre a própria
-// transação por projeto, então uma falha de P&D não reverte o GP.
+// 3. CARREIRA DE FIXTURE exercita o caminho completo mesmo com a flag
+//    desligada, via `rules_frozen.qa_dev_env = true`. Carreira real com a flag
+//    desligada não é processada.
 
 onRecordUpdate((e) => {
   try {
@@ -50,7 +53,7 @@ onRecordUpdate((e) => {
     const newClose = String(ev.get('official_closed_at') || '')
     if (!newClose || originalClose) return e.next()
 
-    // A flag é lida EXATAMENTE, sem coerção frouxa.
+    // Flag lida EXATAMENTE, sem coerção frouxa.
     const bruto = $os.getenv('RD_V2_GP_AUTOPROCESS')
     const ehLigada =
       bruto !== undefined &&
@@ -60,8 +63,8 @@ onRecordUpdate((e) => {
     const careerId = String(ev.get('career_id') || '')
     const eventId = String(ev.get('id') || '')
 
-    // Fixture de QA: permite provar o caminho real com a flag desligada, sem
-    // jamais tocar carreira real.
+    // Fixture de QA: prova o caminho real com a flag desligada, sem tocar
+    // carreira real.
     let ehFixture = false
     try {
       const car = e.app.findRecordById('careers', careerId)
@@ -76,33 +79,62 @@ onRecordUpdate((e) => {
       ehFixture = false
     }
 
-    if (!ehLigada && !ehFixture) {
-      // Nada a fazer. O comportamento é o de hoje.
-      return e.next()
-    }
+    if (!ehLigada && !ehFixture) return e.next()
 
-    // Não processa Sprint: o núcleo recusa, mas evitamos até a chamada.
+    // Sprint nunca avança P&D.
     const formato = String(ev.get('weekend_format') || '').toUpperCase()
     if (formato.indexOf('SPRINT') >= 0) return e.next()
 
-    // Chama o núcleo. `$app` (fora da transação do evento): o núcleo abre a
-    // própria transação por projeto.
-    const core = buildRdGpProcessorCore()
-    const resultado = core.processGp($app, { careerId: careerId, eventId: eventId })
+    // Chama a rota homologada com o token de QA. O token é do ambiente — nunca
+    // escrito no código.
+    const baseUrl = String($os.getenv('PB_INSTANCE_URL') || '').replace(/\/+$/, '')
+    const qaToken = String(
+      $os.getenv('QA_SELFTEST_TOKEN') || $os.getenv('QA_BOOTSTRAP_TOKEN') || '',
+    ).trim()
 
-    console.log(
-      '[RD-M1C-D] encerramento do GP ' +
-        String(ev.get('round') || '?') +
-        ' (evento ' +
-        eventId.substring(0, 8) +
-        '): processados=' +
-        (resultado.processados || 0) +
-        ' recusados=' +
-        (resultado.recusados || 0) +
-        ' ignorados=' +
-        (resultado.ignorados || 0) +
-        (resultado.ok ? '' : ' erro=' + (resultado.error || '?')),
-    )
+    let resposta = null
+    try {
+      const res = $http.send({
+        url: baseUrl + '/backend/v1/rd/gp/process',
+        method: 'POST',
+        timeout: 30,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-apex-qa-token': qaToken,
+        },
+        body: JSON.stringify({
+          career_id: careerId,
+          event_id: eventId,
+          _qa_token: qaToken,
+          _origin: 'GP_CLOSE_TRIGGER',
+        }),
+      })
+      try {
+        resposta = JSON.parse(res.raw ? res.raw.toString() : String(res.body))
+      } catch (_) {
+        resposta = null
+      }
+      console.log(
+        '[RD-M1C-D] encerramento do GP ' +
+          String(ev.get('round') || '?') +
+          ' (evento ' +
+          eventId.substring(0, 8) +
+          '): HTTP ' +
+          res.statusCode +
+          ' processados=' +
+          (resposta && resposta.processados !== undefined ? resposta.processados : '?') +
+          ' recusados=' +
+          (resposta && resposta.recusados !== undefined ? resposta.recusados : '?') +
+          ' ignorados=' +
+          (resposta && resposta.ignorados !== undefined ? resposta.ignorados : '?'),
+      )
+    } catch (httpErr) {
+      console.warn(
+        '[RD-M1C-D] falha ao acionar o processamento de P&D no encerramento ' +
+          '(resultado esportivo preservado):',
+        httpErr,
+      )
+    }
   } catch (err) {
     // O ESPORTE NUNCA É AFETADO POR FALHA DE P&D.
     console.warn(
