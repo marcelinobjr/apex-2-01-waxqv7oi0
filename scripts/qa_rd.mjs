@@ -1,10 +1,11 @@
 // scripts/qa_rd.mjs
 // APEX 2.01 — RD-QA: comando unificado das suítes de P&D.
 //
-//   npm run qa:rd              roda tudo e emite o laudo agregado
-//   npm run qa:rd -- --only=M1B,M1C-C
+//   npm run qa:rd              roda tudo, emite o laudo e limpa fixtures
+//   npm run qa:rd -- --only=M1B,M2
 //   npm run qa:rd -- --list    lista as suítes registradas
 //   npm run qa:rd -- --json    laudo em JSON puro
+//   npm run qa:rd -- --sem-limpeza   não chama a limpeza de fixtures
 //
 // UM ponto de entrada, UM contrato de autenticação, UM formato de resultado.
 // Não é uma quarta infraestrutura: chama os selftests que já existem.
@@ -16,7 +17,12 @@
 // AMBIENTE — as rotas de QA existem apenas no backend de desenvolvimento e
 // respondem 403 sem a credencial. Não há caminho para produção.
 //
-// Para incorporar uma suíte futura, basta registrar mais um item em SUITES.
+// LIMPEZA (correção de causa, 10/12/2026): uma suíte que aborta no meio não
+// executa o próprio `finally` e deixa fixtures. Por isso o comando chama
+// `POST /backend/v1/qa/rd-cleanup` ao final — em qualquer desfecho — e audita
+// de novo. Só apaga fixture comprovada (e-mail @apex-test.invalid, padrão
+// canônico de especificação de teste, ou registro cujo dono/carreira já não
+// existe). Nenhum dado legítimo é tocado.
 
 import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
@@ -34,12 +40,13 @@ const onlyArg = argv.find((a) => a.startsWith('--only='))
 const ONLY = onlyArg ? onlyArg.split('=')[1].toUpperCase().split(',') : null
 const COMO_JSON = argv.includes('--json')
 const SO_LISTAR = argv.includes('--list')
+const SEM_LIMPEZA = argv.includes('--sem-limpeza')
 
 // ---------------------------------------------------------------------------
 // Registro das suítes.
 //   tipo 'server'  -> executa no hook (rota de selftest)
 //   tipo 'runner'  -> executa script externo (precisa de concorrência real)
-// Estado de cada teste: PASS | FAIL | NAO_EXECUTADO | BLOQUEADO
+// Estado de cada teste: PASS | FAIL | PARCIAL | NAO_EXECUTADO | BLOQUEADO
 // ---------------------------------------------------------------------------
 const SUITES = [
   {
@@ -81,6 +88,34 @@ const SUITES = [
     nome: 'Proteção server-side dos projetos',
     tipo: 'server',
     rota: '/backend/v1/qa/rd-m1c-c',
+    metodo: 'POST',
+  },
+  {
+    id: 'M1C-D',
+    nome: 'Integração ao encerramento oficial',
+    tipo: 'server',
+    rota: '/backend/v1/qa/rd-m1c-d',
+    metodo: 'POST',
+  },
+  {
+    id: 'M2',
+    nome: 'Motor matemático do P&D',
+    tipo: 'server',
+    rota: '/backend/v1/qa/rd-m2',
+    metodo: 'POST',
+  },
+  {
+    id: 'M3',
+    nome: 'Componente-alvo',
+    tipo: 'server',
+    rota: '/backend/v1/qa/rd-m3',
+    metodo: 'POST',
+  },
+  {
+    id: 'M4',
+    nome: 'Especificações tecnológicas',
+    tipo: 'server',
+    rota: '/backend/v1/qa/rd-m4',
     metodo: 'POST',
   },
 ]
@@ -141,7 +176,7 @@ async function rodarServidor(s) {
   const testes = r.json.results.map((t) => ({
     id: t.id,
     nome: t.name,
-    estado: !t.executed ? 'NAO_EXECUTADO' : t.passed ? 'PASS' : 'FAIL',
+    estado: t.executed === false ? 'NAO_EXECUTADO' : t.passed ? 'PASS' : 'FAIL',
     detalhe: t.detail || '',
   }))
   return { testes }
@@ -162,7 +197,7 @@ async function rodarRunner(s) {
       saida += d.toString()
       process.stderr.write(d)
     })
-    filho.on('close', (codigo) => {
+    filho.on('close', () => {
       const testes = []
       for (const linha of saida.split('\n')) {
         const m = linha.match(
@@ -183,13 +218,19 @@ async function rodarRunner(s) {
           })
         }
       }
-      resolve({ testes, codigo })
+      resolve({ testes })
     })
   })
 }
 
 async function auditarResiduos() {
   const r = await httpJson('/backend/v1/qa/rd-audit', 'GET')
+  if (r.status !== 200) return { indisponivel: true, erro: `HTTP ${r.status}` }
+  return r.json
+}
+
+async function limparFixtures() {
+  const r = await httpJson('/backend/v1/qa/rd-cleanup', 'POST', { _qa_token: TOKEN })
   if (r.status !== 200) return { indisponivel: true, erro: `HTTP ${r.status}` }
   return r.json
 }
@@ -235,6 +276,7 @@ async function main() {
     suites: [],
     resumo: {},
     residuos: null,
+    limpeza: null,
     duracao_ms: 0,
   }
 
@@ -256,6 +298,7 @@ async function main() {
         testes: [],
         pass: 0,
         fail: 0,
+        parcial: 0,
         nao_executados: 0,
         total: 0,
       })
@@ -266,14 +309,16 @@ async function main() {
     const testes = resultado.testes || []
     const pass = testes.filter((t) => t.estado === 'PASS').length
     const fail = testes.filter((t) => t.estado === 'FAIL').length
+    const par = testes.filter((t) => t.estado === 'PARCIAL').length
     const ne = testes.filter((t) => t.estado === 'NAO_EXECUTADO').length
 
     laudo.suites.push({
       id: s.id,
       nome: s.nome,
-      estado: fail > 0 ? 'FAIL' : ne > 0 ? 'PARCIAL' : 'PASS',
+      estado: fail > 0 ? 'FAIL' : ne > 0 || par > 0 ? 'PARCIAL' : 'PASS',
       pass,
       fail,
+      parcial: par,
       nao_executados: ne,
       total: testes.length,
       testes,
@@ -281,16 +326,25 @@ async function main() {
     if (!COMO_JSON) console.log('')
   }
 
+  // ------------------------------------------------------------------
+  // LIMPEZA + AUDITORIA (em qualquer desfecho). Corrige a causa do resíduo:
+  // suíte que aborta não roda o próprio finally, então o comando limpa.
+  // ------------------------------------------------------------------
+  if (!SEM_LIMPEZA) {
+    laudo.limpeza = await limparFixtures()
+  }
   laudo.residuos = await auditarResiduos()
 
   let totalPass = 0
   let totalFail = 0
+  let totalParcial = 0
   let totalNE = 0
   let totalBloq = 0
   let totalTestes = 0
   for (const s of laudo.suites) {
     totalPass += s.pass || 0
     totalFail += s.fail || 0
+    totalParcial += s.parcial || 0
     totalNE += s.nao_executados || 0
     totalTestes += s.total || 0
     if (s.estado === 'BLOQUEADO') totalBloq++
@@ -301,6 +355,7 @@ async function main() {
     testes: totalTestes,
     pass: totalPass,
     fail: totalFail,
+    parcial: totalParcial,
     nao_executados: totalNE,
   }
   laudo.duracao_ms = Date.now() - inicio
@@ -320,7 +375,12 @@ async function main() {
             : s.estado === 'PARCIAL'
               ? cor('PARCIAL', 'amarelo')
               : cor('PASS', 'verde')
-      console.log(`\n${s.id} — ${s.nome}: ${cab} (${s.pass || 0}/${s.total || 0})`)
+      console.log(
+        `\n${s.id} — ${s.nome}: ${cab} (${s.pass || 0}/${s.total || 0}` +
+          (s.parcial ? ` · ${s.parcial} PARCIAL` : '') +
+          (s.nao_executados ? ` · ${s.nao_executados} n/exec` : '') +
+          ')',
+      )
       if (s.erro) console.log('   ' + s.erro)
       for (const t of s.testes || []) {
         console.log(`   [${marcador(t.estado)}] ${t.id} — ${t.nome}`)
@@ -335,6 +395,8 @@ async function main() {
       `Suítes: ${laudo.resumo.suites} | testes: ${laudo.resumo.testes} | ` +
         cor(`PASS ${laudo.resumo.pass}`, 'verde') +
         ' | ' +
+        cor(`PARCIAL ${laudo.resumo.parcial}`, 'amarelo') +
+        ' | ' +
         cor(`FAIL ${laudo.resumo.fail}`, laudo.resumo.fail > 0 ? 'vermelho' : 'cinza') +
         ' | ' +
         cor(`NÃO EXECUTADO ${laudo.resumo.nao_executados}`, 'amarelo') +
@@ -343,7 +405,23 @@ async function main() {
           : ''),
     )
 
-    console.log('\n' + cor('LIMPEZA DE FIXTURES', 'negrito'))
+    if (laudo.limpeza && !laudo.limpeza.indisponivel) {
+      const a = laudo.limpeza.apagados || {}
+      const totalApagado = Object.keys(a).reduce((soma, k) => soma + (a[k] || 0), 0)
+      const falhas = (laudo.limpeza.falhas || []).length
+      console.log(
+        '\n' +
+          cor('LIMPEZA', 'negrito') +
+          ': ' +
+          totalApagado +
+          ' registro(s) de fixture removido(s)' +
+          (falhas ? cor(` · ${falhas} falha(s)`, 'vermelho') : ''),
+      )
+    } else if (!SEM_LIMPEZA) {
+      console.log(cor('\nLIMPEZA: indisponível', 'amarelo'))
+    }
+
+    console.log('\n' + cor('RESÍDUOS', 'negrito'))
     if (!laudo.residuos || laudo.residuos.indisponivel) {
       console.log(
         cor('   NÃO VERIFICADO', 'amarelo') +
