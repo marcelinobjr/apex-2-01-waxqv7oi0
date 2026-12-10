@@ -473,6 +473,11 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
       // Custos e pontos — SEMPRE derivados no servidor (nunca do cliente).
       const fabCost = FAB_COSTS[componentType]
       let unitCost = 0
+      // BUG CORRIGIDO (10/12/2026, missão 5): `unitPoints` e `totalCost` eram
+      // atribuídos sem declaração, e o hook quebrava com ReferenceError em modo
+      // estrito — TODA fabricação e revisão falhavam. Declarados explicitamente.
+      let unitPoints = 0
+      let totalCost = 0
       if (operation === 'REVISION') {
         const wear = Math.min(1, Math.max(0, (100 - integrityPct) / 100))
         unitCost = Math.round(fabCost * (REVISION_COST_BASE_RATE + REVISION_COST_WEAR_RATE * wear))
