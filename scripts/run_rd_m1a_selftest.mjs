@@ -15,7 +15,7 @@
 
 const FALLBACK_URL =
   process.env.VITE_POCKETBASE_URL ||
-  'https://apex-gp-manager-20-copy-5c087.shrd01.internal.goskip.dev'
+  'https://apex-gp-manager-20-copy-copy-17599.shrd01.internal.goskip.dev'
 
 function parseArgs() {
   const args = process.argv.slice(2)
@@ -26,14 +26,19 @@ function parseArgs() {
 
 async function main() {
   const { keep } = parseArgs()
+  const token = process.env.QA_SELFTEST_TOKEN || ''
+  if (!token) {
+    console.error('[M1A] QA_SELFTEST_TOKEN ausente no ambiente do runner (fail-closed).')
+    process.exit(4)
+  }
   const base = FALLBACK_URL.replace(/\/$/, '')
   const url = base + '/backend/v1/qa/rd-m1a' + (keep ? '?keep=true' : '')
   console.log('[M1A] Backend alvo: ' + url)
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ keep }),
+      headers: { 'Content-Type': 'application/json', 'x-apex-qa-token': token },
+      body: JSON.stringify({ keep, _qa_token: token }),
     })
     const text = await res.text()
     let payload = null

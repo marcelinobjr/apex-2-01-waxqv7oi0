@@ -25,7 +25,12 @@ routerAdd('GET', '/backend/v1/qa/rd-m1b', (c) => {
     String(c.request.url.query().get('token') || '').trim() ||
     String((c.requestInfo().body || {})._qa_token || '').trim()
   if (!qaEsperado || !qaRecebido || qaEsperado !== qaRecebido) {
-    return c.json(403, { error: 'forbidden' })
+    // Diagnóstico temporário (sem vazamento): presença/comprimento do segredo no runtime.
+    return c.json(403, {
+      error: 'forbidden',
+      envPresent: qaEsperado.length > 0,
+      envLen: qaEsperado.length,
+    })
   }
   const baseUrl = String($os.getenv('PB_INSTANCE_URL') || '').replace(/\/+$/, '')
   const selfRes = $http.send({
@@ -59,7 +64,8 @@ routerAdd('POST', '/backend/v1/qa/rd-m1b', (c) => {
     String(c.request.url.query().get('token') || '').trim() ||
     String((c.requestInfo().body || {})._qa_token || '').trim()
   if (!qaEsperado || !qaRecebido || qaEsperado !== qaRecebido) {
-    return c.json(403, { error: 'forbidden' })
+    // Diagnóstico sem vazamento: apenas se o segredo está presente no runtime.
+    return c.json(403, { error: 'forbidden', envPresent: qaEsperado.length > 0 })
   }
 
   const baseUrl = String($os.getenv('PB_INSTANCE_URL') || '').replace(/\/+$/, '')
