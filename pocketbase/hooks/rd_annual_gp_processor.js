@@ -89,6 +89,24 @@ routerAdd('POST', '/backend/v1/rd/v2/annual/process-gp', (c) => {
 
   const rodada = Number(evento.get('round') || 0)
 
+  // ---------------- nível efetivo das instalações (para o risco de conceito) ----------------
+  let fsNivelEfetivo = 1
+  try {
+    const facs = $app.findRecordsByFilter('facilities_state', 'career_id = {:c}', '', 100, 0, {
+      c: careerId,
+    })
+    let soma = 0
+    let qtd = 0
+    for (let i = 0; i < facs.length; i++) {
+      const lv = Number(facs[i].get('level') || 0)
+      if (Number.isFinite(lv) && lv > 0) {
+        soma += Math.min(5, Math.max(1, lv))
+        qtd++
+      }
+    }
+    if (qtd > 0) fsNivelEfetivo = soma / qtd
+  } catch (_) {}
+
   // ---------------- programa ativo ----------------
   let resultado = null
   $app.runInTransaction(function (txApp) {
@@ -277,6 +295,138 @@ routerAdd('POST', '/backend/v1/rd/v2/annual/process-gp', (c) => {
     // (d) congelamento após a última parcela
     const concluiu = prazo === 0 || processadosDepois >= prazo
     if (concluiu) {
+      // RESULTADO DO CONCEITO: resolvido UMA única vez, aqui, no congelamento,
+      // com a seed persistida do projeto. Reproduz o motor M6-BAL v2:
+      //   - ocorrência do erro: UM sorteio global pela probabilidade do nível
+      //   - magnitude: triangular normal ou de erro, UM sorteio por atributo
+      //   - oito atributos canônicos
+      //   - eventos de conceito correlacionados
+      //   - envelope nunca ultrapassado
+      // Nada disto é exposto antes do congelamento.
+      const filosofiaProj = String(proj.getString('philosophy') || '').toUpperCase()
+      const ATRIB = [
+        'aeroDownforce',
+        'aeroEfficiency',
+        'mechanicalGrip',
+        'chassisBalance',
+        'brakingPerformance',
+        'tyrePreservation',
+        'thermalManagement',
+        'chassisReliability',
+      ]
+      const FILO = {
+        CONTINUIDADE: { min: 0, mode: 0, max: 0, eMin: 0, eMode: 0, eMax: 0, risco: null },
+        EVOLUCAO: {
+          min: 0,
+          mode: 1.5,
+          max: 3,
+          eMin: -1,
+          eMode: -0.5,
+          eMax: 0,
+          risco: { 1: 0.15, 2: 0.12, 3: 0.09, 4: 0.06, 5: 0.03 },
+        },
+        REFORMULACAO: {
+          min: 0,
+          mode: 3,
+          max: 6,
+          eMin: -4,
+          eMode: -2,
+          eMax: 0,
+          risco: { 1: 0.3, 2: 0.24, 3: 0.18, 4: 0.12, 5: 0.08 },
+        },
+        REVOLUCAO: {
+          min: 0,
+          mode: 7,
+          max: 10,
+          eMin: -8,
+          eMode: -4,
+          eMax: 0,
+          risco: { 1: 0.5, 2: 0.4, 3: 0.3, 4: 0.22, 5: 0.15 },
+        },
+      }
+      const EVTS = [
+        { id: 'INTEGRACAO_PU', areas: ['integracao_pu', 'gestao_termica', 'confiabilidade'] },
+        { id: 'PLATAFORMA_AERO', areas: ['aerodinamica', 'gestao_termica'] },
+        { id: 'CINEMATICA', areas: ['chassi_suspensao', 'transmissao_freios', 'pneus'] },
+        { id: 'ESTRUTURA', areas: ['confiabilidade', 'chassi_suspensao'] },
+      ]
+      const AREAS_ATR = {
+        aerodinamica: ['aeroDownforce', 'aeroEfficiency'],
+        chassi_suspensao: ['mechanicalGrip', 'chassisBalance'],
+        transmissao_freios: ['brakingPerformance', 'chassisBalance'],
+        pneus: ['tyrePreservation', 'mechanicalGrip'],
+        integracao_pu: ['thermalManagement', 'chassisReliability'],
+        gestao_termica: ['thermalManagement', 'aeroEfficiency'],
+        confiabilidade: ['chassisReliability', 'mechanicalGrip'],
+      }
+      function h1(t) {
+        let h = 2166136261
+        const s2 = String(t)
+        for (let i = 0; i < s2.length; i++) {
+          h ^= s2.charCodeAt(i)
+          h = Math.imul(h, 16777619) >>> 0
+        }
+        h ^= h >>> 13
+        h = Math.imul(h, 0x5bd1e995) >>> 0
+        h ^= h >>> 15
+        return (h >>> 0) / 4294967296
+      }
+      function tri(u2, a, cmp, b) {
+        if (b === a) return a
+        const c2 = Math.min(b, Math.max(a, cmp))
+        const Fc = (c2 - a) / (b - a)
+        const x =
+          u2 < Fc
+            ? a + Math.sqrt(u2 * (b - a) * (c2 - a))
+            : b - Math.sqrt((1 - u2) * (b - a) * (b - c2))
+        return Math.min(b, Math.max(a, x))
+      }
+      if (FILO[filosofiaProj] && filosofiaProj !== 'CONTINUIDADE') {
+        const F2 = FILO[filosofiaProj]
+        const nivel2 = fsNivelEfetivo
+        const n2 = Math.min(5, Math.max(1, nivel2))
+        const b2 = Math.floor(n2)
+        const a2 = Math.ceil(n2)
+        const pE =
+          b2 === a2 ? F2.risco[b2] : F2.risco[b2] * (1 - (n2 - b2)) + F2.risco[a2] * (n2 - b2)
+        const erro2 = h1(seed + '::erro') < pE
+        const evt = EVTS[Math.floor(h1(seed + '::evento') * EVTS.length) % EVTS.length]
+        const ating = {}
+        if (erro2) {
+          for (let i = 0; i < evt.areas.length; i++) {
+            const ats = AREAS_ATR[evt.areas[i]] || []
+            for (let j = 0; j < ats.length; j++) ating[ats[j]] = true
+          }
+        }
+        const deltas2 = {}
+        for (let i = 0; i < ATRIB.length; i++) {
+          const at = ATRIB[i]
+          const afetado = erro2 && ating[at] === true
+          const v2 = afetado
+            ? tri(h1(seed + '::mag::' + at), F2.eMin, F2.eMode, F2.eMax)
+            : tri(h1(seed + '::mag::' + at), F2.min, F2.mode, F2.max)
+          deltas2[at] = Math.round(v2 * 100) / 100
+        }
+        proj.set('concept_result', {
+          filosofia: filosofiaProj,
+          erro_conceito: erro2,
+          evento: erro2 ? evt.id : null,
+          probabilidade: Math.round(pE * 10000) / 10000,
+          atributos_afetados: erro2 ? Object.keys(ating).sort() : [],
+          deltas: deltas2,
+          config_version: 2,
+        })
+      } else {
+        proj.set('concept_result', {
+          filosofia: 'CONTINUIDADE',
+          erro_conceito: false,
+          evento: null,
+          atributos_afetados: [],
+          deltas: {},
+          config_version: 2,
+        })
+      }
+
       // zera a reserva remanescente, se houver resíduo de arredondamento
       const restante = Math.max(0, autorizado - consumidoDepois)
       if (restante > 0) {
