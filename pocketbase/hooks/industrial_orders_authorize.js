@@ -1,41 +1,16 @@
 // pocketbase/hooks/industrial_orders_authorize.js
-// APEX 2.01 — Engenharia V2, Etapa E3-A1: AUTORIZAÇÃO FINANCEIRA DE ORDENS
-// INDUSTRIAIS (rota authorize — espelho obrigatório de
-// src/services/industrialFinancePolicy.ts).
+// APEX 2.01 — Engenharia V2, E3-A1: AUTORIZAÇÃO FINANCEIRA INDUSTRIAL.
 //
-// Rota (mesmo padrão das rotas de industrial_orders.js):
-// - POST /backend/v1/engineering/industrial-orders/authorize
+// POST /backend/v1/engineering/industrial-orders/authorize
 //
-// Em UMA ÚNICA $app.runInTransaction esta rota:
-// 1. Registra/recupera IDEMPOTENTEMENTE a ordem (índices únicos da 0128 —
-//    migração NUNCA modificada; mesma normalização de chave da rota create).
-// 2. Calcula o custo SERVER-SIDE pela Política Industrial V1:
-//    - FABRICATION          = quantidade × custo unitário canônico
-//    - REVISION             = custo novo × (0,10 + 0,80 × desgaste), 1 unidade,
-//      integridade lida do BANCO (car_components), nunca do cliente
-//    E3-B2-A: EMERGENCY_FABRICATION não é aceita nesta rota — modalidade
-//    emergencial tem rota transacional própria (industrial_orders_emergency.js).
-// 3. Valida DENTRO da transação: propriedade da carreira, equipe/temporada,
-//    família, quantidade, spec liberada quando aplicável, elegibilidade da
-//    unidade (revisão), ausência de revisão simultânea, saldo suficiente
-//    (INV-05, com reservas) e teto (INV-04, com reservas) — mesmo padrão do
-//    financial_integrity.js.
-// 4. Débito INTEGRAL no ledger canônico career_receipts (recibo FIN#<chave>,
-//    índice único idx_career_receipts_key), consumo de cash_balance /
-//    cost_cap_spent, estado financeiro AUTORIZADA e encaminhamento à fila
-//    (NA_FILA). Qualquer falha ⇒ rollback integral. NUNCA há chamada HTTP ao
-//    endpoint financeiro nem segundo ledger.
-// 5. Reprocessar a MESMA solicitação devolve a ordem/recibo ORIGINAIS sem
-//    segunda ordem, débito, recibo ou consumo de teto. Reutilizar a mesma
-//    chave com parâmetros DIFERENTES é rejeitado.
-// - O cliente NUNCA informa custo, estado financeiro ou pontos: qualquer
-//   valor enviado nessas circunstâncias é IGNORADO — tudo é derivado aqui.
-// - GATE: env INDUSTRIAL_ORDERS_ENABLED (default 'false'). Desativada, a rota
-//   responde EXPLICITAMENTE (pt-BR) que está desativada, SEM nenhum efeito
-//   financeiro. Nenhum parâmetro do cliente contorna o gate.
-//
-// Observação de plataforma: a JSVM executa cada callback em pool separado —
-// todos os helpers e tabelas canônicas ficam DENTRO deste callback.
+// MISSÃO 5 (10/12/2026) — DUAS CORREÇÕES MEDIDAS:
+//   1. `unitPoints` e `totalCost` eram atribuídos SEM declaração; o hook
+//      quebrava com ReferenceError em modo estrito e toda fabricação falhava.
+//   2. `let unitCost = 0` dentro do bloco de autorização SOMBREAVA a variável
+//      externa. O custo era calculado e DESCARTADO ao sair do bloco: a ordem
+//      era gravada com unit_cost_authorized / total_cost_authorized VAZIOS e a
+//      coleção (required) recusava com "cannot be blank" em TODA fabricação.
+//      Agora o bloco apenas ATRIBUI às variáveis externas.
 
 routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => {
   // --- tabelas canônicas (espelho EXATO de industrialPolicy.ts / economyComponentCosts.ts / industrialFinancePolicy.ts) ---
@@ -471,23 +446,25 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
       }
 
       // Custos e pontos — SEMPRE derivados no servidor (nunca do cliente).
+      //
+      // BUG CORRIGIDO (10/12/2026, missão 5, MEDIDO): aqui existia
+      // `let unitCost` / `let unitPoints` / `let totalCost`, que SOMBREAVAM as
+      // variáveis do bloco externo (declaradas acima com o mesmo nome). O valor
+      // era calculado dentro deste bloco e DESCARTADO ao sair dele: a ordem era
+      // gravada com unit_cost_authorized / total_cost_authorized VAZIOS e a
+      // coleção (required) recusava com "cannot be blank" em TODA fabricação.
+      // Agora atribui-se às variáveis externas, que são as gravadas na ordem.
       const fabCost = FAB_COSTS[componentType]
-      let unitCost = 0
-      // BUG CORRIGIDO (10/12/2026, missão 5): `unitPoints` e `totalCost` eram
-      // atribuídos sem declaração, e o hook quebrava com ReferenceError em modo
-      // estrito — TODA fabricação e revisão falhavam. Declarados explicitamente.
-      let unitPoints = 0
-      let totalCost = 0
+      const pontosDaUnidade =
+        operation === 'REVISION' ? REV_POINTS[componentType] : FAB_POINTS[componentType]
       if (operation === 'REVISION') {
         const wear = Math.min(1, Math.max(0, (100 - integrityPct) / 100))
         unitCost = Math.round(fabCost * (REVISION_COST_BASE_RATE + REVISION_COST_WEAR_RATE * wear))
-        unitPoints = REV_POINTS[componentType]
       } else {
         unitCost = fabCost
-        unitPoints = FAB_POINTS[componentType]
       }
       totalCost = unitCost * quantity
-      pointsRequired = unitPoints * quantity
+      pointsRequired = pontosDaUnidade * quantity
       createdFresh = true
     }
 
@@ -542,10 +519,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
     // ---------------------------------------------------------------
     // 3.1) E3-B1-R1 — REVISÃO: indisponibilidade física da unidade na
     //    MESMA transação (após o débito, antes do save da ordem).
-    //    status → MAINTENANCE + evento no usage_history. Qualquer falha
-    //    aqui reverte TAMBÉM o débito (rollback integral). A leitura é
-    //    refeita DENTRO da transação nos dois caminhos (ordem nova e
-    //    re-autorização).
     // ---------------------------------------------------------------
     if (operation === 'REVISION') {
       const revUnits = txApp.findRecordsByFilter(
@@ -609,7 +582,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
           delivered: false, // entrega física é a E3 — SEMPRE false aqui
         })
       }
-      let queuePriority = 100
       order = new Record(ordersCol)
       order.set('career_id', careerId)
       order.set('user_id', userId)
@@ -665,8 +637,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
       } catch (saveErr) {
         // Corrida concorrente: o índice único da 0128 decidiu. LANÇAR o erro
         // força o ROLLBACK INTEGRAL desta transação (débito incluído) —
-        // commitar aqui gravaria um débito sem recibo. O cliente repete a
-        // chamada e cai no caminho idempotente, que devolve os originais.
+        // commitar aqui gravaria um débito sem recibo.
         throw new BadRequestError(
           'A ordem industrial acabou de ser registrada por outra requisição (índice único). ' +
             'Repita a autorização: a chamada idempotente devolverá a ordem e o recibo originais. ' +
@@ -738,8 +709,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
       txApp.save(receipt)
     } catch (receiptErr) {
       // Corrida concorrente no recibo: o índice único idx_career_receipts_key
-      // decidiu. LANÇAR o erro força o ROLLBACK INTEGRAL (débito e estado da
-      // ordem incluídos) — nunca há débito sem recibo nem recibo sem débito.
+      // decidiu. LANÇAR força o ROLLBACK INTEGRAL (débito e ordem incluídos).
       throw new BadRequestError(
         'O recibo financeiro desta autorização acabou de ser lançado por outra requisição ' +
           '(índice único). Repita a autorização: a chamada idempotente devolverá os originais.',

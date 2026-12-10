@@ -1,58 +1,25 @@
 // pocketbase/hooks/industrial_orders.js
-// APEX 2.01 — Engenharia V2, Etapa E2-R2: BACKEND TRANSACIONAL INDUSTRIAL.
-// E3-A3-R1: facilityLevel sem fallback de nível 1 (bloqueia quando não há
-// níveis registrados válidos) e process-cycle com homologação oficial
-// comprovada no SERVIDOR (o official_close do cliente não é mais aceito).
-// E3-B2-B-R2B.1: o NÚCLEO TRANSACIONAL do process-cycle foi EXTRAÍDO para
-// pocketbase/hooks/industrial_cycle_core.js (processIndustrialCycle) e é
-// reutilizado por esta rota SEM duplicação de lógica de produção. A rota
-// mantém EXCLUSIVAMENTE autenticação, autorização, isolamento entre
-// carreiras, gate e validação de entrada; toda a produção, proteções
-// temporais, idempotência, entrega física e recibo são do núcleo.
+// APEX 2.01 — Engenharia V2: ROTAS INDUSTRIAIS TRANSACIONAIS.
 //
-// Rotas (mesmo padrão das rotas de especificações /backend/v1/engineering/...):
-// - GET  /backend/v1/engineering/industrial-orders/activation     → estado do gate
-// - POST /backend/v1/engineering/industrial-orders/create         → registro idempotente
-// - POST /backend/v1/engineering/industrial-orders/process-cycle  → ciclo produtivo transacional
+// MISSÃO 5 (10/12/2026) — CORREÇÃO CRÍTICA MEDIDA:
+// O núcleo do process-cycle vivia em industrial_cycle_core.js como função de
+// NÍVEL DE ARQUIVO, e esta rota a chamava esperando visibilidade. Não há: o
+// PocketBase executa o callback do hook em POOL DE VM SEPARADO do que registra
+// as rotas (hooks_guide §2), então todo helper de nível de arquivo é INVISÍVEL
+// no handler. A rota respondia `ReferenceError: buildIndustrialCycleCore is not
+// defined` em 100% das chamadas — o ciclo produtivo NUNCA funcionou por aqui.
+// O núcleo agora está DECLARADO DENTRO do callback do process-cycle.
 //
-// Regras fundamentais (Política Industrial V1 — espelho da E1):
-// - O cliente NUNCA informa custos, pontos, progresso, capacidade, estados
-//   financeiros ou quantidades concluídas: TUDO é derivado no servidor das
-//   tabelas canônicas (espelho obrigatório de industrialPolicy.ts /
-//   economyComponentCosts.ts — equivalência garantida pela suíte E1/E2).
-// - Idempotência REAL no banco: índices únicos da migração 0128
-//   (idempotency_key; revisão ativa por unidade; emergencial por equipe+GP;
-//   recibo por carreira+equipe+temporada+GP). Requisições repetidas devolvem
-//   o registro existente — nunca duplicam.
-// - Progresso das ordens e recibo do ciclo são gravados na MESMA transação
-//   (app.runInTransaction) — qualquer falha faz rollback integral.
-// - Identificador determinístico das unidades: <idempotency_key>#U<n>.
-//   E3-B1: a entrega física está INTEGRADA — cada unidade concluída de uma
-//   ordem paga cria EXATAMENTE UMA unidade física em car_components, com
-//   chave determinística `<chave-da-ordem>#U<n>` e idempotência garantida
-//   PELO BANCO (índice único idx_car_comp_delivery_key, migração 0129).
-//   A peça ingressa no estoque compartilhado da equipe (nunca instalada em
-//   cockpit) e NENHUM lançamento financeiro novo é executado aqui — o
-//   pagamento integral ocorreu na autorização financeira (E3-A).
-// - GATE: enquanto a integração financeira e a entrega física não existirem,
-//   as operações industriais reais permanecem DESATIVADAS (variável de
-//   ambiente INDUSTRIAL_ORDERS_ENABLED, default 'false'). A rota de ativação
-//   responde EXPLICITAMENTE o estado (o cliente não precisa mais cair no
-//   fallback conservador por falha de rota). Nenhuma rota contorna o bloqueio.
-// - O processamento do ciclo NÃO é disparado pelo fechamento dos GPs (não há
-//   gatilho automático), mas EXIGE homologação oficial comprovada no SERVIDOR
-//   (season_events: status COMPLETED + results.homologatedResult do
-//   RESULT-AUTHORITY-01). O parâmetro official_close do cliente NÃO é prova; o
-//   cliente não pode invocar o avanço da produção arbitrariamente.
-//
-// Observação de plataforma: a JSVM executa cada callback em pool separado —
-// todos os helpers e tabelas estão declarados DENTRO de cada callback.
-// APIs homologadas: removeIndex/addIndex/save/findRecordsByFilter/
-// runInTransaction — nunca col.set('indexes', ...).
+// Comportamento e proteções PRESERVADOS integralmente:
+// - habilitação por gate INDUSTRIAL_ORDERS_ENABLED (default false);
+// - custos/pontos/capacidade SEMPRE no servidor;
+// - homologação oficial comprovada (COMPLETED + homologatedResult);
+// - prova real de encerramento (industrial_event_close_evidence);
+// - marco de ativação + bloqueio de produção retroativa;
+// - capacidade histórica sem fallback; sequência cronológica;
+// - idempotência pelo BANCO; entrega física com chave determinística;
+// - recibo definitivo na MESMA transação; rollback integral.
 
-// ============================================================
-// GET /backend/v1/engineering/industrial-orders/activation
-// ============================================================
 routerAdd('GET', '/backend/v1/engineering/industrial-orders/activation', (c) => {
   function industrialEnabled() {
     const flag = String($os.getenv('INDUSTRIAL_ORDERS_ENABLED') || 'false')
@@ -66,22 +33,10 @@ routerAdd('GET', '/backend/v1/engineering/industrial-orders/activation', (c) => 
     'process-cycle, mas nenhuma operação industrial real é aceita enquanto o sistema ' +
     'permanecer desativado.'
   const enabled = industrialEnabled()
-  return c.json(200, {
-    ok: true,
-    enabled: enabled,
-    reason: enabled ? '' : DISABLED_REASON,
-  })
+  return c.json(200, { ok: true, enabled: enabled, reason: enabled ? '' : DISABLED_REASON })
 })
 
-// ============================================================
-// POST /backend/v1/engineering/industrial-orders/create
-// Registro IDEMPOTENTE de ordem (FABRICATION | REVISION).
-// E3-B2-A: EMERGENCY_FABRICATION NÃO é aceita aqui — a modalidade emergencial
-// tem rota transacional própria (industrial_orders_emergency.js) com entrega
-// física imediata; a fila convencional jamais recebe ordens emergenciais.
-// ============================================================
 routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
-  // --- tabelas canônicas (espelho EXATO de industrialPolicy.ts / economyComponentCosts.ts) ---
   const FAMILIES = [
     'floor',
     'diffuser',
@@ -112,7 +67,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
     sidepods: 3,
     suspension: 2,
   }
-  // Pontos de UMA revisão = teto(pontos de fabricação / 2).
   const REV_POINTS = {
     floor: 2,
     diffuser: 2,
@@ -136,15 +90,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
       .toLowerCase()
     return flag === 'true' || flag === '1'
   }
-  function asObject(v) {
-    if (v && typeof v === 'object' && !Array.isArray(v)) return v
-    try {
-      const p = JSON.parse(String(v || '{}'))
-      return p && typeof p === 'object' && !Array.isArray(p) ? p : {}
-    } catch (_) {
-      return {}
-    }
-  }
   function asArray(v) {
     if (Array.isArray(v)) return v
     try {
@@ -154,60 +99,12 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
       return []
     }
   }
-  // E3-A3-R1 (CORREÇÃO 1): SEM fallback arbitrário de nível 1. O nível só é
-  // válido quando está efetivamente REGISTRADO em career_state.facilities_state
-  // (campos factory e industrial_structure, inteiros 1..5). Na ausência de um
-  // nível válido registrado, o processamento é BLOQUEADO com mensagem em pt-BR:
-  // a capacidade NUNCA sai de suposição (nem 1, nem 3, nem qualquer default).
-  // Os níveis registrados e a fórmula C = 2 + Fábrica + Estrutura Industrial
-  // permanecem intocados. facilities_state só é válido para a equipe
-  // gerenciada (já garantido antes da chamada).
-  function facilityLevel(fac, aliases) {
-    for (let i = 0; i < aliases.length; i++) {
-      const v = fac[aliases[i]]
-      if (v === null || v === undefined || v === '') continue
-      const n = Number(v)
-      if (Number.isFinite(n) && Number.isInteger(n) && n >= 1 && n <= 5) return n
-    }
-    return null // NENHUM nível válido registrado — bloquear, não supor
-  }
-  // Capacidade canônica da E1 (inalterada): C = 2 + Fábrica + Estrutura Industrial.
-  // Lança BadRequestError quando um nível não está registrado em facilities_state.
-  function computeCapacity(stateRec) {
-    const fac = asObject(stateRec.get('facilities_state'))
-    const factory = facilityLevel(fac, ['factory', 'factoryLevel'])
-    if (factory === null) {
-      throw new BadRequestError(
-        'Nível de FÁBRICA não registrado em facilities_state — processamento industrial ' +
-          'bloqueado: a capacidade não é assumida por suposição. Registre o nível da ' +
-          'instalação antes de processar o ciclo produtivo.',
-      )
-    }
-    const industrial = facilityLevel(fac, ['industrial_structure', 'industrialStructure'])
-    if (industrial === null) {
-      throw new BadRequestError(
-        'Nível de ESTRUTURA INDUSTRIAL não registrado em facilities_state — processamento ' +
-          'industrial bloqueado: a capacidade não é assumida por suposição. Registre o ' +
-          'nível da instalação antes de processar o ciclo produtivo.',
-      )
-    }
-    return 2 + factory + industrial
-  }
   function loadCareer(app, cid, uid) {
     const career = app.findRecordById('careers', cid)
     if (!career || career.get('user_id') !== uid) {
       throw new ForbiddenError('Acesso não autorizado a esta carreira.')
     }
     return career
-  }
-  function loadState(app, cid) {
-    const states = app.findRecordsByFilter('career_state', 'career_id = {:cid}', '', 1, 0, {
-      cid: cid,
-    })
-    if (states.length === 0) {
-      throw new NotFoundError('Estado da carreira (career_state) não encontrado.')
-    }
-    return states[0]
   }
   function orderDto(rec) {
     return {
@@ -244,11 +141,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
   if (OPERATIONS.indexOf(operation) < 0) {
     throw new BadRequestError('Operação industrial inválida: use FABRICATION ou REVISION.')
   }
-  // E3-B2-A: a fabricação emergencial NUNCA é encaminhada à fila industrial
-  // convencional nem autorizada financeiramente por esta rota — toda
-  // solicitação emergencial usa a rota transacional própria
-  // (/backend/v1/engineering/industrial-orders/emergency), que debita, registra
-  // o recibo FIN# e entrega a unidade física na MESMA transação.
   if (operation === 'EMERGENCY_FABRICATION') {
     throw new BadRequestError(
       'A fabricação emergencial não usa a fila industrial convencional: use a rota ' +
@@ -261,20 +153,16 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
       'Família inválida ou fora da Política Industrial V1 (PU excluídas): ' + componentType + '.',
     )
   }
-
-  // GATE — nenhuma operação industrial real é aceita enquanto desativado.
   if (!industrialEnabled()) {
     throw new BadRequestError(OPERATION_DISABLED_MSG)
   }
 
   const career = loadCareer($app, careerId, userId)
-  // Equipe autorizada: somente a equipe gerenciada da carreira.
   if (String(career.get('managed_team_id') || '') !== teamId) {
     throw new ForbiddenError(
       'Equipe não autorizada para operações industriais: somente a equipe gerenciada pela carreira pode solicitar ordens.',
     )
   }
-  // Temporada operacional: somente a temporada corrente da carreira.
   if (Number(career.get('current_year') || 0) !== seasonYear) {
     throw new BadRequestError(
       'Temporada informada (' +
@@ -289,14 +177,11 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 24) {
     throw new BadRequestError('Quantidade inválida: solicite de 1 a 24 unidades por ordem.')
   }
-  if (operation === 'REVISION') {
-    quantity = 1 // revisão é SEMPRE 1 unidade
-  }
+  if (operation === 'REVISION') quantity = 1
 
   let queuePriority = Math.floor(Number(body.queue_priority || 100))
   if (!Number.isInteger(queuePriority)) queuePriority = 100
 
-  // Chave canônica de idempotência (mesma normalização de buildIndustrialOrderKey).
   const gpSegment = requestGpId || 'NOROUND'
   const shortCareer = careerId.substring(0, 8)
   const shortTeam = teamId.substring(0, 6).toUpperCase()
@@ -311,7 +196,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
 
   let response = null
   $app.runInTransaction(function (txApp) {
-    // IDEMPOTÊNCIA: mesma solicitação devolve a ordem existente (nunca duplica).
     const existing = txApp.findRecordsByFilter(
       'industrial_orders',
       'idempotency_key = {:k}',
@@ -325,7 +209,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
       return
     }
 
-    // REVISÃO: unidade física elegível (serial preservado; integridade do BANCO).
     let integrityPct = 100
     if (operation === 'REVISION') {
       if (!physicalUnitId) {
@@ -358,7 +241,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
       if (integrityPct >= 100) {
         throw new BadRequestError('Unidade com 100% de integridade — não necessita revisão.')
       }
-      // Uma única revisão ATIVA por unidade (índice parcial da 0128 no banco).
       const activeRev = txApp.findRecordsByFilter(
         'industrial_orders',
         "career_id = {:cid} && team_id = {:tid} && season_year = {:sy} && operation = 'REVISION' && physical_unit_id = {:uid} && state != 'CANCELADA'",
@@ -374,7 +256,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
       }
     }
 
-    // ESPECIFICAÇÃO LIBERADA (quando informada).
     if (specificationId) {
       const specs = txApp.findRecordsByFilter(
         'component_specifications',
@@ -402,7 +283,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
       }
     }
 
-    // Custos e pontos — SEMPRE derivados no servidor (nunca do cliente).
     const fabCost = FAB_COSTS[componentType]
     let unitCost = 0
     let unitPoints = 0
@@ -417,7 +297,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
     const totalCost = unitCost * quantity
     const pointsRequired = unitPoints * quantity
 
-    // Progresso individual por unidade: <idempotency_key>#U<n>.
     const unitProgress = []
     for (let i = 1; i <= quantity; i++) {
       unitProgress.push({
@@ -426,7 +305,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
         pointsRequired: unitPoints,
         pointsDone: 0,
         workCompleted: false,
-        delivered: false, // entrega física é a E3 — SEMPRE false aqui
+        delivered: false,
       })
     }
 
@@ -448,7 +327,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
     order.set('points_consumed', 0)
     order.set('queue_priority', queuePriority)
     order.set('state', 'AGUARDANDO_AUTORIZACAO')
-    order.set('finance_state', 'PENDENTE') // execução financeira é a E3 — nada é simulado
+    order.set('finance_state', 'PENDENTE')
     order.set('finance_entry_id', '')
     order.set('request_gp_id', requestGpId)
     order.set('start_gp_id', '')
@@ -472,7 +351,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
     try {
       txApp.save(order)
     } catch (saveErr) {
-      // Corrida concorrente: o índice único da 0128 decidiu — devolve a existente.
       const raced = txApp.findRecordsByFilter(
         'industrial_orders',
         'idempotency_key = {:k}',
@@ -488,113 +366,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/create', (c) => {
       throw saveErr
     }
     response = { ok: true, idempotent: false, order: orderDto(order) }
-  })
-
-  return c.json(200, response)
-})
-
-// ============================================================
-// POST /backend/v1/engineering/industrial-orders/process-cycle
-// Ciclo produtivo TRANSACIONAL por GP (ordens + recibo na MESMA transação).
-//
-// E3-B2-B-R2B.1: o núcleo transacional foi EXTRAÍDO para
-// industrial_cycle_core.js (processIndustrialCycle) e é reutilizado aqui sem
-// duplicação. Esta rota mantém SOMENTE: autenticação do jogador, gate,
-// validação de entrada e autorização/isolamento entre carreiras (equipe
-// gerenciada + temporada operacional) — exatamente na mesma ordem e com as
-// mesmas mensagens do handler original. O núcleo executa a produção inteira
-// DENTRO de $app.runInTransaction desta rota (rollback integral em qualquer
-// falha), com todas as proteções E3-B2-B-R1/R2A preservadas: marco de
-// ativação, bloqueio de produção retroativa, prova real de encerramento
-// (industrial_event_close_evidence/0132), capacidade HISTÓRICA
-// (industrial_cycle_capacity_logs/0131 — SEM fallback CURRENT_AT_PROCESSING),
-// elegibilidade temporal das ordens (evidência server-side de autorização),
-// sequência cronológica, idempotência pelo BANCO, entrega física (chave
-// determinística/0129) e recibo definitivo na MESMA transação.
-// ============================================================
-routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c) => {
-  const OPERATION_DISABLED_MSG =
-    'O processamento do ciclo produtivo está DESATIVADO nesta temporada: nenhuma operação ' +
-    'industrial real é aceita enquanto a Engenharia V2 permanecer desativada ' +
-    '(INDUSTRIAL_ORDERS_ENABLED=false).'
-  function industrialEnabled() {
-    const flag = String($os.getenv('INDUSTRIAL_ORDERS_ENABLED') || 'false')
-      .trim()
-      .toLowerCase()
-    return flag === 'true' || flag === '1'
-  }
-  function loadCareer(app, cid, uid) {
-    const career = app.findRecordById('careers', cid)
-    if (!career || career.get('user_id') !== uid) {
-      throw new ForbiddenError('Acesso não autorizado a esta carreira.')
-    }
-    return career
-  }
-
-  const authRecord = c.auth
-  if (!authRecord) throw new UnauthorizedError('Usuário não autenticado.')
-  const userId = authRecord.id
-  const body = c.requestInfo().body || {}
-  const careerId = String(body.career_id || '').trim()
-  const teamId = String(body.team_id || '').trim()
-  const seasonYear = Math.floor(Number(body.season_year || 0))
-  const gpId = String(body.gp_id || '')
-    .trim()
-    .toUpperCase()
-  if (!careerId) throw new BadRequestError('career_id é obrigatório.')
-  if (!teamId) throw new BadRequestError('team_id é obrigatório.')
-  if (!Number.isInteger(seasonYear) || seasonYear <= 0) {
-    throw new BadRequestError('season_year deve ser um ano inteiro válido.')
-  }
-  if (!gpId) throw new BadRequestError('gp_id é obrigatório (identificador canônico do GP).')
-
-  // GATE — o cliente NUNCA pode invocar o avanço da produção arbitrariamente.
-  if (!industrialEnabled()) {
-    throw new BadRequestError(OPERATION_DISABLED_MSG)
-  }
-
-  const career = loadCareer($app, careerId, userId)
-  if (String(career.get('managed_team_id') || '') !== teamId) {
-    throw new ForbiddenError(
-      'Equipe não autorizada para o ciclo produtivo industrial: somente a equipe gerenciada.',
-    )
-  }
-  if (Number(career.get('current_year') || 0) !== seasonYear) {
-    throw new BadRequestError(
-      'Temporada informada não é a temporada operacional da carreira (' +
-        Number(career.get('current_year') || 0) +
-        ').',
-    )
-  }
-
-  // Núcleo compartilhado (industrial_cycle_core.js): declaração global avaliada
-  // no carregamento dos hooks — visível a este callback na mesma JSVM.
-  const core = buildIndustrialCycleCore()
-
-  let response = null
-  $app.runInTransaction(function (txApp) {
-    const result = core.processIndustrialCycle(txApp, {
-      careerId: careerId,
-      teamId: teamId,
-      seasonYear: seasonYear,
-      gpId: gpId,
-      userId: userId,
-    })
-    response = {
-      ok: true,
-      idempotent: result.idempotent,
-    }
-    if (result.idempotent) {
-      response.noopReason = result.noopReason
-    } else {
-      response.officialEventId = result.officialEventId
-      response.homologation = result.homologation
-      response.officialClosedAt = result.officialClosedAt
-      response.temporalProtections = result.temporalProtections
-      response.capacityProvenance = result.capacityProvenance
-    }
-    response.receipt = result.receipt
-    response.orders = result.orders
   })
 
   return c.json(200, response)

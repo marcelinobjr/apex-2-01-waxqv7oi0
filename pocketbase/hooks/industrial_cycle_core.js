@@ -1109,3 +1109,15 @@ function buildIndustrialCycleCore() {
     industrialEnabled: industrialEnabled,
   }
 }
+
+// MISSÃO 5 (10/12/2026) — PONTE DE ESCOPO ENTRE POOLS DE VM.
+// O PocketBase executa o callback do hook em um pool de VM SEPARADO do que
+// avalia este arquivo, então uma `function` de nível de arquivo é INVISÍVEL
+// dentro do handler (hooks_guide §2) — foi por isso que a rota process-cycle
+// respondia `ReferenceError: buildIndustrialCycleCore is not defined` em 100%
+// das chamadas. Objetos pendurados no globalThis ATRAVESSAM os pools (é o mesmo
+// mecanismo de routerAdd/cronAdd/$app, que são globais e funcionam nos
+// callbacks). Assim o núcleo continua num único lugar, sem duplicação.
+if (typeof globalThis !== 'undefined') {
+  globalThis.buildIndustrialCycleCore = buildIndustrialCycleCore
+}
