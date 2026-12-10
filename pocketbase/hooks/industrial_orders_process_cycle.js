@@ -854,6 +854,9 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
         capLog.set('industrial_structure_level', evIndustrial)
         capLog.set('capacity_points', capacity)
         capLog.set('evidence_source', 'OFFICIAL_CLOSE_CAPTURE')
+        // `captured_at` é campo REQUIRED da coleção (medido: "captured_at: cannot
+        // be blank."). É o instante em que o servidor capturou a capacidade.
+        capLog.set('captured_at', now)
         app.save(capLog)
       }
 
