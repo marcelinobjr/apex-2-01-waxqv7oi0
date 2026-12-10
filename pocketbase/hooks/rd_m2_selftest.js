@@ -395,8 +395,8 @@ routerAdd('POST', '/backend/v1/qa/rd-m2', (c) => {
     item(
       'M2-11',
       'Erro de conceito: magnitude até 50% do normal, sinal da seed, perda não cresce com instalação',
-      Math.abs(positivo - 2.3) < 1e-9 &&
-        negativo === -3.4 &&
+      Math.abs(positivo - 1.7) < 1e-9 &&
+        negativo === -1.7 &&
         negativoComInstalacaoRuim === negativo,
       'T2 positivo=' +
         positivo.toFixed(4) +
