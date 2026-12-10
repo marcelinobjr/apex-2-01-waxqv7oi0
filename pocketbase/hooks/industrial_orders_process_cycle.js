@@ -320,7 +320,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
       var cycleKey =
         'IND-' + shortCareer + '-' + seasonYear + '-' + shortTeam + '-' + gpId.toUpperCase()
       var now = new Date().toISOString()
-      var receiptsCol = api.findCollectionByNameOrId('industrial_cycle_receipts')
+      var receiptsCol = app.findCollectionByNameOrId('industrial_cycle_receipts')
 
       var existing = app.findRecordsByFilter(
         'industrial_cycle_receipts',
@@ -649,7 +649,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
         app.save(ord)
 
         if (consume > 0 && unitProgress.length > 0) {
-          var carComponentsCol = api.findCollectionByNameOrId('car_components')
+          var carComponentsCol = app.findCollectionByNameOrId('car_components')
           var ordSpecId = String(ord.get('specification_id') || '')
           var ordUnitId = String(ord.get('physical_unit_id') || '')
           for (var i2 = 0; i2 < unitProgress.length; i2++) {
@@ -793,7 +793,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
       }
 
       if (!capacityEvidenceAtClose && capacity > 0) {
-        var capLogCol = api.findCollectionByNameOrId('industrial_cycle_capacity_logs')
+        var capLogCol = app.findCollectionByNameOrId('industrial_cycle_capacity_logs')
         var capLog = new Record(capLogCol)
         capLog.set('career_id', careerId)
         capLog.set('user_id', userId)
