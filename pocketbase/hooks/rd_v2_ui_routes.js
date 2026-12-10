@@ -1,30 +1,87 @@
 // pocketbase/hooks/rd_v2_ui_routes.js
-// APEX 2.01 — RD-UI: rotas de LEITURA que alimentam as quatro abas do módulo
-// P&D (Projetos, Versões de Projeto, Fabricação, Próxima Temporada).
+// APEX 2.01 — RD-UI: rotas de LEITURA do módulo P&D.
 //
-// PRINCÍPIO: o frontend não calcula economia. Toda decisão de custo, prazo,
-// probabilidade, potencial, capacidade e compatibilidade sai daqui.
+// PRINCÍPIO: o frontend NÃO calcula economia. Custo, prazo, probabilidade,
+// potencial, capacidade e compatibilidade saem daqui.
 //
 // AUTENTICAÇÃO: exigem usuário autenticado e conferem a posse da carreira.
 //
 // GATES: as rotas de LEITURA não dependem de gate — conhecer o próprio estado
-// nunca é perigoso, e a aba precisa existir desde o início da temporada mesmo
-// com os gates desligados. As rotas de ESCRITA ficam atrás de
-// RD_V2_ANNUAL_ENABLED.
+// nunca é perigoso, e a aba Próxima Temporada precisa existir desde o início
+// da temporada, mesmo com os gates desligados.
+//
+// JSVM: PocketBase executa cada callback em pool separado, então função de
+// topo NÃO é acessível dentro do callback. Todo apoio é declarado DENTRO de
+// cada callback (helpers nomeados localmente).
 
-const RDV2UI_ATRIBUTOS = [
-  'aeroDownforce',
-  'aeroEfficiency',
-  'mechanicalGrip',
-  'chassisBalance',
-  'brakingPerformance',
-  'tyrePreservation',
-  'thermalManagement',
-  'chassisReliability',
-]
+// ============================================================================
+// GET /backend/v1/rd/v2/annual/status
+// ============================================================================
+routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
+  const careerId = String(c.queryParam('career_id') || '')
+  if (!careerId) throw new BadRequestError('career_id é obrigatório.')
 
-function rdv2uiFilosofias() {
-  return {
+  const auth = c.auth
+  if (!auth) throw new UnauthorizedError('Usuário não autenticado.')
+  let carreira = null
+  try {
+    carreira = $app.findRecordById('careers', careerId)
+  } catch (_) {
+    throw new NotFoundError('Carreira não encontrada.')
+  }
+  const dono = carreira.getString('user_id')
+  const papel = String(auth.get('role') || '').toUpperCase()
+  if (dono !== auth.id && papel !== 'SUPERADMIN' && papel !== 'ADMIN') {
+    throw new ForbiddenError('Acesso não autorizado a esta carreira.')
+  }
+
+  const flagLigada = (nome) => {
+    let v = null
+    try {
+      const a = $os.getenv(nome)
+      if (a !== undefined && a !== null && String(a).trim() !== '') v = String(a)
+    } catch (_) {}
+    if (v === null) {
+      try {
+        const b = $secrets.get(nome)
+        if (b !== undefined && b !== null && String(b).trim() !== '') v = String(b)
+      } catch (_) {}
+    }
+    if (v === null) return false
+    const n = v.trim().toLowerCase()
+    return n === 'true' || n === '1'
+  }
+
+  // Regulamento por escopo: ciclo de 5 temporadas, base 2026, determinístico.
+  const ciclo = (ano, escopo) => {
+    const base = 2026
+    const a = Math.floor(Number(ano))
+    if (!Number.isFinite(a) || a < base) return null
+    const inicio = a - ((a - base) % 5)
+    const transicao = inicio === a && a > base
+    const areasChassi = [
+      'aerodinamica',
+      'chassi_suspensao',
+      'transmissao_freios',
+      'gestao_termica',
+      'confiabilidade',
+    ]
+    const areasPu = ['integracao_pu', 'gestao_termica', 'confiabilidade']
+    return {
+      escopo: escopo,
+      codigo: 'R' + (inicio - 2000),
+      ano: a,
+      natureza: transicao ? 'GRANDE_MUDANCA' : 'ESTABILIDADE',
+      areas_afetadas: escopo === 'PU' ? areasPu : areasChassi,
+      inicio_vigencia: inicio,
+      fim_vigencia: inicio + 4,
+      anuncio: inicio - 2,
+      exige_conceito_novo: transicao,
+    }
+  }
+
+  // Filosofias do programa anual (CONFIG_VERSION 2).
+  const FILOSOFIAS = {
     CONTINUIDADE: {
       id: 'CONTINUIDADE',
       label: 'Continuidade',
@@ -66,81 +123,12 @@ function rdv2uiFilosofias() {
       risco: { 1: 0.5, 2: 0.4, 3: 0.3, 4: 0.22, 5: 0.15 },
     },
   }
-}
 
-function rdv2uiFlagLigada(nome) {
-  let v = null
-  try {
-    const a = $os.getenv(nome)
-    if (a !== undefined && a !== null && String(a).trim() !== '') v = String(a)
-  } catch (_) {}
-  if (v === null) {
-    try {
-      const b = $secrets.get(nome)
-      if (b !== undefined && b !== null && String(b).trim() !== '') v = String(b)
-    } catch (_) {}
-  }
-  if (v === null) return false
-  const n = v.trim().toLowerCase()
-  return n === 'true' || n === '1'
-}
-
-function rdv2uiCarreiraAutorizada(c, careerId) {
-  const auth = c.auth
-  if (!auth) throw new UnauthorizedError('Usuário não autenticado.')
-  let carreira = null
-  try {
-    carreira = $app.findRecordById('careers', careerId)
-  } catch (_) {
-    throw new NotFoundError('Carreira não encontrada.')
-  }
-  const dono = carreira.getString('user_id')
-  const papel = String(auth.get('role') || '').toUpperCase()
-  const ehAdmin = papel === 'SUPERADMIN' || papel === 'ADMIN'
-  if (dono !== auth.id && !ehAdmin) {
-    throw new ForbiddenError('Acesso não autorizado a esta carreira.')
-  }
-  return carreira
-}
-
-function rdv2uiCiclo(ano, escopo) {
-  const base = 2026
-  const a = Math.floor(Number(ano))
-  if (!Number.isFinite(a) || a < base) return null
-  const inicio = a - ((a - base) % 5)
-  const transicao = inicio === a && a > base
-  const areasChassi = [
-    'aerodinamica',
-    'chassi_suspensao',
-    'transmissao_freios',
-    'gestao_termica',
-    'confiabilidade',
-  ]
-  const areasPu = ['integracao_pu', 'gestao_termica', 'confiabilidade']
-  return {
-    escopo: escopo,
-    codigo: 'R' + (inicio - 2000),
-    ano: a,
-    natureza: transicao ? 'GRANDE_MUDANCA' : 'ESTABILIDADE',
-    areas_afetadas: escopo === 'PU' ? areasPu : areasChassi,
-    inicio_vigencia: inicio,
-    fim_vigencia: inicio + 4,
-    anuncio: inicio - 2,
-    exige_conceito_novo: transicao,
-  }
-}
-
-// ============================================================================
-// GET /backend/v1/rd/v2/annual/status
-// ============================================================================
-routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
-  const careerId = String(c.queryParam('career_id') || '')
-  if (!careerId) throw new BadRequestError('career_id é obrigatório.')
-  const carreira = rdv2uiCarreiraAutorizada(c, careerId)
   const teamId = carreira.getString('managed_team_id') || ''
   const seasonAtual = Math.floor(Number(carreira.get('current_year') || 0))
   const seasonAlvo = seasonAtual + 1
 
+  // ---- quantos GPs oficiais já encerraram (sprint não conta) ----
   let totalGps = 0
   let gpsEncerrados = 0
   try {
@@ -150,10 +138,7 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
       '',
       1,
       0,
-      {
-        c: careerId,
-        y: seasonAtual,
-      },
+      { c: careerId, y: seasonAtual },
     )
     if (seasonRecs.length > 0) {
       const eventos = $app.findRecordsByFilter('season_events', 'season_id = {:s}', '', 500, 0, {
@@ -179,17 +164,18 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
   const metade = totalGps > 0 ? Math.ceil(totalGps / 2) : null
   const destravado = metade !== null && gpsEncerrados >= metade
 
-  const regAtualCh = rdv2uiCiclo(seasonAtual, 'CHASSI')
-  const regAlvoCh = rdv2uiCiclo(seasonAlvo, 'CHASSI')
-  const regAtualPu = rdv2uiCiclo(seasonAtual, 'PU')
-  const regAlvoPu = rdv2uiCiclo(seasonAlvo, 'PU')
+  const regAtualCh = ciclo(seasonAtual, 'CHASSI')
+  const regAlvoCh = ciclo(seasonAlvo, 'CHASSI')
+  const regAtualPu = ciclo(seasonAtual, 'PU')
+  const regAlvoPu = ciclo(seasonAlvo, 'PU')
 
-  function anunciado(alvo, atual) {
+  const anunciado = (alvo, atual) => {
     if (!alvo) return false
     if (alvo.exige_conceito_novo) return atual >= alvo.anuncio
     return true
   }
 
+  // ---- nível efetivo das instalações ----
   let nivelEfetivo = 1
   try {
     const facs = $app.findRecordsByFilter('facilities_state', 'career_id = {:c}', '', 100, 0, {
@@ -207,6 +193,7 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
     if (n > 0) nivelEfetivo = soma / n
   } catch (_) {}
 
+  // ---- caixa e teto livres ----
   let caixaLivre = 0
   let tetoLivre = 0
   try {
@@ -222,11 +209,12 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
     }
   } catch (_) {}
 
-  const FILOSOFIAS = rdv2uiFilosofias()
+  // ---- opções de filosofia ----
   const opcoes = []
   for (const chave in FILOSOFIAS) {
     const f = FILOSOFIAS[chave]
     const prazo = f.gps24 === 0 ? 0 : totalGps > 0 ? Math.ceil((f.gps24 * totalGps) / 24) : f.gps24
+
     let risco = 0
     if (f.risco) {
       const n = Math.min(5, Math.max(1, nivelEfetivo))
@@ -237,11 +225,13 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
           ? f.risco[baixo]
           : f.risco[baixo] * (1 - (n - baixo)) + f.risco[alto] * (n - baixo)
     }
+
     const potencial = f.id === 'CONTINUIDADE' ? 0 : f.mode
+    const ehContinuidade = f.id === 'CONTINUIDADE'
 
     let disponivel = true
     let motivo = null
-    if (!destravado && f.id !== 'CONTINUIDADE') {
+    if (!destravado && !ehContinuidade) {
       disponivel = false
       motivo = 'Liberado após o GP ' + (metade === null ? '—' : metade)
     } else if (f.investimento > 0 && caixaLivre < f.investimento) {
@@ -255,11 +245,12 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
       disponivel = false
       motivo = 'Não cabe: precisa de ' + prazo + ' GPs e restam ' + (totalGps - gpsEncerrados)
     }
-    if (regAlvoCh && regAlvoCh.exige_conceito_novo && f.id === 'CONTINUIDADE') {
+
+    if (regAlvoCh && regAlvoCh.exige_conceito_novo && ehContinuidade) {
       disponivel = false
       motivo = 'O conceito atual não é compatível com o próximo regulamento'
     }
-    if (regAlvoCh && !anunciado(regAlvoCh, seasonAtual) && f.id !== 'CONTINUIDADE') {
+    if (regAlvoCh && !anunciado(regAlvoCh, seasonAtual) && !ehContinuidade) {
       disponivel = false
       motivo = 'O próximo regulamento ainda não foi anunciado'
     }
@@ -275,15 +266,12 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
       risco_conceito: Math.round(risco * 10000) / 10000,
       disponivel: disponivel,
       motivo_indisponivel: motivo,
-      compativel_regulamento: !(
-        regAlvoCh &&
-        regAlvoCh.exige_conceito_novo &&
-        f.id === 'CONTINUIDADE'
-      ),
+      compativel_regulamento: !(regAlvoCh && regAlvoCh.exige_conceito_novo && ehContinuidade),
     })
   }
 
-  function serializarProjeto(p) {
+  // ---- projetos anuais ----
+  const serializar = (p) => {
     let resultado = null
     try {
       resultado = p.get('concept_result') || null
@@ -296,8 +284,8 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
     const processados = Number(p.get('gps_processed') || 0)
     const estado = String(p.getString('state') || 'OPEN')
     const pct = duracao > 0 ? Math.min(100, Math.round((processados / duracao) * 100)) : 0
-    // Progresso por área: DERIVADO do progresso global. O servidor não mede
-    // área separadamente — e a interface declara isso, em vez de fingir medição.
+    // Progresso por área é DERIVADO do progresso global: o servidor não mede
+    // área separadamente e a interface declara isso em vez de fingir medição.
     const areas = [
       'aerodinamica',
       'chassi_suspensao',
@@ -305,9 +293,7 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
       'integracao_pu',
       'gestao_termica',
       'confiabilidade',
-    ].map(function (id) {
-      return { id: id, label: id, pct: pct }
-    })
+    ].map((id) => ({ id: id, pct: pct }))
     return {
       id: p.id,
       philosophy: p.getString('philosophy'),
@@ -339,12 +325,10 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
       '-created',
       50,
       0,
-      {
-        c: careerId,
-      },
+      { c: careerId },
     )
     for (let i = 0; i < projetos.length; i++) {
-      const s = serializarProjeto(projetos[i])
+      const s = serializar(projetos[i])
       if ((s.state === 'OPEN' || s.state === 'RUNNING') && !ativo) ativo = s
       else if (s.state !== 'OPEN' && s.state !== 'RUNNING') historico.push(s)
     }
@@ -374,8 +358,8 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
     facility_level_effective: Math.round(nivelEfetivo * 100) / 100,
     finance: { cash_free: caixaLivre, cap_free: tetoLivre },
     gates: {
-      cycles: rdv2uiFlagLigada('RD_V2_CYCLES_ENABLED'),
-      annual: rdv2uiFlagLigada('RD_V2_ANNUAL_ENABLED'),
+      cycles: flagLigada('RD_V2_CYCLES_ENABLED'),
+      annual: flagLigada('RD_V2_ANNUAL_ENABLED'),
     },
   })
 })
@@ -386,11 +370,24 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
 routerAdd('GET', '/backend/v1/rd/v2/facilities', (c) => {
   const careerId = String(c.queryParam('career_id') || '')
   if (!careerId) throw new BadRequestError('career_id é obrigatório.')
-  rdv2uiCarreiraAutorizada(c, careerId)
+
+  const auth = c.auth
+  if (!auth) throw new UnauthorizedError('Usuário não autenticado.')
+  let carreira = null
+  try {
+    carreira = $app.findRecordById('careers', careerId)
+  } catch (_) {
+    throw new NotFoundError('Carreira não encontrada.')
+  }
+  const dono = carreira.getString('user_id')
+  const papel = String(auth.get('role') || '').toUpperCase()
+  if (dono !== auth.id && papel !== 'SUPERADMIN' && papel !== 'ADMIN') {
+    throw new ForbiddenError('Acesso não autorizado a esta carreira.')
+  }
 
   let fabrica = 0
   let estrutura = 0
-  const investigacao = []
+  const inst = []
   try {
     const facs = $app.findRecordsByFilter('facilities_state', 'career_id = {:c}', '', 100, 0, {
       c: careerId,
@@ -399,12 +396,11 @@ routerAdd('GET', '/backend/v1/rd/v2/facilities', (c) => {
       const f = facs[i]
       const code = String(f.getString('facility_code') || f.getString('code') || '')
       const nivel = Number(f.get('level') || 0)
-      const nome = String(f.getString('name') || code)
       if (code === 'factory') fabrica = nivel
       if (code === 'structure' || code === 'industrial_structure') estrutura = nivel
-      investigacao.push({
+      inst.push({
         code: code,
-        label: nome,
+        label: String(f.getString('name') || code),
         level: nivel,
         committed: Number(f.get('committed_capacity') || 0),
         eligible: ['cfd_cluster', 'wind_tunnel', 'design_center', 'factory'].indexOf(code) >= 0,
@@ -412,10 +408,11 @@ routerAdd('GET', '/backend/v1/rd/v2/facilities', (c) => {
     }
   } catch (_) {}
 
+  // Capacidade industrial = 2 + nível da Fábrica + nível da Estrutura Industrial.
   const total = 2 + fabrica + estrutura
   let comprometida = 0
-  for (let i = 0; i < investigacao.length; i++) {
-    const v = Number(investigacao[i].committed)
+  for (let i = 0; i < inst.length; i++) {
+    const v = Number(inst[i].committed)
     if (Number.isFinite(v) && v > 0) comprometida += v
   }
 
@@ -425,9 +422,7 @@ routerAdd('GET', '/backend/v1/rd/v2/facilities', (c) => {
     capability_committed: comprometida,
     capability_free: Math.max(0, total - comprometida),
     industrial_breakdown: { factory_level: fabrica, structure_level: estrutura, base: 2 },
-    research: investigacao.filter(function (f) {
-      return f.eligible
-    }),
+    research: inst.filter((f) => f.eligible),
   })
 })
 
@@ -437,7 +432,37 @@ routerAdd('GET', '/backend/v1/rd/v2/facilities', (c) => {
 routerAdd('GET', '/backend/v1/rd/v2/fabrication', (c) => {
   const careerId = String(c.queryParam('career_id') || '')
   if (!careerId) throw new BadRequestError('career_id é obrigatório.')
-  rdv2uiCarreiraAutorizada(c, careerId)
+
+  const auth = c.auth
+  if (!auth) throw new UnauthorizedError('Usuário não autenticado.')
+  let carreira = null
+  try {
+    carreira = $app.findRecordById('careers', careerId)
+  } catch (_) {
+    throw new NotFoundError('Carreira não encontrada.')
+  }
+  const dono = carreira.getString('user_id')
+  const papel = String(auth.get('role') || '').toUpperCase()
+  if (dono !== auth.id && papel !== 'SUPERADMIN' && papel !== 'ADMIN') {
+    throw new ForbiddenError('Acesso não autorizado a esta carreira.')
+  }
+
+  const flagLigada = (nome) => {
+    let v = null
+    try {
+      const a = $os.getenv(nome)
+      if (a !== undefined && a !== null && String(a).trim() !== '') v = String(a)
+    } catch (_) {}
+    if (v === null) {
+      try {
+        const b = $secrets.get(nome)
+        if (b !== undefined && b !== null && String(b).trim() !== '') v = String(b)
+      } catch (_) {}
+    }
+    if (v === null) return false
+    const n = v.trim().toLowerCase()
+    return n === 'true' || n === '1'
+  }
 
   let fabrica = 0
   let estrutura = 0
@@ -465,9 +490,7 @@ routerAdd('GET', '/backend/v1/rd/v2/fabrication', (c) => {
       '-created',
       100,
       0,
-      {
-        c: careerId,
-      },
+      { c: careerId },
     )
     for (let i = 0; i < recs.length; i++) {
       const r = recs[i]
@@ -499,7 +522,7 @@ routerAdd('GET', '/backend/v1/rd/v2/fabrication', (c) => {
     aviso = 'Coleção industrial_orders indisponível: ' + String(err)
   }
 
-  const industrialLigado = rdv2uiFlagLigada('INDUSTRIAL_ORDERS_ENABLED')
+  const industrialLigado = flagLigada('INDUSTRIAL_ORDERS_ENABLED')
 
   return c.json(200, {
     success: true,
