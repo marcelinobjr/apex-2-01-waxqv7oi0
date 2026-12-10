@@ -419,9 +419,33 @@ routerAdd('POST', '/backend/v1/rd/v2/annual/process-gp', (c) => {
     }
 
     // relatório técnico determinístico pela seed
+    // ATENÇÃO: campos `json` voltam como ARRAY DE BYTES nesta instância
+    // (medido: [] chega como [91,93]). Push de objeto dentro dele produz
+    // "technical_reports: Must be a valid json value" e derruba o save.
+    // Por isso o valor é SEMPRE reconstruído como array de objetos limpo.
     let relatorios = []
     try {
-      relatorios = proj.get('technical_reports')
+      const bruto = proj.get('technical_reports')
+      let fonte = bruto
+      if (Array.isArray(bruto) && bruto.length > 0) {
+        let tb = ''
+        let ehBytes = true
+        for (let i = 0; i < bruto.length; i++) {
+          const n = Number(bruto[i])
+          if (!(n >= 0 && n <= 255)) {
+            ehBytes = false
+            break
+          }
+          tb += String.fromCharCode(n)
+        }
+        fonte = ehBytes ? JSON.parse(tb) : bruto
+      }
+      if (Array.isArray(fonte)) {
+        for (let i = 0; i < fonte.length; i++) {
+          const it = fonte[i]
+          if (it && typeof it === 'object' && typeof it.text === 'string') relatorios.push(it)
+        }
+      }
     } catch (_) {}
     if (!Array.isArray(relatorios)) relatorios = []
     const frases = [
