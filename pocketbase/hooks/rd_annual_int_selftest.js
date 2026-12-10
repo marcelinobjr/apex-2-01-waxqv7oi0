@@ -355,7 +355,32 @@ routerAdd('POST', '/backend/v1/qa/rd-annual-int', (c) => {
     // Depois de congelado NÃO existe programa "ativo": a rota devolve 400, que é
     // o comportamento correto. A prova de imutabilidade é que o conceito
     // persistido não muda depois disso.
-    const antes = JSON.stringify(conceito || {})
+    // normaliza: compara SEMPRE o conceito decodificado, porque uma leitura
+    // pode voltar objeto e outra byte-array (medido nesta instância).
+    function normalizarConceito(v) {
+      if (!v) return {}
+      if (Array.isArray(v) && v.length > 0) {
+        let tb = ''
+        let pb = true
+        for (let i = 0; i < v.length; i++) {
+          const n = Number(v[i])
+          if (!(n >= 0 && n <= 255)) {
+            pb = false
+            break
+          }
+          tb += String.fromCharCode(n)
+        }
+        if (pb) {
+          try {
+            return JSON.parse(tb)
+          } catch (_) {
+            return {}
+          }
+        }
+      }
+      return typeof v === 'object' ? v : {}
+    }
+    const antes = JSON.stringify(normalizarConceito(conceito))
     const rAgain = chamar('/backend/v1/rd/v2/annual/process-gp', {
       career_id: criados.career,
       event_id: criados.events[17],
@@ -365,7 +390,7 @@ routerAdd('POST', '/backend/v1/qa/rd-annual-int', (c) => {
       const pr2 = $app.findRecordsByFilter('rd_annual_projects', 'career_id = {:c}', '', 1, 0, {
         c: criados.career,
       })
-      depois = JSON.stringify(pr2[0].get('concept_result') || {})
+      depois = JSON.stringify(normalizarConceito(pr2[0].get('concept_result')))
     } catch (_) {}
     item(
       'INT-08',
