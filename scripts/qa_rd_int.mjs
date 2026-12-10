@@ -91,11 +91,13 @@ async function main() {
   //   ANNUAL-INT — programa anual (precisa do gate RD_V2_ANNUAL_ENABLED)
   //   SPORT-INT  — resolução tecnológica por cockpit (não precisa de gate
   //                de escrita; usa só fixtures e a rota de leitura)
+  //   LIFECYCLE-INT — liberar/arquivar e as proteções da especificação
+  //                (precisa de RD_V2_SPECIFICATIONS_REGISTER_ENABLED)
   const SUITES = [
     { id: 'ANNUAL-INT', rota: '/backend/v1/qa/rd-annual-int' },
     { id: 'SPORT-INT', rota: '/backend/v1/qa/rd-sport-int' },
+    { id: 'LIFECYCLE-INT', rota: '/backend/v1/qa/rd-lifecycle-int' },
   ]
-
   let tudoPassou = true
   const resumo = []
   for (const s of SUITES) {
