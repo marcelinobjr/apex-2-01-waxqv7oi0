@@ -102,12 +102,15 @@ routerAdd(
       }
       const ehFixture = regras.qa_dev_env === true
 
-      // Fora do modo QA, exige a flag de produção ligada.
-      if (!ativo) {
+      // Ativação: a flag OU o par (credencial de QA válida + carreira fixture).
+      // Sem um dos dois, a rota recusa e NADA é alterado.
+      if (!ativo && !(qaOk && ehFixture)) {
         return e.json(409, {
           success: false,
           error: 'RD_V2_GP_PROCESSING_DISABLED',
-          message: 'Processamento desligado.',
+          message:
+            'O processamento oficial de P&D V2 está desligado ' +
+            '(RD_V2_GP_PROCESSING_ENABLED=false). Nenhum projeto foi alterado.',
         })
       }
 

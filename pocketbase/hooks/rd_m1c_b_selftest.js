@@ -121,6 +121,8 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
       return rec
     }
     function mkState(career) {
+      // cada carreira precisa da SUA temporada (unique career_id+year)
+      if (!seasonsPorCarreira[career.id]) seasonsPorCarreira[career.id] = mkSeason(career, 2026)
       const col = $app.findCollectionByNameOrId('career_state')
       const rec = new Record(col)
       rec.set('career_id', career.id)
@@ -185,7 +187,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
       return rec
     }
 
-    let seasonDoTeste = null
+    const seasonsPorCarreira = {}
 
     // season_events: circuit_id, track_name, country_code e status são
     // obrigatórios; o índice único é (season_id, round). Não existe campo name
@@ -194,7 +196,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
       const col = $app.findCollectionByNameOrId('season_events')
       const rec = new Record(col)
       rec.set('career_id', career.id)
-      rec.set('season_id', seasonDoTeste.id)
+      rec.set('season_id', seasonsPorCarreira[career.id].id)
       rec.set('user_id', user.id)
       rec.set('round', roundEv || 1)
       rec.set('circuit_id', 'qa_circuit')
@@ -212,7 +214,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
       const rec = new Record(col)
       rec.set('career_id', career.id)
       rec.set('user_id', user.id)
-      rec.set('season_id', seasonDoTeste.id)
+      rec.set('season_id', seasonsPorCarreira[career.id].id)
       rec.set('event_id', eventId)
       rec.set('season_year', 2026)
       rec.set('round', round || 1)
@@ -228,7 +230,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
     // CENÁRIO BASE
     // ============================================================
     const mcAtual = mkCareer('QA_M1CB_A', 'team_m1cb')
-    seasonDoTeste = mkSeason(mcAtual, 2026)
+    seasonsPorCarreira[mcAtual.id] = mkSeason(mcAtual, 2026)
     mkState(mcAtual)
     const agora = new Date().toISOString()
     const gpOk = mkEvent(mcAtual, 'QA_M1CB_GP_01', agora, 'GP', 1)
