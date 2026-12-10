@@ -139,15 +139,12 @@ const SUITES = [
     rota: '/backend/v1/qa/rd-m6-bal',
     metodo: 'POST',
   },
-  {
-    id: 'ANNUAL-INT',
-    nome: 'Integração do programa anual (motor real)',
-    tipo: 'server',
-    rota: '/backend/v1/qa/rd-annual-int',
-    metodo: 'POST',
-    // exige RD_V2_ANNUAL_ENABLED ligado durante a suíte (o comando liga e desliga)
-    precisaGateAnual: true,
-  },
+  // ANNUAL-INT NÃO entra na execução padrão: ela exercita as rotas REAIS de
+  // escrita e por isso precisa de RD_V2_ANNUAL_ENABLED ligado. Ligar um gate
+  // operacional no meio de um comando de regressão é exatamente o tipo de
+  // risco que já causou esquecimento antes. Ela é executada à parte, com
+  // `npm run qa:rd:int` (que liga, roda e desliga), e o resultado dela consta
+  // no relatório separado do QA estrutural.
 ]
 
 function cor(s, c) {
