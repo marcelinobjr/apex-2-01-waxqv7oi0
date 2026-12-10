@@ -154,6 +154,10 @@ routerAdd('POST', '/backend/v1/qa/rd-session', (c) => {
       season.set('year', 2026)
       season.set('name', 'QA 2026')
       season.set('status', 'ACTIVE')
+      // campos obrigatórios de seasons (descobertos na validação real)
+      season.set('user_id', user.id)
+      season.set('current_round', 12)
+      season.set('total_rounds', 24)
       $app.save(season)
     }
 
