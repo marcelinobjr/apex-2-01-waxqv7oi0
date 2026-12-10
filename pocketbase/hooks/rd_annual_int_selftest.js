@@ -289,9 +289,12 @@ routerAdd('POST', '/backend/v1/qa/rd-annual-int', (c) => {
     )
 
     // ---------------- 7. conceito persistido usa o motor v2 ----------------
+    // O registro é lido AGORA (antes do finally apagar a fixture).
+    // O campo `json` pode voltar como objeto já decodificado.
     let conceito = null
     try {
-      conceito = projFinal.get('concept_result')
+      const cr = projFinal.get('concept_result')
+      if (cr && typeof cr === 'object') conceito = cr
     } catch (_) {}
     const ATRIB8 = [
       'aeroDownforce',
