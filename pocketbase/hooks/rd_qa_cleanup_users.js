@@ -46,6 +46,9 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
   const apagados = []
   const falhas = []
 
+  // diagnóstico: quais coleções ainda referenciam estes usuários
+  const refs = []
+
   // 1. usuários de fixture
   let usuarios = []
   try {
@@ -135,5 +138,64 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
     }
   }
 
-  return c.json(200, { ok: true, apagados: apagados.length, falhas: falhas, emails: apagados })
+  // DETALHE DO BLOQUEIO: antes de tentar apagar, listar quais coleções ainda
+  // referenciam o usuário. Sem isso o erro só diz "required reference" e não
+  // diz DE ONDE. Esta varredura é a que revela a coleção exata.
+  const pendentes = []
+  if (usuarios.length > 0) {
+    const colecoesComUser = [
+      'careers',
+      'career_state',
+      'seasons',
+      'season_events',
+      'rd_projects',
+      'car_components',
+      'facility_projects',
+      'team_technical_state',
+      'driver_contracts',
+      'driver_negotiations',
+      'driver_career_records',
+      'academy_contracts',
+      'rd_annual_projects',
+      'component_specifications',
+      'industrial_orders',
+      'user_play_sessions',
+      'official_calendars',
+      'access_log',
+      'admin_audit_logs',
+      'grant_audit_logs',
+      'administrative_grants',
+      'user_entitlements',
+      'rd_gp_processing_marks',
+      'rd_regulation_applications',
+      'rd_specification_compliance',
+      'rd_annual_gp_marks',
+      'industrial_cycle_receipts',
+      'industrial_activation_marks',
+      'industrial_cycle_capacity_logs',
+      'industrial_event_close_evidence',
+      'industrial_recovery_attempts',
+      'career_receipts',
+    ]
+    for (const u2 of usuarios) {
+      for (const nomeCol of colecoesComUser) {
+        try {
+          const achados = $app.findRecordsByFilter(nomeCol, 'user_id = {:u}', '', 3, 0, {
+            u: u2.id,
+          })
+          if (achados.length > 0) {
+            pendentes.push(nomeCol + ':' + achados.length + ' (' + u2.getString('email') + ')')
+          }
+        } catch (_) {}
+      }
+    }
+  }
+
+  return c.json(200, {
+    ok: true,
+    apagados: apagados.length,
+    falhas: falhas,
+    emails: apagados,
+    pendentes: pendentes,
+  })
 })
