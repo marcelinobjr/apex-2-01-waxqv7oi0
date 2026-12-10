@@ -2,9 +2,11 @@
 // APEX 2.01 — RD-V2-M1B: INTEGRIDADE FINANCEIRA DO P&D V2 — selftest server-side.
 //
 // Endpoint: GET|POST /backend/v1/qa/rd-m1b
-//   Exige credencial de QA: header x-apex-qa-token, query ?token= ou body._qa_token,
-//   comparada com $os.getenv("QA_SELFTEST_TOKEN"). Sem credencial válida → 403.
-//   A resposta não contém segredos.
+//   Exige credencial de QA: preferência pelo header x-apex-qa-token; query ?token= e
+//   body._qa_token apenas como fallback legado. Credencial canônica:
+//   $os.getenv("QA_BOOTSTRAP_TOKEN"), com $os.getenv("QA_SELFTEST_TOKEN") como
+//   override opcional (precede quando definido). Sem credencial válida → 403.
+//   O segredo jamais é logado/retornado; prefixo QA_ não autoriza sozinho.
 //
 // Prova REAL e isolada, dentro do runtime PocketBase (padrão qa_commissioner_swap_selftest):
 //   - Fixtures efêmeros (prefixo QA_M1B_): usuário, 3 carreiras isoladas (CA/CB/CC),
@@ -19,18 +21,17 @@
 // lida com c.request.url.query().get('name') (API v0.23+; .queryParam() é obsoleta).
 
 routerAdd('GET', '/backend/v1/qa/rd-m1b', (c) => {
-  const qaEsperado = String($os.getenv('QA_SELFTEST_TOKEN') || '').trim()
+  // Gate canônico RD-V2-M1B-R3: QA_BOOTSTRAP_TOKEN com override QA_SELFTEST_TOKEN.
+  const qaEsperado = String(
+    $os.getenv('QA_SELFTEST_TOKEN') || $os.getenv('QA_BOOTSTRAP_TOKEN') || '',
+  ).trim()
   const qaRecebido =
     String(c.request.header.get('x-apex-qa-token') || '').trim() ||
     String(c.request.url.query().get('token') || '').trim() ||
     String((c.requestInfo().body || {})._qa_token || '').trim()
   if (!qaEsperado || !qaRecebido || qaEsperado !== qaRecebido) {
-    // Diagnóstico temporário (sem vazamento): presença/comprimento do segredo no runtime.
-    return c.json(403, {
-      error: 'forbidden',
-      envPresent: qaEsperado.length > 0,
-      envLen: qaEsperado.length,
-    })
+    // Sem vazamento: apenas se o segredo está presente no runtime (booleano).
+    return c.json(403, { error: 'forbidden', envPresent: qaEsperado.length > 0 })
   }
   const baseUrl = String($os.getenv('PB_INSTANCE_URL') || '').replace(/\/+$/, '')
   const selfRes = $http.send({
@@ -57,8 +58,14 @@ routerAdd('GET', '/backend/v1/qa/rd-m1b', (c) => {
 })
 
 routerAdd('POST', '/backend/v1/qa/rd-m1b', (c) => {
-  // ----------------- gate de QA (fail-closed) -----------------
-  const qaEsperado = String($os.getenv('QA_SELFTEST_TOKEN') || '').trim()
+  // ----------------- gate de QA (fail-closed, padrão RD-V2-M1B-R3) -----------------
+  // Credencial canônica: $os.getenv("QA_BOOTSTRAP_TOKEN"); override opcional
+  // QA_SELFTEST_TOKEN (precede quando definido). Preferência pelo header
+  // x-apex-qa-token; query/body apenas fallback. Segredo jamais logado/retornado;
+  // prefixo QA_ não autoriza sozinho; sem segredo no runtime = acesso NEGADO.
+  const qaEsperado = String(
+    $os.getenv('QA_SELFTEST_TOKEN') || $os.getenv('QA_BOOTSTRAP_TOKEN') || '',
+  ).trim()
   const qaRecebido =
     String(c.request.header.get('x-apex-qa-token') || '').trim() ||
     String(c.request.url.query().get('token') || '').trim() ||

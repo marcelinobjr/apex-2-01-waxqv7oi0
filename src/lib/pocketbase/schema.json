@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-10T05:12:35.054Z",
+  "generatedAt": "2026-12-10T05:57:47.862Z",
   "collections": [
     {
       "name": "users",
@@ -5248,6 +5248,82 @@
       "indexes": [
         "CREATE UNIQUE INDEX idx_ind_recovery_attempts_scope ON industrial_recovery_attempts (career_id, team_id, season_year, gp_id)"
       ]
+    },
+    {
+      "name": "qa_selftest_runs",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "suite",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "passed_count",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "executed_count",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "detail",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "auth_a_no_token",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "auth_b_bad_token",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "auth_c_valid_token",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
     }
   ]
 }

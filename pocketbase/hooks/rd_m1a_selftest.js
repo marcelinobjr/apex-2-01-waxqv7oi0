@@ -11,12 +11,16 @@
 // helpers ficam DENTRO do callback (declarações top-level não são visíveis neles).
 
 routerAdd('GET', '/backend/v1/qa/rd-m1a', (c) => {
-  // ----------------- gate de QA (fail-closed, padrão RD-V2-M1B-R2) -----------------
+  // ----------------- gate de QA (fail-closed, padrão RD-V2-M1B-R3) -----------------
   // A suíte dispara operações financeiras reais (reservas): sem credencial de QA
-  // válida (header x-apex-qa-token, query ?token= ou body._qa_token, comparada com
-  // $os.getenv("QA_SELFTEST_TOKEN")) a rota responde 403. Se o segredo não estiver
-  // configurado, o acesso é NEGADO.
-  const qaEsperado = String($os.getenv('QA_SELFTEST_TOKEN') || '').trim()
+  // válida (preferência pelo header x-apex-qa-token; query ?token= e body._qa_token
+  // apenas como fallback legado) a rota responde 403. Credencial canônica:
+  // $os.getenv("QA_BOOTSTRAP_TOKEN"); override opcional QA_SELFTEST_TOKEN (precede
+  // quando definido). Segredo jamais logado/retornado; prefixo QA_ não autoriza;
+  // se nenhum segredo existir no runtime, o acesso é NEGADO.
+  const qaEsperado = String(
+    $os.getenv('QA_SELFTEST_TOKEN') || $os.getenv('QA_BOOTSTRAP_TOKEN') || '',
+  ).trim()
   const qaRecebido =
     String(c.request.header.get('x-apex-qa-token') || '').trim() ||
     String(c.request.url.query().get('token') || '').trim() ||

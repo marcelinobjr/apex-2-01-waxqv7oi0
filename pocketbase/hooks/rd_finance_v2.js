@@ -208,9 +208,12 @@ routerAdd('POST', '/backend/v1/rd/finance/consume', (c) => {
   // após as gravações de estado — prova o rollback integral. Sem efeito permanente.
   // Segurança (RD-V2-M1B-R2): o prefixo QA_ no nome do projeto SOZINHO não autoriza
   // — a bandeira exige CREDENCIAL de QA válida:
-  //   body._qa_token === $os.getenv("QA_SELFTEST_TOKEN")
+  //   body._qa_token === credencial de QA do runtime (padrão RD-V2-M1B-R3:
+  //   $os.getenv("QA_BOOTSTRAP_TOKEN"), com override opcional QA_SELFTEST_TOKEN).
   // Requisições sem credencial válida recebem 403 e nenhum estado é alterado.
-  const qaSecret = String($os.getenv('QA_SELFTEST_TOKEN') || '').trim()
+  const qaSecret = String(
+    $os.getenv('QA_SELFTEST_TOKEN') || $os.getenv('QA_BOOTSTRAP_TOKEN') || '',
+  ).trim()
   let qaForceRollback = false
   if (body._qa_force_rollback === true) {
     const qaProvided = String(body._qa_token || '').trim()
