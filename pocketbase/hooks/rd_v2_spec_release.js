@@ -187,7 +187,27 @@ routerAdd('POST', '/backend/v1/rd/v2/spec-release', (c) => {
       'Falha ao registrar a autorização de ciclo de vida: ' + String(errAuth),
     )
   }
-
+  // Confirma que a autorização realmente ficou gravada e LEGÍVEL pelo filtro
+  // que a guarda usa. Se não ficou, falha agora — em vez de gravar a
+  // especificação e descobrir depois que a guarda recusou.
+  let confirma = []
+  try {
+    confirma = $app.findRecordsByFilter(
+      'rd_spec_lifecycle_auth',
+      'spec_record_id = {:r}',
+      '',
+      5,
+      0,
+      { r: spec.id },
+    )
+  } catch (errConf) {
+    throw new BadRequestError('Autorização gravada mas ilegível: ' + String(errConf))
+  }
+  if (confirma.length === 0) {
+    throw new BadRequestError(
+      'Autorização não persistiu (0 registros legíveis após o save). Nada foi gravado na especificação.',
+    )
+  }
   // ÚNICO campo reescrito é release_state. technical_result, version_number,
   // deltas e predecessor continuam IMUTÁVEIS (append-only).
   spec.set('release_state', alvo)
