@@ -17,8 +17,13 @@
  *   9. conclusão financeira exata
  *  10. recuperação após interrupção
  *
+ * ORDEM TEMPORAL: todo projeto é criado ANTES do encerramento do GP que vai
+ * consumi-lo, e o encerramento é datado 5s no futuro para que a comparação
+ * (created <= official_closed_at) seja inequívoca. Isso NÃO enfraquece a
+ * proteção contra progresso retroativo — o cenário 6 a prova com data de
+ * 2026-01-01 e o projeto nascendo depois.
+ *
  * Toda a lógica inline (JSVM executa cada callback em pool separado).
- * Gate fail-closed, o mesmo das demais rotas de QA.
  */
 
 routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
@@ -50,6 +55,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
   }
 
   let authToken = ''
+
   function chamarProcessador(careerId, eventId) {
     let res = null
     try {
@@ -63,6 +69,29 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
           'x-apex-qa-token': qaEsperado,
         },
         body: JSON.stringify({ career_id: careerId, event_id: eventId, _qa_token: qaEsperado }),
+      })
+    } catch (e) {
+      return { status: 0, json: null, erro: String(e) }
+    }
+    let json = null
+    try {
+      json = JSON.parse(res.raw ? res.raw.toString() : String(res.body))
+    } catch (_) {
+      json = null
+    }
+    return { status: res.statusCode, json: json }
+  }
+
+  // Chama as rotas financeiras REAIS de rd_finance_v2 (reserva e consumo).
+  function chamarFinanceiro(path, corpo) {
+    let res = null
+    try {
+      res = $http.send({
+        url: baseUrl + path,
+        method: 'POST',
+        timeout: 60,
+        headers: { 'Content-Type': 'application/json', Authorization: authToken },
+        body: JSON.stringify(corpo),
       })
     } catch (e) {
       return { status: 0, json: null, erro: String(e) }
@@ -90,6 +119,10 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
     return Number($app.findRecordById('rd_projects', projId).get('rounds_remaining') || 0)
   }
 
+  // temporada por carreira (unique: career_id + year). Declarada antes dos
+  // helpers: mkState e mkEvent dependem dela.
+  const seasonsPorCarreira = {}
+
   try {
     const sufixo = Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
     const usersCol = $app.findCollectionByNameOrId('users')
@@ -103,6 +136,20 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
     criados.users.push(user.id)
     authToken = user.newAuthToken()
 
+    function mkSeason(career, year) {
+      const col = $app.findCollectionByNameOrId('seasons')
+      const rec = new Record(col)
+      rec.set('career_id', career.id)
+      rec.set('user_id', user.id)
+      rec.set('year', year)
+      rec.set('status', 'ACTIVE')
+      rec.set('current_round', 1)
+      rec.set('total_rounds', 24)
+      $app.save(rec)
+      criados.seasons.push(rec.id)
+      seasonsPorCarreira[career.id] = rec
+      return rec
+    }
     function mkCareer(nome, team) {
       const col = $app.findCollectionByNameOrId('careers')
       const rec = new Record(col)
@@ -118,11 +165,10 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
       rec.set('rules_frozen', { financialCapAmount: 135000000, qa_dev_env: true })
       $app.save(rec)
       criados.careers.push(rec.id)
+      mkSeason(rec, 2026)
       return rec
     }
     function mkState(career) {
-      // cada carreira precisa da SUA temporada (unique career_id+year)
-      if (!seasonsPorCarreira[career.id]) seasonsPorCarreira[career.id] = mkSeason(career, 2026)
       const col = $app.findCollectionByNameOrId('career_state')
       const rec = new Record(col)
       rec.set('career_id', career.id)
@@ -172,26 +218,9 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
       criados.projects.push(rec.id)
       return rec
     }
-    // seasons: relação obrigatória de season_events, unique (career_id, year)
-    function mkSeason(career, year) {
-      const col = $app.findCollectionByNameOrId('seasons')
-      const rec = new Record(col)
-      rec.set('career_id', career.id)
-      rec.set('user_id', user.id)
-      rec.set('year', year)
-      rec.set('status', 'ACTIVE')
-      rec.set('current_round', 1)
-      rec.set('total_rounds', 24)
-      $app.save(rec)
-      criados.seasons.push(rec.id)
-      return rec
-    }
-
-    const seasonsPorCarreira = {}
-
     // season_events: circuit_id, track_name, country_code e status são
-    // obrigatórios; o índice único é (season_id, round). Não existe campo name
-    // nem event_type — o rótulo vai em track_name e o formato em weekend_format.
+    // obrigatórios; o índice único é (season_id, round). Não existe `name` nem
+    // `event_type` — o rótulo vai em track_name e o formato em weekend_format.
     function mkEvent(career, nome, oficial, tipo, roundEv) {
       const col = $app.findCollectionByNameOrId('season_events')
       const rec = new Record(col)
@@ -230,11 +259,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
     // CENÁRIO BASE
     // ============================================================
     const mcAtual = mkCareer('QA_M1CB_A', 'team_m1cb')
-    seasonsPorCarreira[mcAtual.id] = mkSeason(mcAtual, 2026)
     mkState(mcAtual)
-    // O encerramento do GP é 5s À FRENTE do instante de criação dos projetos.
-    // Sem isso, projeto criado no mesmo milissegundo do encerramento cai na
-    // regra (correta) de "sem progresso retroativo" e o teste oscila.
     const agora = new Date(Date.now() + 5000).toISOString()
     const projBase = mkProject(mcAtual, 'QA_M1CB_ProjBase', 8000000, 4, 'v2')
     const gpOk = mkEvent(mcAtual, 'QA_M1CB_GP_01', agora, 'GP', 1)
@@ -313,7 +338,6 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
         'HTTP ' + r.status + ' (' + (r.json && r.json.error) + ')',
       )
 
-      // instante presente mas SEM prova real (caso de backfill) — inelegível
       const backfill = mkEvent(mcAtual, 'QA_M1CB_GP_BACKFILL', agora, 'GP', 4)
       const antes2 = rodadas(projBase.id)
       const r2 = chamarProcessador(mcAtual.id, backfill.id)
@@ -393,9 +417,16 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
       const stC = mkState(mcC)
       stC.set('cash_balance', 1000) // insuficiente para a parcela de 2M
       $app.save(stC)
+      const projC = mkProject(mcC, 'QA_M1CB_ProjC', 8000000, 4, 'v2')
+      // A reserva é do PROJETO; sem ela o consumo falharia por outro motivo e o
+      // teste não provaria o rollback que se quer provar (caixa insuficiente).
+      chamarFinanceiro('/backend/v1/rd/finance/reserve', {
+        career_id: mcC.id,
+        project_id: projC.id,
+        amount: 8000000,
+      })
       const gpC = mkEvent(mcC, 'QA_M1CB_GP_C', agora, 'GP', 1)
       mkEvidencia(mcC, gpC.id, agora, 1)
-      const projC = mkProject(mcC, 'QA_M1CB_ProjC', 8000000, 4, 'v2')
       const r = chamarProcessador(mcC.id, gpC.id)
       const pc = $app.findRecordById('rd_projects', projC.id)
       const marcas = $app.findRecordsByFilter(
@@ -404,9 +435,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
         '',
         5,
         0,
-        {
-          p: projC.id,
-        },
+        { p: projC.id },
       )
       const recibos = $app.findRecordsByFilter('career_receipts', 'career_id = {:c}', '', 5, 0, {
         c: mcC.id,
@@ -435,50 +464,91 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
     }
 
     // ---------------- 9. CONCLUSÃO FINANCEIRA EXATA ----------------
+    // Cenário canônico: 8M em 4 GPs = 4 parcelas de 2M; teto consumido 8M;
+    // reserva final zero; projeto COMPLETED; reprocessar não move nada.
     {
       const mcD = mkCareer('QA_M1CB_D', 'team_m1cb_d')
       mkState(mcD)
       const projD = mkProject(mcD, 'QA_M1CB_ProjD', 8000000, 4, 'v2')
+
+      // reserva os 8M ANTES: é ela que o processador consome parcela a parcela
+      chamarFinanceiro('/backend/v1/rd/finance/reserve', {
+        career_id: mcD.id,
+        project_id: projD.id,
+        amount: 8000000,
+      })
+
       const caixaInicial = num(mcD.id, 'cash_balance')
+      const tetoInicial = num(mcD.id, 'cost_cap_spent')
       const diagGp = []
+      let ultimoId = ''
       for (let g = 1; g <= 4; g++) {
         const quando = new Date(Date.now() + 5000).toISOString()
         const evGp = mkEvent(mcD, 'QA_M1CB_GP_D' + g, quando, 'GP', g)
         mkEvidencia(mcD, evGp.id, quando, g)
         const rG = chamarProcessador(mcD.id, evGp.id)
+        ultimoId = evGp.id
         diagGp.push({
           g: g,
           status: rG.status,
           proc: rG.json && rG.json.processados,
-          recusados: rG.json && rG.json.detalhe_recusados ? rG.json.detalhe_recusados.length : -1,
-          erro: rG.json && rG.json.error,
+          recusados: rG.json && rG.json.detalhe_recusados ? rG.json.detalhe_recusados : [],
         })
       }
+      // reprocessa o último GP: não pode avançar nem debitar
+      const caixaAntesReplay = num(mcD.id, 'cash_balance')
+      chamarProcessador(mcD.id, ultimoId)
+      const caixaDepoisReplay = num(mcD.id, 'cash_balance')
+
       const pd = $app.findRecordById('rd_projects', projD.id)
       const spentD = Math.floor(Number(pd.get('spent_cash') || 0))
       const restD = rodadas(projD.id)
       const caixaFinal = num(mcD.id, 'cash_balance')
+      const tetoFinal = num(mcD.id, 'cost_cap_spent')
+      const resCashFinal = num(mcD.id, 'reserved_cash')
+      const resCapFinal = num(mcD.id, 'reserved_cost_cap')
+      const marcas = $app.findRecordsByFilter(
+        'rd_gp_processing_marks',
+        'project_id = {:p}',
+        '',
+        10,
+        0,
+        { p: projD.id },
+      )
+
       const ok =
         spentD === 8000000 &&
         restD === 0 &&
         caixaInicial - caixaFinal === 8000000 &&
-        String(pd.get('status_canonical')) === 'COMPLETED'
+        tetoFinal - tetoInicial === 8000000 &&
+        resCashFinal === 0 &&
+        resCapFinal === 0 &&
+        String(pd.get('status_canonical')) === 'COMPLETED' &&
+        marcas.length === 4 &&
+        caixaDepoisReplay === caixaAntesReplay
+
       item(
         'M1C-B-09',
-        'Conclusão financeira exata: 4 GPs = 8M e projeto concluído',
+        'Conclusão financeira exata: 4 GPs de 2M = 8M, teto 8M, reserva zero, COMPLETED',
         ok,
         'spent=' +
           spentD +
-          ' (esperado 8000000); rodadas=' +
+          '/8000000; rodadas=' +
           restD +
-          '; caixa ' +
-          caixaInicial +
-          ' -> ' +
-          caixaFinal +
-          ' (delta ' +
+          '; caixa delta=' +
           (caixaInicial - caixaFinal) +
-          '); status=' +
+          '/8000000; teto delta=' +
+          (tetoFinal - tetoInicial) +
+          '/8000000; reserva caixa=' +
+          resCashFinal +
+          ' teto=' +
+          resCapFinal +
+          '; status=' +
           pd.get('status_canonical') +
+          '; marcas=' +
+          marcas.length +
+          '/4; replay estavel=' +
+          (caixaDepoisReplay === caixaAntesReplay) +
           '; diag=' +
           JSON.stringify(diagGp),
       )
@@ -489,12 +559,16 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
       const mcE = mkCareer('QA_M1CB_E', 'team_m1cb_e')
       mkState(mcE)
       const projE = mkProject(mcE, 'QA_M1CB_ProjE', 4000000, 2, 'v2')
-      const quando = new Date().toISOString()
+      chamarFinanceiro('/backend/v1/rd/finance/reserve', {
+        career_id: mcE.id,
+        project_id: projE.id,
+        amount: 4000000,
+      })
+      const quando = new Date(Date.now() + 5000).toISOString()
       const gpE = mkEvent(mcE, 'QA_M1CB_GP_E', quando, 'GP', 1)
       mkEvidencia(mcE, gpE.id, quando, 1)
       const r1 = chamarProcessador(mcE.id, gpE.id)
       const caixa1 = num(mcE.id, 'cash_balance')
-      // reprocessa duas vezes depois da primeira: nenhuma pode debitar de novo
       const r2 = chamarProcessador(mcE.id, gpE.id)
       const r3 = chamarProcessador(mcE.id, gpE.id)
       const caixa2 = num(mcE.id, 'cash_balance')
@@ -504,9 +578,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
         '',
         5,
         0,
-        {
-          p: projE.id,
-        },
+        { p: projE.id },
       )
       const ok =
         r1.status === 200 &&
@@ -519,7 +591,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
         'M1C-B-10',
         'Recuperação segura: reprocessar não duplica marca nem débito',
         ok,
-        'caixa estável=' +
+        'caixa estavel=' +
           (caixa1 === caixa2) +
           '; marcas=' +
           marcas.length +
