@@ -70,13 +70,24 @@ routerAdd('POST', '/backend/v1/rd/v2/spec-release', (c) => {
     throw new ForbiddenError('Acesso não autorizado a esta carreira.')
   }
 
+  // O specification_id NÃO é único globalmente (pode repetir entre carreiras),
+  // então a busca TEM de ser no escopo da carreira. Buscar só pelo id pegava a
+  // especificação de OUTRA carreira e devolvia 404 indevido.
   let spec = null
   try {
-    spec = $app.findFirstRecordByData('component_specifications', 'specification_id', specKey)
+    const achados = $app.findRecordsByFilter(
+      'component_specifications',
+      'career_id = {:c} && specification_id = {:s}',
+      '',
+      1,
+      0,
+      { c: careerId, s: specKey },
+    )
+    spec = achados.length > 0 ? achados[0] : null
   } catch (_) {
     spec = null
   }
-  if (!spec || spec.getString('career_id') !== careerId) {
+  if (!spec) {
     throw new NotFoundError('Especificação não encontrada nesta carreira.')
   }
 
