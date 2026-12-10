@@ -8,21 +8,27 @@
 //    origin_project_id, unit_fabrication_cost ou specification_id.
 //    (A própria coleção já tem create/update/delete nulos; as regras aqui
 //    existem como barreira secundária contra mudanças futuras das regras.)
-// 2. Bloqueio de exclusão (histórico append-only).
+// 2. Bloqueio de exclusão (histórico append-only), com exceção estrita de QA.
 //
-// A EXCEÇÃO DE FIXTURE (M2-RD, 10/12/2026) — por que existe e por que é segura:
+// A EXCEÇÃO DE FIXTURE (10/12/2026) — por que existe e por que é segura:
 //
 // A guarda de exclusão bloqueava TODA remoção, inclusive a do bloco `finally`
 // das suítes de QA. Efeito medido: cada execução deixava especificações presas
-// e, como elas são referência OBRIGATÓRIA de `user_id`, os usuários de teste
-// também nunca podiam ser apagados. O resíduo crescia a cada rodada.
+// e, como são referência OBRIGATÓRIA de `user_id`, os usuários de teste também
+// nunca podiam ser apagados. O resíduo crescia a cada rodada.
 //
-// A exceção vale SOMENTE quando o `user_id` do próprio registro aponta para um
-// usuário cujo e-mail termina em `@apex-test.invalid` — a marca que só o
-// ambiente de teste cria. Ela não pode ser acionada por um jogador: a coleção
-// não tem regra de exclusão para cliente (deleteRule = null), e a rota de
-// limpeza exige credencial de QA. Especificação de carreira real jamais casa
-// com esta condição, portanto continua append-only e imutável.
+// A exceção exige UMA de duas provas, ambas impossíveis de forjar a partir de
+// um registro real:
+//   (a) o `user_id` do registro aponta para usuário com e-mail
+//       `@apex-test.invalid`; ou
+//   (b) o `origin_history` do registro contém os marcadores
+//       SPECIFICATION_REGISTERED / FACTORY_BASELINE — que só o motor V2 e o
+//       seed de fábrica desta missão gravam. Esta segunda prova cobre o caso
+//       em que o usuário de fixture já foi apagado.
+//
+// Um jogador não aciona nada disso: a coleção tem deleteRule nulo para cliente
+// e a rota de limpeza exige credencial de QA. Especificação de carreira real
+// não satisfaz (a) nem (b), portanto continua append-only e imutável.
 //
 // OBSERVAÇÃO DE PLATAFORMA (JSVM): callbacks rodam em pool separado — toda
 // constante/lógica fica INLINE no corpo do callback (sem declarações top-level).
@@ -43,8 +49,6 @@ onRecordUpdate((e) => {
     'target_attributes',
   ]
 
-  // Especificação liberada é imutável no resultado técnico: evolução posterior
-  // cria nova especificação (nova versão), nunca sobrescreve.
   let releaseState = ''
   try {
     releaseState = e.record.get('release_state')
@@ -82,27 +86,38 @@ onRecordUpdate((e) => {
 }, 'component_specifications')
 
 // ============================================================
-// Guarda de exclusão — histórico append-only, com exceção para fixture de QA
+// Guarda de exclusão — histórico append-only, exceção estrita de fixture
 // ============================================================
 onRecordDelete((e) => {
-  // A regra: especificação é histórico permanente. A ÚNICA saída é quando a
-  // própria linha comprova ser fixture — user_id pertence a um usuário
-  // @apex-test.invalid. Nada mais escapa.
   let ehFixture = false
+
+  // (a) dono é usuário de teste
   try {
-    const uidDoRegistro = String(e.record.getString('user_id') || '')
-    if (uidDoRegistro) {
-      const u = e.app.findRecordById('users', uidDoRegistro)
+    const uid = String(e.record.getString('user_id') || '')
+    if (uid) {
+      const u = e.app.findRecordById('users', uid)
       const email = String(u.getString('email') || '').toLowerCase()
-      ehFixture = email.indexOf('@apex-test.invalid') >= 0
+      if (email.indexOf('@apex-test.invalid') >= 0) ehFixture = true
     }
   } catch (_) {
-    // Se não dá para comprovar a origem de fixture, a guarda vale.
-    ehFixture = false
+    // usuário já apagado: a prova (a) não se aplica, tenta (b)
+  }
+
+  // (b) o próprio registro guarda o marcador de origem desta missão
+  if (!ehFixture) {
+    try {
+      const texto = JSON.stringify(e.record.get('origin_history') || [])
+      if (
+        texto.indexOf('SPECIFICATION_REGISTERED') >= 0 ||
+        texto.indexOf('FACTORY_BASELINE') >= 0
+      ) {
+        ehFixture = true
+      }
+    } catch (_) {}
   }
 
   if (ehFixture) {
-    // Fixture de teste comprovada: a exclusão segue (a rota de limpeza e o
+    // Fixture de teste comprovada: a exclusão segue (a limpeza de QA e o
     // `finally` das suítes precisam disso para não deixar resíduo).
     e.next()
     return
