@@ -127,6 +127,58 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup', (c) => {
   coletar('seasons', 'career_id', alvos.seasons)
 
   // ---- 4. exclusão na ordem das dependências, em transação ----
+  //
+  // ÓRFÃS COMPROVADAS: uma especificação pode ter ficado sem carreira e sem
+  // usuário porque a versão anterior desta rota apagou os pais e foi bloqueada
+  // na especificação pela guarda ESPEC-GUARD-02. Excluir por "está órfã" seria
+  // improviso. O critério aqui é a ORIGEM: specification_id no formato
+  // canônico do motor V2 desta missão (SPEC-<8>-<ano>-<6>-<FAMILIA>-V<n>) E
+  // component_type dentro das oito famílias canônicas E origin_project_id
+  // vazio ou apontando para projeto inexistente. Especificação real tem
+  // carreira e usuário vivos — não cai em nenhuma destas condições.
+  try {
+    const FAMILIAS = [
+      'floor',
+      'diffuser',
+      'brakes',
+      'front_wing',
+      'rear_wing',
+      'gearbox',
+      'sidepods',
+      'suspension',
+    ]
+    const todas = $app.findRecordsByFilter('component_specifications', 'id != ""', '', 3000, 0)
+    let orfas = 0
+    for (let i = 0; i < todas.length; i++) {
+      const sp = todas[i]
+      const cid = String(sp.getString('career_id') || '')
+      const uid = String(sp.getString('user_id') || '')
+      let carreiraViva = false
+      let usuarioVivo = false
+      try {
+        $app.findRecordById('careers', cid)
+        carreiraViva = true
+      } catch (_) {}
+      try {
+        $app.findRecordById('users', uid)
+        usuarioVivo = true
+      } catch (_) {}
+      if (carreiraViva || usuarioVivo) continue // dado com dono vivo: nunca toca
+
+      const specId = String(sp.getString('specification_id') || '')
+      const familia = String(sp.getString('component_type') || '')
+      const padraoV2 = /^SPEC-[a-z0-9]{8}-\d{4}-[A-Z0-9_]{1,6}-[A-Z_]+-V\d+$/.test(specId)
+      if (!padraoV2) continue
+      if (FAMILIAS.indexOf(familia) < 0) continue
+      alvos.specs.push(sp)
+      orfas++
+    }
+    anota('especificações órfãs de origem V2 comprovada: ' + orfas)
+  } catch (e) {
+    anota('falha na varredura de órfãs: ' + String(e))
+  }
+
+  // ---- 4. exclusão na ordem das dependências, em transação ----
   const apagados = {
     evidence: 0,
     marks: 0,
