@@ -135,16 +135,22 @@ onRecordUpdate((e) => {
   let consumer = ''
   try {
     const agora = new Date().toISOString()
+    // Filtra SÓ por registro e campo. A data vazia NÃO é comparável por filtro
+    // (medido: `consumed_at = ''` não casa com DateField vazio), então a
+    // condição de "ainda não consumida" é conferida em JS abaixo.
     const abertas = $app.findRecordsByFilter(
       'rd_spec_lifecycle_auth',
-      'spec_record_id = {:r} && field = {:f} && consumed_at = {:v}',
+      'spec_record_id = {:r} && field = {:f}',
       '-created',
       20,
       0,
-      { r: e.record.id, f: 'release_state', v: '' },
+      { r: e.record.id, f: 'release_state' },
     )
     for (let i = 0; i < abertas.length; i++) {
       const a = abertas[i]
+      // já consumida? (uso único)
+      const consumida = String(a.getString('consumed_at') || '')
+      if (consumida !== '') continue
       const exp = String(a.getString('expires_at') || '')
       if (!exp || exp < agora) continue
       const fromA = String(a.getString('from_value') || '')
