@@ -18,7 +18,7 @@
 // GET /backend/v1/rd/v2/annual/status
 // ============================================================================
 routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
-  const careerId = String(c.queryParam('career_id') || '')
+  const careerId = String(c.request.url.query().get('career_id') || '')
   if (!careerId) throw new BadRequestError('career_id é obrigatório.')
 
   const auth = c.auth
@@ -368,7 +368,7 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
 // GET /backend/v1/rd/v2/facilities
 // ============================================================================
 routerAdd('GET', '/backend/v1/rd/v2/facilities', (c) => {
-  const careerId = String(c.queryParam('career_id') || '')
+  const careerId = String(c.request.url.query().get('career_id') || '')
   if (!careerId) throw new BadRequestError('career_id é obrigatório.')
 
   const auth = c.auth
@@ -430,7 +430,7 @@ routerAdd('GET', '/backend/v1/rd/v2/facilities', (c) => {
 // GET /backend/v1/rd/v2/fabrication
 // ============================================================================
 routerAdd('GET', '/backend/v1/rd/v2/fabrication', (c) => {
-  const careerId = String(c.queryParam('career_id') || '')
+  const careerId = String(c.request.url.query().get('career_id') || '')
   if (!careerId) throw new BadRequestError('career_id é obrigatório.')
 
   const auth = c.auth
