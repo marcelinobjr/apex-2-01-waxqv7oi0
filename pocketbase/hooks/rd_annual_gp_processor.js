@@ -190,6 +190,10 @@ routerAdd('POST', '/backend/v1/rd/v2/annual/process-gp', (c) => {
     // O campo é `json` e o PocketBase RECUSA valor vazio/null neste tipo
     // (medido: "Must be a valid json value"). Por isso o relatório é
     // construído ANTES do set e gravado sempre como array com conteúdo.
+    // OBSERVAÇÃO MEDIDA: o registro gravado pela rota de contratação tem
+    // technical_reports = null, e o PocketBase recusa salvar o registro
+    // enquanto o campo estiver null. Por isso o array é sempre atribuído,
+    // mesmo vazio, ANTES de qualquer outro set.
     // ARMADILHA JÁ MEDIDA nesta instância: campo `json` pode voltar como ARRAY
     // DE BYTES (ex.: [91,123,...]). Se for o caso, decodifica para o objeto
     // real ANTES de usar; empurrar um objeto dentro de um array de bytes gera
