@@ -352,8 +352,11 @@ routerAdd('POST', '/backend/v1/qa/rd-annual-int', (c) => {
     )
 
     // ---------------- 8. determinismo: reprocessar não sorteia de novo ----------------
+    // Depois de congelado NÃO existe programa "ativo": a rota devolve 400, que é
+    // o comportamento correto. A prova de imutabilidade é que o conceito
+    // persistido não muda depois disso.
     const antes = JSON.stringify(conceito || {})
-    chamar('/backend/v1/rd/v2/annual/process-gp', {
+    const rAgain = chamar('/backend/v1/rd/v2/annual/process-gp', {
       career_id: criados.career,
       event_id: criados.events[17],
     })
