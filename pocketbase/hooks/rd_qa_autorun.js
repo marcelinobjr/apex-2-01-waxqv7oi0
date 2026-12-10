@@ -138,7 +138,7 @@ cronAdd('rd_qa_autorun', '*/3 * * * *', () => {
           http_status: safeNumber(httpStatus),
           all_passed: false,
           total: results.length,
-          error: String(r.detail || ''),
+          error: String(r.detail || '').slice(0, 120),
           results: [],
         })
         line.set('auth_a_no_token', safeNumber(authA))

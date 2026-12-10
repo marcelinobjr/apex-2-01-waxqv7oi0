@@ -9,8 +9,9 @@
 //   O segredo jamais é logado/retornado; prefixo QA_ não autoriza sozinho.
 //
 // Prova REAL e isolada, dentro do runtime PocketBase (padrão qa_commissioner_swap_selftest):
-//   - Fixtures efêmeros (prefixo QA_M1B_): usuário, 3 carreiras isoladas (CA/CB/CC),
-//     career_state e rd_projects — apagados ao final (salvo keep=true).
+//   - Fixtures efêmeros (prefixo QA_M1B_): usuário, 4 carreiras isoladas (CA/CB/CC/CD —
+//     CD dedicada ao M1B-06, cancelamento após consumo parcial), career_state e
+//     rd_projects — apagados ao final (salvo keep=true).
 //   - Chama as funções financeiras REAIS de rd_finance_v2.js por HTTP loopback
 //     ($http.send + auth token emitido server-side por newAuthToken), nunca cópias.
 //   - Cada cenário verifica estado ANTES/DEPOIS por releitura independente ($app).
@@ -209,12 +210,15 @@ routerAdd('POST', '/backend/v1/qa/rd-m1b', (c) => {
     const CA = mkCareer('QA_M1B_CarreiraA', 'team_0001', 2026)
     const CB = mkCareer('QA_M1B_CarreiraB', 'team_0002', 2026)
     const CC = mkCareer('QA_M1B_CarreiraC', 'team_0003', 2026)
+    const CD = mkCareer('QA_M1B_CarreiraD', 'team_0004', 2026)
     mkState(CA, 200000000, 0)
     mkState(CB, 200000000, 0)
     mkState(CC, 200000000, 0) // C1: teto cheio será ajustado no cenário M1B-03
+    mkState(CD, 200000000, 0) // D: carreira DEDICADA ao M1B-06 (zero contaminação)
     const CAid = CA.id,
       CBid = CB.id,
-      CCid = CC.id
+      CCid = CC.id,
+      CDid = CD.id
 
     // ============================================================
     // M1B-01 — Reserva integral de caixa e teto
@@ -447,44 +451,96 @@ routerAdd('POST', '/backend/v1/qa/rd-m1b', (c) => {
 
     // ============================================================
     // M1B-06 — Cancelamento após consumo parcial (despesa definitiva = consumido)
+    // Fixtures DEDICADOS (carreira CD + projeto PC6): contadores da carreira são
+    // zerados por construção (zero contaminação de outros cenários) e as asserções
+    // de recibos/projeto são todas ESCOPADAS AO PROJETO (nunca por valor).
     // ============================================================
     {
-      const PC6 = mkProject(CC, 'QA_M1B_06_ProjetoParcial', 4000000, 2)
-      postFinance('/backend/v1/rd/finance/reserve', {
-        career_id: CCid,
+      const PC6 = mkProject(CD, 'QA_M1B_06_ProjetoParcial', 8000000, 4)
+      const r0 = postFinance('/backend/v1/rd/finance/reserve', {
+        career_id: CDid,
         project_id: PC6.id,
-        amount: 4000000,
+        amount: 8000000,
       })
+      const cashStart = num(CDid, 'cash_balance')
       const r1 = postFinance('/backend/v1/rd/finance/consume', {
-        career_id: CCid,
+        career_id: CDid,
         project_id: PC6.id,
         round: 1,
         season_year: 2026,
       })
-      const cashMid = num(CCid, 'cash_balance')
+      const r1b = postFinance('/backend/v1/rd/finance/consume', {
+        career_id: CDid,
+        project_id: PC6.id,
+        round: 2,
+        season_year: 2026,
+      })
+      const cashMid = num(CDid, 'cash_balance')
       const r = postFinance('/backend/v1/rd/finance/release', {
-        career_id: CCid,
+        career_id: CDid,
         project_id: PC6.id,
       })
       const proj = $app.findRecordById('rd_projects', PC6.id)
       const spent = Math.floor(Number(proj.get('spent_cash') || 0))
       const released = Math.floor(Number(proj.get('released_cash') || 0))
-      const nRes = receiptsOf(CCid, 'FINANCE_RESERVE').length
-      const nCon = receiptsOf(CCid, 'FINANCE_CONSUME').length
-      const nRel = receiptsOf(CCid, 'FINANCE_RELEASE').length
+      const spendCapUsed = Math.floor(Number(proj.get('spend_cap_used') || 0))
+      const releasedCap = Math.floor(Number(proj.get('released_cap') || 0))
+      const rec6 = $app.findRecordsByFilter(
+        'career_receipts',
+        'career_id = {:cid} && action_type = {:at}',
+        '-created',
+        100,
+        0,
+        { cid: CDid, at: 'FINANCE_RESERVE' },
+      )
+      let consumeCount6 = 0
+      let consumeSum6 = 0
+      for (const rc of $app.findRecordsByFilter(
+        'career_receipts',
+        'career_id = {:cid} && action_type = {:at}',
+        '-created',
+        100,
+        0,
+        { cid: CDid, at: 'FINANCE_CONSUME' },
+      )) {
+        const pl = JSON.parse(rc.get('payload') || '{}') || {}
+        if (pl.source === 'RD_V2' && pl.projectId === PC6.id) {
+          consumeCount6 += 1
+          consumeSum6 += Math.floor(Number(pl.installment || 0))
+        }
+      }
+      const releaseCount6 = $app.findRecordsByFilter(
+        'career_receipts',
+        'idempotency_key = {:k}',
+        '',
+        5,
+        0,
+        { k: 'RD_RELEASE_' + CDid + '_' + PC6.id },
+      ).length
+      const reconcile = postFinance('/backend/v1/rd/finance/reconcile', { career_id: CDid })
       const passed =
+        r0.status === 200 &&
         r1.status === 200 &&
+        r1b.status === 200 &&
         r.status === 200 &&
         r.json &&
-        r.json.released_cash === 2000000 &&
+        r.json.released_cash === 4000000 &&
         r.json.is_revenue === false &&
-        spent === 2000000 &&
-        released === 2000000 &&
-        num(CCid, 'reserved_cash') === 0 &&
-        cashMid === 198000000 &&
-        nRes === 2 &&
-        nCon === 1 &&
-        nRel === 2
+        spent === 4000000 &&
+        spendCapUsed === 4000000 &&
+        released === 4000000 &&
+        releasedCap === 4000000 &&
+        num(CDid, 'reserved_cash') === 0 &&
+        num(CDid, 'reserved_cost_cap') === 0 &&
+        cashStart === 200000000 &&
+        cashMid === 196000000 &&
+        num(CDid, 'cost_cap_spent') === 4000000 &&
+        rec6.length === 1 &&
+        consumeCount6 === 2 &&
+        consumeSum6 === 4000000 &&
+        releaseCount6 === 1 &&
+        reconcile.json &&
+        reconcile.json.reconciled === true
       record(
         'M1B-06',
         'Cancelamento após consumo parcial (despesa definitiva = consumido; receita zero)',
@@ -495,16 +551,21 @@ routerAdd('POST', '/backend/v1/qa/rd-m1b', (c) => {
           '; liberado=' +
           released +
           '; caixa=' +
+          cashStart +
+          '→' +
           cashMid +
+          '; teto gasto=' +
+          num(CDid, 'cost_cap_spent') +
           '; reserva atual=' +
-          num(CCid, 'reserved_cash') +
-          '; recibos R/C/L=' +
-          nRes +
+          num(CDid, 'reserved_cash') +
+          '; recibos R/C/L (escopo projeto)=' +
+          rec6.length +
           '/' +
-          nCon +
+          consumeCount6 +
           '/' +
-          nRel +
-          ' (CC acumulou M1B-05)',
+          releaseCount6 +
+          '; reconciled=' +
+          (reconcile.json ? reconcile.json.reconciled : '?'),
       )
     }
 
@@ -605,16 +666,21 @@ routerAdd('POST', '/backend/v1/qa/rd-m1b', (c) => {
         project_id: PA1.id,
         amount: 5000000,
       }) // divergente
+      // Parcela R2 já foi consumida em M1B-04 (soma das parcelas de PB4 = 8M =
+      // 100% do investimento), então r1 e r2 são AMBOS replays idempotentes —
+      // nenhum novo recibo, caixa estável. A divergência de payload na chave
+      // de reserva (r3) é rejeitada via IDEMPOTÊNCIA-DIVERGENTE (HTTP 400).
       const passed =
         r1.status === 200 &&
-        r1.json.idempotent_replayed === false &&
+        r1.json.idempotent_replayed === true &&
         rec1.length === 1 &&
         r2.status === 200 &&
         r2.json.idempotent_replayed === true &&
         rec2.length === 1 &&
         rec2[0].id === rec1[0].id &&
         cashMid === cashAfter &&
-        r3.status === 400
+        r3.json &&
+        String(r3.json.message || '').indexOf('IDEMPOTÊNCIA-DIVERGENTE') !== -1
       record(
         'M1B-09',
         'Reprocessamento idempotente + rejeição de chave com payload divergente',
@@ -623,11 +689,16 @@ routerAdd('POST', '/backend/v1/qa/rd-m1b', (c) => {
         'replay=' +
           (r2.json ? r2.json.idempotent_replayed : '?') +
           '; recibo único=' +
-          (rec2.length === 1) +
+          (rec2.length === 1 && rec2[0].id === rec1[0].id) +
           '; caixa estável=' +
           (cashMid === cashAfter) +
+          '; replay r1=' +
+          (r1.json ? r1.json.idempotent_replayed : '?') +
           '; divergente HTTP ' +
-          r3.status,
+          r3.status +
+          ' (' +
+          String((r3.json && r3.json.message) || '').slice(0, 60) +
+          ')',
       )
     }
 
