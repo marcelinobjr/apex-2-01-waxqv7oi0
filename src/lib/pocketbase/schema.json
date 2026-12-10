@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-10T05:57:47.862Z",
+  "generatedAt": "2026-12-10T06:05:12.080Z",
   "collections": [
     {
       "name": "users",
@@ -5275,13 +5275,13 @@
         {
           "name": "passed_count",
           "type": "number",
-          "required": true,
+          "required": false,
           "system": false
         },
         {
           "name": "executed_count",
           "type": "number",
-          "required": true,
+          "required": false,
           "system": false
         },
         {
