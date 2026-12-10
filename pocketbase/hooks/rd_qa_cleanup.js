@@ -171,7 +171,8 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup', (c) => {
       const specId = String(sp.getString('specification_id') || '')
       const familia = String(sp.getString('component_type') || '')
       const padraoV2 = /^SPEC-[a-z0-9]{8}-\d{4}-[A-Z0-9_]{1,6}-[A-Z_]+-V\d+$/.test(specId)
-      if (!padraoV2) continue
+      const padraoFixture = /^SPEC-QA-M\d-[A-Z0-9-]+-V\d+$/i.test(specId)
+      if (!padraoV2 && !padraoFixture) continue
       if (FAMILIAS.indexOf(familia) < 0) continue
       alvos.specs.push(sp)
       orfas++
