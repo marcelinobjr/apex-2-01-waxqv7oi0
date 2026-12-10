@@ -1,19 +1,11 @@
 // pocketbase/hooks/rd_qa_ref_scan.js
-// APEX 2.01 — diagnóstico: QUEM referencia `careers`/`users` como OBRIGATÓRIO.
+// APEX 2.01 — diagnóstico de resíduo (SOMENTE LEITURA).
 //
 // POST /backend/v1/qa/rd-ref-scan   { career_id? }
 //
-// A limpeza falha com "part of a required reference in record" sem dizer DE
-// ONDE. Esta rota percorre o SCHEMA efetivo e devolve, para cada coleção com
-// campo relation `required` apontando para careers/users, quantos registros
-// ainda existem. Somente LEITURA.
-//
-// NOTA DE API: no goja, `col.fields` de um Collection não é um array JS —
-// é um campo de host. A leitura correta é `col.fields` via `getSchema()` não
-// existe nesta versão; o caminho que funciona é ler o JSON do schema com
-// `col.fields` convertido por `JSON.parse(JSON.stringify())` não sendo
-// disponível para host objects. Por isso usamos `col.fields.all()` quando
-// existe e caímos para iteração por índice com try/catch por campo.
+// Responde: quais registros AINDA existem para esta carreira, e — para cada
+// especificação — o conteúdo REAL de `origin_history`, decodificado, porque é
+// ele que a ESPEC-GUARD-02 exige como prova de fixture.
 
 routerAdd('POST', '/backend/v1/qa/rd-ref-scan', (c) => {
   const qaEsperado = String(
@@ -26,94 +18,29 @@ routerAdd('POST', '/backend/v1/qa/rd-ref-scan', (c) => {
   const body = c.requestInfo().body || {}
   const cid = String(body.career_id || '').trim()
 
-  const CAREERS_ID = 'pbc_1614458036'
-  const USERS_ID = '_pb_users_auth_'
-
-  let colecoes = []
-  try {
-    colecoes = $app.findAllCollections()
-  } catch (e) {
-    return c.json(500, { ok: false, error: String(e) })
-  }
-
-  // Extrai a lista de campos de uma coleção, tentando as formas que existem
-  // na API do PocketBase v0.36 dentro do goja.
-  function listarCampos(col) {
-    // 1) método do host object
-    try {
-      const fs = col.fields
-      if (fs && typeof fs.all === 'function') return fs.all()
-    } catch (_) {}
-    // 2) array direto
-    try {
-      const fs = col.fields
-      if (Array.isArray(fs)) return fs
-    } catch (_) {}
-    // 3) coleção de campos indexável
-    try {
-      const fs = col.fields
-      const out = []
-      if (fs && fs.length !== undefined) {
-        for (let i = 0; i < fs.length; i++) {
-          try {
-            out.push(fs[i])
-          } catch (_) {}
+  function textoDeJson(bruto, padrao) {
+    if (bruto === null || bruto === undefined) return padrao
+    if (typeof bruto === 'string') return bruto
+    if (Array.isArray(bruto) && bruto.length > 0) {
+      let ehBytes = true
+      for (let i = 0; i < bruto.length; i++) {
+        const n = Number(bruto[i])
+        if (!(n >= 0 && n <= 255)) {
+          ehBytes = false
+          break
         }
       }
-      return out
-    } catch (_) {}
-    return []
+      if (ehBytes) {
+        let dec = ''
+        for (let i = 0; i < bruto.length; i++) dec += String.fromCharCode(Number(bruto[i]))
+        return dec
+      }
+      return JSON.stringify(bruto)
+    }
+    return JSON.stringify(bruto)
   }
 
-  const paraCareers = []
-  const paraUsers = []
-  const diag = []
-
-  for (let i = 0; i < colecoes.length; i++) {
-    const col = colecoes[i]
-    const nome = String(col.name || '')
-    if (!nome || nome === 'users') continue
-    const campos = listarCampos(col)
-    if (diag.length < 3) {
-      diag.push({ colecao: nome, camposLidos: campos.length })
-    }
-    for (let f = 0; f < campos.length; f++) {
-      const campo = campos[f]
-      if (!campo) continue
-      if (String(campo.type || '') !== 'relation') continue
-      if (campo.required !== true) continue
-      const alvoId = String(campo.collectionId || '')
-      const nomeCampo = String(campo.name || '')
-      if (alvoId !== CAREERS_ID && alvoId !== USERS_ID) continue
-
-      const info = {
-        colecao: nome,
-        campo: nomeCampo,
-        alvo: alvoId === CAREERS_ID ? 'careers' : 'users',
-        cascade: campo.cascadeDelete === true,
-        maxSelect: campo.maxSelect,
-        registros: null,
-      }
-      if (alvoId === CAREERS_ID && cid) {
-        let n = 0
-        let lido = false
-        try {
-          n = $app.findRecordsByFilter(nome, nomeCampo + ' = {:v}', '', 500, 0, { v: cid }).length
-          lido = true
-        } catch (_) {}
-        if (!lido) {
-          try {
-            n = $app.findRecordsByFilter(nome, nomeCampo + ' ~ {:v}', '', 500, 0, { v: cid }).length
-          } catch (_) {}
-        }
-        info.registros = n
-      }
-      ;(alvoId === CAREERS_ID ? paraCareers : paraUsers).push(info)
-    }
-  }
-
-  // contagem bruta por coleção candidata, sem depender do schema
-  const candidatas = [
+  const COLEÇOES_CARREIRA = [
     'component_specifications',
     'industrial_orders',
     'industrial_cycle_receipts',
@@ -141,10 +68,11 @@ routerAdd('POST', '/backend/v1/qa/rd-ref-scan', (c) => {
     'user_play_sessions',
     'rd_gp_processing_marks',
   ]
-  const contagem = []
+
+  const restantes = []
   if (cid) {
-    for (let i = 0; i < candidatas.length; i++) {
-      const nome = candidatas[i]
+    for (let i = 0; i < COLEÇOES_CARREIRA.length; i++) {
+      const nome = COLEÇOES_CARREIRA[i]
       let n = -1
       try {
         n = $app.findRecordsByFilter(nome, 'career_id = {:v}', '', 500, 0, { v: cid }).length
@@ -155,17 +83,46 @@ routerAdd('POST', '/backend/v1/qa/rd-ref-scan', (c) => {
           n = -1
         }
       }
-      if (n > 0) contagem.push({ colecao: nome, registros: n })
+      if (n > 0) restantes.push({ colecao: nome, registros: n })
     }
   }
 
+  // specs: conteúdo REAL de origin_history (a prova que a guarda exige)
+  const specs = []
+  if (cid) {
+    try {
+      const ss = $app.findRecordsByFilter(
+        'component_specifications',
+        'career_id = {:v}',
+        '',
+        50,
+        0,
+        { v: cid },
+      )
+      for (let i = 0; i < ss.length; i++) {
+        let bruto = null
+        try {
+          bruto = ss[i].get('origin_history')
+        } catch (_) {}
+        const texto = textoDeJson(bruto, '')
+        specs.push({
+          id: ss[i].id,
+          specification_id: String(ss[i].getString('specification_id') || ''),
+          release_state: String(ss[i].getString('release_state') || ''),
+          origin_history_texto: String(texto).slice(0, 240),
+          temMarcador: String(texto).indexOf('QA_FIXTURE') >= 0,
+        })
+      }
+    } catch (e) {
+      specs.push({ erro: String(e).slice(0, 140) })
+    }
+  }
+
+  // carreira: o que ainda a referencia
   return c.json(200, {
     ok: true,
     career_id: cid,
-    totalColecoes: colecoes.length,
-    diag: diag,
-    relationsRequiredCareers: paraCareers,
-    relationsRequiredUsers: paraUsers,
-    registrosRestantesPorColecao: contagem,
+    registrosRestantesPorColecao: restantes,
+    specsDestaCarreira: specs,
   })
 })
