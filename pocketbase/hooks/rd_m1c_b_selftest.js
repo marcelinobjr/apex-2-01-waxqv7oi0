@@ -478,7 +478,9 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
           ' (delta ' +
           (caixaInicial - caixaFinal) +
           '); status=' +
-          pd.get('status_canonical'),
+          pd.get('status_canonical') +
+          '; diag=' +
+          JSON.stringify(diagGp),
       )
     }
 
