@@ -139,6 +139,13 @@ const SUITES = [
     rota: '/backend/v1/qa/rd-m6-bal',
     metodo: 'POST',
   },
+  {
+    id: 'ANNUAL-INT',
+    nome: 'Integração do programa anual (motor real)',
+    tipo: 'server',
+    rota: '/backend/v1/qa/rd-annual-int',
+    metodo: 'POST',
+  },
 ]
 
 function cor(s, c) {
