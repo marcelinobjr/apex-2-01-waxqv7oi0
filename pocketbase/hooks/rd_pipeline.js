@@ -317,6 +317,27 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
       }
     }
 
+    // RD-V2-M1C-A: injeções de QA — janela de corrida artificial (M1C-A-02..05)
+    // e falhas controladas (M1C-A-06/07). Ativas SOMENTE quando a credencial de
+    // QA existe no ambiente E a carreira é fixture isolada (nome QA_*) — nunca
+    // em carreiras reais.
+    const qaGateActive =
+      !!$os.getenv('QA_SELFTEST_TOKEN') && String(career.get('name') || '').indexOf('QA_') === 0
+    if (qaGateActive) {
+      const qaFailAfter = String(body._qa_fail_after || '')
+      if (qaFailAfter === 'capacity') {
+        throw new BadRequestError('QA_M1CA_INJECT: falha controlada após validação de capacidade.')
+      }
+      const qaRaceDelay = Math.max(0, Math.min(2000, parseInt(body._qa_race_delay_ms, 10) || 0))
+      if (qaRaceDelay > 0) {
+        const until = Date.now() + qaRaceDelay
+        while (Date.now() < until) {
+          // janela de corrida controlada dentro da transação, entre a validação
+          // de capacidade e a inserção (amplia sobreposição real das goroutines)
+        }
+      }
+    }
+
     // Reserva financeira (orçamento reservado, ainda não gasto) — somente
     // APÓS a validação de capacidade ter passado.
     const reserveKey =
@@ -327,6 +348,9 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
         name + '|' + category + '|' + seasonYear + '|' + Date.now() + '|' + Math.random(),
       ).toString(16)
     reserveFunds(txApp, careerId, userId, reserveKey, cost, cost)
+    if (qaGateActive && String(body._qa_fail_after || '') === 'reserve') {
+      throw new BadRequestError('QA_M1CA_INJECT: falha controlada após reserva financeira.')
+    }
 
     // Seed determinística do projeto (persistida; o resultado deriva dela)
     const projectSeed =
@@ -376,6 +400,9 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
       },
     ])
     txApp.save(project)
+    if (qaGateActive && String(body._qa_fail_after || '') === 'project') {
+      throw new BadRequestError('QA_M1CA_INJECT: falha controlada após criação do projeto.')
+    }
 
     proposeResult = { success: true, project: project, reserve_key: reserveKey }
   })
