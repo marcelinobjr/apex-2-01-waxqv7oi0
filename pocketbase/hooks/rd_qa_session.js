@@ -172,6 +172,13 @@ routerAdd('POST', '/backend/v1/qa/rd-session', (c) => {
         ev.set('round', i)
         ev.set('name', 'QA GP ' + i)
         ev.set('weekend_format', 'STANDARD')
+        // campos obrigatórios de season_events (descobertos na validação real)
+        ev.set('career_id', career.id)
+        ev.set('user_id', user.id)
+        ev.set('circuit_id', 'qa_circuit_' + i)
+        ev.set('track_name', 'QA Circuit ' + i)
+        ev.set('country_code', 'QA')
+        ev.set('status', 'SCHEDULED')
         // os 12 primeiros oficialmente encerrados: metade do calendário
         if (i <= 12) ev.set('official_closed_at', new Date().toISOString())
         $app.save(ev)
