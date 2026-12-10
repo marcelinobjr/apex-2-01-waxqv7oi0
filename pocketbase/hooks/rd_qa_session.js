@@ -54,6 +54,9 @@ routerAdd('POST', '/backend/v1/qa/rd-session', (c) => {
 
   const body = c.requestInfo().body || {}
   const email = String(body.email || 'qa_ui@apex-test.invalid').toLowerCase()
+  // sufixo: permite criar carreiras de cenário distintas no mesmo usuário de QA
+  const sufixo = String(body.suffix || '').slice(0, 20)
+  const careerName = 'QA_UI_Career' + (sufixo ? '_' + sufixo : '')
   if (email.indexOf('@apex-test.invalid') < 0) {
     return c.json(400, { ok: false, error: 'E-mail de QA deve terminar em @apex-test.invalid' })
   }
@@ -90,11 +93,11 @@ routerAdd('POST', '/backend/v1/qa/rd-session', (c) => {
     let career = null
     const existentes = $app.findRecordsByFilter(
       'careers',
-      'user_id = {:u} && name = "QA_UI_Career"',
+      'user_id = {:u} && name = {:n}',
       '',
       1,
       0,
-      { u: user.id },
+      { u: user.id, n: careerName },
     )
     if (existentes.length > 0) {
       career = existentes[0]
@@ -102,7 +105,7 @@ routerAdd('POST', '/backend/v1/qa/rd-session', (c) => {
       const cc = $app.findCollectionByNameOrId('careers')
       career = new Record(cc)
       career.set('user_id', user.id)
-      career.set('name', 'QA_UI_Career')
+      career.set('name', careerName)
       career.set('initial_year', 2026)
       career.set('current_year', 2026)
       career.set('universe_type', 'REAL')
