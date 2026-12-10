@@ -117,9 +117,42 @@ onRecordDelete((e) => {
   }
   ambienteOk = ehLigado('RD_QA_FIXTURE_CLEANUP')
   // ---- condição 2: marcador explícito de fixture no próprio registro ----
+  //
+  // ARMADILHA MEDIDA: `origin_history` pode voltar do banco como ARRAY DE
+  // BYTES (medido: [91,123,34,...]), e `JSON.stringify` de um array de bytes
+  // NÃO produz o texto do JSON — produz "[91,123,...]". Procurar 'QA_FIXTURE'
+  // nesse resultado sempre falha. Por isso a prova é feita sobre o TEXTO dos
+  // bytes quando o valor for byte-array, e sobre o JSON em qualquer outro caso.
   let marcadoComoFixture = false
   try {
-    const texto = JSON.stringify(e.record.get('origin_history') || [])
+    const bruto = e.record.get('origin_history')
+    let texto = ''
+    if (typeof bruto === 'string') {
+      texto = bruto
+    } else if (Object.prototype.toString.call(bruto) === '[object Array]') {
+      // heurística: array de inteiros 0..255 = bytes JSON
+      let pareceBytes = bruto.length > 0
+      for (let i = 0; i < bruto.length; i++) {
+        const n = Number(bruto[i])
+        if (!(n >= 0 && n <= 255)) {
+          pareceBytes = false
+          break
+        }
+      }
+      if (pareceBytes) {
+        let decodificado = ''
+        for (let i = 0; i < bruto.length; i++) {
+          decodificado += String.fromCharCode(Number(bruto[i]))
+        }
+        texto = decodificado
+      } else {
+        texto = JSON.stringify(bruto)
+      }
+    } else if (bruto === null || bruto === undefined) {
+      texto = ''
+    } else {
+      texto = JSON.stringify(bruto)
+    }
     if (texto.indexOf('QA_FIXTURE') >= 0) marcadoComoFixture = true
   } catch (_) {
     marcadoComoFixture = false
