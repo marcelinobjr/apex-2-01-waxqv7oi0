@@ -53,6 +53,7 @@ import {
   type QualifyingDriverResult,
   type CarSetupConfig,
 } from '@/services/raceEngine'
+import { resolveCockpitTechnicals } from '@/services/cockpitTechnicalResolver'
 import { teamManagementService } from '@/services/teamManagement'
 
 export interface WeekendSimulationProgress {
@@ -684,8 +685,35 @@ export const weekendSimulationService = {
   }> {
     const { career, event, circuitObj, weekendState, isSprintRace, setups, confirmedPlan } = params
 
-    let competitors = buildCompetitorsList(career)
+    // MISSÃO 5 — DA ENGENHARIA À PISTA.
+    // Resolve os atributos EFETIVOS de cada cockpit a partir do que está
+    // realmente instalado (contribuição da especificação da peça física) e os
+    // entrega ao motor. Se a consulta falhar, o resolvedor devolve `degraded` e
+    // o motor usa exatamente a baseline da equipe — comportamento legado.
+    let cockpitTech: Record<1 | 2, Record<string, number>> | null = null
+    try {
+      const baseEquipe = {
+        aeroDownforce: 80,
+        aeroEfficiency: 80,
+        mechanicalGrip: 80,
+        chassisBalance: 80,
+        brakingPerformance: 80,
+        tyrePreservation: 80,
+        thermalManagement: 80,
+        chassisReliability: 80,
+      }
+      const resolved = await resolveCockpitTechnicals(career.id, baseEquipe)
+      if (!resolved.degraded) {
+        cockpitTech = {
+          1: resolved.byCockpit[1].attributes as unknown as Record<string, number>,
+          2: resolved.byCockpit[2].attributes as unknown as Record<string, number>,
+        }
+      }
+    } catch {
+      cockpitTech = null
+    }
 
+    let competitors = buildCompetitorsList(career, [], undefined, cockpitTech)
     // INJURY-LINEUP-01 (14/11/2026): titular lesionado não corre.
     // IA -> entra o próprio reserva (ou a Academia dela) automaticamente.
     // Jogador -> só entra quem ele escolheu; a escolha carrega custo quando não

@@ -102,6 +102,12 @@ export interface CompetitorEntry {
   installedDiffuserWearPct?: number
   aeroWearPenaltyS?: number
   aeroDownforce?: number
+  /**
+   * MISSÃO 5 — pacote técnico EFETIVO deste cockpit (8 atributos resolvidos do
+   * servidor). Ausente quando o resolvedor está degradado ou o carro não é do
+   * jogador — nesse caso os consumidores usam os campos legados.
+   */
+  cockpitTechnicals?: Record<string, number>
 }
 
 export interface QualifyingDriverResult {
@@ -189,6 +195,12 @@ export function buildCompetitorsList(
   career: CareerRecord,
   managedComponents: CarComponentRecord[] = [],
   careerState?: CareerStateRecord | null,
+  /**
+   * Atributos EFETIVOS por cockpit, já resolvidos do servidor.
+   * Quando ausente, o motor mantém exatamente o comportamento legado
+   * (baseline da equipe para os dois carros) — nada muda com os gates desligados.
+   */
+  cockpitTechnicals?: Record<1 | 2, Record<string, number>> | null,
 ): CompetitorEntry[] {
   let configs = career.teams_config_frozen || []
   const entries: CompetitorEntry[] = []
@@ -286,14 +298,41 @@ export function buildCompetitorsList(
           chassisReliability: 80,
         }
 
-    const baseCarPwr =
-      (baseline.aeroDownforce +
-        baseline.aeroEfficiency +
-        baseline.mechanicalGrip +
-        baseline.chassisBalance +
-        baseline.brakingPerformance) /
-      5
+    // MISSÃO 5 — DA ENGENHARIA À PISTA.
+    // O desempenho é resolvido POR COCKPIT, não mais por equipe. Se o cockpit
+    // traz atributos efetivos, eles substituem a baseline naquele carro; se não
+    // traz (time adversário, ou resolvedor degradado), cai exatamente no legado.
+    const tecnicoDoCarro = (carIdx: 1 | 2) => {
+      const doCockpit = isPlayer && cockpitTechnicals ? cockpitTechnicals[carIdx] : null
+      const fonte = doCockpit || baseline
+      return {
+        aeroDownforce: Number(fonte.aeroDownforce ?? baseline.aeroDownforce),
+        aeroEfficiency: Number(fonte.aeroEfficiency ?? baseline.aeroEfficiency),
+        mechanicalGrip: Number(fonte.mechanicalGrip ?? baseline.mechanicalGrip),
+        chassisBalance: Number(fonte.chassisBalance ?? baseline.chassisBalance),
+        brakingPerformance: Number(fonte.brakingPerformance ?? baseline.brakingPerformance),
+        tyrePreservation: Number(fonte.tyrePreservation ?? baseline.tyrePreservation),
+        thermalManagement: Number(fonte.thermalManagement ?? baseline.thermalManagement),
+        chassisReliability: Number(fonte.chassisReliability ?? baseline.chassisReliability),
+        personalizado: !!doCockpit,
+        atributos: fonte,
+      }
+    }
 
+    // Potência base do carro: média dos CINCO atributos principais.
+    // Mantém exatamente a fórmula homologada — só muda a FONTE dos atributos.
+    const potenciaDoCockpit = (carIdx: 1 | 2) => {
+      const t = tecnicoDoCarro(carIdx)
+      return (
+        (t.aeroDownforce +
+          t.aeroEfficiency +
+          t.mechanicalGrip +
+          t.chassisBalance +
+          t.brakingPerformance) /
+        5
+      )
+    }
+    const baseCarPwr = potenciaDoCockpit(1)
     // Ajuste de fator de poder da equipe gerenciada configurada no início da carreira (50% a 150%, padrão 100)
     const powerFactorMultiplier = isPlayer ? (career.managed_team_power_factor || 100) / 100 : 1.0
 
@@ -319,8 +358,11 @@ export function buildCompetitorsList(
       const defend = rawItem ? rawItem.attrs[5] : 75
       const tyreMgt = rawItem ? rawItem.attrs[7] : 75
 
-      const finalCarPerf = isPlayer ? (baseCarPwr + dInfo.mod) * powerFactorMultiplier : baseCarPwr
-
+      // Cada cockpit usa a própria potência base (atributos efetivos do seu carro).
+      const pwrDoCockpit = isPlayer ? potenciaDoCockpit(dInfo.carIdx) : baseCarPwr
+      const finalCarPerf = isPlayer
+        ? (pwrDoCockpit + dInfo.mod) * powerFactorMultiplier
+        : baseCarPwr
       // CAR-COMPONENTS-01C3A: Captura de desgaste de assoalho e difusor instalados no momento de início da sessão
       let installedFloorWearPct = 0
       let installedDiffuserWearPct = 0
@@ -429,7 +471,10 @@ export function buildCompetitorsList(
         installedPuComponentId,
         genericComponentsRiskPerLap,
         criticalGenericComponent,
-        aeroDownforce: baseline.aeroDownforce,
+        // MISSÃO 5: o assoalho vem do atributo EFETIVO do cockpit, não da baseline
+        aeroDownforce: tecnicoDoCarro(dInfo.carIdx).aeroDownforce,
+        // pacote técnico completo do cockpit (motor esportivo consome daqui)
+        cockpitTechnicals: tecnicoDoCarro(dInfo.carIdx).atributos,
         installedFloorWearPct,
         installedDiffuserWearPct,
       })
@@ -671,6 +716,11 @@ export function simulateRace(
     INTERMEDIATE: 1.2,
     WET: 2.4,
   }
+  // MISSÃO 5 — coeficiente EXPERIMENTAL de exposição térmica do carro por volta.
+  // Base pequena: 0.0015 = 0.15% de chance por volta com gestão térmica neutra (80).
+  // Isolado e configurável: NÃO é a confiabilidade da PU do fabricante.
+  const THERMAL_BASE_RISK_PER_LAP = 0.0015
+
   const compoundWearRate: Record<TyreCompound, number> = {
     SOFT: 4.5, // % por volta
     MEDIUM: 2.8,
@@ -689,6 +739,9 @@ export function simulateRace(
     currentCompound: TyreCompound
     tyresUsed: TyreCompound[]
     tyreAgeLaps: number
+    /** MISSÃO 5: quantos eventos de superaquecimento este carro já teve na prova. */
+    thermalEvents?: number
+
     pitStopsDone: number
     plannedStopsLaps: number[]
     plannedCompounds: TyreCompound[]
@@ -872,7 +925,37 @@ export function simulateRace(
 
       // 1b. Risco de DNF proveniente de componentes genéricos agregados (câmbio, freios, suspensão, etc)
       // Agregação controlada de probabilidades (peça crítica não é anulada por média; sem penalidade duplicada de ritmo)
-      const genericRisk = d.comp.genericComponentsRiskPerLap || 0
+      // MISSÃO 5 — chassisReliability: mais confiabilidade do CHASSI reduz o risco
+      // de falha mecânica dos componentes da equipe. NÃO toca na confiabilidade
+      // interna da unidade de potência (cálculo acima, separado) nem em acidentes
+      // ou erros de pilotagem. Aplicado só quando há risco genérico declarado.
+      const relChassi = Number(
+        (d.comp.cockpitTechnicals && d.comp.cockpitTechnicals.chassisReliability) || 80,
+      )
+      const techRelFactor = Math.max(0.6, Math.min(1.4, 1 - (relChassi - 80) * 0.02))
+      const genericRisk = (d.comp.genericComponentsRiskPerLap || 0) * techRelFactor
+
+      // 1c. MISSÃO 5 — thermalManagement: exposição a SUPERAQUECIMENTO DO CARRO.
+      // Mecanismo PRÓPRIO e isolado (não existia antes): risco pequeno por volta
+      // que cresce em circuitos quentes/longos e cai com melhor gestão térmica.
+      // NÃO altera potência nominal nem a confiabilidade interna da PU — essas
+      // continuam sendo do fabricante. Coeficiente experimental, configurável.
+      const thermalAttr = Number(
+        (d.comp.cockpitTechnicals && d.comp.cockpitTechnicals.thermalManagement) || 80,
+      )
+      const thermalFactor = Math.max(0.5, Math.min(1.6, 1 - (thermalAttr - 80) * 0.025))
+      const thermalExposureRisk = THERMAL_BASE_RISK_PER_LAP * thermalFactor
+      if (rng() < thermalExposureRisk && lap > 2) {
+        d.currentPuConditionPct = Math.max(0, d.currentPuConditionPct - 8)
+        d.thermalEvents = (d.thermalEvents || 0) + 1
+        if (d.currentPuConditionPct <= 2) {
+          d.status = 'DNF_MECHANICAL'
+          d.dnfLap = lap
+          d.dnfReason = 'Superaquecimento do carro levou a perda total de refrigeração'
+          continue
+        }
+      }
+
       if (genericRisk > 0 && rng() < genericRisk && lap > 1) {
         d.status = 'DNF_MECHANICAL'
         d.dnfLap = lap
@@ -908,8 +991,18 @@ export function simulateRace(
       const baseWearRate = compoundWearRate[d.currentCompound]
       // Pilotos com alto tyreManagement reduzem taxa de desgaste
       const driverTyreSkillFactor = (115 - d.comp.tyreManagement) / 35 // 0.85 a 1.15
-      const currentWearPct = Math.min(100, d.tyreAgeLaps * baseWearRate * driverTyreSkillFactor)
-
+      // MISSÃO 5 — tyrePreservation: melhor preservação REDUZ o desgaste.
+      // Fator derivado do atributo técnico efetivo do cockpit: 80 = neutro
+      // (fator 1.0); cada ponto acima reduz 0.4% e cada ponto abaixo aumenta.
+      // NÃO adiciona bônus de tempo de volta — o ganho vem só do desgaste.
+      const tyrePreserv = Number(
+        (d.comp.cockpitTechnicals && d.comp.cockpitTechnicals.tyrePreservation) || 80,
+      )
+      const techTyreFactor = Math.max(0.85, Math.min(1.15, 1 - (tyrePreserv - 80) * 0.004))
+      const currentWearPct = Math.min(
+        100,
+        d.tyreAgeLaps * baseWearRate * driverTyreSkillFactor * techTyreFactor,
+      )
       // Perda de tempo por pneu desgastado
       // Pneu novo (0-30% wear): ritmo ótimo
       // Pneu médio (30-65% wear): perda suave (+0.02s por volta)
