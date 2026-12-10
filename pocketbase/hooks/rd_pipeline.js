@@ -203,7 +203,18 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
     }
     return out
   }
-  function reserveFunds(app, cid, uid, key, costCash, costCap) {
+  // RD-V2-M1C-A-R1 (A): reserva financeira PARTICIPA da transação do chamador.
+  //
+  // Antes: a função abria `app.runInTransaction` por conta própria. Chamada de
+  // dentro da transação do propose, isso aninhava uma transação — a reserva
+  // saía do escopo do chamador e um rollback posterior (falha do projeto, por
+  // exemplo) NÃO desfazia o dinheiro reservado. Resultado: projeto inexistente
+  // com reserva viva, ou reserva órfã depois de uma rejeição.
+  //
+  // Regra nova: quando o chamador já está numa transação, ele passa o PRÓPRIO
+  // contexto (`txApp`) e a função não abre nada. Sem contexto, o comportamento
+  // standalone dos demais consumidores continua idêntico.
+  function reserveFunds(app, cid, uid, key, costCash, costCap, txApp) {
     // duplica a lógica do endpoint /finances/reserve (JSVM não compartilha escopo de topo)
     function ls(a, ccid) {
       const s = a.findRecordsByFilter('career_state', 'career_id = {:cid}', '', 1, 0, { cid: ccid })
@@ -211,7 +222,11 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
         throw new NotFoundError('Estado da carreira (career_state) não encontrado.')
       return s[0]
     }
-    const existing = app.findRecordsByFilter(
+    // Contexto de leitura: se já estamos na transação do chamador, tudo
+    // (idempotência, saldo, gravação) tem de ser lido/escrito por ele — senão
+    // enxergaríamos o estado de fora e perderíamos as alterações não commitadas.
+    const ctx = txApp || app
+    const existing = ctx.findRecordsByFilter(
       'career_receipts',
       'idempotency_key = {:k}',
       '',
@@ -219,7 +234,7 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
       0,
       { k: key },
     )
-    const st = ls(app, cid)
+    const st = ls(ctx, cid)
     if (existing.length > 0) return st
     // validação INV-05 / INV-04 (mesma fórmula do financial_integrity.js)
     const cash = Number(st.get('cash_balance') || 0)
@@ -235,12 +250,12 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
         'Rejeição INV-04: Teto regulamentar anual insuficiente (após reservas).',
       )
     }
-    app.runInTransaction(function (txApp) {
-      const s2 = ls(txApp, cid)
+    const aplicar = function (a) {
+      const s2 = ls(a, cid)
       s2.set('reserved_cash', Number(s2.get('reserved_cash') || 0) + costCash)
       s2.set('reserved_cost_cap', Number(s2.get('reserved_cost_cap') || 0) + costCap)
-      txApp.save(s2)
-      const receiptsCollection = txApp.findCollectionByNameOrId('career_receipts')
+      a.save(s2)
+      const receiptsCollection = a.findCollectionByNameOrId('career_receipts')
       const receipt = new Record(receiptsCollection)
       receipt.set('career_id', cid)
       receipt.set('user_id', uid)
@@ -252,9 +267,18 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
         costCap: costCap,
         reservedAt: new Date().toISOString(),
       })
-      txApp.save(receipt)
-    })
-    return ls(app, cid)
+      a.save(receipt)
+    }
+    if (txApp) {
+      // mesma transação do chamador: NÃO abrir outra
+      aplicar(txApp)
+    } else {
+      // consumidor standalone: transação própria, como antes
+      app.runInTransaction(function (proprioTx) {
+        aplicar(proprioTx)
+      })
+    }
+    return ls(txApp || app, cid)
   }
 
   // --- execução ---
@@ -317,12 +341,42 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
       }
     }
 
-    // RD-V2-M1C-A: injeções de QA — janela de corrida artificial (M1C-A-02..05)
-    // e falhas controladas (M1C-A-06/07). Ativas SOMENTE quando a credencial de
-    // QA existe no ambiente E a carreira é fixture isolada (nome QA_*) — nunca
-    // em carreiras reais.
-    const qaGateActive =
-      !!$os.getenv('QA_SELFTEST_TOKEN') && String(career.get('name') || '').indexOf('QA_') === 0
+    // RD-V2-M1C-A-R1 (B): gate de QA do propose.
+    //
+    // Padrão homologado, o mesmo do rd_m1b_selftest/RD-V2-M1B-R3:
+    //   credencial canônica QA_BOOTSTRAP_TOKEN, override QA_SELFTEST_TOKEN;
+    //   header x-apex-qa-token primeiro, query/body apenas fallback;
+    //   fail-closed: sem segredo no runtime, sem acesso.
+    //
+    // Além da credencial, exige AMBIENTE DE DESENVOLVIMENTO comprovado:
+    // a carreira do QA carrega `rules_frozen.qa_dev_env = true`, gravado só na
+    // criação dos fixtures pelo selftest. O prefixo "QA_" sozinho não autoriza
+    // mais nada — um usuário comum não consegue ligar a injeção por nomear a
+    // própria carreira de QA_x, e em produção nenhuma carreira tem essa marca.
+    const qaCredencial = String(
+      $os.getenv('QA_SELFTEST_TOKEN') || $os.getenv('QA_BOOTSTRAP_TOKEN') || '',
+    ).trim()
+    const qaEnviado = String(c.request.header.get('x-apex-qa-token') || '').trim()
+    const qaInjecaoPedida =
+      String(body._qa_fail_after || '') !== '' || Number(body._qa_race_delay_ms || 0) > 0
+    let qaCredencialOk = qaCredencial !== '' && qaEnviado !== '' && qaEnviado === qaCredencial
+    let qaAmbienteOk = false
+    if (qaCredencialOk && qaInjecaoPedida) {
+      // marcador gravado pelo selftest na fixture; carreira real nunca tem
+      let regras = {}
+      try {
+        regras = JSON.parse(career.get('rules_frozen') || '{}') || {}
+      } catch (_) {
+        regras = {}
+      }
+      qaAmbienteOk = regras.qa_dev_env === true
+    }
+    const qaGateActive = qaCredencialOk && qaAmbienteOk
+    if (qaInjecaoPedida && !qaGateActive) {
+      // Recusa explícita: injeção de QA não é um "ignore" silencioso, é 403.
+      // Nada de revelar se a credencial existe ou se o ambiente é de dev.
+      throw new ForbiddenError('Injeção de QA não autorizada neste ambiente.')
+    }
     if (qaGateActive) {
       const qaFailAfter = String(body._qa_fail_after || '')
       if (qaFailAfter === 'capacity') {
@@ -347,7 +401,7 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
       hash32(
         name + '|' + category + '|' + seasonYear + '|' + Date.now() + '|' + Math.random(),
       ).toString(16)
-    reserveFunds(txApp, careerId, userId, reserveKey, cost, cost)
+    reserveFunds(txApp, careerId, userId, reserveKey, cost, cost, txApp)
     if (qaGateActive && String(body._qa_fail_after || '') === 'reserve') {
       throw new BadRequestError('QA_M1CA_INJECT: falha controlada após reserva financeira.')
     }
