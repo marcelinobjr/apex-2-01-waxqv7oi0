@@ -140,7 +140,9 @@ routerAdd('POST', '/backend/v1/qa/rd-m5', (c) => {
       [2050, 'R46'],
       [2051, 'R51'],
       [2099, 'R96'],
-      [2100, 'R101'],
+      // 2096 inicia um ciclo que vai até 2100: o ciclo de 2100 é R96, não R101
+      [2100, 'R96'],
+      [2101, 'R101'],
     ]
     const linhas = []
     let ok = true
