@@ -1,16 +1,19 @@
 /// <reference path="../pb_data/types.d.ts" />
 
 /**
- * RD-QA — leitura do estado dos gates (somente leitura, credencial de QA).
+ * RD-QA — leitura do estado EFETIVO dos gates (somente leitura, credencial QA).
  *
  * POST /backend/v1/qa/rd-gates
  *
- * Por que existe: a missão exige verificar o comportamento EFETIVO dos gates,
- * e não presumi-los. Variável ausente, vazia, 'false' e 'true' produzem
+ * Por que existe: a missão exige verificar o comportamento efetivo dos gates, e
+ * não presumi-los. Variável ausente, vazia, 'false' e 'true' produzem
  * comportamentos diferentes, e o teste precisa distinguir os quatro casos.
  *
- * Também serve ao qa:rd para provar que nenhuma rota de QA está exposta em
- * produção: se este endpoint existir com flag de produção, o comando falha.
+ * MEDIÇÃO IMPORTANTE (10/12/2026): nesta instância `$os.getenv` devolve VAZIO
+ * para todas as chaves, inclusive as que estão configuradas no projeto. As
+ * configurações vivem como SECRETS do Skip Cloud, lidas por `$secrets.get`.
+ * Por isso esta rota consulta AS DUAS vias e reporta qual respondeu — assim o
+ * comportamento de cada gate é comprovado, não presumido.
  */
 routerAdd('POST', '/backend/v1/qa/rd-gates', (c) => {
   const qaEsperado = String(
@@ -21,56 +24,63 @@ routerAdd('POST', '/backend/v1/qa/rd-gates', (c) => {
     return c.json(403, { error: 'forbidden', envPresent: qaEsperado.length > 0 })
   }
 
+  // Lê pelas duas vias e diz qual respondeu.
   function ler(nome) {
-    let bruto = null
+    let porEnv = null
+    let porSecret = null
     try {
       const v = $os.getenv(nome)
-      bruto = v === undefined || v === null ? null : String(v)
+      porEnv = v === undefined || v === null ? null : String(v)
     } catch (_) {
-      bruto = null
+      porEnv = null
     }
-    const definida = bruto !== null && bruto.trim() !== ''
-    const valor = definida ? bruto.trim().toLowerCase() : ''
-    const ligado = valor === 'true' || valor === '1'
+    try {
+      const s = $secrets.get(nome)
+      porSecret = s === undefined || s === null ? null : String(s)
+    } catch (_) {
+      porSecret = null
+    }
+
+    const envDefinida = porEnv !== null && porEnv.trim() !== ''
+    const secretDefinida = porSecret !== null && porSecret.trim() !== ''
+    const valor = envDefinida ? porEnv.trim() : secretDefinida ? porSecret.trim() : ''
+    const normalizado = valor.toLowerCase()
+    const ligado = normalizado === 'true' || normalizado === '1'
+
     return {
       nome: nome,
-      // 'ausente' | 'vazia' | 'true' | 'false' | outro valor literal
-      estado: !definida ? (bruto === null ? 'ausente' : 'vazia') : valor,
+      via: envDefinida ? 'env' : secretDefinida ? 'secret' : 'ausente',
+      estado: valor === '' ? 'ausente/vazia' : normalizado,
       ligado: ligado,
     }
   }
 
-  const gates = [
-    ler('INDUSTRIAL_ORDERS_ENABLED'),
-    ler('RD_SPECIFICATIONS_ENABLED'),
-    ler('RD_V2_GP_PROCESSING_ENABLED'),
-    ler('RD_V2_GP_AUTOPROCESS'),
-    ler('RD_V2_PROJECTS_LOCKED'),
-    ler('RD_V2_TECH_ENGINE_ENABLED'),
-    ler('RD_V2_SPECIFICATIONS_REGISTER_ENABLED'),
-    ler('RD_QA_FIXTURE_CLEANUP'),
-    ler('RD_V2_ANNUAL_ENABLED'),
+  const nomes = [
+    'INDUSTRIAL_ORDERS_ENABLED',
+    'RD_SPECIFICATIONS_ENABLED',
+    'RD_V2_GP_PROCESSING_ENABLED',
+    'RD_V2_GP_AUTOPROCESS',
+    'RD_V2_PROJECTS_LOCKED',
+    'RD_V2_TECH_ENGINE_ENABLED',
+    'RD_V2_SPECIFICATIONS_REGISTER_ENABLED',
+    'RD_QA_FIXTURE_CLEANUP',
+    'RD_V2_ANNUAL_ENABLED',
+    'RD_V2_CYCLES_ENABLED',
   ]
+  const gates = []
+  for (let i = 0; i < nomes.length; i++) gates.push(ler(nomes[i]))
 
-  // Ambiente: o backend de QA é o de desenvolvimento. A rota existe aqui; em
-  // produção a variável VITE_POCKETBASE_URL aponta para outro host.
-  let backend = ''
-  try {
-    backend = String($os.getenv('VITE_POCKETBASE_URL') || '')
-  } catch (_) {
-    backend = ''
+  const operacionaisLigados = []
+  for (let i = 0; i < gates.length; i++) {
+    if (gates[i].ligado && gates[i].nome !== 'RD_QA_FIXTURE_CLEANUP') {
+      operacionaisLigados.push(gates[i].nome)
+    }
   }
-
-  const algumGateOperacionalLigado = gates.some(function (g) {
-    return (
-      g.ligado && g.nome !== 'RD_QA_FIXTURE_CLEANUP' // gate de teste, ligado de propósito no dev
-    )
-  })
 
   return c.json(200, {
     ok: true,
     gates: gates,
-    backend: backend,
-    algum_gate_operacional_ligado: algumGateOperacionalLigado,
+    operacionais_ligados: operacionaisLigados,
+    algum_gate_operacional_ligado: operacionaisLigados.length > 0,
   })
 })
