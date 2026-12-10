@@ -87,25 +87,50 @@ async function main() {
   }
   console.log('Gate ligado para a suíte de integração.')
 
-  const r = await post('/backend/v1/qa/rd-annual-int', {})
-  if (r.status !== 200 || !r.json || !Array.isArray(r.json.results)) {
-    console.error(
-      'Suíte não devolveu resultados: HTTP ' +
-        r.status +
-        ' ' +
-        JSON.stringify(r.json).slice(0, 200),
-    )
-    return 5
+  // DUAS suítes de integração, ambas com rotas REAIS:
+  //   ANNUAL-INT — programa anual (precisa do gate RD_V2_ANNUAL_ENABLED)
+  //   SPORT-INT  — resolução tecnológica por cockpit (não precisa de gate
+  //                de escrita; usa só fixtures e a rota de leitura)
+  const SUITES = [
+    { id: 'ANNUAL-INT', rota: '/backend/v1/qa/rd-annual-int' },
+    { id: 'SPORT-INT', rota: '/backend/v1/qa/rd-sport-int' },
+  ]
+
+  let tudoPassou = true
+  const resumo = []
+  for (const s of SUITES) {
+    const r = await post(s.rota, {})
+    if (r.status !== 200 || !r.json || !Array.isArray(r.json.results)) {
+      console.error(
+        s.id +
+          ': suíte não devolveu resultados — HTTP ' +
+          r.status +
+          ' ' +
+          JSON.stringify(r.json).slice(0, 200),
+      )
+      tudoPassou = false
+      resumo.push({ id: s.id, passou: 0, total: 0, erro: true })
+      continue
+    }
+    const passou = r.json.passedCount
+    const total = r.json.executedCount
+    console.log('\n' + s.id + ': ' + passou + '/' + total)
+    for (const t of r.json.results) {
+      console.log((t.passed ? '  [PASS] ' : '  [FAIL] ') + t.id + ' — ' + t.name)
+      if (!t.passed) console.log('          ' + String(t.detail).slice(0, 160))
+    }
+    if (passou !== total) tudoPassou = false
+    resumo.push({ id: s.id, passou: passou, total: total, erro: false })
   }
 
-  const passou = r.json.passedCount
-  const total = r.json.executedCount
-  console.log('\nANNUAL-INT: ' + passou + '/' + total)
-  for (const t of r.json.results) {
-    console.log((t.passed ? '  [PASS] ' : '  [FAIL] ') + t.id + ' — ' + t.name)
-    if (!t.passed) console.log('          ' + String(t.detail).slice(0, 160))
+  console.log('\n=== RESUMO qa:rd:int ===')
+  for (const x of resumo) {
+    console.log('  ' + x.id.padEnd(12) + (x.erro ? 'BLOQUEADO' : x.passou + '/' + x.total))
   }
-  return passou === total ? 0 : 1
+  const somaPassou = resumo.reduce((a, b) => a + b.passou, 0)
+  const somaTotal = resumo.reduce((a, b) => a + b.total, 0)
+  console.log('  ' + 'TOTAL'.padEnd(12) + somaPassou + '/' + somaTotal)
+  return tudoPassou ? 0 : 1
 }
 
 // Ctrl+C ou término inesperado: desliga o gate de qualquer forma
