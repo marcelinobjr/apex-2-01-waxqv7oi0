@@ -26,12 +26,37 @@ routerAdd('POST', '/backend/v1/qa/rd-session', (c) => {
     return c.json(403, { error: 'forbidden', envPresent: qaEsperado.length > 0 })
   }
 
+  // AMBIENTE AUTORIZADO: a sessão de QA só pode ser emitida onde a limpeza de
+  // fixture está habilitada. Em produção essa flag não existe, então a rota
+  // fica inerte lá mesmo com a credencial de QA em mãos.
+  const ambienteOk = (() => {
+    let v = null
+    try {
+      const a = $os.getenv('RD_QA_FIXTURE_CLEANUP')
+      if (a !== undefined && a !== null && String(a).trim() !== '') v = String(a)
+    } catch (_) {}
+    if (v === null) {
+      try {
+        const b = $secrets.get('RD_QA_FIXTURE_CLEANUP')
+        if (b !== undefined && b !== null && String(b).trim() !== '') v = String(b)
+      } catch (_) {}
+    }
+    if (v === null) return false
+    const n = v.trim().toLowerCase()
+    return n === 'true' || n === '1'
+  })()
+  if (!ambienteOk) {
+    return c.json(403, {
+      ok: false,
+      error: 'Ambiente de QA não autorizado (RD_QA_FIXTURE_CLEANUP desligado).',
+    })
+  }
+
   const body = c.requestInfo().body || {}
   const email = String(body.email || 'qa_ui@apex-test.invalid').toLowerCase()
   if (email.indexOf('@apex-test.invalid') < 0) {
     return c.json(400, { ok: false, error: 'E-mail de QA deve terminar em @apex-test.invalid' })
   }
-
   try {
     // ---------------- usuário de fixture ----------------
     let user = null
@@ -112,11 +137,49 @@ routerAdd('POST', '/backend/v1/qa/rd-session', (c) => {
       $app.save(st)
     }
 
+    // ---------------- calendário oficial de 24 GPs (12 encerrados) ----------------
+    // Usa os contratos canônicos: seasons (career_id, year) e season_events
+    // (season_id, round, weekend_format, official_closed_at). Sprint tem
+    // weekend_format='SPRINT' e NÃO conta como GP para a liberação.
+    let season = null
+    const se = $app.findRecordsByFilter('seasons', 'career_id = {:c} && year = 2026', '', 1, 0, {
+      c: career.id,
+    })
+    if (se.length > 0) {
+      season = se[0]
+    } else {
+      const sc = $app.findCollectionByNameOrId('seasons')
+      season = new Record(sc)
+      season.set('career_id', career.id)
+      season.set('year', 2026)
+      season.set('name', 'QA 2026')
+      season.set('status', 'ACTIVE')
+      $app.save(season)
+    }
+
+    const jaTem = $app.findRecordsByFilter('season_events', 'season_id = {:s}', '', 200, 0, {
+      s: season.id,
+    })
+    if (jaTem.length === 0) {
+      const ec = $app.findCollectionByNameOrId('season_events')
+      for (let i = 1; i <= 24; i++) {
+        const ev = new Record(ec)
+        ev.set('season_id', season.id)
+        ev.set('round', i)
+        ev.set('name', 'QA GP ' + i)
+        ev.set('weekend_format', 'STANDARD')
+        // os 12 primeiros oficialmente encerrados: metade do calendário
+        if (i <= 12) ev.set('official_closed_at', new Date().toISOString())
+        $app.save(ev)
+      }
+    }
+
     return c.json(200, {
       ok: true,
       token: token,
       user_id: user.id,
       career_id: career.id,
+      season_id: season.id,
       email: email,
       note: 'Token de sessão real do usuário de fixture. A senha não é devolvida.',
     })
