@@ -53,8 +53,11 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup', (c) => {
     usuariosFixture = []
     anota('falha ao listar usuários de fixture: ' + String(e))
   }
+  // Sem usuário de fixture ainda pode haver órfã: a execução anterior apagou
+  // os pais e travou na especificação. Segue adiante — a varredura de órfãs
+  // comprovadas (abaixo) decide o que sai.
   if (usuariosFixture.length === 0) {
-    return c.json(200, { ok: true, nada_a_fazer: true, apagados: 0, log: log })
+    anota('nenhum usuário de fixture; verificando órfãs de execução anterior')
   }
   const idsFixture = {}
   for (let i = 0; i < usuariosFixture.length; i++) idsFixture[usuariosFixture[i].id] = true
