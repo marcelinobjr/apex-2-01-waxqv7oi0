@@ -187,7 +187,9 @@ routerAdd('POST', '/backend/v1/rd/v2/annual/process-gp', (c) => {
     try {
       relatorios = proj.get('technical_reports') || []
     } catch (_) {}
-    if (Array.isArray(relatorios) && relatorios.length < 40) {
+    // o campo é `json` e o PocketBase recusa valor vazio: normaliza para array
+    if (!Array.isArray(relatorios)) relatorios = []
+    if (relatorios.length < 40) {
       const frases = [
         'Promissora',
         'Dentro das expectativas',

@@ -293,6 +293,9 @@ routerAdd('POST', '/backend/v1/rd/v2/annual/start', (c) => {
     rec.set('gps_processed', 0)
     rec.set('progress_pct', 0)
     rec.set('unlocked_after_gp', metade)
+    // campos `json` nascem como array vazio (o PocketBase recusa valor vazio
+    // nesses campos — medido: technical_reports dava validation_invalid_json)
+    rec.set('technical_reports', [])
     // seed determinística e persistida: recarregar/reprocessar não sorteia de novo
     rec.set('seed', 'RDA_' + careerId + '_' + seasonAlvo + '_' + Date.now())
     rec.set('config_version', 2)
