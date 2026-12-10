@@ -635,9 +635,16 @@ routerAdd('POST', '/backend/v1/rd/v2/propose-project', (c) => {
 })
 
 // ============================================================================
-// POST /backend/v1/rd/v2/spec-release — liberar / arquivar especificação
+// REMOVIDO: liberação/arquivamento agora vive em rd_v2_sport_resolver.js
+// (mesma rota). O build recusa duas rotas com o mesmo caminho.
+//
+// ==== FIM DO ARQUIVO ====
+/*
 // ============================================================================
-routerAdd('POST', '/backend/v1/rd/v2/spec-release', (c) => {
+// A liberação/arquivamento REAL passou a viver em rd_v2_sport_resolver.js
+// (mesma rota /rd/v2/spec-release). Este bloco foi removido para não haver
+// duas rotas com o mesmo caminho — o build recusa rota duplicada.
+// Histórico: aqui havia um stub que apenas respondia `available: false`.
   const auth = c.auth
   if (!auth) throw new UnauthorizedError('Usuário não autenticado.')
 
@@ -662,3 +669,4 @@ routerAdd('POST', '/backend/v1/rd/v2/spec-release', (c) => {
     depends_on: 'politica-industrial-release-state',
   })
 })
+*/
