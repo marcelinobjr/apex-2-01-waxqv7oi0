@@ -145,6 +145,8 @@ const SUITES = [
     tipo: 'server',
     rota: '/backend/v1/qa/rd-annual-int',
     metodo: 'POST',
+    // exige RD_V2_ANNUAL_ENABLED ligado durante a suíte (o comando liga e desliga)
+    precisaGateAnual: true,
   },
 ]
 

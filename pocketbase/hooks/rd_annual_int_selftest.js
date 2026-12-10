@@ -64,7 +64,6 @@ routerAdd('POST', '/backend/v1/qa/rd-annual-int', (c) => {
       results: [],
     })
   }
-
   const baseUrl = String($os.getenv('PB_INSTANCE_URL') || '').replace(/\/+$/, '')
   if (!baseUrl) {
     return c.json(500, { suite: 'RD-V2-ANNUAL-INT', ok: false, error: 'PB_INSTANCE_URL ausente.' })
