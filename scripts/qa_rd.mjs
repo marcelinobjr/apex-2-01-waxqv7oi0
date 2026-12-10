@@ -132,6 +132,13 @@ const SUITES = [
     rota: '/backend/v1/qa/rd-m6',
     metodo: 'POST',
   },
+  {
+    id: 'M6-BAL',
+    nome: 'Rebalanceamento anual',
+    tipo: 'server',
+    rota: '/backend/v1/qa/rd-m6-bal',
+    metodo: 'POST',
+  },
 ]
 
 function cor(s, c) {
