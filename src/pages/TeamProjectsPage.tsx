@@ -20,6 +20,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { careerService, type CareerRecord } from '@/services/career'
 import { RdVersionsPanel } from '@/components/team/RdVersionsPanel'
 import { RdFabricationPanel } from '@/components/team/RdFabricationPanel'
+import { RdNextSeasonTab } from '@/components/team/rd/RdNextSeasonTab'
+import { RdFabricationTab } from '@/components/team/rd/RdFabricationTab'
 import { rdService, type RdProjectRecord, type RdStateResponse } from '@/services/rdService'
 import { authorizeFinancialExpense } from '@/services/financialSpendingService'
 import {
@@ -35,7 +37,7 @@ import {
   type RdStateCanonical,
 } from '@/data/rdConfig'
 
-type RdProjectsArea = 'projetos' | 'versoes' | 'fabricacao'
+type RdProjectsArea = 'projetos' | 'versoes' | 'fabricacao' | 'proxima-temporada'
 
 interface TeamProjectsPageProps {
   career: CareerRecord | null
@@ -169,6 +171,7 @@ export function TeamProjectsPage({ career }: TeamProjectsPageProps) {
     { id: 'projetos', label: 'Projetos' },
     { id: 'versoes', label: 'Versões de Projeto' },
     { id: 'fabricacao', label: 'Fabricação' },
+    { id: 'proxima-temporada', label: 'Próxima Temporada' },
   ]
 
   return (
@@ -203,10 +206,22 @@ export function TeamProjectsPage({ career }: TeamProjectsPageProps) {
         </section>
       )}
 
+      {area === 'proxima-temporada' && (
+        <section className="apx2car-projects-area" aria-label="Próxima Temporada">
+          {career ? (
+            <RdNextSeasonTab careerId={career.id} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Carreira indisponível — não é possível consultar a próxima temporada.
+            </p>
+          )}
+        </section>
+      )}
+
       {area === 'fabricacao' && (
         <section className="apx2car-projects-area" aria-label="Fabricação">
           {career ? (
-            <RdFabricationPanel careerId={career.id} />
+            <RdFabricationTab careerId={career.id} />
           ) : (
             <p className="text-sm text-muted-foreground">
               Carreira indisponível — não é possível exibir custos de fabricação.

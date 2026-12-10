@@ -1,0 +1,657 @@
+/* ==========================================================================
+   APEX 2.01 — RD-UI :: MÓDULO P&D (namespace apx2rdns-*)
+   ==========================================================================
+   ESCOPO: SÓ o módulo de P&D e Fabricação. Nenhum seletor aqui pode tocar
+   outra página — todo seletor começa por .apx2rdns-. Nenhuma variável global
+   é redefinida: os tokens --ds-* são apenas CONSUMIDOS.
+
+   LINGUAGEM VISUAL: a mesma de Carro & Engenharia (prancha aprovada):
+     fundo azul profundo · superfícies técnicas · ciano = informação
+     tecnológica · ouro = título e ação relevante · verde = ganho
+     vermelho = perda/risco. Tipografia Rajdhani nos números.
+
+   DENSIDADE: alta. Layout desktop primeiro (1440×900 de referência),
+   responsivo sem sobreposição.
+   ========================================================================== */
+
+/* ------------------------------------------------------------------ base */
+.apx2rdns-module {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  color: hsl(var(--ds-text));
+}
+
+.apx2rdns-module,
+.apx2rdns-module * {
+  box-sizing: border-box;
+}
+
+/* --------------------------------------------------------------- cabeçalho */
+.apx2rdns-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.625rem;
+  border-bottom: 1px solid hsl(var(--ds-border) / 0.5);
+}
+
+.apx2rdns-kicker {
+  margin: 0 0 0.25rem;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-primary));
+}
+
+.apx2rdns-title {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rdns-sub {
+  margin: 0.25rem 0 0;
+  max-width: 72ch;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: hsl(var(--ds-text-muted));
+}
+
+/* --------------------------------------------------------------- abas */
+.apx2rdns-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  padding: 0.3125rem;
+  border: 1px solid hsl(var(--ds-border) / 0.55);
+  border-radius: 0.75rem;
+  background: hsl(var(--ds-surface) / 0.55);
+}
+
+.apx2rdns-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.9375rem;
+  font-family: var(--ds-font-sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: hsl(var(--ds-text-muted));
+  background: transparent;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.apx2rdns-tab:hover {
+  color: hsl(var(--ds-text));
+  background: hsl(var(--ds-surface-raised) / 0.7);
+}
+
+.apx2rdns-tab:focus-visible {
+  outline: 2px solid hsl(var(--ds-focus-ring));
+  outline-offset: 2px;
+}
+
+.apx2rdns-tab[aria-selected='true'] {
+  color: hsl(var(--ds-primary));
+  border-color: hsl(var(--ds-primary) / 0.45);
+  background: hsl(var(--ds-primary) / 0.12);
+}
+
+.apx2rdns-tab__count {
+  margin-left: 0.375rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: hsl(var(--ds-text-disabled));
+}
+
+/* --------------------------------------------------------------- cartões */
+.apx2rdns-card {
+  border: 1px solid hsl(var(--ds-border) / 0.5);
+  border-radius: 0.75rem;
+  background: linear-gradient(180deg, hsl(var(--ds-surface) / 0.88), hsl(var(--ds-surface) / 0.55));
+  padding: 0.875rem 1rem;
+}
+
+.apx2rdns-card--tight {
+  padding: 0.625rem 0.75rem;
+}
+
+.apx2rdns-card__title {
+  margin: 0 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rdns-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.apx2rdns-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.apx2rdns-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.apx2rdns-grid--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* ------------------------------------------------------- métrica / dado */
+.apx2rdns-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1875rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid hsl(var(--ds-border) / 0.4);
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-surface-raised) / 0.35);
+}
+
+.apx2rdns-metric__label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-disabled));
+}
+
+.apx2rdns-metric__value {
+  font-family: var(--ds-font-numeric);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--ds-text));
+}
+
+.apx2rdns-metric__hint {
+  font-size: 0.6875rem;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rdns-metric--ok .apx2rdns-metric__value {
+  color: hsl(var(--ds-success));
+}
+.apx2rdns-metric--warn .apx2rdns-metric__value {
+  color: hsl(var(--ds-accent));
+}
+.apx2rdns-metric--bad .apx2rdns-metric__value {
+  color: hsl(var(--ds-danger-text));
+}
+.apx2rdns-metric--tech .apx2rdns-metric__value {
+  color: hsl(var(--ds-primary));
+}
+
+/* --------------------------------------------------------------- tabela */
+.apx2rdns-table-wrap {
+  overflow-x: auto;
+  border: 1px solid hsl(var(--ds-border) / 0.45);
+  border-radius: 0.625rem;
+}
+
+.apx2rdns-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+}
+
+.apx2rdns-table th {
+  padding: 0.5rem 0.625rem;
+  text-align: left;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-disabled));
+  background: hsl(var(--ds-surface) / 0.9);
+  border-bottom: 1px solid hsl(var(--ds-border) / 0.5);
+  white-space: nowrap;
+}
+
+.apx2rdns-table td {
+  padding: 0.5rem 0.625rem;
+  border-bottom: 1px solid hsl(var(--ds-border) / 0.25);
+  color: hsl(var(--ds-text));
+  vertical-align: middle;
+}
+
+.apx2rdns-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.apx2rdns-table tbody tr:hover td {
+  background: hsl(var(--ds-row) / 0.6);
+}
+
+.apx2rdns-num {
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------- selos */
+.apx2rdns-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.4375rem;
+  border-radius: 999px;
+  border: 1px solid hsl(var(--ds-border) / 0.6);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: hsl(var(--ds-text-muted));
+  background: hsl(var(--ds-surface-raised) / 0.5);
+}
+
+.apx2rdns-badge--tech {
+  color: hsl(var(--ds-primary));
+  border-color: hsl(var(--ds-primary) / 0.45);
+  background: hsl(var(--ds-primary) / 0.1);
+}
+.apx2rdns-badge--ok {
+  color: hsl(var(--ds-success));
+  border-color: hsl(var(--ds-success) / 0.45);
+  background: hsl(var(--ds-success) / 0.1);
+}
+.apx2rdns-badge--warn {
+  color: hsl(var(--ds-accent));
+  border-color: hsl(var(--ds-accent) / 0.45);
+  background: hsl(var(--ds-accent) / 0.1);
+}
+.apx2rdns-badge--bad {
+  color: hsl(var(--ds-danger-text));
+  border-color: hsl(var(--ds-danger) / 0.45);
+  background: hsl(var(--ds-danger) / 0.1);
+}
+.apx2rdns-badge--muted {
+  color: hsl(var(--ds-text-disabled));
+}
+
+/* --------------------------------------------------------------- barra */
+.apx2rdns-bar {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: hsl(var(--ds-border) / 0.35);
+  overflow: hidden;
+}
+
+.apx2rdns-bar__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: hsl(var(--ds-primary));
+  transition: width 180ms ease;
+}
+
+.apx2rdns-bar__fill--ok {
+  background: hsl(var(--ds-success));
+}
+.apx2rdns-bar__fill--warn {
+  background: hsl(var(--ds-accent));
+}
+.apx2rdns-bar__fill--bad {
+  background: hsl(var(--ds-danger));
+}
+
+.apx2rdns-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.apx2rdns-bar-row__label {
+  min-width: 8.5rem;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rdns-bar-row__bar {
+  flex: 1;
+  min-width: 4rem;
+}
+
+.apx2rdns-bar-row__val {
+  min-width: 3rem;
+  text-align: right;
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------- delta */
+.apx2rdns-delta {
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.apx2rdns-delta--pos {
+  color: hsl(var(--ds-success));
+}
+.apx2rdns-delta--neg {
+  color: hsl(var(--ds-danger-text));
+}
+.apx2rdns-delta--zero {
+  color: hsl(var(--ds-text-disabled));
+}
+
+/* --------------------------------------------------------------- estados */
+.apx2rdns-state {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  align-items: flex-start;
+  padding: 1.25rem;
+  border: 1px dashed hsl(var(--ds-border) / 0.7);
+  border-radius: 0.75rem;
+  background: hsl(var(--ds-surface) / 0.45);
+}
+
+.apx2rdns-state--error {
+  border-style: solid;
+  border-color: hsl(var(--ds-error-border));
+  background: hsl(var(--ds-error-bg));
+}
+
+.apx2rdns-state--warn {
+  border-style: solid;
+  border-color: hsl(var(--ds-warning-border));
+  background: hsl(var(--ds-warning-bg));
+}
+
+.apx2rdns-state__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rdns-state--error .apx2rdns-state__title {
+  color: hsl(var(--ds-danger-text));
+}
+
+.apx2rdns-state__text {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: hsl(var(--ds-text-muted));
+}
+
+/* --------------------------------------------------------------- filosofias */
+.apx2rdns-phil-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.apx2rdns-phil {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.875rem;
+  border: 1px solid hsl(var(--ds-border) / 0.55);
+  border-radius: 0.75rem;
+  background: hsl(var(--ds-surface) / 0.75);
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.apx2rdns-phil[data-selected='true'] {
+  border-color: hsl(var(--ds-primary) / 0.7);
+  background: hsl(var(--ds-primary) / 0.07);
+}
+
+.apx2rdns-phil[data-disabled='true'] {
+  opacity: 0.6;
+}
+
+.apx2rdns-phil__name {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  color: hsl(var(--ds-accent));
+}
+
+.apx2rdns-phil__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.apx2rdns-phil__row dt {
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2rdns-phil__row dd {
+  margin: 0;
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--ds-text));
+}
+
+.apx2rdns-phil__choose {
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid hsl(var(--ds-primary) / 0.5);
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-primary) / 0.12);
+  color: hsl(var(--ds-primary));
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.apx2rdns-phil__choose:hover:not(:disabled) {
+  background: hsl(var(--ds-primary) / 0.22);
+}
+
+.apx2rdns-phil__choose:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  border-color: hsl(var(--ds-border) / 0.6);
+  background: transparent;
+  color: hsl(var(--ds-text-disabled));
+}
+
+.apx2rdns-phil__blocked {
+  margin: 0;
+  font-size: 0.6875rem;
+  line-height: 1.45;
+  color: hsl(var(--ds-danger-text));
+}
+
+/* --------------------------------------------------- herói Próxima Temporada */
+.apx2rdns-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
+  gap: 1rem;
+  align-items: center;
+  padding: 1rem;
+  border: 1px solid hsl(var(--ds-border) / 0.5);
+  border-radius: 0.875rem;
+  background:
+    radial-gradient(900px 320px at 100% 0%, hsl(var(--ds-primary) / 0.06), transparent 60%),
+    hsl(var(--ds-surface) / 0.75);
+}
+
+.apx2rdns-hero__figure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 8rem;
+  margin: 0;
+}
+
+.apx2rdns-hero__img {
+  width: 100%;
+  height: auto;
+  max-height: 15rem;
+  object-fit: contain;
+  object-position: center;
+  display: block;
+  /* integra ao fundo escuro sem editar a arte original */
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.45));
+}
+
+.apx2rdns-hero__placeholder {
+  width: 100%;
+  min-height: 8rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed hsl(var(--ds-border) / 0.6);
+  border-radius: 0.625rem;
+  font-size: 0.75rem;
+  color: hsl(var(--ds-text-disabled));
+  text-align: center;
+  padding: 1rem;
+}
+
+.apx2rdns-hero__season {
+  font-family: var(--ds-font-numeric);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+  color: hsl(var(--ds-primary));
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------- regulamento */
+.apx2rdns-reg {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.apx2rdns-reg__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.apx2rdns-reg__code {
+  font-family: var(--ds-font-numeric);
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+}
+
+.apx2rdns-reg__arrow {
+  color: hsl(var(--ds-text-disabled));
+}
+
+.apx2rdns-reg__areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+/* --------------------------------------------------------------- detalhes */
+.apx2rdns-disclosure {
+  border: 1px solid hsl(var(--ds-border) / 0.4);
+  border-radius: 0.5rem;
+  background: hsl(var(--ds-surface) / 0.4);
+}
+
+.apx2rdns-disclosure > summary {
+  cursor: pointer;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: hsl(var(--ds-primary));
+  list-style: none;
+}
+
+.apx2rdns-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.apx2rdns-disclosure > summary::before {
+  content: '▸ ';
+  color: hsl(var(--ds-text-disabled));
+}
+
+.apx2rdns-disclosure[open] > summary::before {
+  content: '▾ ';
+}
+
+.apx2rdns-disclosure__body {
+  padding: 0 0.75rem 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.55;
+  color: hsl(var(--ds-text-muted));
+}
+
+/* --------------------------------------------------------------- responsivo */
+@media (max-width: 1180px) {
+  .apx2rdns-phil-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .apx2rdns-grid--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .apx2rdns-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .apx2rdns-hero__figure {
+    order: -1;
+  }
+  .apx2rdns-grid--3,
+  .apx2rdns-grid--2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .apx2rdns-phil-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .apx2rdns-tab {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+  .apx2rdns-bar-row {
+    flex-wrap: wrap;
+  }
+  .apx2rdns-bar-row__label {
+    min-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apx2rdns-bar__fill,
+  .apx2rdns-tab,
+  .apx2rdns-phil,
+  .apx2rdns-phil__choose {
+    transition: none;
+  }
+}

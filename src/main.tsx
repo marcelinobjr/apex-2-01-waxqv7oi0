@@ -68,6 +68,11 @@ import './design-system/car-engineering-fix-05.css'
  * cabeçalho, 4 indicadores com ícone e tabela COMPONENTE · CARRO #1 · CARRO #2 ·
  * RESERVAS · VERSÕES NO ESTOQUE · CUSTO DE FABRICAÇÃO · AÇÃO. */
 import './design-system/team-stock-05.css'
+/* RD-UI (10/12/2026) — módulo P&D: namespace .apx2rdns-*, ESCOPO EXCLUSIVO do
+ * módulo (Projetos, Versões, Fabricação, Próxima Temporada). Nenhum seletor
+ * toca outra página e nenhum token --ds-* é redefinido. Importado por último
+ * para não interferir no que já existe. */
+import './design-system/rd-module.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador
