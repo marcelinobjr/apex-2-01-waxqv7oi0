@@ -232,9 +232,10 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
     const mcAtual = mkCareer('QA_M1CB_A', 'team_m1cb')
     seasonsPorCarreira[mcAtual.id] = mkSeason(mcAtual, 2026)
     mkState(mcAtual)
-    const agora = new Date().toISOString()
-    // A ORDEM IMPORTA: o projeto tem de existir ANTES do encerramento do GP,
-    // senão o processador corretamente o recusa por retroatividade.
+    // O encerramento do GP é 5s À FRENTE do instante de criação dos projetos.
+    // Sem isso, projeto criado no mesmo milissegundo do encerramento cai na
+    // regra (correta) de "sem progresso retroativo" e o teste oscila.
+    const agora = new Date(Date.now() + 5000).toISOString()
     const projBase = mkProject(mcAtual, 'QA_M1CB_ProjBase', 8000000, 4, 'v2')
     const gpOk = mkEvent(mcAtual, 'QA_M1CB_GP_01', agora, 'GP', 1)
     mkEvidencia(mcAtual, gpOk.id, agora, 1)
@@ -441,7 +442,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
       const caixaInicial = num(mcD.id, 'cash_balance')
       const diagGp = []
       for (let g = 1; g <= 4; g++) {
-        const quando = new Date().toISOString()
+        const quando = new Date(Date.now() + 5000).toISOString()
         const evGp = mkEvent(mcD, 'QA_M1CB_GP_D' + g, quando, 'GP', g)
         mkEvidencia(mcD, evGp.id, quando, g)
         const rG = chamarProcessador(mcD.id, evGp.id)
