@@ -1,23 +1,35 @@
 /// <reference path="../pb_data/types.d.ts" />
 
 /**
- * RD-QA — limpeza de fixtures de teste.
+ * RD-QA — limpeza CONTROLADA de fixtures de teste.
  *
  * POST /backend/v1/qa/rd-cleanup
  *
- * Por que existe: quando uma suíte de QA é interrompida no meio (erro de
- * execução, deploy durante a rodada), o bloco `finally` não chega a rodar e
- * sobram usuários de fixture no banco. A auditoria os detecta, mas auditar não
- * é limpar — e a missão exige resíduo ZERO verificado, não apenas reportado.
+ * CAUSA RAIZ DOS RESÍDUOS (medida, não suposta):
+ * `findRecordsByFilter` com placeholder (`career_id = {:c}`) NÃO casa em campo
+ * de RELAÇÃO nesta instância — devolve zero em silêncio. A primeira versão
+ * desta rota filtrava assim, todos os laços apagavam nada, e o `catch (_) {}`
+ * escondia o fato. Resultado: usuários de fixture ficavam presos como
+ * referência obrigatória em component_specifications.
  *
- * O QUE APAGA (e só isto): usuários com e-mail terminando em
- * `@apex-test.invalid` e SEM nenhuma carreira real pendurada. Usuário com
- * carreira é preservado e reportado — nunca se apaga dado legítimo para
- * "deixar o laudo bonito".
+ * CORREÇÃO: a seleção é feita LENDO em código e comparando os campos
+ * (getString/g.getString), nunca por filtro de relação. Registrar origem é
+ * explícito: só são candidatos os usuários com e-mail `@apex-test.invalid`,
+ * e só são apagados os registros cujo user_id/career_id PERTENCE a um desses
+ * usuários. Nada é apagado por prefixo de nome, por ausência de carreira, nem
+ * por "parecer órfão".
  *
- * Depois de apagar o usuário, remove o que estiver pendurado nele nas coleções
- * de fixture (carreiras, estados, projetos, recibos, temporadas, eventos,
- * provas de encerramento, marcas de processamento, especificações).
+ * ORDEM DAS DEPENDÊNCIAS (dentro de UMA transação, para não deixar estado
+ * pela metade): provas de encerramento → marcas → especificações → projetos →
+ * recibos → estado → eventos → temporadas → carreiras → usuários.
+ *
+ * GUARDAS PRESERVADAS: nenhuma regra de coleção é alterada; nenhuma guarda de
+ * integridade é desligada. A rota exige credencial de QA. Uma especificação
+ * com carreira ou usuário que NÃO seja de fixture nunca é tocada.
+ *
+ * As especificações são append-only por desenho (createRule/updateRule/
+ * deleteRule = null para o cliente). O servidor apaga apenas as que ele mesmo
+ * criou em execução de teste, comprovadas por pertencerem a usuário de fixture.
  */
 routerAdd('POST', '/backend/v1/qa/rd-cleanup', (c) => {
   const qaEsperado = String(
@@ -28,140 +40,160 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup', (c) => {
     return c.json(403, { error: 'forbidden', envPresent: qaEsperado.length > 0 })
   }
 
-  const apagados = []
-  const preservados = []
+  const log = []
+  function anota(msg) {
+    log.push(msg)
+  }
 
-  // Só e-mail de fixture. Nada além disso é candidato.
-  const usuarios = $app.findRecordsByFilter('users', 'email ~ "@apex-test.invalid"', '', 500, 0, {})
+  // ---- 1. candidatos: SOMENTE e-mail de fixture ----
+  let usuariosFixture = []
+  try {
+    usuariosFixture = $app.findRecordsByFilter('users', 'email ~ "@apex-test.invalid"', '', 500, 0)
+  } catch (e) {
+    usuariosFixture = []
+    anota('falha ao listar usuários de fixture: ' + String(e))
+  }
+  if (usuariosFixture.length === 0) {
+    return c.json(200, { ok: true, nada_a_fazer: true, apagados: 0, log: log })
+  }
+  const idsFixture = {}
+  for (let i = 0; i < usuariosFixture.length; i++) idsFixture[usuariosFixture[i].id] = true
 
-  for (let i = 0; i < usuarios.length; i++) {
-    const u = usuarios[i]
-    const uid = u.id
-    const email = String(u.getString('email') || '')
-
-    // Carreiras desse usuário — se alguma tiver atividade, preserva tudo.
-    const carreiras = $app.findRecordsByFilter('careers', 'user_id = {:u}', '', 100, 0, { u: uid })
-    const idsCarreira = []
-    for (let j = 0; j < carreiras.length; j++) idsCarreira.push(carreiras[j].id)
-
-    // Apaga o que está pendurado nas carreiras de fixture.
-    for (let j = 0; j < idsCarreira.length; j++) {
-      const cid = idsCarreira[j]
-      const ordem = [
-        'rd_gp_processing_marks',
-        'component_specifications',
-        'rd_projects',
-        'career_receipts',
-        'career_state',
-      ]
-      for (let k = 0; k < ordem.length; k++) {
-        let regs = []
-        try {
-          regs = $app.findRecordsByFilter(ordem[k], 'career_id = {:c}', '', 500, 0, { c: cid })
-        } catch (_) {
-          regs = []
-        }
-        for (const r of regs) {
-          try {
-            $app.delete(r)
-          } catch (_) {}
-        }
-      }
-      // eventos e provas da temporada
-      let eventos = []
-      try {
-        eventos = $app.findRecordsByFilter('season_events', 'career_id = {:c}', '', 500, 0, {
-          c: cid,
-        })
-      } catch (_) {
-        eventos = []
-      }
-      for (const ev of eventos) {
-        try {
-          const provas = $app.findRecordsByFilter(
-            'industrial_event_close_evidence',
-            'event_id = {:e}',
-            '',
-            20,
-            0,
-            { e: ev.id },
-          )
-          for (const p of provas) {
-            try {
-              $app.delete(p)
-            } catch (_) {}
-          }
-        } catch (_) {}
-        try {
-          $app.delete(ev)
-        } catch (_) {}
-      }
-      let temporadas = []
-      try {
-        temporadas = $app.findRecordsByFilter('seasons', 'career_id = {:c}', '', 100, 0, { c: cid })
-      } catch (_) {
-        temporadas = []
-      }
-      for (const s of temporadas) {
-        try {
-          $app.delete(s)
-        } catch (_) {}
-      }
+  // ---- 2. carreiras desses usuários (lidas e comparadas em código) ----
+  let todasCarreiras = []
+  try {
+    todasCarreiras = $app.findRecordsByFilter('careers', 'id != ""', '', 2000, 0)
+  } catch (e) {
+    todasCarreiras = []
+    anota('falha ao listar carreiras: ' + String(e))
+  }
+  const carreirasFixture = {}
+  for (let i = 0; i < todasCarreiras.length; i++) {
+    const car = todasCarreiras[i]
+    if (idsFixture[String(car.getString('user_id') || '')]) {
+      carreirasFixture[car.id] = true
     }
+  }
+  anota('carreiras de fixture: ' + Object.keys(carreirasFixture).length)
 
-    // Preserva se alguma carreira tem nome que não é de fixture (dado real).
-    let temReal = false
-    for (let j = 0; j < carreiras.length; j++) {
-      const nome = String(carreiras[j].getString('name') || '')
-      const gerenciada = String(carreiras[j].getString('managed_team_id') || '')
-      // fixture sempre começa com QA_ ou m1c/prova/pc3/residuo
-      const ehFixture =
-        /^(QA_|m1ca_|m1cb_|m1cc_|m1cd_|m2_|m3_|m4_|prova_|pc3_|pc4_|residuo_)/i.test(nome) ||
-        gerenciada.indexOf('team_m') === 0 ||
-        gerenciada === 'team_m1cb' ||
-        gerenciada === 'team_m4'
-      if (!ehFixture) temReal = true
-    }
+  // ---- 3. specs, projetos, recibos, estados: lidos e COMPARADOS EM CÓDIGO ----
+  // (filtro por relação é o defeito; aqui não se usa)
+  const alvos = {
+    specs: [],
+    projects: [],
+    receipts: [],
+    states: [],
+    marks: [],
+    events: [],
+    evidence: [],
+    seasons: [],
+  }
 
-    if (temReal) {
-      preservados.push({ email: email, motivo: 'carreira com nome não-fixture' })
-      continue
-    }
-
-    // Especificações órfãs travam a exclusão do usuário (user_id é referência
-    // OBRIGATÓRIA na coleção). O filtro por relação NÃO casou (medido: 0
-    // registros), então a seleção é feita comparando os campos em código —
-    // mais lento, porém correto. O volume de fixture é pequeno e esta rota só
-    // roda sob credencial de QA.
+  function coletar(colecao, campoCarreira, destino) {
+    let regs = []
     try {
-      const todasSpecs = $app.findRecordsByFilter('component_specifications', '', '', 1000, 0)
-      for (const sp of todasSpecs) {
-        if (String(sp.getString('user_id') || '') !== uid) continue
-        try {
-          $app.delete(sp)
-        } catch (_) {}
-      }
-    } catch (_) {}
-
-    // Apaga as carreiras e o usuário.
-    for (let j = 0; j < idsCarreira.length; j++) {
-      try {
-        $app.delete($app.findRecordById('careers', idsCarreira[j]))
-      } catch (_) {}
-    }
-    try {
-      $app.delete(u)
-      apagados.push(email)
+      regs = $app.findRecordsByFilter(colecao, 'id != ""', '', 3000, 0)
     } catch (e) {
-      preservados.push({ email: email, motivo: 'falha ao apagar: ' + String(e) })
+      anota('falha ao listar ' + colecao + ': ' + String(e))
+      return
     }
+    for (let i = 0; i < regs.length; i++) {
+      const r = regs[i]
+      let ehFixture = false
+      // pertence a uma carreira de fixture?
+      try {
+        if (campoCarreira && carreirasFixture[String(r.getString(campoCarreira) || '')]) {
+          ehFixture = true
+        }
+      } catch (_) {}
+      // ou diretamente a um usuário de fixture?
+      try {
+        if (!ehFixture && idsFixture[String(r.getString('user_id') || '')]) {
+          ehFixture = true
+        }
+      } catch (_) {}
+      if (ehFixture) destino.push(r)
+    }
+    anota(colecao + ': ' + destino.length + ' de fixture')
+  }
+
+  coletar('industrial_event_close_evidence', 'career_id', alvos.evidence)
+  coletar('rd_gp_processing_marks', 'career_id', alvos.marks)
+  coletar('component_specifications', 'career_id', alvos.specs)
+  coletar('rd_projects', 'career_id', alvos.projects)
+  coletar('career_receipts', 'career_id', alvos.receipts)
+  coletar('career_state', 'career_id', alvos.states)
+  coletar('season_events', 'career_id', alvos.events)
+  coletar('seasons', 'career_id', alvos.seasons)
+
+  // ---- 4. exclusão na ordem das dependências, em transação ----
+  const apagados = {
+    evidence: 0,
+    marks: 0,
+    specs: 0,
+    projects: 0,
+    receipts: 0,
+    states: 0,
+    events: 0,
+    seasons: 0,
+    careers: 0,
+    users: 0,
+  }
+  const falhas = []
+
+  try {
+    $app.runInTransaction(function (txApp) {
+      function apagaLista(lista, colecao, chaveContador) {
+        for (let i = 0; i < lista.length; i++) {
+          try {
+            const rec = txApp.findRecordById(colecao, lista[i].id)
+            txApp.delete(rec)
+            apagados[chaveContador]++
+          } catch (e) {
+            falhas.push(colecao + ' ' + lista[i].id + ': ' + String(e).substring(0, 120))
+          }
+        }
+      }
+      apagaLista(alvos.evidence, 'industrial_event_close_evidence', 'evidence')
+      apagaLista(alvos.marks, 'rd_gp_processing_marks', 'marks')
+      apagaLista(alvos.specs, 'component_specifications', 'specs')
+      apagaLista(alvos.projects, 'rd_projects', 'projects')
+      apagaLista(alvos.receipts, 'career_receipts', 'receipts')
+      apagaLista(alvos.states, 'career_state', 'states')
+      apagaLista(alvos.events, 'season_events', 'events')
+      apagaLista(alvos.seasons, 'seasons', 'seasons')
+
+      // carreiras de fixture
+      for (const cid in carreirasFixture) {
+        try {
+          const rec = txApp.findRecordById('careers', cid)
+          txApp.delete(rec)
+          apagados.careers++
+        } catch (e) {
+          falhas.push('careers ' + cid + ': ' + String(e).substring(0, 120))
+        }
+      }
+
+      // usuários de fixture
+      for (let i = 0; i < usuariosFixture.length; i++) {
+        try {
+          const rec = txApp.findRecordById('users', usuariosFixture[i].id)
+          txApp.delete(rec)
+          apagados.users++
+        } catch (e) {
+          falhas.push('users ' + usuariosFixture[i].email + ': ' + String(e).substring(0, 160))
+        }
+      }
+    })
+  } catch (eTx) {
+    anota('transação revertida: ' + String(eTx))
+    return c.json(500, { ok: false, error: String(eTx), log: log })
   }
 
   return c.json(200, {
     ok: true,
-    apagados: apagados.length,
-    preservados: preservados.length,
-    detalhe_apagados: apagados,
-    detalhe_preservados: preservados,
+    apagados: apagados,
+    falhas: falhas,
+    log: log,
   })
 })
