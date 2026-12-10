@@ -1,9 +1,9 @@
 {
   "manifestType": "apex-build-manifest",
-  "appVersion": "v0.0.341",
+  "appVersion": "v0.0.342",
   "buildId": "4bee2c248e8fa10e",
-  "cacheName": "apex-app-build-v0.0.341-4bee2c248e8fa10e",
-  "generatedAt": "2026-12-10T07:40:13.029Z",
+  "cacheName": "apex-app-build-v0.0.342-4bee2c248e8fa10e",
+  "generatedAt": "2026-12-10T07:43:24.771Z",
   "buildMode": "production",
   "totalFiles": 80,
   "totalSizeBytes": 9122987,
