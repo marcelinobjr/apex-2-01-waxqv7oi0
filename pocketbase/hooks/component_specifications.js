@@ -3,35 +3,39 @@
 // canônica de especificações técnicas (component_specifications).
 //
 // Papel deste hook (nenhum efeito no pipeline de P&D — rd_pipeline.js intocado):
-// 1. Blindagem da coleção: nenhuma alteração de cliente em
+// 1. Blindagem de atualização: nenhuma alteração de cliente em
 //    technical_result, release_state, version_number, version_label,
-//    origin_project_id, unit_fabrication_cost ou specification_id.
-//    (A própria coleção já tem create/update/delete nulos; as regras aqui
-//    existem como barreira secundária contra mudanças futuras das regras.)
-// 2. Bloqueio de exclusão (histórico append-only), com exceção estrita de QA.
+//    origin_project_id, unit_fabrication_cost, specification_id,
+//    predecessor_specification_id ou target_attributes.
+// 2. Bloqueio de exclusão (histórico append-only), com exceção de QA.
 //
-// A EXCEÇÃO DE FIXTURE (10/12/2026) — por que existe e por que é segura:
+// -----------------------------------------------------------------------------
+// EXCEÇÃO DE QA — REESCRITA EM 10/12/2026 (RD-V2-ANNUAL-MASTER, §1)
 //
-// A guarda de exclusão bloqueava TODA remoção, inclusive a do bloco `finally`
-// das suítes de QA. Efeito medido: cada execução deixava especificações presas
-// e, como são referência OBRIGATÓRIA de `user_id`, os usuários de teste também
-// nunca podiam ser apagados. O resíduo crescia a cada rodada.
+// A versão anterior aceitava TRÊS provas isoladas, e a terceira era insegura:
+// "usuário e carreira do registro não existem mais". O proprietário apontou o
+// furo, e ele é real — num banco com dado legítimo perdido, essa condição
+// transformaria registro legítimo órfão em registro deletável. Marcador de
+// origem isolado também não bastava. Corrigido.
 //
-// A exceção exige UMA de duas provas, ambas impossíveis de forjar a partir de
-// um registro real:
-//   (a) o `user_id` do registro aponta para usuário com e-mail
-//       `@apex-test.invalid`; ou
-//   (b) o `origin_history` do registro contém os marcadores
-//       SPECIFICATION_REGISTERED / FACTORY_BASELINE — que só o motor V2 e o
-//       seed de fábrica desta missão gravam. Esta segunda prova cobre o caso
-//       em que o usuário de fixture já foi apagado.
+// AGORA exige TODAS as condições, e cada uma sozinha não abre nada:
 //
-// Um jogador não aciona nada disso: a coleção tem deleteRule nulo para cliente
-// e a rota de limpeza exige credencial de QA. Especificação de carreira real
-// não satisfaz (a) nem (b), portanto continua append-only e imutável.
+//   1. AMBIENTE: `RD_QA_FIXTURE_CLEANUP` exatamente 'true'/'1'. Nasce ausente
+//      (fail-closed). Em produção esta variável não existe, logo a exceção
+//      inteira fica inerte lá.
+//   2. MARCADOR EXPLÍCITO: `origin_history` contém o literal 'QA_FIXTURE'. Só
+//      as suítes de QA gravam esse marcador; o motor V2 e o seed de fábrica
+//      NUNCA o gravam, porque é um literal reservado ao ambiente de teste.
+//   3. SEM DONO VIVO não é mais prova de nada — foi removida.
+//
+// Consequência: especificação de carreira real, especificação de versão
+// anterior, especificação arquivada e registro órfão de origem não comprovada
+// permanecem TODOS protegidos. A exceção só atende ao `finally` das suítes e à
+// rota de limpeza, que rodam em desenvolvimento com a flag ligada.
 //
 // OBSERVAÇÃO DE PLATAFORMA (JSVM): callbacks rodam em pool separado — toda
 // constante/lógica fica INLINE no corpo do callback (sem declarações top-level).
+// =============================================================================
 
 // ============================================================
 // Guarda de atualização (mesmo que uma regra de API deixe passar)
@@ -86,69 +90,39 @@ onRecordUpdate((e) => {
 }, 'component_specifications')
 
 // ============================================================
-// Guarda de exclusão — histórico append-only, exceção estrita de fixture
+// Guarda de exclusão — histórico append-only, exceção dupla de QA
 // ============================================================
 onRecordDelete((e) => {
-  let ehFixture = false
-
-  // (a) dono é usuário de teste
+  // ---- condição 1: ambiente autorizado (fail-closed) ----
+  let ambienteOk = false
   try {
-    const uid = String(e.record.getString('user_id') || '')
-    if (uid) {
-      const u = e.app.findRecordById('users', uid)
-      const email = String(u.getString('email') || '').toLowerCase()
-      if (email.indexOf('@apex-test.invalid') >= 0) ehFixture = true
+    const bruto = $os.getenv('RD_QA_FIXTURE_CLEANUP')
+    if (bruto !== undefined && bruto !== null) {
+      const v = String(bruto).trim().toLowerCase()
+      ambienteOk = v === 'true' || v === '1'
     }
   } catch (_) {
-    // usuário já apagado: a prova (a) não se aplica, tenta (b)
+    ambienteOk = false
   }
 
-  // (b) o próprio registro guarda o marcador de origem desta missão
-  if (!ehFixture) {
-    try {
-      const texto = JSON.stringify(e.record.get('origin_history') || [])
-      if (
-        texto.indexOf('SPECIFICATION_REGISTERED') >= 0 ||
-        texto.indexOf('FACTORY_BASELINE') >= 0
-      ) {
-        ehFixture = true
-      }
-    } catch (_) {}
+  // ---- condição 2: marcador explícito de fixture no próprio registro ----
+  let marcadoComoFixture = false
+  try {
+    const texto = JSON.stringify(e.record.get('origin_history') || [])
+    if (texto.indexOf('QA_FIXTURE') >= 0) marcadoComoFixture = true
+  } catch (_) {
+    marcadoComoFixture = false
   }
 
-  // (c) registro com DONO MORTO: nem o usuário nem a carreira existem mais.
-  // Esta é a prova que fecha o ciclo do resíduo desta missão: a limpeza
-  // anterior apagou os pais e ficou bloqueada aqui. Uma especificação de
-  // carreira REAL tem usuário e carreira vivos por definição — apagar o
-  // usuário exige antes apagar as carreiras, e o motor nunca cria
-  // especificação sem carreira. Logo: sem os dois pais, o registro só pode
-  // ter vindo de fixture. Não há como um jogador produzir este estado.
-  if (!ehFixture) {
-    try {
-      const uid2 = String(e.record.getString('user_id') || '')
-      const cid2 = String(e.record.getString('career_id') || '')
-      let userVivo = false
-      let carreiraViva = false
-      try {
-        e.app.findRecordById('users', uid2)
-        userVivo = true
-      } catch (_) {}
-      try {
-        e.app.findRecordById('careers', cid2)
-        carreiraViva = true
-      } catch (_) {}
-      if (!userVivo && !carreiraViva) ehFixture = true
-    } catch (_) {}
-  }
-
-  if (ehFixture) {
-    // Fixture de teste comprovada: a exclusão segue (a limpeza de QA e o
-    // `finally` das suítes precisam disso para não deixar resíduo).
+  // AMBAS são obrigatórias. Nenhuma das duas, sozinha, abre a exclusão. E a
+  // ausência de dono vivo não é mais considerada prova de nada.
+  if (ambienteOk && marcadoComoFixture) {
     e.next()
     return
   }
 
   throw new BadRequestError(
-    'ESPEC-GUARD-02: especificações técnicas são histórico permanente e não podem ser excluídas.',
+    'ESPEC-GUARD-02: especificações técnicas são histórico permanente e não podem ser excluídas. ' +
+      '(Exceção de QA exige RD_QA_FIXTURE_CLEANUP=true E o marcador QA_FIXTURE no histórico de origem.)',
   )
 }, 'component_specifications')

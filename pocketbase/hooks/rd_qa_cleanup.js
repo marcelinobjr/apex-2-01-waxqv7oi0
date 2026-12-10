@@ -168,11 +168,12 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup', (c) => {
       } catch (_) {}
       if (carreiraViva || usuarioVivo) continue // dado com dono vivo: nunca toca
 
-      const specId = String(sp.getString('specification_id') || '')
-      const familia = String(sp.getString('component_type') || '')
-      const padraoV2 = /^SPEC-[a-z0-9]{8}-\d{4}-[A-Z0-9_]{1,6}-[A-Z_]+-V\d+$/.test(specId)
-      const padraoFixture = /^SPEC-QA-M\d-[A-Z0-9-]+-V\d+$/i.test(specId)
-      if (!padraoV2 && !padraoFixture) continue
+      // CRITÉRIO ÚNICO E EXPLÍCITO: o registro tem de carregar o marcador
+      // QA_FIXTURE no próprio histórico de origem. Nome, formato do
+      // specification_id e ausência de dono NÃO autorizam exclusão — foi
+      // exatamente essa a vulnerabilidade apontada pelo proprietário.
+      const hist = JSON.stringify(sp.get('origin_history') || [])
+      if (hist.indexOf('QA_FIXTURE') < 0) continue
       if (FAMILIAS.indexOf(familia) < 0) continue
       alvos.specs.push(sp)
       orfas++

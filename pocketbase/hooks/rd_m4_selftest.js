@@ -126,7 +126,12 @@ routerAdd('POST', '/backend/v1/qa/rd-m4', (c) => {
         rec.set('technical_result', { outcome: 'FACTORY', gainPct: 0 })
         rec.set('release_state', 'LIBERADA')
         rec.set('unit_fabrication_cost', 100000)
-        rec.set('origin_history', [])
+        rec.set('origin_history', [
+          {
+            kind: 'QA_FIXTURE',
+            description: 'Fixture de teste — marcador exigido pela excecao de ESPEC-GUARD-02.',
+          },
+        ])
         $app.save(rec)
         criados.specs.push(rec.id)
         criadas++
@@ -188,7 +193,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m4', (c) => {
         rec.set('technical_result', { outcome: 'NORMAL', gain: 1 })
         rec.set('release_state', 'LIBERADA')
         rec.set('unit_fabrication_cost', 300000)
-        rec.set('origin_history', [])
+        rec.set('origin_history', [{ kind: 'QA_FIXTURE' }])
         $app.save(rec)
         criados.specs.push(rec.id)
         return rec
@@ -294,7 +299,12 @@ routerAdd('POST', '/backend/v1/qa/rd-m4', (c) => {
       rec.set('release_state', 'LIBERADA')
       // 0 reprova no validador `required` do PocketBase: usar custo real.
       rec.set('unit_fabrication_cost', 300000)
-      rec.set('origin_history', [])
+      rec.set('origin_history', [
+        {
+          kind: 'QA_FIXTURE',
+          description: 'Fixture de teste — marcador exigido pela excecao de ESPEC-GUARD-02.',
+        },
+      ])
       $app.save(rec)
       criados.specs.push(rec.id)
 
@@ -315,7 +325,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m4', (c) => {
         dup.set('technical_result', { outcome: 'NORMAL' })
         dup.set('release_state', 'LIBERADA')
         dup.set('unit_fabrication_cost', 300000)
-        dup.set('origin_history', [])
+        dup.set('origin_history', [{ kind: 'QA_FIXTURE', description: 'Fixture de teste.' }])
         $app.save(dup)
       } catch (_) {
         bloqueou = true
@@ -422,7 +432,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m4', (c) => {
         rec.set('technical_result', { outcome: 'NORMAL' })
         rec.set('release_state', 'LIBERADA')
         rec.set('unit_fabrication_cost', 300000)
-        rec.set('origin_history', [])
+        rec.set('origin_history', [{ kind: 'QA_FIXTURE' }])
         $app.save(rec)
         criados.specs.push(rec.id)
         return rec
@@ -470,7 +480,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m4', (c) => {
         })
         rec.set('release_state', 'LIBERADA')
         rec.set('unit_fabrication_cost', 300000)
-        rec.set('origin_history', [])
+        rec.set('origin_history', [{ kind: 'QA_FIXTURE' }])
         $app.save(rec)
         criados.specs.push(rec.id)
         gravadas++
@@ -506,6 +516,74 @@ routerAdd('POST', '/backend/v1/qa/rd-m4', (c) => {
         'Contribuições acumuladas por atributo são registradas, inclusive negativas',
         guardaPositivo && guardaNegativo,
         'technical_result.gains = ' + JSON.stringify(exemplo),
+      )
+    }
+
+    // ---------------- 10. TESTE NEGATIVO DA EXCEÇÃO DE EXCLUSÃO ----------------
+    // Uma especificação LEGÍTIMA (sem marcador QA_FIXTURE, mesmo com dono
+    // ausente) NÃO pode ser excluída. Este é o furo que o proprietário apontou:
+    // aceitar "dono morto" como prova transformaria dado legítimo órfão em
+    // deletável. Aqui se prova que a guarda resiste.
+    {
+      const car = mkCareer(2026)
+      const col = $app.findCollectionByNameOrId('component_specifications')
+      const legit = new Record(col)
+      legit.set('career_id', car.id)
+      legit.set('user_id', u.id)
+      legit.set('team_id', 'team_m4_legit')
+      legit.set('season_year', 2026)
+      legit.set('specification_id', 'SPEC-LEGITIMA-SEM-MARCADOR-V1')
+      legit.set('component_type', 'floor')
+      legit.set('component_label', 'floor')
+      legit.set('version_number', 1)
+      legit.set('version_label', 'V1')
+      legit.set('target_attributes', [])
+      legit.set('technical_result', { outcome: 'NORMAL', gain: 2 })
+      legit.set('release_state', 'LIBERADA')
+      legit.set('unit_fabrication_cost', 300000)
+      // histórico SEM o marcador QA_FIXTURE — exatamente como uma spec real
+      legit.set('origin_history', [{ kind: 'PROJECT_COMPLETED', description: 'origem real' }])
+      $app.save(legit)
+      criados.specs.push(legit.id)
+
+      let bloqueou = false
+      try {
+        $app.delete($app.findRecordById('component_specifications', legit.id))
+      } catch (_) {
+        bloqueou = true
+      }
+      const aindaExiste = (function () {
+        try {
+          $app.findRecordById('component_specifications', legit.id)
+          return true
+        } catch (_) {
+          return false
+        }
+      })()
+
+      // e o mesmo registro, MARCADO como fixture, PODE sair (prova que a
+      // exceção funciona sem afrouxar a regra)
+      const marcada = $app.findRecordById('component_specifications', legit.id)
+      marcada.set('origin_history', [{ kind: 'QA_FIXTURE' }])
+      $app.save(marcada)
+      let saiuQuandoMarcada = false
+      try {
+        $app.delete($app.findRecordById('component_specifications', legit.id))
+        saiuQuandoMarcada = true
+      } catch (_) {
+        saiuQuandoMarcada = false
+      }
+
+      item(
+        'M4-10',
+        'Teste negativo: especificação legítima sem marcador resiste à exclusão',
+        bloqueou && aindaExiste && saiuQuandoMarcada,
+        'exclusão sem marcador bloqueada=' +
+          bloqueou +
+          '; registro preservado=' +
+          aindaExiste +
+          '; com marcador QA_FIXTURE saiu=' +
+          saiuQuandoMarcada,
       )
     }
   } catch (err) {
