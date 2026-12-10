@@ -523,13 +523,13 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
         tetoFinal - tetoInicial === 8000000 &&
         resCashFinal === 0 &&
         resCapFinal === 0 &&
-        String(pd.get('status_canonical')) === 'COMPLETED' &&
+        String(pd.get('status_canonical')) === 'DESIGNED' &&
         marcas.length === 4 &&
         caixaDepoisReplay === caixaAntesReplay
 
       item(
         'M1C-B-09',
-        'Conclusão financeira exata: 4 GPs de 2M = 8M, teto 8M, reserva zero, COMPLETED',
+        'Conclusão financeira exata: 4 GPs de 2M = 8M, teto 8M, reserva zero, DESIGNED',
         ok,
         'spent=' +
           spentD +

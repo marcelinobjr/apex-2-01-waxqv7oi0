@@ -315,10 +315,12 @@ routerAdd(
                 : 0
             p.set('progress_pct', progresso)
 
-            // conclusão da pesquisa quando a última rodada é consumida
+            // Conclusão da pesquisa: o domínio canônico é DESIGNED (a pesquisa
+            // terminou e o resultado técnico está materializado). Não existe
+            // "COMPLETED" no select de status_canonical.
             if (depois === 0) {
-              p.set('status_canonical', 'COMPLETED')
-              p.set('status', 'COMPLETED')
+              p.set('status_canonical', 'DESIGNED')
+              p.set('status', 'DESIGNED')
             } else if (String(p.getString('status_canonical')) === 'RESERVED') {
               p.set('status_canonical', 'RESEARCHING')
               p.set('status', 'IN_PROGRESS')
@@ -333,7 +335,7 @@ routerAdd(
               }
             })(p.get('state_history'))
             hist.push({
-              state: depois === 0 ? 'COMPLETED' : 'RESEARCHING',
+              state: depois === 0 ? 'DESIGNED' : 'RESEARCHING',
               at: new Date().toISOString(),
               note:
                 'GP ' +
