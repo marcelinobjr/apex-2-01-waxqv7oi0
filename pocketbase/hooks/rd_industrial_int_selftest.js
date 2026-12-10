@@ -140,8 +140,10 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       criado.specs.push(rec.id)
       return rec
     }
-    const specBloq = criarSpec('QA_IND_V1', 1, 'AGUARDANDO_LIBERACAO')
-    const specOld = criarSpec('QA_IND_V0', 0, 'LIBERADA')
+    // version_number tem minimo 1 na colecao (medido). A "versao anterior" e a
+    // V1 (ja liberada); a nova e a V2 (que sera liberada no teste).
+    const specOld = criarSpec('QA_IND_V1', 1, 'LIBERADA')
+    const specBloq = criarSpec('QA_IND_V2', 2, 'AGUARDANDO_LIBERACAO')
 
     const postar = (rota, corpo) => {
       const r = $http.send({
@@ -165,7 +167,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       season_year: 2026,
       operation: 'FABRICATION',
       component_type: 'suspension',
-      specification_id: 'QA_IND_V1',
+      specification_id: 'QA_IND_V2',
       quantity: 1,
     })
     item(
@@ -178,7 +180,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     // ---------- IND-02: liberar, então autorizar ----------
     const rl = postar('/backend/v1/rd/v2/spec-release', {
       career_id: car.id,
-      specification_id: 'QA_IND_V1',
+      specification_id: 'QA_IND_V2',
       action: 'RELEASE',
     })
     const r2 = postar('/backend/v1/engineering/industrial-orders/authorize', {
@@ -187,7 +189,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       season_year: 2026,
       operation: 'FABRICATION',
       component_type: 'suspension',
-      specification_id: 'QA_IND_V1',
+      specification_id: 'QA_IND_V2',
       quantity: 1,
     })
     const ordem = (r2.body && (r2.body.order || r2.body.order_dto)) || {}
@@ -246,7 +248,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     // ---------- IND-05: identificação individual e histórico ----------
     const un = unidades.length > 0 ? unidades[0] : null
     const serial = un ? String(un.getString('physical_serial') || '') : ''
-    const temSpec = un ? String(un.getString('specification_id') || '') === 'QA_IND_V1' : false
+    const temSpec = un ? String(un.getString('specification_id') || '') === 'QA_IND_V2' : false
     item(
       'IND-05',
       'A unidade tem identificação individual e vínculo com a especificação',
@@ -353,7 +355,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       season_year: 2026,
       operation: 'FABRICATION',
       component_type: 'suspension',
-      specification_id: 'QA_IND_V0',
+      specification_id: 'QA_IND_V1',
       quantity: 1,
     })
     item(
