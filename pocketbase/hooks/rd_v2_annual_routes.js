@@ -18,36 +18,6 @@
 //
 // JSVM: helpers declarados DENTRO de cada callback.
 
-function rdAnnualTable() {
-  return {
-    CONTINUIDADE: { investimento: 0, gps24: 0, min: 0, mode: 0, max: 0, risco: null },
-    EVOLUCAO: {
-      investimento: 6000000,
-      gps24: 6,
-      min: -1,
-      mode: 1.5,
-      max: 3,
-      risco: { 1: 0.15, 2: 0.12, 3: 0.09, 4: 0.06, 5: 0.03 },
-    },
-    REFORMULACAO: {
-      investimento: 12000000,
-      gps24: 8,
-      min: -4,
-      mode: 3,
-      max: 6,
-      risco: { 1: 0.3, 2: 0.24, 3: 0.18, 4: 0.12, 5: 0.08 },
-    },
-    REVOLUCAO: {
-      investimento: 20000000,
-      gps24: 10,
-      min: -8,
-      mode: 7,
-      max: 10,
-      risco: { 1: 0.5, 2: 0.4, 3: 0.3, 4: 0.22, 5: 0.15 },
-    },
-  }
-}
-
 // ============================================================================
 // POST /backend/v1/rd/v2/annual/start
 // ============================================================================
@@ -94,7 +64,35 @@ routerAdd('POST', '/backend/v1/rd/v2/annual/start', (c) => {
 
   if (!careerId) throw new BadRequestError('career_id é obrigatório.')
 
-  const TABELA = rdAnnualTable()
+  // Tabela das filosofias (CONFIG_VERSION 2) — declarada DENTRO do callback
+  // porque a JSVM do PocketBase não compartilha função de topo com callbacks.
+  const TABELA = {
+    CONTINUIDADE: { investimento: 0, gps24: 0, min: 0, mode: 0, max: 0, risco: null },
+    EVOLUCAO: {
+      investimento: 6000000,
+      gps24: 6,
+      min: -1,
+      mode: 1.5,
+      max: 3,
+      risco: { 1: 0.15, 2: 0.12, 3: 0.09, 4: 0.06, 5: 0.03 },
+    },
+    REFORMULACAO: {
+      investimento: 12000000,
+      gps24: 8,
+      min: -4,
+      mode: 3,
+      max: 6,
+      risco: { 1: 0.3, 2: 0.24, 3: 0.18, 4: 0.12, 5: 0.08 },
+    },
+    REVOLUCAO: {
+      investimento: 20000000,
+      gps24: 10,
+      min: -8,
+      mode: 7,
+      max: 10,
+      risco: { 1: 0.5, 2: 0.4, 3: 0.3, 4: 0.22, 5: 0.15 },
+    },
+  }
   const f = TABELA[filosofia]
   if (!f) {
     throw new BadRequestError(
