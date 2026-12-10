@@ -42,6 +42,7 @@
     "test:tyre-box": "node scripts/run_tyre_box_suite.mjs",
     "test:tyre-sync": "node scripts/run_tyre_sync_suite.mjs",
     "test:rd-block-fix": "node scripts/run_rd_block_fix_suite.mjs",
+    "qa:rd": "node scripts/qa_rd.mjs",
     "test:starting-tyre-id": "node scripts/run_starting_tyre_id_suite.mjs",
     "test:tyre-plan-id": "node scripts/run_tyre_plan_id_suite.mjs",
     "test:tyre-start-bug": "node scripts/run_tyre_start_bug_suite.mjs",
