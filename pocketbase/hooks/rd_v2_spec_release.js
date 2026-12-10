@@ -162,11 +162,39 @@ routerAdd('POST', '/backend/v1/rd/v2/spec-release', (c) => {
       (body.reason ? ' Motivo: ' + String(body.reason).slice(0, 160) : ''),
   })
 
+  // AUTORIZAÇÃO SERVER-SIDE ANTES DA MUTAÇÃO.
+  // Esta rota roda como hook (com $app), fora do alcance do cliente. Ela grava
+  // uma autorização de USO ÚNICO, com prazo curto e vínculo EXATO ao registro,
+  // ao campo e aos valores de origem e destino. O ESPEC-GUARD-01 consome essa
+  // autorização e só então libera `release_state`. Um PATCH direto do cliente
+  // não tem autorização, então continua recusado.
+  const authCol = $app.findCollectionByNameOrId('rd_spec_lifecycle_auth')
+  const autorizacao = new Record(authCol)
+  autorizacao.set('career_id', careerId)
+  autorizacao.set('spec_record_id', spec.id)
+  autorizacao.set('specification_id', specKey)
+  autorizacao.set('field', 'release_state')
+  autorizacao.set('from_value', estadoAtual)
+  autorizacao.set('to_value', alvo)
+  autorizacao.set('action', acao)
+  autorizacao.set('actor_user_id', String(auth.id))
+  autorizacao.set('reason', body.reason ? String(body.reason).slice(0, 200) : '')
+  autorizacao.set('expires_at', new Date(Date.now() + 60 * 1000).toISOString())
+  $app.save(autorizacao)
+
   // ÚNICO campo reescrito é release_state. technical_result, version_number,
   // deltas e predecessor continuam IMUTÁVEIS (append-only).
   spec.set('release_state', alvo)
   spec.set('origin_history', historico)
-  $app.save(spec)
+  try {
+    $app.save(spec)
+  } catch (errSave) {
+    // A autorização não pode ficar pendurada se a gravação falhar.
+    try {
+      $app.delete(autorizacao)
+    } catch (_) {}
+    throw errSave
+  }
 
   return c.json(200, {
     ok: true,

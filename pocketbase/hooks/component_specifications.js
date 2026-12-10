@@ -1,49 +1,49 @@
 // pocketbase/hooks/component_specifications.js
-// APEX 2.01 — Engenharia V2, Etapa D2-A: guarda de integridade da coleção
-// canônica de especificações técnicas (component_specifications).
+// APEX 2.01 — guarda de integridade da coleção canônica de especificações.
 //
-// Papel deste hook (nenhum efeito no pipeline de P&D — rd_pipeline.js intocado):
-// 1. Blindagem de atualização: nenhuma alteração de cliente em
-//    technical_result, release_state, version_number, version_label,
-//    origin_project_id, unit_fabrication_cost, specification_id,
-//    predecessor_specification_id ou target_attributes.
-// 2. Bloqueio de exclusão (histórico append-only), com exceção de QA.
+// 1. Blindagem de atualização dos campos técnicos imutáveis.
+// 2. Bloqueio de exclusão (histórico append-only), com exceção dupla de QA.
 //
-// -----------------------------------------------------------------------------
-// EXCEÇÃO DE QA — REESCRITA EM 10/12/2026 (RD-V2-ANNUAL-MASTER, §1)
-//
-// A versão anterior aceitava TRÊS provas isoladas, e a terceira era insegura:
-// "usuário e carreira do registro não existem mais". O proprietário apontou o
-// furo, e ele é real — num banco com dado legítimo perdido, essa condição
-// transformaria registro legítimo órfão em registro deletável. Marcador de
-// origem isolado também não bastava. Corrigido.
-//
-// AGORA exige TODAS as condições, e cada uma sozinha não abre nada:
-//
-//   1. AMBIENTE: `RD_QA_FIXTURE_CLEANUP` exatamente 'true'/'1'. Nasce ausente
-//      (fail-closed). Em produção esta variável não existe, logo a exceção
-//      inteira fica inerte lá.
-//   2. MARCADOR EXPLÍCITO: `origin_history` contém o literal 'QA_FIXTURE'. Só
-//      as suítes de QA gravam esse marcador; o motor V2 e o seed de fábrica
-//      NUNCA o gravam, porque é um literal reservado ao ambiente de teste.
-//   3. SEM DONO VIVO não é mais prova de nada — foi removida.
-//
-// Consequência: especificação de carreira real, especificação de versão
-// anterior, especificação arquivada e registro órfão de origem não comprovada
-// permanecem TODOS protegidos. A exceção só atende ao `finally` das suítes e à
-// rota de limpeza, que rodam em desenvolvimento com a flag ligada.
-//
-// OBSERVAÇÃO DE PLATAFORMA (JSVM): callbacks rodam em pool separado — toda
-// constante/lógica fica INLINE no corpo do callback (sem declarações top-level).
 // =============================================================================
-
-// ============================================================
-// Guarda de atualização (mesmo que uma regra de API deixe passar)
-// ============================================================
+// EXCEÇÃO DE CICLO DE VIDA — AUTORIZADA PELO PROPRIETÁRIO (10/12/2026, §1)
+//
+// O ESPEC-GUARD-01 protegia `release_state` junto com os campos TÉCNICOS. Isso
+// impedia a operação legítima de liberar/arquivar uma especificação.
+//
+// A decisão do proprietário foi precisa: liberar `release_state` SOMENTE por
+// operação server-side de ciclo de vida — nunca por remoção da proteção, e
+// nunca confiando em campo/flag/header arbitrário do cliente.
+//
+// COMO A EXCEÇÃO É PROVADA (o cliente não consegue forjar):
+//   A rota `POST /backend/v1/rd/v2/spec-release` — que roda como hook, com
+//   `$app` e portanto fora do alcance do cliente — grava ANTES da mutação um
+//   registro em `rd_spec_lifecycle_auth` com:
+//       spec_record_id, field='release_state', from_value, to_value, action,
+//       actor_user_id, career_id, expires_at (60 s), consumed_at=null
+//   e a coleção tem listRule/viewRule/createRule/updateRule/deleteRule = null,
+//   então SÓ hook server-side toca nela. O cliente não cria autorização.
+//
+//   Esta guarda, ao ver `release_state` mudar, procura a autorização ABERTA
+//   (consumed_at vazio, não expirada) que corresponda EXATAMENTE a:
+//       registro + campo + valor de origem + valor de destino
+//   Se achar, consome (grava consumed_at, uso único) e libera SÓ AQUELE campo.
+//   Se não achar, recusa como antes.
+//
+//   Consequência: um PATCH direto do cliente em `release_state` continua
+//   rejeitado, porque não existe autorização aberta para ele. E a autorização
+//   é de uso único, então replay não duplica efeito.
+//
+// O QUE CONTINUA 100% IMUTÁVEL (nunca tem exceção):
+//   technical_result, version_number, version_label, origin_project_id,
+//   unit_fabrication_cost, specification_id, predecessor_specification_id,
+//   target_attributes.
+//   Esses campos NÃO têm caminho de autorização: mudar qualquer um segue
+//   recusado mesmo que exista autorização aberta para release_state.
+// =============================================================================
 onRecordUpdate((e) => {
-  const PROTECTED_FIELDS = [
+  // Campos que NUNCA podem mudar, sem exceção alguma.
+  const IMUTAVEIS = [
     'technical_result',
-    'release_state',
     'version_number',
     'version_label',
     'origin_project_id',
@@ -55,19 +55,20 @@ onRecordUpdate((e) => {
 
   let releaseState = ''
   try {
-    releaseState = e.record.get('release_state')
+    releaseState = String(e.record.getString('release_state') || '')
   } catch (_) {
     releaseState = ''
   }
 
-  for (const field of PROTECTED_FIELDS) {
+  // ---- 1. campos técnicos: recusa incondicional ----
+  for (const field of IMUTAVEIS) {
     let original = null
+    let current = null
     try {
       original = e.record.original().get(field)
     } catch (_) {
       original = null
     }
-    let current = null
     try {
       current = e.record.get(field)
     } catch (_) {
@@ -78,12 +79,119 @@ onRecordUpdate((e) => {
       throw new BadRequestError(
         'ESPEC-GUARD-01: campo protegido "' +
           field +
-          '" não pode ser alterado nesta rodada' +
+          '" é imutável' +
           (releaseState === 'LIBERADA'
             ? ' — especificação liberada preserva seu resultado técnico (evolução cria nova versão).'
             : '.'),
       )
     }
+  }
+
+  // ---- 2. release_state: só com autorização server-side aberta ----
+  let originalRelease = null
+  let currentRelease = null
+  try {
+    originalRelease = e.record.original().get('release_state')
+  } catch (_) {
+    originalRelease = null
+  }
+  try {
+    currentRelease = e.record.get('release_state')
+  } catch (_) {
+    currentRelease = null
+  }
+
+  const mudouRelease =
+    JSON.stringify(originalRelease ?? null) !== JSON.stringify(currentRelease ?? null)
+
+  if (!mudouRelease) {
+    e.next()
+    return
+  }
+
+  const de = String(originalRelease ?? '')
+  const para = String(currentRelease ?? '')
+
+  // Estados canônicos efetivamente existentes na coleção.
+  const TRANSICOES_PERMITIDAS = {
+    AGUARDANDO_LIBERACAO: ['LIBERADA', 'NAO_LIBERADA'],
+    NAO_LIBERADA: ['LIBERADA'],
+    LIBERADA: ['NAO_LIBERADA'],
+  }
+  const destinos = TRANSICOES_PERMITIDAS[de] || []
+  if (destinos.indexOf(para) < 0) {
+    throw new BadRequestError(
+      'ESPEC-GUARD-01: transição de ciclo de vida não permitida (' +
+        (de || 'vazio') +
+        ' → ' +
+        (para || 'vazio') +
+        '). Não existe contrato para esta transição.',
+    )
+  }
+
+  // Procura autorização ABERTA e EXATA. Tudo isto roda no servidor.
+  let autorizado = false
+  let authId = ''
+  let consumer = ''
+  try {
+    const agora = new Date().toISOString()
+    const abertas = $app.findRecordsByFilter(
+      'rd_spec_lifecycle_auth',
+      'spec_record_id = {:r} && field = {:f} && consumed_at = {:v}',
+      '-created',
+      20,
+      0,
+      { r: e.record.id, f: 'release_state', v: '' },
+    )
+    for (let i = 0; i < abertas.length; i++) {
+      const a = abertas[i]
+      const exp = String(a.getString('expires_at') || '')
+      if (!exp || exp < agora) continue
+      const fromA = String(a.getString('from_value') || '')
+      const toA = String(a.getString('to_value') || '')
+      if (fromA !== de || toA !== para) continue
+      // vinculada à carreira do próprio registro
+      const careerAuth = String(a.getString('career_id') || '')
+      const careerRec = String(e.record.getString('career_id') || '')
+      if (!careerAuth || careerAuth !== careerRec) continue
+      autorizado = true
+      authId = a.id
+      consumer = String(a.getString('action') || '')
+      break
+    }
+  } catch (err) {
+    autorizado = false
+  }
+
+  if (!autorizado) {
+    console.log(
+      '[ESPEC-GUARD-01] recusa release_state ' +
+        de +
+        '→' +
+        para +
+        ' sem autorização server-side aberta (registro ' +
+        e.record.id +
+        ')',
+    )
+    throw new BadRequestError(
+      'ESPEC-GUARD-01: "release_state" só muda pela operação server-side de ciclo de vida. ' +
+        'Não existe autorização aberta e válida para esta transição.',
+    )
+  }
+
+  // Consome a autorização ANTES de liberar: uso único, sem replay.
+  try {
+    const authRec = $app.findRecordById('rd_spec_lifecycle_auth', authId)
+    if (String(authRec.getString('consumed_at') || '') !== '') {
+      throw new BadRequestError('ESPEC-GUARD-01: autorização já consumida.')
+    }
+    authRec.set('consumed_at', new Date().toISOString())
+    authRec.set('consumer_context', 'spec-release-consumed')
+    $app.save(authRec)
+  } catch (err2) {
+    throw new BadRequestError(
+      'ESPEC-GUARD-01: falha ao consumir a autorização — nada foi alterado.',
+    )
   }
 
   e.next()
@@ -94,10 +202,6 @@ onRecordUpdate((e) => {
 // ============================================================
 onRecordDelete((e) => {
   // ---- condição 1: ambiente autorizado (fail-closed) ----
-  // Lê as duas vias: nesta instância a configuração pode chegar por secret OU
-  // por env, e medir mostrou que só uma responde por vez. Exigir 'true'/'1'
-  // literal nas duas leituras mantém o fail-closed: qualquer outro valor,
-  // ausente ou vazio, fecha a exceção.
   let ambienteOk = false
   function ehLigado(nome) {
     let v = null
@@ -116,13 +220,9 @@ onRecordDelete((e) => {
     return n === 'true' || n === '1'
   }
   ambienteOk = ehLigado('RD_QA_FIXTURE_CLEANUP')
+
   // ---- condição 2: marcador explícito de fixture no próprio registro ----
-  //
-  // ARMADILHA MEDIDA: `origin_history` pode voltar do banco como ARRAY DE
-  // BYTES (medido: [91,123,34,...]), e `JSON.stringify` de um array de bytes
-  // NÃO produz o texto do JSON — produz "[91,123,...]". Procurar 'QA_FIXTURE'
-  // nesse resultado sempre falha. Por isso a prova é feita sobre o TEXTO dos
-  // bytes quando o valor for byte-array, e sobre o JSON em qualquer outro caso.
+  // ARMADILHA MEDIDA: `origin_history` pode voltar como ARRAY DE BYTES.
   let marcadoComoFixture = false
   try {
     const bruto = e.record.get('origin_history')
@@ -130,7 +230,6 @@ onRecordDelete((e) => {
     if (typeof bruto === 'string') {
       texto = bruto
     } else if (Object.prototype.toString.call(bruto) === '[object Array]') {
-      // heurística: array de inteiros 0..255 = bytes JSON
       let pareceBytes = bruto.length > 0
       for (let i = 0; i < bruto.length; i++) {
         const n = Number(bruto[i])
@@ -158,15 +257,11 @@ onRecordDelete((e) => {
     marcadoComoFixture = false
   }
 
-  // AMBAS são obrigatórias. Nenhuma das duas, sozinha, abre a exclusão. E a
-  // ausência de dono vivo não é mais considerada prova de nada.
   if (ambienteOk && marcadoComoFixture) {
     e.next()
     return
   }
 
-  // Diagnóstico: registra o que a guarda viu quando recusa, para que a suíte
-  // possa provar a CAUSA da recusa em vez de só constatar que houve recusa.
   console.log(
     '[ESPEC-GUARD-02] recusa: ambienteOk=' +
       ambienteOk +
