@@ -469,7 +469,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m4', (c) => {
           gain: n === 3 ? -0.85 : 1,
         })
         rec.set('release_state', 'LIBERADA')
-        rec.set('unit_fabrication_cost', 0)
+        rec.set('unit_fabrication_cost', 300000)
         rec.set('origin_history', [])
         $app.save(rec)
         criados.specs.push(rec.id)
