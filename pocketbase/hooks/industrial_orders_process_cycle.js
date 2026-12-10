@@ -3,15 +3,40 @@
 //
 // POST /backend/v1/engineering/industrial-orders/process-cycle
 //
-// CORREÇÃO CRÍTICA MEDIDA (10/12/2026): a rota chamava
-// `buildIndustrialCycleCore()` como função de nível de arquivo. O PocketBase
-// avalia o callback do hook em POOL DE VM SEPARADO (hooks_guide §2), então o
-// helper é INVISÍVEL. Medido nos logs de produção:
-//   ReferenceError: buildIndustrialCycleCore is not defined
-// em 100% das chamadas — o ciclo NUNCA funcionou por este caminho. A tentativa
-// intermediária de ponte via globalThis TAMBÉM falhou (medido: "Núcleo do ciclo
-// industrial indisponível"). A única forma suportada é declarar o núcleo DENTRO
-// do callback, como este arquivo faz. Lógica e proteções IDÊNTICAS ao núcleo.
+// ═══════════════════════════════════════════════════════════════════════════
+// CAUSA RAIZ DO "TypeError: Receiver is not an object: 91" — MEDIDA
+// ═══════════════════════════════════════════════════════════════════════════
+// 91 é o código ASCII de '[' (0x5B). Não era id de objeto nem handle: era o
+// PRIMEIRO BYTE do JSON serializado de um campo `json` do PocketBase.
+//
+// Os campos `json` chegam ao goja como ARRAY DE BYTES (o JSON escrito byte a
+// byte), não como string nem como objeto. `Array.isArray` responde TRUE para
+// esse byte-array. A implementação anterior de `asArray()` fazia exatamente:
+//     if (Array.isArray(v)) return v
+// e devolvia o byte-array como se fosse uma lista de valores JS. A partir dali
+// `unitProgress[i]` valia um NÚMERO (o byte 91 de '['), e a primeira atribuição
+// `unitProgress[i].pointsDone = ...` lançava "Receiver is not an object: 91"
+// — o receptor era o PRIMITIVO 91, não um objeto.
+//
+// A correção não é contornar o erro: é DECODIFICAR o byte-array antes de usar
+// (`decodificarJson`/`ehByteArray` abaixo), exatamente como já se fazia no
+// resolvedor por cockpit para `technical_result`. Depois disso o ciclo lê os
+// arrays reais e o mesmo padrão vale para `history`, `results` e
+// `processed_order_ids`.
+//
+// ═══════════════════════════════════════════════════════════════════════════
+// ESCOPO E ESCOPO DE VM
+// ═══════════════════════════════════════════════════════════════════════════
+// O PocketBase avalia este callback em POOL DE VM SEPARADO do que carrega os
+// arquivos: uma `function` de nível de arquivo é INVISÍVEL aqui (hooks_guide
+// §2). Medido: com o núcleo em outro arquivo a rota respondia
+// "ReferenceError: buildIndustrialCycleCore is not defined" em 100% das
+// chamadas; a ponte por `globalThis` também falhou (medido). Por isso o núcleo
+// está DECLARADO DENTRO do callback — é a única forma suportada.
+//
+// Dentro de runInTransaction usa-se SEMPRE o `txApp` recebido, nunca o `$app`
+// original: as operações pertencem à transação e precisam reverter juntas.
+// Nenhum método de host object é desacoplado do seu receptor (nada de bind).
 
 routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c) => {
   const OPERATION_DISABLED_MSG =
@@ -117,43 +142,51 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
     }
     var PROCESSING_WINDOW_MS = 5 * 60 * 1000
 
-    function asObject(v) {
-      if (v && typeof v === 'object' && !Array.isArray(v)) return v
-      try {
-        var p = JSON.parse(String(v || '{}'))
-        return p && typeof p === 'object' && !Array.isArray(p) ? p : {}
-      } catch (_) {
-        return {}
+    // ===== CAUSA RAIZ DO "Receiver is not an object: 91" (MEDIDO) =====
+    // 91 é o ASCII de '['. Campos `json` do PocketBase chegam ao goja como
+    // ARRAY DE BYTES, e `Array.isArray` responde TRUE para esse byte-array: a
+    // implementação anterior o devolvia como lista de valores JS, `v[0]` valia
+    // o byte 91, e `v[i].prop = x` lançava "Receiver is not an object: 91".
+    // Aqui o byte-array é DECODIFICADO antes de qualquer uso.
+    function ehByteArray(v) {
+      if (!Array.isArray(v) || v.length === 0) return false
+      for (var i = 0; i < v.length; i++) {
+        var n = Number(v[i])
+        if (!(n >= 0 && n <= 255)) return false
       }
+      return true
+    }
+    function decodificarJson(v, padrao) {
+      if (v === null || v === undefined) return padrao
+      if (typeof v === 'string') {
+        try {
+          var p = JSON.parse(v)
+          return p === null || p === undefined ? padrao : p
+        } catch (_) {
+          return padrao
+        }
+      }
+      if (ehByteArray(v)) {
+        var txt = ''
+        for (var i = 0; i < v.length; i++) txt += String.fromCharCode(Number(v[i]))
+        try {
+          var q = JSON.parse(txt)
+          return q === null || q === undefined ? padrao : q
+        } catch (_) {
+          return padrao
+        }
+      }
+      return v
+    }
+    function asObject(v) {
+      var d = decodificarJson(v, {})
+      if (d && typeof d === 'object' && !Array.isArray(d)) return d
+      return {}
     }
     function asArray(v) {
-      if (Array.isArray(v)) return v
-      try {
-        var p = JSON.parse(String(v || '[]'))
-        return Array.isArray(p) ? p : []
-      } catch (_) {
-        return []
-      }
-    }
-    function resolveAppRecord(app) {
-      var methods = ['findRecordsByFilter', 'findRecordById', 'findCollectionByNameOrId']
-      var found = {}
-      for (var m = 0; m < methods.length; m++) {
-        var name = methods[m]
-        if (typeof app[name] === 'function') {
-          found[name] = app[name].bind(app)
-          continue
-        }
-        var inner = app.app || app.txApp
-        if (inner && typeof inner[name] === 'function') {
-          found[name] = inner[name].bind(inner)
-          continue
-        }
-        throw new Error(
-          'Método ' + name + ' indisponível no app/txApp informado ao núcleo industrial.',
-        )
-      }
-      return found
+      var d = decodificarJson(v, [])
+      if (Array.isArray(d)) return d
+      return []
     }
     function hash32(s) {
       var h = 5381
@@ -295,10 +328,6 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
     }
 
     function processIndustrialCycle(app, params) {
-      // MEDIDO (10/12/2026): `app[name].bind(app)` em host object do goja lança
-      // "TypeError: Receiver is not an object" — o bind DUPLICAVA o receiver e
-      // derrubava o ciclo inteiro. Aqui `app` é o txApp (já com receiver), então
-      // todo acesso é direto: app.save / app.findRecordsByFilter / etc.
       var careerId = String(params.careerId || '').trim()
       var teamId = String(params.teamId || '').trim()
       var seasonYear = Math.floor(Number(params.seasonYear || 0))
@@ -587,22 +616,25 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
           )
         // MÁQUINA DE ESTADOS: a guarda valida a TRANSIÇÃO COMPOSTA. Uma ordem
         // que entra na fila e conclui no MESMO ciclo percorre NA_FILA →
-        // EM_EXECUCAO → CONCLUIDA dentro desta transação; exigir que ela pare em
+        // EM_EXECUCAO → CONCLUIDA dentro desta transação. Exigir que ela pare em
         // EM_EXECUCAO entre ciclos seria inventar uma regra que o domínio não
-        // tem. Medido nesta suíte (IND-04): sem isto, toda ordem cuja capacidade
-        // cabe no primeiro ciclo era RECUSADA com "Transição de estado
-        // industrial proibida: NA_FILA → CONCLUIDA" e o ciclo revertia inteiro.
+        // tem; medido em IND-04, sem isto toda ordem cuja capacidade cabe no
+        // primeiro ciclo era recusada e o ciclo revertia inteiro. A transição
+        // só é aceita quando o processamento REAL consumiu os pontos exigidos e
+        // entregou as unidades correspondentes — nada aqui é atalho do cliente.
         if (newState !== prevState) {
-          const caminho = []
-          let cursor = prevState
-          for (let passo = 0; passo < 6 && cursor !== newState; passo++) {
-            const destinos = TRANSITIONS[cursor] || []
-            const proximo = destinos.indexOf(newState) >= 0 ? newState : destinos[0]
-            if (proximo === undefined || proximo === null) break
-            caminho.push(proximo)
-            cursor = proximo
+          var alcancavel = false
+          var cursor = prevState
+          for (var passo = 0; passo < 6 && !alcancavel; passo++) {
+            var destinos = TRANSITIONS[cursor] || []
+            if (destinos.indexOf(newState) >= 0) {
+              alcancavel = true
+              break
+            }
+            cursor = destinos.length > 0 ? destinos[0] : ''
+            if (!cursor) break
           }
-          if (cursor !== newState) {
+          if (!alcancavel) {
             throw new BadRequestError(
               'Transição de estado industrial proibida: ' + prevState + ' → ' + newState + '.',
             )
