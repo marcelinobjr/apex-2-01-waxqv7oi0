@@ -128,12 +128,15 @@ routerAdd(
       const round = Number(evento.get('round') || 0)
 
       // Só GP encerrado. Sprint/treino/classificação não têm official_closed_at.
-      const tipoEvento = String(evento.getString('event_type') || '').toUpperCase()
-      if (tipoEvento && tipoEvento !== 'GP' && tipoEvento !== 'RACE') {
+      // A coleção season_events NÃO tem campo `event_type`; o formato do fim de
+      // semana fica em `weekend_format` (SPRINT, GP, …). Sprint não avança P&D:
+      // o sprint é evento próprio e não encerra a pesquisa.
+      const formato = String(evento.getString('weekend_format') || '').toUpperCase()
+      if (formato.indexOf('SPRINT') >= 0) {
         return e.json(422, {
           success: false,
           error: 'NAO_E_GP',
-          message: 'O evento não é um GP (' + tipoEvento + '). Nenhum avanço.',
+          message: 'O evento é um Sprint (' + formato + '), não um GP. Nenhum avanço.',
         })
       }
 

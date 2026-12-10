@@ -233,9 +233,11 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
     seasonsPorCarreira[mcAtual.id] = mkSeason(mcAtual, 2026)
     mkState(mcAtual)
     const agora = new Date().toISOString()
+    // A ORDEM IMPORTA: o projeto tem de existir ANTES do encerramento do GP,
+    // senão o processador corretamente o recusa por retroatividade.
+    const projBase = mkProject(mcAtual, 'QA_M1CB_ProjBase', 8000000, 4, 'v2')
     const gpOk = mkEvent(mcAtual, 'QA_M1CB_GP_01', agora, 'GP', 1)
     mkEvidencia(mcAtual, gpOk.id, agora, 1)
-    const projBase = mkProject(mcAtual, 'QA_M1CB_ProjBase', 8000000, 4, 'v2')
 
     // ---------------- 1. AVANÇO ÚNICO POR GP OFICIAL ----------------
     {
