@@ -118,6 +118,20 @@ const SUITES = [
     rota: '/backend/v1/qa/rd-m4',
     metodo: 'POST',
   },
+  {
+    id: 'M5',
+    nome: 'Ciclos regulamentares',
+    tipo: 'server',
+    rota: '/backend/v1/qa/rd-m5',
+    metodo: 'POST',
+  },
+  {
+    id: 'M6',
+    nome: 'Desenvolvimento anual',
+    tipo: 'server',
+    rota: '/backend/v1/qa/rd-m6',
+    metodo: 'POST',
+  },
 ]
 
 function cor(s, c) {
@@ -235,6 +249,22 @@ async function limparFixtures() {
   return r.json
 }
 
+/**
+ * Estado EFETIVO dos gates. Nenhum deles é presumido: a rota de QA lê as duas
+ * vias de configuração e reporta qual respondeu. Se algum gate OPERACIONAL
+ * estiver ligado, o comando avisa e o resumo marca GATE_LIGADO — um run de QA
+ * nunca deve passar com feature de produção ativa no backend de teste.
+ *
+ * Serve também de proteção contra execução em produção: se o backend
+ * responderr com os gates ligados e sem `RD_QA_FIXTURE_CLEANUP`, é sinal de que
+ * o comando apontou para o ambiente errado.
+ */
+async function verificarGates() {
+  const r = await httpJson('/backend/v1/qa/rd-gates', 'POST', { _qa_token: TOKEN })
+  if (r.status !== 200) return { indisponivel: true, erro: `HTTP ${r.status}` }
+  return r.json
+}
+
 async function main() {
   if (SO_LISTAR) {
     console.log('Suítes registradas em qa:rd:')
@@ -335,6 +365,9 @@ async function main() {
   }
   laudo.residuos = await auditarResiduos()
 
+  // GATES: verificação do estado EFETIVO, não presumido.
+  laudo.gates = await verificarGates()
+
   let totalPass = 0
   let totalFail = 0
   let totalParcial = 0
@@ -421,6 +454,24 @@ async function main() {
       console.log(cor('\nLIMPEZA: indisponível', 'amarelo'))
     }
 
+    console.log('\n' + cor('GATES', 'negrito'))
+    if (!laudo.gates || laudo.gates.indisponivel) {
+      console.log(cor('   NÃO VERIFICADO', 'amarelo') + ' — ' + (laudo.gates && laudo.gates.erro))
+    } else {
+      for (const g of laudo.gates.gates || []) {
+        const etiqueta = g.ligado ? cor('LIGADO', 'vermelho') : cor('desligado', 'cinza')
+        console.log(`   ${g.nome.padEnd(40)} ${etiqueta}  (${g.via}: ${g.estado})`)
+      }
+      if (laudo.gates.algum_gate_operacional_ligado) {
+        console.log(
+          cor('   ATENÇÃO: gate operacional ligado no backend de QA: ', 'vermelho') +
+            (laudo.gates.operacionais_ligados || []).join(', '),
+        )
+      } else {
+        console.log(cor('   todos os gates operacionais desligados', 'verde'))
+      }
+    }
+
     console.log('\n' + cor('RESÍDUOS', 'negrito'))
     if (!laudo.residuos || laudo.residuos.indisponivel) {
       console.log(
@@ -450,7 +501,11 @@ async function main() {
     console.log('='.repeat(74))
   }
 
-  if (totalFail > 0 || totalBloq > 0) return 1
+  // Saída: falha se algum teste falhou, se alguma suíte bloqueou, se há resíduo,
+  // ou se algum gate OPERACIONAL está ligado no backend de QA.
+  const gateLigado = laudo.gates && laudo.gates.algum_gate_operacional_ligado
+  const temResiduo = laudo.residuos && laudo.residuos.limpo === false
+  if (totalFail > 0 || totalBloq > 0 || gateLigado || temResiduo) return 1
   return 0
 }
 
