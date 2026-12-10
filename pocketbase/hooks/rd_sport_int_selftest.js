@@ -172,12 +172,31 @@ routerAdd('POST', '/backend/v1/qa/rd-sport-int', (c) => {
     }
 
     // estados de instalação montados por UPDATE direto (o teste controla o mundo)
+    // Instala e RETIRA a unidade anterior da MESMA FAMÍLIA no cockpit.
+    // Sem isso o cockpit fica com duas suspensões e a contribuição soma as
+    // duas — foi exatamente o defeito que apareceu em SPORT-D/E/F.
     const instalar = (unitId, carIndex) => {
-      const r = $app.findRecordById('car_components', unitId)
-      r.set('car_index', carIndex)
-      r.set('is_installed', true)
-      r.set('status', 'ACTIVE_INSTALLED')
-      $app.save(r)
+      const todas = $app.findRecordsByFilter('car_components', 'career_id = {:c}', '', 500, 0, {
+        c: criado.career,
+      })
+      const alvo = $app.findRecordById('car_components', unitId)
+      const familia = String(alvo.getString('component_type') || '')
+      for (const outro of todas) {
+        if (outro.id === unitId) continue
+        if (Number(outro.get('car_index') || 0) !== carIndex) continue
+        if (String(outro.getString('component_type') || '') !== familia) continue
+        const st =
+          outro.get('is_installed') === true || String(outro.get('is_installed')) === 'true'
+        if (st) {
+          outro.set('is_installed', false)
+          outro.set('status', 'AVAILABLE_BENCH')
+          $app.save(outro)
+        }
+      }
+      alvo.set('car_index', carIndex)
+      alvo.set('is_installed', true)
+      alvo.set('status', 'ACTIVE_INSTALLED')
+      $app.save(alvo)
     }
     const desinstalar = (unitId) => {
       const r = $app.findRecordById('car_components', unitId)
