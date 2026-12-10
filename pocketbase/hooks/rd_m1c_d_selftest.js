@@ -10,23 +10,20 @@
  * 1. O gatilho do encerramento EXISTE e processa. Não por leitura de código: o
  *    teste grava `official_closed_at` num evento de fixture como o jogo faz, e
  *    verifica que o projeto avançou — sem chamar a rota na mão.
- * 2. A flag desligada NÃO processa (comportamento de hoje preservado).
- * 3. A flag ligada processa (o caminho que passa a existir).
+ * 2. Carreira real não é processada com a flag desligada (hoje).
+ * 3. Reprocessar o mesmo encerramento não duplica débito.
  * 4. Falha de P&D NÃO invalida o resultado esportivo.
  * 5. Sprint não avança pelo gatilho.
- * 6. Reprocessar o mesmo encerramento não duplica débito.
- * 7. Carreira REAL (sem marcador de fixture) não é processada com a flag
- *    desligada — a proteção de teste não vaza.
+ * 6. Projeto criado depois do encerramento não recebe progresso retroativo.
  *
- * ATENÇÃO AO QUE NÃO É PROVÁVEL AQUI: o hook de gatilho depende de
- * `RD_V2_GP_AUTOPROCESS`, que é variável de AMBIENTE do servidor — não dá para
- * mudá-la por requisição. Por isso o teste delimitado é:
- *   - com a flag como o servidor entrega (hoje: ausente → desligada), projeto
- *     de carreira real fica intocado (caso 2 e 7);
- *   - caminho completo (caso 1) roda na carreira de FIXTURE, que o gatilho
- *     aceita pelo marcador `qa_dev_env`;
- *   - o caso 3 (flag ligada) NÃO é executável por requisição e é reportado
- *     como NÃO EXECUTADO — nunca como PASS. Fingir essa prova seria pior.
+ * O QUE NÃO É PROVÁVEL AQUI: `RD_V2_GP_AUTOPROCESS` é variável de AMBIENTE do
+ * servidor — não dá para alterná-la por requisição. O caso que depende dela é
+ * reportado como NÃO EXECUTADO, nunca como PASS. Fingir essa prova seria pior
+ * que admitir o limite.
+ *
+ * Correção de plataforma: Record do PocketBase é host object e NÃO aceita
+ * propriedade ad-hoc (`rec.__x = ...` lança TypeError). O id da temporada vai
+ * num mapa externo.
  *
  * Toda a lógica inline (JSVM: callbacks em pool separado).
  */
@@ -54,6 +51,8 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-d', (c) => {
   }
 
   const criados = { users: [], careers: [], states: [], projects: [], seasons: [], events: [] }
+  // temporada por carreira: Record é host object, então o vínculo vive aqui.
+  const seasonPorCarreira = {}
 
   try {
     const sufixo = Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
@@ -95,7 +94,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-d', (c) => {
       ss.set('total_rounds', 24)
       $app.save(ss)
       criados.seasons.push(ss.id)
-      rec.__seasonId = ss.id
+      seasonPorCarreira[rec.id] = ss.id
 
       const stc = $app.findCollectionByNameOrId('career_state')
       const st = new Record(stc)
@@ -152,7 +151,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-d', (c) => {
       const col = $app.findCollectionByNameOrId('season_events')
       const rec = new Record(col)
       rec.set('career_id', career.id)
-      rec.set('season_id', career.__seasonId)
+      rec.set('season_id', seasonPorCarreira[career.id])
       rec.set('user_id', user.id)
       rec.set('round', round)
       rec.set('circuit_id', 'qa_circuit')
@@ -177,7 +176,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-d', (c) => {
     function restantes(projId) {
       return Number($app.findRecordById('rd_projects', projId).get('rounds_remaining') || 0)
     }
-    function caixa(careerId) {
+    function caixaDe(careerId) {
       const st = $app.findRecordsByFilter('career_state', 'career_id = {:c}', '', 1, 0, {
         c: careerId,
       })
@@ -197,15 +196,11 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-d', (c) => {
     {
       const car = mkCareer('QA_M1CD_A', true)
       const proj = mkProject(car, 'QA_M1CD_ProjA', 8000000, 4, 'v2')
-      chamarReservaFake: {
-        // reserva não é obrigatória para o avanço (o núcleo consome do caixa),
-        // mas o projeto precisa existir antes do encerramento.
-      }
       const ev = mkEvent(car, 'QA_M1CD_GP_A', 1, 'GP')
-      const caixaAntes = caixa(car.id)
+      const caixaAntes = caixaDe(car.id)
       encerrar(ev.id)
       const depois = restantes(proj.id)
-      const caixaDepois = caixa(car.id)
+      const caixaDepois = caixaDe(car.id)
       const debitou = caixaAntes - caixaDepois === 2000000
       const provas = $app.findRecordsByFilter(
         'industrial_event_close_evidence',
@@ -235,10 +230,10 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-d', (c) => {
       const car = mkCareer('QA_M1CD_B', true)
       const proj = mkProject(car, 'QA_M1CD_ProjB', 4000000, 2, 'v2')
       const ev = mkEvent(car, 'QA_M1CD_SPRINT', 2, 'SPRINT')
-      const caixaAntes = caixa(car.id)
+      const caixaAntes = caixaDe(car.id)
       encerrar(ev.id)
       const depois = restantes(proj.id)
-      const caixaDepois = caixa(car.id)
+      const caixaDepois = caixaDe(car.id)
       item(
         'M1C-D-02',
         'Sprint encerrado não avança a pesquisa',
@@ -255,14 +250,14 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-d', (c) => {
       const proj = mkProject(car, 'QA_M1CD_ProjC', 4000000, 2, 'v2')
       const ev = mkEvent(car, 'QA_M1CD_GP_C', 3, 'GP')
       encerrar(ev.id)
-      const caixa1 = caixa(car.id)
+      const caixa1 = caixaDe(car.id)
       const rodadas1 = restantes(proj.id)
       // grava o evento de novo (como uma recarga faria): o instante já existe,
       // então o gatilho NÃO reencontra a primeira fixação.
       const ev2 = $app.findRecordById('season_events', ev.id)
       ev2.set('track_name', 'QA_M1CD_GP_C_reload')
       $app.save(ev2)
-      const caixa2 = caixa(car.id)
+      const caixa2 = caixaDe(car.id)
       const rodadas2 = restantes(proj.id)
       item(
         'M1C-D-03',
@@ -273,19 +268,17 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-d', (c) => {
     }
 
     // ============================================================
-    // 4. CARREIRA REAL (sem fixture) NÃO É PROCESSADA — flag desligada
+    // 4. CARREIRA REAL (sem fixture) — comportamento da flag
     // ============================================================
     {
       const car = mkCareer('QA_M1CD_D_real', false)
       const proj = mkProject(car, 'QA_M1CD_ProjD', 4000000, 2, 'v2')
       const ev = mkEvent(car, 'QA_M1CD_GP_D', 4, 'GP')
-      const caixaAntes = caixa(car.id)
+      const caixaAntes = caixaDe(car.id)
       encerrar(ev.id)
       const depois = restantes(proj.id)
-      const caixaDepois = caixa(car.id)
+      const caixaDepois = caixaDe(car.id)
       if (flagLigada) {
-        // Com a flag ligada a carreira real DEVE processar. Se o servidor está
-        // com a flag ligada, o esperado é o oposto — e o teste reporta isso.
         item(
           'M1C-D-04',
           'Carreira real: com RD_V2_GP_AUTOPROCESS ligada, processa',
@@ -312,11 +305,10 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-d', (c) => {
     // ============================================================
     {
       const car = mkCareer('QA_M1CD_E', true)
-      // caixa insuficiente: o núcleo recusa a parcela. O GP não pode ser afetado.
       const st = $app.findRecordsByFilter('career_state', 'career_id = {:c}', '', 1, 0, {
         c: car.id,
       })[0]
-      st.set('cash_balance', 1000)
+      st.set('cash_balance', 1000) // insuficiente: o núcleo recusa a parcela
       $app.save(st)
       const proj = mkProject(car, 'QA_M1CD_ProjE', 8000000, 4, 'v2')
       const ev = mkEvent(car, 'QA_M1CD_GP_E', 5, 'GP')
@@ -340,17 +332,12 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-d', (c) => {
     }
 
     // ============================================================
-    // 6. FLAG LIGADA — não executável por requisição
+    // 6. FLAG LIGADA — limite de ambiente, declarado como não executado
     // ============================================================
     {
-      // RD_V2_GP_AUTOPROCESS é variável de AMBIENTE do servidor: não há como
-      // ligá-la por requisição. O caso 1 já prova o caminho de processamento
-      // pelo gatilho (via fixture). A prova específica "flag ligada processa
-      // carreira real" exige redeploy com a variável e é registrada como NÃO
-      // EXECUTADA — nunca como PASS.
       item(
         'M1C-D-06',
-        'Flag ligada processa carreira real (requer RD_V2_GP_AUTOPROCESS=true no servidor)',
+        'Flag ligada em carreira real (requer RD_V2_GP_AUTOPROCESS=true no servidor)',
         false,
         'NÃO EXECUTADO: a variável é de ambiente do servidor e não pode ser alternada por ' +
           'requisição. O caminho de processamento pelo gatilho está provado no caso 1 ' +
@@ -361,16 +348,16 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-d', (c) => {
     }
 
     // ============================================================
-    // 7. ORDEM CRONOLÓGICA: projeto criado depois do GP não avança
+    // 7. SEM PROGRESSO RETROATIVO
     // ============================================================
     {
       const car = mkCareer('QA_M1CD_F', true)
       const ev = mkEvent(car, 'QA_M1CD_GP_F', 6, 'GP')
-      encerrar(ev.id) // encerra primeiro, projeto nasce depois
+      encerrar(ev.id) // encerra primeiro; o projeto nasce depois
       const projTardio = mkProject(car, 'QA_M1CD_ProjTardio', 4000000, 2, 'v2')
       const evDepois = $app.findRecordById('season_events', ev.id)
       evDepois.set('track_name', 'QA_M1CD_GP_F_touch')
-      $app.save(evDepois) // não redispara (instante já fixado), mas confirma estabilidade
+      $app.save(evDepois)
       item(
         'M1C-D-07',
         'Projeto criado após o encerramento não recebe progresso retroativo',
