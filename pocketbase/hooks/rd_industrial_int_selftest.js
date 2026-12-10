@@ -117,7 +117,9 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       const rec = new Record(specCol)
       rec.set('career_id', car.id)
       rec.set('user_id', u.id)
-      rec.set('team_id', 'team_qa_ind')
+      // A rota industrial exige que a especificação pertença à equipe e à
+      // temporada da carreira. Usa o MESMO team_id gerenciado, não um literal.
+      rec.set('team_id', car.getString('managed_team_id'))
       rec.set('season_year', 2026)
       rec.set('specification_id', specId)
       rec.set('component_type', 'suspension')
@@ -142,8 +144,11 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     }
     // version_number tem minimo 1 na colecao (medido). A "versao anterior" e a
     // V1 (ja liberada); a nova e a V2 (que sera liberada no teste).
-    const specOld = criarSpec('QA_IND_V1', 1, 'LIBERADA')
-    const specBloq = criarSpec('QA_IND_V2', 2, 'AGUARDANDO_LIBERACAO')
+    // specification_id ÚNICO por carreira (o índice exige)
+    const specOld = criarSpec('QA_IND_' + suf + '_V1', 1, 'LIBERADA')
+    const specBloq = criarSpec('QA_IND_' + suf + '_V2', 2, 'AGUARDANDO_LIBERACAO')
+    const ID_V1 = specOld.getString('specification_id')
+    const ID_V2 = specBloq.getString('specification_id')
 
     const postar = (rota, corpo) => {
       const r = $http.send({
@@ -167,7 +172,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       season_year: 2026,
       operation: 'FABRICATION',
       component_type: 'suspension',
-      specification_id: 'QA_IND_V2',
+      specification_id: ID_V2,
       quantity: 1,
     })
     item(
@@ -180,7 +185,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     // ---------- IND-02: liberar, então autorizar ----------
     const rl = postar('/backend/v1/rd/v2/spec-release', {
       career_id: car.id,
-      specification_id: 'QA_IND_V2',
+      specification_id: ID_V2,
       action: 'RELEASE',
     })
     const r2 = postar('/backend/v1/engineering/industrial-orders/authorize', {
@@ -189,7 +194,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       season_year: 2026,
       operation: 'FABRICATION',
       component_type: 'suspension',
-      specification_id: 'QA_IND_V2',
+      specification_id: ID_V2,
       quantity: 1,
     })
     const ordem = (r2.body && (r2.body.order || r2.body.order_dto)) || {}
@@ -219,6 +224,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     for (let i = 0; i < 20; i++) {
       ultimo = postar('/backend/v1/engineering/industrial-orders/process-cycle', {
         career_id: car.id,
+        team_id: 'team_qa_ind',
         order_id: ordemId,
       })
       const b = ultimo.body || {}
@@ -248,7 +254,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     // ---------- IND-05: identificação individual e histórico ----------
     const un = unidades.length > 0 ? unidades[0] : null
     const serial = un ? String(un.getString('physical_serial') || '') : ''
-    const temSpec = un ? String(un.getString('specification_id') || '') === 'QA_IND_V2' : false
+    const temSpec = un ? String(un.getString('specification_id') || '') === ID_V2 : false
     item(
       'IND-05',
       'A unidade tem identificação individual e vínculo com a especificação',
@@ -355,7 +361,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       season_year: 2026,
       operation: 'FABRICATION',
       component_type: 'suspension',
-      specification_id: 'QA_IND_V1',
+      specification_id: ID_V1,
       quantity: 1,
     })
     item(
