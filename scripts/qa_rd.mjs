@@ -1,26 +1,22 @@
 // scripts/qa_rd.mjs
 // APEX 2.01 — RD-QA: comando unificado das suítes de P&D.
 //
-//   npm run qa:rd              roda tudo (M1A, M1B, M1C-A) e emite laudo agregado
-//   npm run qa:rd -- --only=M1B
+//   npm run qa:rd              roda tudo e emite o laudo agregado
+//   npm run qa:rd -- --only=M1B,M1C-C
 //   npm run qa:rd -- --list    lista as suítes registradas
-//   npm run qa:rd -- --json    laudo em JSON puro (para outra ferramenta consumir)
+//   npm run qa:rd -- --json    laudo em JSON puro
 //
 // UM ponto de entrada, UM contrato de autenticação, UM formato de resultado.
-// Não é uma quarta infraestrutura: ele chama os selftests que já existem
-// (rd_m1a_selftest, rd_m1b_selftest, rd_m1c_a_selftest + runner externo) e só
-// organiza a saída.
+// Não é uma quarta infraestrutura: chama os selftests que já existem.
 //
-// AUTENTICAÇÃO — só por ambiente. O token NUNCA é impresso, gravado ou
-// versionado. Precedência (a mesma dos hooks, fail-closed):
+// AUTENTICAÇÃO — só por ambiente. Precedência (a mesma dos hooks, fail-closed):
 //   QA_SELFTEST_TOKEN  |  QA_BOOTSTRAP_TOKEN
-// Sem token no ambiente, aborta com exit 4 e explica onde configurar.
+// Sem token, aborta com exit 4. O valor nunca é impresso nem gravado.
 //
-// AMBIENTE — nunca roda em produção: as rotas de QA existem apenas no backend
-// de desenvolvimento e respondem 403 sem a credencial.
+// AMBIENTE — as rotas de QA existem apenas no backend de desenvolvimento e
+// respondem 403 sem a credencial. Não há caminho para produção.
 //
-// Para incorporar uma suíte futura (M1C-B, M1C-C), basta registrar mais um item
-// no array SUITES abaixo, com o mesmo contrato de saída.
+// Para incorporar uma suíte futura, basta registrar mais um item em SUITES.
 
 import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
@@ -42,9 +38,8 @@ const SO_LISTAR = argv.includes('--list')
 // ---------------------------------------------------------------------------
 // Registro das suítes.
 //   tipo 'server'  -> executa no hook (rota de selftest)
-//   tipo 'runner'  -> executa este script externo (precisa de concorrência real)
-// Cada teste: { id, nome, estado } com estado em
-//   PASS | FAIL | NAO_EXECUTADO | BLOQUEADO
+//   tipo 'runner'  -> executa script externo (precisa de concorrência real)
+// Estado de cada teste: PASS | FAIL | NAO_EXECUTADO | BLOQUEADO
 // ---------------------------------------------------------------------------
 const SUITES = [
   {
@@ -62,12 +57,6 @@ const SUITES = [
     metodo: 'POST',
   },
   {
-    id: 'M1C-A',
-    nome: 'Criação transacional e concorrência',
-    tipo: 'runner',
-    script: 'scripts/run_rd_m1c_a_suite.mjs',
-  },
-  {
     id: 'M1B-09B',
     nome: 'M1B-09 complementar (fixture inédita)',
     tipo: 'server',
@@ -75,10 +64,23 @@ const SUITES = [
     metodo: 'POST',
   },
   {
+    id: 'M1C-A',
+    nome: 'Criação transacional e concorrência',
+    tipo: 'runner',
+    script: 'scripts/run_rd_m1c_a_suite.mjs',
+  },
+  {
     id: 'M1C-B',
     nome: 'Processamento oficial por GP',
     tipo: 'server',
     rota: '/backend/v1/qa/rd-m1c-b',
+    metodo: 'POST',
+  },
+  {
+    id: 'M1C-C',
+    nome: 'Proteção server-side dos projetos',
+    tipo: 'server',
+    rota: '/backend/v1/qa/rd-m1c-c',
     metodo: 'POST',
   },
 ]
@@ -92,15 +94,11 @@ function marcador(estado) {
   if (estado === 'PASS') return cor('PASS', 'verde')
   if (estado === 'FAIL') return cor('FAIL', 'vermelho')
   if (estado === 'NAO_EXECUTADO') return cor('NÃO EXECUTADO', 'amarelo')
+  if (estado === 'PARCIAL') return cor('PARCIAL', 'amarelo')
   if (estado === 'BLOQUEADO') return cor('BLOQUEADO', 'amarelo')
   return estado
 }
 
-/**
- * Versão canônica e commit testados.
- * A versão vem do package.json (é ele que o Skip incrementa), não de um numero
- * digitado à mão. O commit vem do ambiente quando o CI o fornece.
- */
 async function versaoAtual() {
   let versao = null
   try {
@@ -165,15 +163,22 @@ async function rodarRunner(s) {
       process.stderr.write(d)
     })
     filho.on('close', (codigo) => {
-      // O runner imprime "[PASS] 01 — nome" / "[NÃO EXECUTADO] ..." / "[FAIL] ..."
       const testes = []
       for (const linha of saida.split('\n')) {
-        const m = linha.match(/^\[(PASS|FAIL|NÃO EXECUTADO)\]\s+(\S+)\s+—\s+(.+)$/)
+        const m = linha.match(
+          /^(?:✅|❌|⏸️)?\s*\[(PASS|FAIL|PARCIAL|NAO EXECUTADO|NÃO EXECUTADO)\]\s+(\S+)\s+—\s+(.+)$/,
+        )
         if (m) {
+          const bruto = m[1]
           testes.push({
             id: m[2],
             nome: m[3].trim(),
-            estado: m[1] === 'NÃO EXECUTADO' ? 'NAO_EXECUTADO' : m[1],
+            estado:
+              bruto === 'PARCIAL'
+                ? 'PARCIAL'
+                : bruto.indexOf('EXECUTADO') >= 0
+                  ? 'NAO_EXECUTADO'
+                  : bruto,
             detalhe: '',
           })
         }
@@ -192,9 +197,7 @@ async function auditarResiduos() {
 async function main() {
   if (SO_LISTAR) {
     console.log('Suítes registradas em qa:rd:')
-    for (const s of SUITES) {
-      console.log(`  ${s.id.padEnd(8)} ${s.nome}  (${s.tipo})`)
-    }
+    for (const s of SUITES) console.log(`  ${s.id.padEnd(9)} ${s.nome}  (${s.tipo})`)
     return 0
   }
 
@@ -275,7 +278,6 @@ async function main() {
       total: testes.length,
       testes,
     })
-
     if (!COMO_JSON) console.log('')
   }
 
@@ -318,7 +320,7 @@ async function main() {
             : s.estado === 'PARCIAL'
               ? cor('PARCIAL', 'amarelo')
               : cor('PASS', 'verde')
-      console.log(`\n${s.id} — ${s.nome}: ${cab}`)
+      console.log(`\n${s.id} — ${s.nome}: ${cab} (${s.pass || 0}/${s.total || 0})`)
       if (s.erro) console.log('   ' + s.erro)
       for (const t of s.testes || []) {
         console.log(`   [${marcador(t.estado)}] ${t.id} — ${t.nome}`)
@@ -330,8 +332,7 @@ async function main() {
     console.log(cor('RESUMO AGREGADO', 'negrito'))
     console.log('='.repeat(74))
     console.log(
-      `Suítes: ${laudo.resumo.suites} | ` +
-        `testes: ${laudo.resumo.testes} | ` +
+      `Suítes: ${laudo.resumo.suites} | testes: ${laudo.resumo.testes} | ` +
         cor(`PASS ${laudo.resumo.pass}`, 'verde') +
         ' | ' +
         cor(`FAIL ${laudo.resumo.fail}`, laudo.resumo.fail > 0 ? 'vermelho' : 'cinza') +
@@ -371,8 +372,6 @@ async function main() {
     console.log('='.repeat(74))
   }
 
-  // Exit 0 só sem FAIL e sem suíte bloqueada. NÃO_EXECUTADO por limitação de
-  // ambiente é declarado no laudo e não derruba o comando.
   if (totalFail > 0 || totalBloq > 0) return 1
   return 0
 }
