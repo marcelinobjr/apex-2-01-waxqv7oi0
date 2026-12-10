@@ -669,7 +669,10 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
         // chamada e cai no caminho idempotente, que devolve os originais.
         throw new BadRequestError(
           'A ordem industrial acabou de ser registrada por outra requisição (índice único). ' +
-            'Repita a autorização: a chamada idempotente devolverá a ordem e o recibo originais.',
+            'Repita a autorização: a chamada idempotente devolverá a ordem e o recibo originais. ' +
+            '[diagnóstico: ' +
+            String(saveErr) +
+            ']',
         )
       }
     } else {

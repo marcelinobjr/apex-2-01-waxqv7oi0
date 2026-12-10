@@ -346,7 +346,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     evidence.set('official_closed_at', agoraISO)
     evidence.set('evidence_source', 'QA_FIXTURE_CLOSE')
     $app.save(evidence)
-    criado.evidencias.push(evidence.id)
+    criado.evidences.push(evidence.id)
 
     // Marco de ativação — ANTERIOR ao encerramento (o GP não pode ter fechado
     // antes de a Engenharia V2 existir).
@@ -597,7 +597,14 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
         unidadesDepois,
     )
   } catch (err) {
-    item('IND-ERRO', 'Falha na execução da suíte', false, String(err).slice(0, 300))
+    const stack = (() => {
+      try {
+        return String((err && (err.stack || err.message)) || err)
+      } catch (_) {
+        return ''
+      }
+    })()
+    item('IND-ERRO', 'Falha na execução da suíte', false, (stack || String(err)).slice(0, 700))
   } finally {
     try {
       // Limpeza PROFUNDA: remove tudo que a fixture criou, na ordem das
