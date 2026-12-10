@@ -16,16 +16,9 @@ routerAdd('POST', '/backend/v1/qa/rd-auth-probe', (c) => {
 
   let todos = []
   try {
-    todos = $app.findRecordsByFilter(
-      'rd_spec_lifecycle_auth',
-      'spec_record_id = {:r}',
-      '-created',
-      50,
-      0,
-      {
-        r: rid,
-      },
-    )
+    todos = $app.findRecordsByFilter('rd_spec_lifecycle_auth', 'spec_record_id = {:r}', '', 50, 0, {
+      r: rid,
+    })
   } catch (e) {
     return c.json(500, { error: String(e) })
   }

@@ -138,10 +138,12 @@ onRecordUpdate((e) => {
     // Filtra SÓ por registro e campo. A data vazia NÃO é comparável por filtro
     // (medido: `consumed_at = ''` não casa com DateField vazio), então a
     // condição de "ainda não consumida" é conferida em JS abaixo.
+    // sort vazio de propósito: esta coleção não expõe `created` como campo
+    // ordenável no filtro interno (medido: invalid sort field "created").
     const abertas = $app.findRecordsByFilter(
       'rd_spec_lifecycle_auth',
       'spec_record_id = {:r} && field = {:f}',
-      '-created',
+      '',
       20,
       0,
       { r: e.record.id, f: 'release_state' },
