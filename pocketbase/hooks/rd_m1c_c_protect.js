@@ -45,7 +45,29 @@ onRecordUpdateRequest((e) => {
     .trim()
     .toLowerCase()
   const ativo = flag === 'true' || flag === '1'
-  if (!ativo) return e.next()
+
+  // Carreira de FIXTURE pode pedir a proteção para si mesma: o selftest grava
+  // rules_frozen.qa_projects_locked = true na carreira que ele cria, e só nela.
+  // Carreira real não tem esse marcador, logo a proteção de teste não vaza para
+  // jogador nenhum.
+  let fixtureLocked = false
+  try {
+    const careerIdF = String(e.record.getString('career_id') || '')
+    if (careerIdF) {
+      const carF = $app.findRecordById('careers', careerIdF)
+      let regrasF = {}
+      try {
+        regrasF = JSON.parse(carF.get('rules_frozen') || '{}') || {}
+      } catch (_) {
+        regrasF = {}
+      }
+      fixtureLocked = regrasF.qa_projects_locked === true
+    }
+  } catch (_) {
+    fixtureLocked = false
+  }
+
+  if (!ativo && !fixtureLocked) return e.next()
 
   const antes = e.record.original()
   const engineOriginal = antes ? String(antes.getString('rd_engine') || '') : ''
