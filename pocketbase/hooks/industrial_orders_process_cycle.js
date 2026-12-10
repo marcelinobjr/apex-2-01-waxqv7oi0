@@ -917,6 +917,9 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
     }
     response.receipt = result.receipt
     response.orders = result.orders
+    response.capacityPoints = result.capacityPoints
+    response.consumedPoints = result.consumedPoints
+    response.idlePoints = result.idlePoints
   })
 
   return c.json(200, response)
