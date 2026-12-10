@@ -67,6 +67,20 @@ const SUITES = [
     tipo: 'runner',
     script: 'scripts/run_rd_m1c_a_suite.mjs',
   },
+  {
+    id: 'M1B-09B',
+    nome: 'M1B-09 complementar (fixture inédita)',
+    tipo: 'server',
+    rota: '/backend/v1/qa/rd-m1b-09b',
+    metodo: 'POST',
+  },
+  {
+    id: 'M1C-B',
+    nome: 'Processamento oficial por GP',
+    tipo: 'server',
+    rota: '/backend/v1/qa/rd-m1c-b',
+    metodo: 'POST',
+  },
 ]
 
 function cor(s, c) {
