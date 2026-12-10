@@ -187,10 +187,61 @@ routerAdd('POST', '/backend/v1/rd/v2/annual/process-gp', (c) => {
     try {
       relatorios = proj.get('technical_reports') || []
     } catch (_) {}
-    // o campo é `json` e o PocketBase recusa valor vazio: normaliza para array
-    if (!Array.isArray(relatorios)) relatorios = []
-    proj.set('technical_reports', relatorios)
+    // O campo é `json` e o PocketBase RECUSA valor vazio/null neste tipo
+    // (medido: "Must be a valid json value"). Por isso o relatório é
+    // construído ANTES do set e gravado sempre como array com conteúdo.
+    // ARMADILHA JÁ MEDIDA nesta instância: campo `json` pode voltar como ARRAY
+    // DE BYTES (ex.: [91,123,...]). Se for o caso, decodifica para o objeto
+    // real ANTES de usar; empurrar um objeto dentro de um array de bytes gera
+    // JSON inválido e a gravação falha com "Must be a valid json value".
+    if (!Array.isArray(relatorios)) {
+      relatorios = []
+    } else if (relatorios.length > 0) {
+      let pareceBytes = true
+      for (let i = 0; i < relatorios.length; i++) {
+        const n = Number(relatorios[i])
+        if (!(n >= 0 && n <= 255)) {
+          pareceBytes = false
+          break
+        }
+      }
+      if (pareceBytes) {
+        let texto = ''
+        for (let i = 0; i < relatorios.length; i++) {
+          texto += String.fromCharCode(Number(relatorios[i]))
+        }
+        try {
+          const decodificado = JSON.parse(texto)
+          relatorios = Array.isArray(decodificado) ? decodificado : []
+        } catch (_) {
+          relatorios = []
+        }
+      }
+    }
+    let frases = [
+      'Promissora',
+      'Dentro das expectativas',
+      'Requer validação',
+      'Incertezas técnicas',
+      'Risco elevado',
+    ]
+    let h2 = 2166136261
+    const txt2 = seed + '::rel::' + processadosDepois
+    for (let i = 0; i < txt2.length; i++) {
+      h2 ^= txt2.charCodeAt(i)
+      h2 = Math.imul(h2, 16777619) >>> 0
+    }
+    const idxFrase = (h2 >>> 0) % frases.length
     if (relatorios.length < 40) {
+      relatorios.push({
+        at: new Date().toISOString(),
+        gp: rodada,
+        text: frases[idxFrase],
+        precision: 3,
+      })
+    }
+    proj.set('technical_reports', relatorios)
+    if (false) {
       const frases = [
         'Promissora',
         'Dentro das expectativas',
