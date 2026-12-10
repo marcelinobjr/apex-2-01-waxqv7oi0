@@ -94,17 +94,28 @@ onRecordUpdate((e) => {
 // ============================================================
 onRecordDelete((e) => {
   // ---- condição 1: ambiente autorizado (fail-closed) ----
+  // Lê as duas vias: nesta instância a configuração pode chegar por secret OU
+  // por env, e medir mostrou que só uma responde por vez. Exigir 'true'/'1'
+  // literal nas duas leituras mantém o fail-closed: qualquer outro valor,
+  // ausente ou vazio, fecha a exceção.
   let ambienteOk = false
-  try {
-    const bruto = $os.getenv('RD_QA_FIXTURE_CLEANUP')
-    if (bruto !== undefined && bruto !== null) {
-      const v = String(bruto).trim().toLowerCase()
-      ambienteOk = v === 'true' || v === '1'
+  function ehLigado(nome) {
+    let v = null
+    try {
+      const a = $os.getenv(nome)
+      if (a !== undefined && a !== null && String(a).trim() !== '') v = String(a)
+    } catch (_) {}
+    if (v === null) {
+      try {
+        const b = $secrets.get(nome)
+        if (b !== undefined && b !== null && String(b).trim() !== '') v = String(b)
+      } catch (_) {}
     }
-  } catch (_) {
-    ambienteOk = false
+    if (v === null) return false
+    const n = v.trim().toLowerCase()
+    return n === 'true' || n === '1'
   }
-
+  ambienteOk = ehLigado('RD_QA_FIXTURE_CLEANUP')
   // ---- condição 2: marcador explícito de fixture no próprio registro ----
   let marcadoComoFixture = false
   try {
