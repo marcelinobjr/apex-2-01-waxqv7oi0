@@ -114,6 +114,122 @@ export interface RdV2Fabrication {
   blocked_reason: string | null
 }
 
+// ---- Projetos e Versões V2 ----
+
+export interface RdV2Family {
+  id: string
+  label: string
+  attributes: string[]
+}
+
+export interface RdV2Tier {
+  id: 'T1' | 'T2' | 'T3'
+  cost: number
+  rounds: number
+  risk?: string
+}
+
+export interface RdV2Strategy {
+  id: 'CONSERVADORA' | 'EQUILIBRADA' | 'AGRESSIVA'
+  label: string
+  note: string
+}
+
+export interface RdV2Catalog {
+  success: boolean
+  families: RdV2Family[]
+  tiers: RdV2Tier[]
+  strategies: RdV2Strategy[]
+  authoritative: string
+}
+
+export interface RdV2Project {
+  id: string
+  name: string
+  category: string
+  engine: string
+  state: string
+  status: string
+  active: boolean
+  target_attributes: string[]
+  target_component: string | null
+  risk_strategy: string | null
+  tier: string | null
+  cost: number
+  spent: number
+  reserved: number
+  released: number
+  duration_rounds: number
+  rounds_remaining: number
+  progress_pct: number
+  facility_allocations: Record<string, unknown>
+  technical_result: Record<string, unknown> | null
+  can_cancel: boolean
+  cancel_blocked_reason: string | null
+}
+
+export interface RdV2ProjectsResponse {
+  success: boolean
+  career_id: string
+  projects: RdV2Project[]
+}
+
+export interface RdV2Specification {
+  id: string
+  specification_id: string
+  family: string
+  family_label: string
+  version_number: number
+  version_label: string
+  predecessor_specification_id: string | null
+  origin_project_id: string | null
+  season_year: number
+  target_attributes: string[]
+  deltas: Record<string, number>
+  accumulated: number
+  release_state: string
+  unit_fabrication_cost: number
+  technical_result_text: string | null
+  available_for_fabrication: boolean
+}
+
+export interface RdV2SpecificationsResponse {
+  success: boolean
+  career_id: string
+  total: number
+  specifications: RdV2Specification[]
+  by_family: Record<string, RdV2Specification[]>
+  note: string
+}
+
+export interface RdV2ProposalInput {
+  career_id: string
+  family: string
+  attributes: string[]
+  predecessor_specification_id?: string | null
+  tier: string
+  risk_strategy: string
+}
+
+export interface RdV2Preview {
+  success: boolean
+  tier: string
+  strategy: string
+  family: string
+  attributes: string[]
+  cost: number
+  rounds: number
+  facility_level_effective: number
+  facility_count: number
+  quality_factor: number
+  distribution: Record<string, number>
+  expected_points: number
+  cash_free: number
+  cap_free: number
+  affordable: boolean
+  note: string
+}
+
 async function call<T>(method: 'GET' | 'POST', path: string, payload?: unknown): Promise<T> {
   const token = pb.authStore.token
   const baseUrl = pb.baseUrl.replace(/\/$/, '')
@@ -171,6 +287,33 @@ export const rdV2Service = {
       project_id: projectId,
       reason,
     })
+  },
+
+  /** Oito famílias físicas, tiers e estratégias — vem do servidor. */
+  catalog(): Promise<RdV2Catalog> {
+    return call('GET', '/backend/v1/rd/v2/catalog')
+  },
+
+  /** Projetos V2 reais da carreira, com estado e resultado tecnológico. */
+  projects(careerId: string): Promise<RdV2ProjectsResponse> {
+    return call('GET', `/backend/v1/rd/v2/projects?career_id=${encodeURIComponent(careerId)}`)
+  },
+
+  /** Catálogo de versões técnicas por família. */
+  specifications(careerId: string): Promise<RdV2SpecificationsResponse> {
+    return call('GET', `/backend/v1/rd/v2/specifications?career_id=${encodeURIComponent(careerId)}`)
+  },
+
+  /** Resumo antes de contratar. NÃO grava nada. */
+  previewProject(payload: RdV2ProposalInput): Promise<RdV2Preview> {
+    return call('POST', '/backend/v1/rd/v2/preview-project', payload)
+  },
+
+  /** Contrata o projeto. O servidor recusa qualquer campo fora da allowlist. */
+  proposeProject(
+    payload: RdV2ProposalInput & { name?: string },
+  ): Promise<{ ok: boolean; project: { id: string } }> {
+    return call('POST', '/backend/v1/rd/v2/propose-project', payload)
   },
 }
 

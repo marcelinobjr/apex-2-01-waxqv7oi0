@@ -22,6 +22,9 @@ import { RdVersionsPanel } from '@/components/team/RdVersionsPanel'
 import { RdFabricationPanel } from '@/components/team/RdFabricationPanel'
 import { RdNextSeasonTab } from '@/components/team/rd/RdNextSeasonTab'
 import { RdFabricationTab } from '@/components/team/rd/RdFabricationTab'
+import { RdProjectsTab } from '@/components/team/rd/RdProjectsTab'
+import { RdVersionsTab } from '@/components/team/rd/RdVersionsTab'
+
 import { rdService, type RdProjectRecord, type RdStateResponse } from '@/services/rdService'
 import { authorizeFinancialExpense } from '@/services/financialSpendingService'
 import {
@@ -193,11 +196,7 @@ export function TeamProjectsPage({ career }: TeamProjectsPageProps) {
       {area === 'versoes' && (
         <section className="apx2car-projects-area" aria-label="Versões de Projeto">
           {career ? (
-            <RdVersionsPanel
-              careerId={career.id}
-              teamId={career.managed_team_id}
-              seasonYear={career.current_year}
-            />
+            <RdVersionsTab careerId={career.id} />
           ) : (
             <p className="text-sm text-muted-foreground">
               Carreira indisponível — não é possível consultar versões de projeto.
@@ -231,6 +230,18 @@ export function TeamProjectsPage({ career }: TeamProjectsPageProps) {
       )}
 
       {area === 'projetos' && (
+        <section className="apx2car-projects-area" aria-label="Projetos">
+          {career ? (
+            <RdProjectsTab careerId={career.id} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Carreira indisponível — não é possível consultar projetos de P&D.
+            </p>
+          )}
+        </section>
+      )}
+
+      {area === 'projetos-legado' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
