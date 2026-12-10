@@ -128,6 +128,25 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup', (c) => {
       continue
     }
 
+    // Especificações podem ter ficado órfãs (sem career_id apagado antes):
+    // user_id é referência OBRIGATÓRIA, então elas travam a exclusão do
+    // usuário. Apagar por user_id, depois por career_id já foi feito acima.
+    try {
+      const specsDoUser = $app.findRecordsByFilter(
+        'component_specifications',
+        'user_id = {:u}',
+        '',
+        500,
+        0,
+        { u: uid },
+      )
+      for (const sp of specsDoUser) {
+        try {
+          $app.delete(sp)
+        } catch (_) {}
+      }
+    } catch (_) {}
+
     // Apaga as carreiras e o usuário.
     for (let j = 0; j < idsCarreira.length; j++) {
       try {
