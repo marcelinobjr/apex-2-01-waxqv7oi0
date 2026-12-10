@@ -38,7 +38,13 @@
 //    desligada, via `rules_frozen.qa_dev_env = true`. Carreira real com a flag
 //    desligada não é processada.
 
-onRecordUpdate((e) => {
+// PÓS-COMMIT, NÃO DURANTE A TRANSAÇÃO.
+// Medido: com `onRecordUpdate` a chamada interna enxergava o evento AINDA
+// dentro da transação — sem `official_closed_at` visível — e a rota respondia
+// 422 (GP não encerrado), embora o registro tivesse sido gravado logo depois.
+// `onRecordAfterUpdateSuccess` roda DEPOIS do commit, então o processador lê o
+// evento como o resto do sistema lê.
+onRecordAfterUpdateSuccess((e) => {
   try {
     const ev = e.record
     if (!ev || ev.collection().name !== 'season_events') return e.next()
