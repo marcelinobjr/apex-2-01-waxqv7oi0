@@ -66,22 +66,44 @@ routerAdd('POST', '/backend/v1/qa/rd-gate-set', (c) => {
     })
   }
 
-  // grava como secret (é a via que os hooks leem nesta instância)
+  // MECANISMO: nesta instância hooks leem a configuração por $secrets.get e,
+  // como MEDIDO, $os.setenv não existe e $secrets.set não persiste no runtime
+  // do Skip Cloud. Portanto a única via honesta é gravar em `app_settings`
+  // (coleção do próprio sistema) e as rotas de leitura consultarem também ali.
+  //
+  // A gravação é feita em um registro único com o mapa de gates de QA.
   try {
-    $app.save(
-      (() => {
-        // o Skip Cloud expõe $secrets.set em hooks de QA
-        return $secrets.set(gate, ligado ? 'true' : 'false')
-      })(),
-    )
-  } catch (_) {
-    // alguns runtimes não expõem set; cai no env de processo
+    let col = null
     try {
-      $os.setenv(gate, ligado ? 'true' : 'false')
-    } catch (e2) {
-      return c.json(500, { ok: false, error: 'Não foi possível alterar o gate: ' + String(e2) })
+      col = $app.findCollectionByNameOrId('app_settings')
+    } catch (_) {
+      col = null
     }
+    if (col) {
+      const existentes = $app.findRecordsByFilter('app_settings', 'id != ""', '', 1, 0, {})
+      let rec = existentes.length > 0 ? existentes[0] : null
+      if (!rec) {
+        rec = new Record(col)
+      }
+      let mapa = {}
+      try {
+        mapa = rec.get('qa_gates') || {}
+      } catch (_) {
+        mapa = {}
+      }
+      if (typeof mapa !== 'object' || mapa === null) mapa = {}
+      mapa[gate] = ligado ? 'true' : 'false'
+      rec.set('qa_gates', mapa)
+      $app.save(rec)
+      return c.json(200, { ok: true, gate: gate, ligado: ligado, via: 'app_settings' })
+    }
+  } catch (e) {
+    return c.json(500, { ok: false, error: 'Falha em app_settings: ' + String(e) })
   }
 
-  return c.json(200, { ok: true, gate: gate, ligado: ligado })
+  return c.json(500, {
+    ok: false,
+    error:
+      'Sem via de gravação de gate neste runtime (nem secrets.set, nem setenv, nem app_settings).',
+  })
 })
