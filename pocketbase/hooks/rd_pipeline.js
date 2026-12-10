@@ -95,7 +95,7 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
     sidepods: ['aeroDownforce', 'thermalManagement'],
     brakes: ['brakingPerformance'],
     gearbox: ['mechanicalGrip', 'chassisReliability'],
-    suspension: ['mechanicalGrip', 'chassisBalance'],
+    suspension: ['mechanicalGrip', 'chassisBalance', 'tyrePreservation'],
   }
   function validateRdTargetComponent(cat, rawTarget) {
     if (rawTarget === undefined || rawTarget === null) return null
@@ -312,6 +312,51 @@ routerAdd('POST', '/backend/v1/rd/propose', (c) => {
   }
 
   const career = loadCareer($app, careerId, userId)
+
+  // ----------------------------------------------------------------
+  // M3 — UM PROJETO INCREMENTAL ATIVO POR FAMÍLIA.
+  //
+  // Sem esta trava, a equipe podia abrir dois projetos do MESMO componente
+  // (dois assoalhos ao mesmo tempo) e apropriar-se duas vezes do mesmo ganho
+  // de atributo. Famílias DIFERENTES continuam livres entre si, desde que
+  // haja capacidade — a trava é por família, não global.
+  //
+  // Só vale quando há componente-alvo explícito: projeto legado (sem alvo) não
+  // é afetado, preservando o comportamento atual.
+  // ----------------------------------------------------------------
+  if (targetComponent) {
+    const teamIdDaCarreira = String(career.get('managed_team_id') || '')
+    const ativosMesmaFamilia = $app.findRecordsByFilter(
+      'rd_projects',
+      'career_id = {:c} && target_component = {:f} && status_canonical != "CANCELLED" && status_canonical != "FAILED" && status_canonical != "INSTALLED"',
+      '',
+      20,
+      0,
+      { c: careerId, f: targetComponent },
+    )
+    for (let i = 0; i < ativosMesmaFamilia.length; i++) {
+      const p = ativosMesmaFamilia[i]
+      const engine = String(p.getString('rd_engine') || '')
+      const status = String(p.getString('status_canonical') || '')
+      // Projeto encerrado não bloqueia; projeto em andamento bloqueia.
+      const emAndamento = status === 'PROPOSED' || status === 'RESERVED' || status === 'RESEARCHING'
+      if (emAndamento) {
+        throw new BadRequestError(
+          'Já existe um projeto em andamento para a família "' +
+            targetComponent +
+            '" (projeto ' +
+            p.getString('name') +
+            '). Conclua ou cancele esse projeto antes de abrir outro da ' +
+            'mesma família — assim o mesmo ganho não é apropriado duas vezes.',
+        )
+      }
+    }
+    // A equipe da carreira é a única dona do projeto: sem isso, uma carreira
+    // sem equipe gerada quebraria a checagem de capacidade adiante.
+    if (!teamIdDaCarreira) {
+      throw new BadRequestError('Carreira sem equipe gerenciada: não é possível abrir projeto.')
+    }
+  }
 
   // RD-V2-M1A: validação de capacidade, reserva financeira e criação do projeto
   // executam em UMA transação — a rejeição por capacidade ocorre ANTES de
