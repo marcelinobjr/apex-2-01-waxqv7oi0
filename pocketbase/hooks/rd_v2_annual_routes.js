@@ -53,7 +53,23 @@ routerAdd('POST', '/backend/v1/rd/v2/annual/start', (c) => {
   const filosofia = String(body.philosophy || '').toUpperCase()
 
   // valores do cliente NÃO são aceitos
-  const proibidos = ['cost', 'investimento', 'duration_gps', 'duration', 'risk', 'risco', 'seed']
+  // valores do cliente NÃO são aceitos — em PT e EN, porque o cliente real
+  // pode mandar qualquer um dos dois e ambos têm de ser recusados
+  const proibidos = [
+    'cost',
+    'cust',
+    'investment',
+    'investimento',
+    'invest',
+    'duration',
+    'duration_gps',
+    'duracao',
+    'risk',
+    'risco',
+    'seed',
+    'authorized_investment',
+    'consumed_investment',
+  ]
   for (let i = 0; i < proibidos.length; i++) {
     if (body[proibidos[i]] !== undefined) {
       throw new BadRequestError(
