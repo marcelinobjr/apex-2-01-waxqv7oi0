@@ -128,17 +128,17 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup', (c) => {
       continue
     }
 
-    // Especificações podem ter ficado órfãs (sem career_id apagado antes):
-    // user_id é referência OBRIGATÓRIA, então elas travam a exclusão do
-    // usuário. Apagar por user_id, depois por career_id já foi feito acima.
+    // Especificações órfãs travam a exclusão do usuário (user_id é referência
+    // OBRIGATÓRIA na coleção). Elas podem ter career_id apontando para carreira
+    // já apagada, então o filtro por career_id não as encontra: busca por
+    // user_id, com o id interpolado (relação às vezes não casa por placeholder).
     try {
       const specsDoUser = $app.findRecordsByFilter(
         'component_specifications',
-        'user_id = {:u}',
+        'user_id = "' + uid + '"',
         '',
         500,
         0,
-        { u: uid },
       )
       for (const sp of specsDoUser) {
         try {
