@@ -172,7 +172,7 @@ export function RdVersionsTab({ careerId }: { careerId: string }) {
 
             <ul className="apx2rdns-list">
               {versoes.map((s) => (
-                <SpecRow key={s.id} s={s} />
+                <SpecRow key={s.id} s={s} careerId={careerId} onChanged={carregar} />
               ))}
             </ul>
 
@@ -222,8 +222,31 @@ export function RdVersionsTab({ careerId }: { careerId: string }) {
   )
 }
 
-function SpecRow({ s }: { s: RdV2Specification }) {
+function SpecRow({
+  s,
+  careerId,
+  onChanged,
+}: {
+  s: RdV2Specification
+  careerId: string
+  onChanged: () => void
+}) {
+  const [busy, setBusy] = useState(false)
   const atributos = Object.entries(s.deltas)
+
+  // Liberar ≠ fabricar ≠ instalar ≠ ganho esportivo. Só muda o ciclo de vida.
+  const mudarEstado = async (action: 'RELEASE' | 'ARCHIVE') => {
+    setBusy(true)
+    try {
+      await rdV2Service.releaseSpecification(careerId, s.specification_id, action)
+      onChanged()
+    } catch (e) {
+      // erro do servidor é mostrado; nada é inventado localmente
+      alert(e instanceof Error ? e.message : 'Falha ao alterar o estado de liberação.')
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <li className="apx2rdns-item">
       <div className="apx2rdns-item__head">
@@ -274,14 +297,24 @@ function SpecRow({ s }: { s: RdV2Specification }) {
       {s.technical_result_text && <p className="apx2rdns-note">{s.technical_result_text}</p>}
 
       <div className="apx2rdns-actions">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled
-          title="Depende de política industrial não homologada."
-        >
-          Liberar / arquivar — indisponível
-        </Button>
+        {s.release_state !== 'LIBERADA' && (
+          <Button size="sm" disabled={busy} onClick={() => void mudarEstado('RELEASE')}>
+            {busy ? 'Aplicando…' : 'Liberar para fabricação'}
+          </Button>
+        )}
+        {s.release_state === 'LIBERADA' && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => void mudarEstado('ARCHIVE')}
+          >
+            {busy ? 'Aplicando…' : 'Arquivar'}
+          </Button>
+        )}
+        <span className="apx2rdns-note">
+          Liberar não fabrica nem instala; arquivar não apaga o histórico.
+        </span>
       </div>
     </li>
   )

@@ -315,6 +315,33 @@ export const rdV2Service = {
   ): Promise<{ ok: boolean; project: { id: string } }> {
     return call('POST', '/backend/v1/rd/v2/propose-project', payload)
   },
+
+  /**
+   * Libera ou arquiva uma especificação. NÃO fabrica, NÃO instala e NÃO dá
+   * ganho esportivo imediato — só muda o ciclo de vida.
+   */
+  releaseSpecification(
+    careerId: string,
+    specificationId: string,
+    action: 'RELEASE' | 'ARCHIVE',
+    reason?: string,
+  ): Promise<{ ok: boolean; release_state: string; idempotent?: boolean }> {
+    return call('POST', '/backend/v1/rd/v2/spec-release', {
+      career_id: careerId,
+      specification_id: specificationId,
+      action,
+      ...(reason ? { reason } : {}),
+    })
+  },
+
+  /** Configuração tecnológica efetiva de cada cockpit (fonte do motor esportivo). */
+  cockpitConfig(careerId: string): Promise<{
+    contribution: Record<string, Record<string, number>>
+    installed: Record<string, unknown[]>
+    inconsistencies: unknown[]
+  }> {
+    return call('GET', `/backend/v1/rd/v2/cockpit-config?career_id=${encodeURIComponent(careerId)}`)
+  },
 }
 
 export const RD_V2_ATTRIBUTE_LABELS: Record<string, string> = {
