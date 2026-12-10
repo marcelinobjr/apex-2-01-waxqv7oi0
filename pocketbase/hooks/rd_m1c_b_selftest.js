@@ -332,9 +332,9 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
     {
       const mcB = mkCareer('QA_M1CB_B', 'team_m1cb_outra')
       mkState(mcB)
+      const projB = mkProject(mcB, 'QA_M1CB_ProjB', 4000000, 2, 'v2')
       const gpB = mkEvent(mcB, 'QA_M1CB_GP_B', agora, 'GP', 1)
       mkEvidencia(mcB, gpB.id, agora, 1)
-      const projB = mkProject(mcB, 'QA_M1CB_ProjB', 4000000, 2, 'v2')
       const r = chamarProcessador(mcB.id, gpB.id)
       const a = rodadas(projBase.id)
       const b = rodadas(projB.id)
@@ -439,11 +439,19 @@ routerAdd('POST', '/backend/v1/qa/rd-m1c-b', (c) => {
       mkState(mcD)
       const projD = mkProject(mcD, 'QA_M1CB_ProjD', 8000000, 4, 'v2')
       const caixaInicial = num(mcD.id, 'cash_balance')
+      const diagGp = []
       for (let g = 1; g <= 4; g++) {
         const quando = new Date().toISOString()
         const evGp = mkEvent(mcD, 'QA_M1CB_GP_D' + g, quando, 'GP', g)
         mkEvidencia(mcD, evGp.id, quando, g)
-        chamarProcessador(mcD.id, evGp.id)
+        const rG = chamarProcessador(mcD.id, evGp.id)
+        diagGp.push({
+          g: g,
+          status: rG.status,
+          proc: rG.json && rG.json.processados,
+          recusados: rG.json && rG.json.detalhe_recusados ? rG.json.detalhe_recusados.length : -1,
+          erro: rG.json && rG.json.error,
+        })
       }
       const pd = $app.findRecordById('rd_projects', projD.id)
       const spentD = Math.floor(Number(pd.get('spent_cash') || 0))
