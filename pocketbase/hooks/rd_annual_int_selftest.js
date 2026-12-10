@@ -310,7 +310,26 @@ routerAdd('POST', '/backend/v1/qa/rd-annual-int', (c) => {
     let envelopeOk = false
     let versaoOk = false
     if (conceito && typeof conceito === 'object') {
-      const deltas = conceito.deltas || {}
+      // o campo `json` pode voltar como ARRAY DE BYTES nesta instância
+      // (mesma armadilha do origin_history): decodifica antes de ler.
+      if (Array.isArray(conceito) && conceito.length > 0) {
+        let tb = ''
+        let pb = true
+        for (let i = 0; i < conceito.length; i++) {
+          const n = Number(conceito[i])
+          if (!(n >= 0 && n <= 255)) {
+            pb = false
+            break
+          }
+          tb += String.fromCharCode(n)
+        }
+        if (pb) {
+          try {
+            conceito = JSON.parse(tb)
+          } catch (_) {}
+        }
+      }
+      const deltas = (conceito && conceito.deltas) || {}
       let qtd = 0
       for (let i = 0; i < ATRIB8.length; i++) if (deltas[ATRIB8[i]] !== undefined) qtd++
       oitoOk = qtd === 8
