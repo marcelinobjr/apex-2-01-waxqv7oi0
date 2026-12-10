@@ -101,11 +101,14 @@ routerAdd('POST', '/backend/v1/qa/rd-session', (c) => {
       const sc = $app.findCollectionByNameOrId('career_state')
       const st = new Record(sc)
       st.set('career_id', career.id)
+      st.set('user_id', user.id)
       st.set('cash_balance', 120000000)
       st.set('reserved_cash', 0)
       st.set('cost_cap_budget', 135000000)
       st.set('cost_cap_spent', 0)
       st.set('reserved_cost_cap', 0)
+      st.set('sponsor_income_annual', 60000000)
+      st.set('team_morale', 70)
       $app.save(st)
     }
 
