@@ -212,16 +212,28 @@ routerAdd('POST', '/backend/v1/qa/rd-annual-int', (c) => {
 
     // ---------------- 4. Sprint não avança ----------------
     const sprintId = criados.events[12]
+    let rSprint = { status: 0, body: null }
     try {
       const evs = $app.findRecordById('season_events', sprintId)
       evs.set('weekend_format', 'SPRINT')
       evs.set('official_closed_at', '2026-06-01 12:00:00.000Z')
       $app.save(evs)
-    } catch (_) {}
-    const rSprint = chamar('/backend/v1/rd/v2/annual/process-gp', {
-      career_id: criados.career,
-      event_id: sprintId,
-    })
+
+      rSprint = chamar('/backend/v1/rd/v2/annual/process-gp', {
+        career_id: criados.career,
+        event_id: sprintId,
+      })
+    } finally {
+      // DEVOLVE O EVENTO AO FORMATO OFICIAL. Sem isto o calendário da fixture
+      // fica corrompido: o GP 13 permaneceria SPRINT e a contagem de GPs
+      // oficiais posteriores ficaria errada, fazendo o congelamento disparar
+      // cedo (foi o que apareceu como INT-06C com frozen_after_gp=0).
+      try {
+        const voltar = $app.findRecordById('season_events', sprintId)
+        voltar.set('weekend_format', 'STANDARD')
+        $app.save(voltar)
+      } catch (_) {}
+    }
     item(
       'INT-04',
       'Sprint não avança a pesquisa do programa anual',
