@@ -1,7 +1,7 @@
 /// <reference path="../pb_data/types.d.ts" />
 
 /**
- * APEX 2.01 — MISSÃO 5 (§2): CICLO FÍSICO COMPLETO, ponta a ponta.
+ * APEX 2.01 — MISSÃO 5 (§3): CICLO FÍSICO COMPLETO, ponta a ponta.
  *
  * POST /backend/v1/qa/rd-industrial-int
  *
@@ -86,11 +86,10 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     events: [],
     marks: [],
     evidences: [],
-    caplogs: [],
   }
 
-  // pequena espera ocupada para garantir separação em milissegundos entre a
-  // autorização da ordem e o encerramento oficial do GP (cronologia real).
+  // Separação em MILISSEGUNDOS entre a autorização da ordem e o encerramento
+  // oficial do GP: a cronologia real exige autorização ANTES do close.
   const esperarMs = (ms) => {
     const t = Date.now()
     while (Date.now() - t < ms) {}
@@ -129,8 +128,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     criado.careers.push(car.id)
 
     // facilities_state com níveis REGISTRADOS: sem eles a capacidade não é
-    // assumida por suposição (computeCapacity lança). Fábrica 1 + Estrutura 1
-    // ⇒ capacidade canônica = 2 + 1 + 1 = 4 pontos.
+    // assumida por suposição. Fábrica 1 + Estrutura 1 ⇒ C = 2 + 1 + 1 = 4.
     const sc = $app.findCollectionByNameOrId('career_state')
     const st = new Record(sc)
     st.set('career_id', car.id)
@@ -176,7 +174,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     // R1 é o GP do ciclo produtivo; R2 fica agendado (prova de que um GP não
     // encerrado NÃO autoriza produção).
     const evR1 = criarEvento(1, 'SCHEDULED')
-    const evR2 = criarEvento(2, 'SCHEDULED')
+    criarEvento(2, 'SCHEDULED')
 
     // ═══════════════════ especificações ═══════════════════
     const specCol = $app.findCollectionByNameOrId('component_specifications')
@@ -263,7 +261,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       specification_id: ID_V2,
       action: 'RELEASE',
     })
-    let r2 = postar('/backend/v1/engineering/industrial-orders/authorize', {
+    const corpoAut = {
       career_id: car.id,
       team_id: 'team_qa_ind',
       season_year: 2026,
@@ -271,22 +269,15 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       component_type: 'suspension',
       specification_id: ID_V2,
       quantity: 1,
-    })
+    }
+    let r2 = postar('/backend/v1/engineering/industrial-orders/authorize', corpoAut)
     if (r2.status !== 200) {
-      r2 = postar('/backend/v1/engineering/industrial-orders/authorize', {
-        career_id: car.id,
-        team_id: 'team_qa_ind',
-        season_year: 2026,
-        operation: 'FABRICATION',
-        component_type: 'suspension',
-        specification_id: ID_V2,
-        quantity: 1,
-      })
+      r2 = postar('/backend/v1/engineering/industrial-orders/authorize', corpoAut)
     }
     const ordem = (r2.body && (r2.body.order || r2.body.order_dto)) || {}
     const ordemId = ordem.id || (r2.body && r2.body.orderId) || ''
-    // `authorized` só vem na PRIMEIRA resposta; o replay idempotente devolve
-    // a ordem original com idempotent:true — ambos são sucesso legítimo.
+    // `authorized` só vem na PRIMEIRA resposta; o replay idempotente devolve a
+    // ordem original com idempotent:true — ambos são sucesso legítimo.
     const autorizou =
       r2.status === 200 &&
       !!(r2.body && (r2.body.authorized === true || r2.body.idempotent === true)) &&
@@ -295,16 +286,18 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       'IND-02',
       'Liberar e então autorizar a fabricação funciona',
       rl.status === 200 && autorizou,
-      'liberação=' + rl.status + ' · autorização=' + r2.status + ' · ordem=' + ordemId,
+      'liberação=' +
+        rl.status +
+        ' · autorização=' +
+        r2.status +
+        ' · ordem=' +
+        ordemId +
+        (r2.status !== 200 ? ' · ' + String((r2.body && r2.body.message) || '').slice(0, 100) : ''),
     )
 
     // ═════════ IND-03: custo homologado e capacidade exigida ═════════
-    const costAut = Number(
-      ordem.unitCostAuthorized ||
-        (r2.body && r2.body.unit_cost_authorized) ||
-        (ordem.unitCostAuthorized === 0 ? 0 : 0),
-    )
-    const pts = Number(ordem.pointsRequired || (r2.body && r2.body.points_required) || 0)
+    const costAut = Number(ordem.unitCostAuthorized || 0)
+    const pts = Number(ordem.pointsRequired || 0)
     item(
       'IND-03',
       'Custo industrial homologado (suspensão = 180.000) e capacidade exigida (2 pontos)',
@@ -313,8 +306,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     )
 
     // ═════════ ENCERRAMENTO OFICIAL DO GP R1 (depois da autorização) ═════════
-    // Cronologia real: a ordem foi autorizada com o GP aberto; agora ele encerra.
-    esperarMs(60)
+    esperarMs(80)
     const agoraISO = new Date().toISOString()
 
     const evR1Lido = $app.findRecordById('season_events', evR1.id)
@@ -348,8 +340,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     $app.save(evidence)
     criado.evidences.push(evidence.id)
 
-    // Marco de ativação — ANTERIOR ao encerramento (o GP não pode ter fechado
-    // antes de a Engenharia V2 existir).
+    // Marco de ativação — ANTERIOR ao encerramento.
     const markCol = $app.findCollectionByNameOrId('industrial_activation_marks')
     const mark = new Record(markCol)
     mark.set('career_id', car.id)
@@ -362,24 +353,18 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     $app.save(mark)
     criado.marks.push(mark.id)
 
-    // ═════════ IND-04: processar até entregar ao estoque ═════════
+    // ═════════ IND-04: processar e entregar ao estoque ═════════
     let entrega = null
     let ultimo = null
-    for (let i = 0; i < 10; i++) {
-      ultimo = postar('/backend/v1/engineering/industrial-orders/process-cycle', {
-        career_id: car.id,
-        team_id: 'team_qa_ind',
-        season_year: 2026,
-        gp_id: 'R1',
-        order_id: ordemId,
-      })
-      const b = ultimo.body || {}
-      if (ultimo.status === 200) {
-        entrega = b
-        break
-      }
-      break
-    }
+    ultimo = postar('/backend/v1/engineering/industrial-orders/process-cycle', {
+      career_id: car.id,
+      team_id: 'team_qa_ind',
+      season_year: 2026,
+      gp_id: 'R1',
+      order_id: ordemId,
+    })
+    if (ultimo.status === 200) entrega = ultimo.body || null
+
     const unidades = (() => {
       try {
         return $app.findRecordsByFilter('car_components', 'career_id = {:c}', '', 50, 0, {
@@ -390,24 +375,27 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       }
     })()
     const capacidade = Number((entrega && entrega.capacityPoints) || 0)
+    const consumido = Number((entrega && entrega.consumedPoints) || 0)
     const detalheFalha =
       ultimo && ultimo.status !== 200
-        ? String((ultimo.body && ultimo.body.message) || '').slice(0, 150)
+        ? String((ultimo.body && ultimo.body.message) || ultimo.body).slice(0, 150)
         : ''
     item(
       'IND-04',
       'Ciclo consome capacidade e entrega a unidade física ao estoque',
-      unidades.length >= 1 && capacidade === 4,
-      'unidades no estoque=' +
+      unidades.length >= 1 && capacidade === 4 && consumido === 2,
+      'unidades=' +
         unidades.length +
         ' · capacidade=' +
         capacidade +
-        ' (esperado 4 = 2+1+1) · HTTP=' +
+        ' (4=2+1+1) · consumido=' +
+        consumido +
+        ' (2) · HTTP=' +
         (ultimo ? ultimo.status : 0) +
         (detalheFalha ? ' · ' + detalheFalha : ''),
     )
 
-    // ═════════ IND-05: identificação individual e histórico ═════════
+    // ═════════ IND-05: identificação individual e destino no estoque ═════════
     const un = unidades.length > 0 ? unidades[0] : null
     const serial = un ? String(un.getString('physical_serial') || '') : ''
     const temSpec = un ? String(un.getString('specification_id') || '') === ID_V2 : false
@@ -415,11 +403,19 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       ? String(un.getString('status') || '') === 'AVAILABLE_BENCH' &&
         !(un.get('is_installed') === true || String(un.get('is_installed')) === 'true')
       : false
+    const integra = un ? Number(un.get('condition_pct')) === 100 : false
     item(
       'IND-05',
-      'A unidade tem identificação individual, vínculo com a especificação e entra no estoque',
-      !!un && serial !== '' && temSpec && emEstoque,
-      'serial=' + serial + ' · vínculo=' + temSpec + ' · estoque=' + emEstoque,
+      'A unidade tem serial próprio, vínculo com a especificação e entra no estoque a 100%',
+      !!un && serial !== '' && temSpec && emEstoque && integra,
+      'serial=' +
+        serial +
+        ' · vínculo=' +
+        temSpec +
+        ' · estoque=' +
+        emEstoque +
+        ' · integridade=' +
+        (un ? un.get('condition_pct') : '-'),
     )
 
     // ═════════ IND-06: instalar no cockpit 1 sem nova cobrança ═════════
@@ -437,15 +433,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     item(
       'IND-06',
       'Instalação no cockpit 1 sem nova cobrança financeira',
-    const r6 = postar('/backend/v1/engineering/v2/physical-installation', {
-      career_id: car.id,
-      team_id: 'team_qa_ind',
-      season_year: 2026,
-      component_type: 'suspension',
-      target_cockpit: 1,
-      new_unit_id: un ? un.id : '',
-      idempotency_key: 'QA_IND_INST_' + suf,
-    })
+      r6.status === 200 && caixaAntes === caixaDepois && caixaAntes > 0,
       'HTTP ' +
         r6.status +
         (r6.status !== 200
@@ -493,7 +481,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
         r7.status,
     )
 
-    // ═════════ IND-08: resolvedor enxerga a contribuição no cockpit 1 ═════════
+    // ═════════ IND-08: resolvedor enxerga o ganho SÓ onde a peça está ═════════
     let contrib1 = 0
     let contrib2 = 0
     let inconsist = 0
@@ -517,7 +505,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       'IND-08',
       'O resolvedor por cockpit enxerga o ganho SÓ no cockpit onde a peça está',
       contrib1 === 2 && contrib2 === 0 && inconsist === 0,
-      'mechanicalGrip carro1=' + contrib1 + ' (esperado 2) · carro2=' + contrib2 + ' (esperado 0)',
+      'mechanicalGrip carro1=' + contrib1 + ' (2) · carro2=' + contrib2 + ' (0)',
     )
 
     // ═════════ IND-09: versão ANTERIOR liberada também fabrica ═════════
@@ -572,7 +560,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       'HTTP ' + r11.status + ' · ' + msg11.slice(0, 120),
     )
 
-    // ═════════ IND-12: replay do ciclo é idempotente (não entrega 2ª unidade) ═════════
+    // ═════════ IND-12: replay do ciclo é idempotente ═════════
     const r12 = postar('/backend/v1/engineering/industrial-orders/process-cycle', {
       career_id: car.id,
       team_id: 'team_qa_ind',
@@ -616,7 +604,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
   } finally {
     try {
       // Limpeza PROFUNDA: remove tudo que a fixture criou, na ordem das
-      // dependências. Só toca registros das carreiras criadas aqui.
+      // dependências. Só toca registros das carreiras criadas AQUI.
       for (const cid of criado.careers) {
         const apagarPorCarreira = (colecao) => {
           try {
