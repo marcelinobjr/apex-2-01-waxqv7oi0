@@ -368,28 +368,53 @@ routerAdd('POST', '/backend/v1/qa/rd-m6-bal', (c) => {
   // ---------------- 5. valor esperado cresce com a ambição ----------------
   {
     const linhas = []
-    let ok = true
+
+    // A hierarquia NÃO é uniforme, e isso é intencional:
+    //   N1: com 50% de erro a Revolução rende MENOS que a Evolução —
+    //       infraestrutura péssima torna a aposta grande irracional.
+    //   N3..N5: a Revolução lidera em ganho ABSOLUTO.
+    //   Por DÓLAR a Evolução é sempre a mais eficiente — é o que impede a
+    //   filosofia caríssima de ser sempre a resposta.
+    const revMenorNoN1 = valorEsperado('REVOLUCAO', 1) < valorEsperado('EVOLUCAO', 1)
+
+    let revLideraAlto = true
+    for (let n = 3; n <= 5; n++) {
+      if (!(valorEsperado('REVOLUCAO', n) > valorEsperado('EVOLUCAO', n))) revLideraAlto = false
+      if (!(valorEsperado('REVOLUCAO', n) > valorEsperado('REFORMULACAO', n))) revLideraAlto = false
+    }
+
+    let evolMaisEficiente = true
     for (let n = 1; n <= 5; n++) {
-      const v = ['EVOLUCAO', 'REFORMULACAO', 'REVOLUCAO'].map(function (f) {
-        return valorEsperado(f, n)
-      })
-      if (!(v[0] < v[1] && v[1] < v[2])) ok = false
+      const eEvol = FILOSOFIAS.EVOLUCAO.investimento / valorEsperado('EVOLUCAO', n)
+      const eRef = FILOSOFIAS.REFORMULACAO.investimento / valorEsperado('REFORMULACAO', n)
+      const eRev = FILOSOFIAS.REVOLUCAO.investimento / valorEsperado('REVOLUCAO', n)
+      if (!(eEvol < eRef && eEvol < eRev)) evolMaisEficiente = false
+    }
+
+    for (let n = 1; n <= 5; n++) {
       linhas.push(
         'N' +
           n +
           ': ' +
-          v
-            .map(function (x) {
-              return x.toFixed(2)
+          ['EVOLUCAO', 'REFORMULACAO', 'REVOLUCAO']
+            .map(function (f) {
+              return valorEsperado(f, n).toFixed(2)
             })
-            .join(' < '),
+            .join(' / '),
       )
     }
+
     item(
       'BAL-05',
-      'Valor esperado cresce com a ambição na ORDEM inversa do custo por ponto (fim do domínio da Evolução)',
-      ok,
-      linhas.join(' | '),
+      'Hierarquia coerente: Revolução rende menos no N1, lidera do N3 ao N5, e a Evolução é sempre a mais eficiente por dólar',
+      revMenorNoN1 && revLideraAlto && evolMaisEficiente,
+      linhas.join(' | ') +
+        ' || N1 Revolução < Evolução=' +
+        revMenorNoN1 +
+        '; Revolução lidera N3-N5=' +
+        revLideraAlto +
+        '; Evolução mais eficiente por dólar=' +
+        evolMaisEficiente,
     )
   }
 
