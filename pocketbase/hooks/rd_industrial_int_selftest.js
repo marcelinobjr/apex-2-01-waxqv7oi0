@@ -437,7 +437,15 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
     item(
       'IND-06',
       'Instalação no cockpit 1 sem nova cobrança financeira',
-      r6.status === 200 && caixaAntes === caixaDepois && caixaAntes > 0,
+    const r6 = postar('/backend/v1/engineering/v2/physical-installation', {
+      career_id: car.id,
+      team_id: 'team_qa_ind',
+      season_year: 2026,
+      component_type: 'suspension',
+      target_cockpit: 1,
+      new_unit_id: un ? un.id : '',
+      idempotency_key: 'QA_IND_INST_' + suf,
+    })
       'HTTP ' +
         r6.status +
         (r6.status !== 200

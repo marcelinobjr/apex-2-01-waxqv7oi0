@@ -225,6 +225,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
     'IND-' + shortCareer + '-' + seasonYear + '-' + shortTeam + '-' + gpSegment.trim().toUpperCase()
   const keyParts = [cycleSegment, operation, componentType]
   if (physicalUnitId) keyParts.push(physicalUnitId)
+  if (specificationId) keyParts.push(specificationId)
   const idempotencyKey = keyParts.join('#')
 
   // Recibo financeiro: referência INEQUÍVOCA à ordem de origem (FIN#<chave>),
