@@ -336,7 +336,18 @@ routerAdd('POST', '/backend/v1/rd/v2/specifications/register', (c) => {
         : 'Resultado técnico da pesquisa V2.',
   })
   rec.set('release_state', 'LIBERADA')
-  rec.set('unit_fabrication_cost', 0)
+  // custo unitário REAL da família (0 reprova no validador required)
+  const CUSTO_FAB = {
+    floor: 300000,
+    diffuser: 300000,
+    brakes: 100000,
+    front_wing: 150000,
+    rear_wing: 120000,
+    gearbox: 450000,
+    sidepods: 200000,
+    suspension: 180000,
+  }
+  rec.set('unit_fabrication_cost', CUSTO_FAB[familia] || 200000)
   const hist = Array.isArray(detalhe.history) ? detalhe.history.slice(0) : []
   hist.push({
     at: agora,

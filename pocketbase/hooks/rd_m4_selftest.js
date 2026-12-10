@@ -292,7 +292,8 @@ routerAdd('POST', '/backend/v1/qa/rd-m4', (c) => {
       rec.set('target_attributes', ['aeroDownforce'])
       rec.set('technical_result', { outcome: 'NORMAL', gain: 3.4 })
       rec.set('release_state', 'LIBERADA')
-      rec.set('unit_fabrication_cost', 0)
+      // 0 reprova no validador `required` do PocketBase: usar custo real.
+      rec.set('unit_fabrication_cost', 300000)
       rec.set('origin_history', [])
       $app.save(rec)
       criados.specs.push(rec.id)
@@ -313,7 +314,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m4', (c) => {
         dup.set('target_attributes', ['aeroDownforce'])
         dup.set('technical_result', { outcome: 'NORMAL' })
         dup.set('release_state', 'LIBERADA')
-        dup.set('unit_fabrication_cost', 0)
+        dup.set('unit_fabrication_cost', 300000)
         dup.set('origin_history', [])
         $app.save(dup)
       } catch (_) {
@@ -420,7 +421,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m4', (c) => {
         rec.set('target_attributes', [])
         rec.set('technical_result', { outcome: 'NORMAL' })
         rec.set('release_state', 'LIBERADA')
-        rec.set('unit_fabrication_cost', 0)
+        rec.set('unit_fabrication_cost', 300000)
         rec.set('origin_history', [])
         $app.save(rec)
         criados.specs.push(rec.id)
