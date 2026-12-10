@@ -567,11 +567,16 @@ routerAdd('POST', '/backend/v1/qa/rd-m4', (c) => {
       marcada.set('origin_history', [{ kind: 'QA_FIXTURE' }])
       $app.save(marcada)
       let saiuQuandoMarcada = false
+      let erroMarcada = ''
       try {
         $app.delete($app.findRecordById('component_specifications', legit.id))
         saiuQuandoMarcada = true
-      } catch (_) {
+      } catch (eMarcada) {
         saiuQuandoMarcada = false
+        erroMarcada = String(eMarcada && eMarcada.message ? eMarcada.message : eMarcada).substring(
+          0,
+          120,
+        )
       }
 
       item(
@@ -583,7 +588,8 @@ routerAdd('POST', '/backend/v1/qa/rd-m4', (c) => {
           '; registro preservado=' +
           aindaExiste +
           '; com marcador QA_FIXTURE saiu=' +
-          saiuQuandoMarcada,
+          saiuQuandoMarcada +
+          (erroMarcada ? ' (erro: ' + erroMarcada + ')' : ''),
       )
     }
   } catch (err) {
