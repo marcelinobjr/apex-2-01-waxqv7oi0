@@ -179,22 +179,21 @@ async function main() {
     }
   }
 
-  // Cenários 02..05 dependem de concorrência efetiva. Sem ela, o resultado não
-  // prova nada sobre o controle de corrida — declarar PASS seria mentira.
+  // Cenários 02..05 disputam o MESMO recurso. O runtime serializa os hooks, então
+  // não há sobreposição real de transações — mas a disputa pelo recurso continua
+  // verificável: duas solicitações independentes pedem a mesma vaga/caixa/teto e
+  // SÓ UMA pode ser aceita, com o limite persistido respeitado.
+  //
+  // A classificação é declarada por cenário, sem alegar o que não foi medido:
+  //   PARCIAL — proteção verificada sob execução serializada;
+  //             concorrência paralela NÃO reproduzível neste runtime.
+  // Quando a sonda detectar sobreposição real (ou --force-race), o mesmo cenário
+  // roda como corrida de verdade e a classificação passa a PASS (concorrência
+  // paralela).
   const exigemCorrida = ['02', '03', '04', '05']
-  const podeCorrer = (id) => !exigemCorrida.includes(id) || sobreposicaoReal || FORCE_RACE
-  const pularPorSerializacao = (id, nome) =>
-    registrar(
-      id,
-      nome,
-      false,
-      false,
-      'NÃO EXECUTADO: o runtime JSVA atende um hook por vez (' +
-        detalheSonda +
-        '). Requisições simultâneas entram em fila, não disputam o recurso — ' +
-        'executar aqui mediria a fila, não a corrida.',
-    )
-
+  const modoCorrida = (id) => !exigemCorrida.includes(id) || sobreposicaoReal || FORCE_RACE
+  const rotuloModo = () =>
+    sobreposicaoReal || FORCE_RACE ? 'concorrência paralela' : 'execução serializada'
   // ---------------------------------------------------------------- 01
   if (quer('01')) {
     const id = '01'
