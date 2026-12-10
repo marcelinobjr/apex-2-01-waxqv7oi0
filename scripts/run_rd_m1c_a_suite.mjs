@@ -3,18 +3,21 @@
 //
 // Este runner roda FORA do PocketBase, em Node, e é ele que produz a
 // concorrência: os testes de corrida disparam N requisições HTTP
-// SIMULTÂNEAS à rota real POST /backend/v1/rd/propose. Nada de Promise.all
-// sobre chamadas sequenciais — o paralelismo é de rede, contra o servidor.
+// SIMULTÂNEAS à rota real POST /backend/v1/rd/propose.
+//
+// ATENÇÃO — MEDIDO, NÃO SUPOSTO: o runtime JSVM do PocketBase atende UM hook
+// por vez. A sonda no início do run prova isso a cada execução (requisição
+// leve fica presa atrás de uma lenta). Enquanto for assim, os cenários de
+// corrida (02..05) NÃO podem ser provados neste ambiente e são declarados
+// NÃO EXECUTADOS — um PASS ali mediria a fila, não a disputa pelo recurso.
 //
 // Uso:
 //   QA_SELFTEST_TOKEN=... node scripts/run_rd_m1c_a_suite.mjs
-//   node scripts/run_rd_m1c_a_suite.mjs --only=02,03
+//   node scripts/run_rd_m1c_a_suite.mjs --only=01,06
 //
 // Variáveis:
 //   QA_SELFTEST_TOKEN  credencial de QA (fallback: QA_BOOTSTRAP_TOKEN)
 //   APEX_BACKEND       URL do backend (fallback: VITE_POCKETBASE_URL)
-//
-// Saída: laudo por cenário + resumo. Exit 1 se algum teste falhar.
 
 const BACKEND = String(
   process.env.APEX_BACKEND ||
@@ -27,6 +30,7 @@ const TOKEN = String(process.env.QA_SELFTEST_TOKEN || process.env.QA_BOOTSTRAP_T
 const args = process.argv.slice(2)
 const onlyArg = args.find((a) => a.startsWith('--only='))
 const ONLY = onlyArg ? onlyArg.split('=')[1].split(',') : null
+const FORCE_RACE = args.includes('--force-race')
 
 const resultados = []
 
@@ -89,9 +93,8 @@ function corpoPropose(careerId, extras) {
 }
 
 function propor(careerId, extras, userToken) {
-  // As injeções de QA (_qa_fail_after / _qa_race_delay_ms) só são aceitas com a
-  // credencial no header E numa carreira marcada como ambiente de dev. Sem o
-  // header a rota recusa com 403 e o teste não exercitaria o cenário.
+  // As injeções de QA só são aceitas com a credencial no header E numa carreira
+  // marcada como ambiente de dev. Sem o header a rota recusa com 403.
   const extrasUsados = extras || {}
   const pedeInjecao =
     String(extrasUsados._qa_fail_after || '') !== '' ||
@@ -101,15 +104,7 @@ function propor(careerId, extras, userToken) {
   return post('/backend/v1/rd/propose', corpoPropose(careerId, extrasUsados), headers)
 }
 
-/**
- * Dispara N requisições REALMENTE simultâneas.
- * Promise.all sozinho não prova concorrência: aqui cada requisição abre a sua
- * própria conexão antes do disparo, e a janela de corrida do servidor
- * (_qa_race_delay_ms) mantém as transações abertas ao mesmo tempo. O resultado
- * prova concorrência quando o que foi persistido respeitou o limite.
- */
 function dispararSimultaneas(tarefas) {
-  // Cria as promises no mesmo tick — todas partem praticamente juntas.
   return Promise.all(tarefas.map((t) => t()))
 }
 
@@ -122,11 +117,83 @@ async function main() {
   console.log('='.repeat(72))
   console.log('APEX 2.01 — RD-V2-M1C-A — criação transacional e concorrência')
   console.log('Backend: ' + BACKEND)
-  console.log('Concorrência: requisições HTTP simultâneas contra a rota real')
   console.log('='.repeat(72) + '\n')
 
   const quer = (id) => !ONLY || ONLY.includes(id)
   const runBase = 'm1ca_' + Date.now().toString(36)
+
+  // ------------------------------------------------------------------
+  // SONDA DE CONCORRÊNCIA (antes dos cenários de corrida)
+  //
+  // Dispara uma requisição LENTA (busy-wait no servidor) e, junto, uma LEVE.
+  // Se o runtime executar hooks em paralelo, a leve volta em poucos ms.
+  // Se ele serializar, a leve fica presa atrás da lenta.
+  //
+  // Isso importa porque Promise.all no cliente NÃO prova concorrência: se o
+  // servidor atende um hook por vez, os "testes de corrida" medem fila, não
+  // disputa pelo recurso — e um PASS ali seria falso.
+  // ------------------------------------------------------------------
+  let sobreposicaoReal = false
+  let detalheSonda = ''
+  {
+    const runSonda = runBase + '_sonda'
+    try {
+      const s = await setup(runSonda, 'capacidade_suficiente')
+      const cid = s.careers.A
+      const alvo = (ms) => {
+        const t = Date.now()
+        return propor(cid, ms ? { _qa_race_delay_ms: ms } : {}, s.userToken).then((r) => ({
+          status: r.status,
+          ms: Date.now() - t,
+        }))
+      }
+      const inicio = Date.now()
+      const [lenta, leve] = await Promise.all([
+        alvo(700),
+        (async () => {
+          await new Promise((r) => setTimeout(r, 50))
+          const t = Date.now()
+          const r = await alvo(0)
+          return { status: r.status, ms: Date.now() - t }
+        })(),
+      ])
+      const total = Date.now() - inicio
+      sobreposicaoReal = leve.ms < 400
+      detalheSonda =
+        `lenta=${lenta.ms}ms leve=${leve.ms}ms total=${total}ms -> ` +
+        (sobreposicaoReal
+          ? 'runtime CONCORRENTE (hooks em paralelo)'
+          : 'runtime SERIALIZADO (um hook por vez)')
+      console.log('SONDA DE CONCORRÊNCIA: ' + detalheSonda + '\n')
+      if (!sobreposicaoReal && !FORCE_RACE) {
+        console.log(
+          'AVISO: o runtime atende um hook por vez. Os cenários 02..05 NÃO podem\n' +
+            'ser provados aqui e serão declarados NÃO EXECUTADOS.\n',
+        )
+      }
+    } catch (e) {
+      detalheSonda = 'sonda falhou: ' + e.message
+      console.log('SONDA DE CONCORRÊNCIA: ' + detalheSonda + '\n')
+    } finally {
+      await cleanup(runSonda)
+    }
+  }
+
+  // Cenários 02..05 dependem de concorrência efetiva. Sem ela, o resultado não
+  // prova nada sobre o controle de corrida — declarar PASS seria mentira.
+  const exigemCorrida = ['02', '03', '04', '05']
+  const podeCorrer = (id) => !exigemCorrida.includes(id) || sobreposicaoReal || FORCE_RACE
+  const pularPorSerializacao = (id, nome) =>
+    registrar(
+      id,
+      nome,
+      false,
+      false,
+      'NÃO EXECUTADO: o runtime JSVA atende um hook por vez (' +
+        detalheSonda +
+        '). Requisições simultâneas entram em fila, não disputam o recurso — ' +
+        'executar aqui mediria a fila, não a corrida.',
+    )
 
   // ---------------------------------------------------------------- 01
   if (quer('01')) {
@@ -164,32 +231,36 @@ async function main() {
     const id = '02'
     const nome = 'Concorrência pelo último slot (2 pedidos, 1 vaga livre)'
     const runId = runBase + '_slot'
-    try {
-      const s = await setup(runId, 'ultimo_slot')
-      const cid = s.careers.A
-      const antes = await estado(cid)
-      const rs = await dispararSimultaneas([
-        () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
-        () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
-      ])
-      const depois = await estado(cid)
-      const ok = rs.filter((r) => r.status === 200).length
-      const rej = rs.filter((r) => r.status !== 200).length
-      const criados = depois.projetos.length - antes.projetos.length
-      const passou = criados === 1 && ok === 1 && rej === 1 && depois.recibos_reserva === 1
-      registrar(
-        id,
-        nome,
-        true,
-        passou,
-        `aceitos=${ok} recusados=${rej}; projetos +${criados} (esperado 1); recibos_reserva=${depois.recibos_reserva}; status=${rs.map((r) => r.status).join('/')}`,
-      )
-      if (criados > 1)
-        console.log('         >>> LIMITE VIOLADO: mais de um projeto ocupou a mesma vaga.')
-    } catch (e) {
-      registrar(id, nome, false, false, 'ERRO: ' + e.message)
-    } finally {
-      await cleanup(runId)
+    if (!podeCorrer(id)) {
+      pularPorSerializacao(id, nome)
+    } else {
+      try {
+        const s = await setup(runId, 'ultimo_slot')
+        const cid = s.careers.A
+        const antes = await estado(cid)
+        const rs = await dispararSimultaneas([
+          () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
+          () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
+        ])
+        const depois = await estado(cid)
+        const ok = rs.filter((r) => r.status === 200).length
+        const rej = rs.filter((r) => r.status !== 200).length
+        const criados = depois.projetos.length - antes.projetos.length
+        const passou = criados === 1 && ok === 1 && rej === 1 && depois.recibos_reserva === 1
+        registrar(
+          id,
+          nome,
+          true,
+          passou,
+          `aceitos=${ok} recusados=${rej}; projetos +${criados} (esperado 1); recibos_reserva=${depois.recibos_reserva}; status=${rs.map((r) => r.status).join('/')}`,
+        )
+        if (criados > 1)
+          console.log('         >>> LIMITE VIOLADO: mais de um projeto ocupou a mesma vaga.')
+      } catch (e) {
+        registrar(id, nome, false, false, 'ERRO: ' + e.message)
+      } finally {
+        await cleanup(runId)
+      }
     }
   }
 
@@ -198,29 +269,33 @@ async function main() {
     const id = '03'
     const nome = 'Concorrência com capacidade suficiente (2 pedidos, 4 vagas)'
     const runId = runBase + '_cap'
-    try {
-      const s = await setup(runId, 'capacidade_suficiente')
-      const cid = s.careers.A
-      const antes = await estado(cid)
-      const rs = await dispararSimultaneas([
-        () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
-        () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
-      ])
-      const depois = await estado(cid)
-      const criados = depois.projetos.length - antes.projetos.length
-      const passou =
-        criados === 2 && depois.reserved_cash === 6000000 && depois.recibos_reserva === 2
-      registrar(
-        id,
-        nome,
-        true,
-        passou,
-        `projetos +${criados} (esperado 2); reserved_cash=${depois.reserved_cash} (esperado 6000000); recibos=${depois.recibos_reserva}; status=${rs.map((r) => r.status).join('/')}`,
-      )
-    } catch (e) {
-      registrar(id, nome, false, false, 'ERRO: ' + e.message)
-    } finally {
-      await cleanup(runId)
+    if (!podeCorrer(id)) {
+      pularPorSerializacao(id, nome)
+    } else {
+      try {
+        const s = await setup(runId, 'capacidade_suficiente')
+        const cid = s.careers.A
+        const antes = await estado(cid)
+        const rs = await dispararSimultaneas([
+          () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
+          () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
+        ])
+        const depois = await estado(cid)
+        const criados = depois.projetos.length - antes.projetos.length
+        const passou =
+          criados === 2 && depois.reserved_cash === 6000000 && depois.recibos_reserva === 2
+        registrar(
+          id,
+          nome,
+          true,
+          passou,
+          `projetos +${criados} (esperado 2); reserved_cash=${depois.reserved_cash} (esperado 6000000); recibos=${depois.recibos_reserva}; status=${rs.map((r) => r.status).join('/')}`,
+        )
+      } catch (e) {
+        registrar(id, nome, false, false, 'ERRO: ' + e.message)
+      } finally {
+        await cleanup(runId)
+      }
     }
   }
 
@@ -229,28 +304,32 @@ async function main() {
     const id = '04'
     const nome = 'Concorrência por caixa insuficiente (2 pedidos de 3M, caixa 5M)'
     const runId = runBase + '_caixa'
-    try {
-      const s = await setup(runId, 'caixa_insuficiente')
-      const cid = s.careers.A
-      const rs = await dispararSimultaneas([
-        () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
-        () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
-      ])
-      const depois = await estado(cid)
-      const criados = depois.projetos.length
-      const passou = criados === 1 && depois.reserved_cash === 3000000
-      registrar(
-        id,
-        nome,
-        true,
-        passou,
-        `criados=${criados} (esperado 1); reserved_cash=${depois.reserved_cash} (esperado 3000000); status=${rs.map((r) => r.status).join('/')}`,
-      )
-      if (criados > 1) console.log('         >>> CAIXA ESTOURADO: mais de um projeto reservou.')
-    } catch (e) {
-      registrar(id, nome, false, false, 'ERRO: ' + e.message)
-    } finally {
-      await cleanup(runId)
+    if (!podeCorrer(id)) {
+      pularPorSerializacao(id, nome)
+    } else {
+      try {
+        const s = await setup(runId, 'caixa_insuficiente')
+        const cid = s.careers.A
+        const rs = await dispararSimultaneas([
+          () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
+          () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
+        ])
+        const depois = await estado(cid)
+        const criados = depois.projetos.length
+        const passou = criados === 1 && depois.reserved_cash === 3000000
+        registrar(
+          id,
+          nome,
+          true,
+          passou,
+          `criados=${criados} (esperado 1); reserved_cash=${depois.reserved_cash} (esperado 3000000); status=${rs.map((r) => r.status).join('/')}`,
+        )
+        if (criados > 1) console.log('         >>> CAIXA ESTOURADO: mais de um projeto reservou.')
+      } catch (e) {
+        registrar(id, nome, false, false, 'ERRO: ' + e.message)
+      } finally {
+        await cleanup(runId)
+      }
     }
   }
 
@@ -259,28 +338,32 @@ async function main() {
     const id = '05'
     const nome = 'Concorrência por teto insuficiente (2 pedidos de 3M, teto livre 5M)'
     const runId = runBase + '_teto'
-    try {
-      const s = await setup(runId, 'teto_insuficiente')
-      const cid = s.careers.A
-      const rs = await dispararSimultaneas([
-        () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
-        () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
-      ])
-      const depois = await estado(cid)
-      const criados = depois.projetos.length
-      const passou = criados === 1 && depois.reserved_cost_cap === 3000000
-      registrar(
-        id,
-        nome,
-        true,
-        passou,
-        `criados=${criados} (esperado 1); reserved_cost_cap=${depois.reserved_cost_cap} (esperado 3000000); status=${rs.map((r) => r.status).join('/')}`,
-      )
-      if (criados > 1) console.log('         >>> TETO ESTOURADO: mais de um projeto reservou.')
-    } catch (e) {
-      registrar(id, nome, false, false, 'ERRO: ' + e.message)
-    } finally {
-      await cleanup(runId)
+    if (!podeCorrer(id)) {
+      pularPorSerializacao(id, nome)
+    } else {
+      try {
+        const s = await setup(runId, 'teto_insuficiente')
+        const cid = s.careers.A
+        const rs = await dispararSimultaneas([
+          () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
+          () => propor(cid, { _qa_race_delay_ms: 400 }, s.userToken),
+        ])
+        const depois = await estado(cid)
+        const criados = depois.projetos.length
+        const passou = criados === 1 && depois.reserved_cost_cap === 3000000
+        registrar(
+          id,
+          nome,
+          true,
+          passou,
+          `criados=${criados} (esperado 1); reserved_cost_cap=${depois.reserved_cost_cap} (esperado 3000000); status=${rs.map((r) => r.status).join('/')}`,
+        )
+        if (criados > 1) console.log('         >>> TETO ESTOURADO: mais de um projeto reservou.')
+      } catch (e) {
+        registrar(id, nome, false, false, 'ERRO: ' + e.message)
+      } finally {
+        await cleanup(runId)
+      }
     }
   }
 
@@ -457,11 +540,16 @@ async function main() {
   console.log(
     `TOTAL: ${ok.length}/${executados.length} PASS | ${falhas.length} FAIL | ${naoExec.length} NÃO EXECUTADO`,
   )
+  console.log('Sonda de concorrência: ' + detalheSonda)
   console.log('='.repeat(72))
 
   if (falhas.length > 0) {
     console.log('\nFalhas:')
     for (const f of falhas) console.log(`  [${f.id}] ${f.detalhe}`)
+  }
+  if (naoExec.length > 0) {
+    console.log('\nNão executados:')
+    for (const f of naoExec) console.log(`  [${f.id}] ${f.nome}`)
   }
 
   process.exit(falhas.length > 0 ? 1 : 0)
