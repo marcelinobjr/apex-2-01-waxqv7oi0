@@ -147,11 +147,58 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
             } catch (_) {}
           }
         } catch (_) {}
-
         try {
           $app.delete(car)
         } catch (_) {}
       }
+      // VARREDURA GENÉRICA: últimas referências obrigatórias que impedem a
+      // exclusão do usuário. Percorre TODAS as coleções que têm user_id e apaga
+      // os registros DESTE usuário de fixture, uma vez por coleção.
+      const COLECOES_USER = [
+        'user_play_sessions',
+        'user_entitlements',
+        'beta_invites',
+        'administrative_grants',
+        'grant_audit_logs',
+        'admin_audit_logs',
+        'access_log',
+        'rd_projects',
+        'rd_annual_projects',
+        'rd_annual_gp_marks',
+        'rd_gp_processing_marks',
+        'rd_regulation_applications',
+        'rd_specification_compliance',
+        'component_specifications',
+        'car_components',
+        'industrial_orders',
+        'industrial_cycle_receipts',
+        'industrial_activation_marks',
+        'industrial_cycle_capacity_logs',
+        'industrial_event_close_evidence',
+        'industrial_recovery_attempts',
+        'career_receipts',
+        'facility_projects',
+        'team_technical_state',
+        'driver_contracts',
+        'driver_negotiations',
+        'driver_career_records',
+        'academy_contracts',
+        'seasons',
+        'season_events',
+        'career_state',
+        'careers',
+      ]
+      for (const nomeCol of COLECOES_USER) {
+        try {
+          const sobras = $app.findRecordsByFilter(nomeCol, 'user_id = {:u}', '', 300, 0, { u: uid })
+          for (const s of sobras) {
+            try {
+              $app.delete(s)
+            } catch (_) {}
+          }
+        } catch (_) {}
+      }
+
       $app.delete(u)
       apagados.push(email)
     } catch (e) {
