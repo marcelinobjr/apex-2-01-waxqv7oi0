@@ -197,7 +197,10 @@ routerAdd('POST', '/backend/v1/rd/finance/consume', (c) => {
   // Bandeira EXCLUSIVA de QA (selftest M1B-11): só vale em projetos de teste
   // (nome iniciado em "QA_") e provoca falha DENTRO da transação, após as
   // gravações de estado — prova o rollback integral. Nenhum efeito permanente.
-  const qaForceRollback = body._qa_force_rollback === true
+  // Defeito corrigido (RD-V2-M1B-R1): a bandeira era aceita de QUALQUER chamador
+  // em QUALQUER projeto — o gate por nome de projeto agora é efetivamente aplicado.
+  const qaForceRollback =
+    body._qa_force_rollback === true && String(project.get('name') || '').indexOf('QA_') === 0
 
   const career = $app.findRecordById('careers', careerId)
   if (!career || career.get('user_id') !== userId) {
