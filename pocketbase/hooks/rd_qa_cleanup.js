@@ -129,18 +129,14 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup', (c) => {
     }
 
     // Especificações órfãs travam a exclusão do usuário (user_id é referência
-    // OBRIGATÓRIA na coleção). Elas podem ter career_id apontando para carreira
-    // já apagada, então o filtro por career_id não as encontra: busca por
-    // user_id, com o id interpolado (relação às vezes não casa por placeholder).
+    // OBRIGATÓRIA na coleção). O filtro por relação NÃO casou (medido: 0
+    // registros), então a seleção é feita comparando os campos em código —
+    // mais lento, porém correto. O volume de fixture é pequeno e esta rota só
+    // roda sob credencial de QA.
     try {
-      const specsDoUser = $app.findRecordsByFilter(
-        'component_specifications',
-        'user_id = "' + uid + '"',
-        '',
-        500,
-        0,
-      )
-      for (const sp of specsDoUser) {
+      const todasSpecs = $app.findRecordsByFilter('component_specifications', '', '', 1000, 0)
+      for (const sp of todasSpecs) {
+        if (String(sp.getString('user_id') || '') !== uid) continue
         try {
           $app.delete(sp)
         } catch (_) {}
