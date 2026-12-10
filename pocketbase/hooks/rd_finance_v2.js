@@ -194,13 +194,6 @@ routerAdd('POST', '/backend/v1/rd/finance/consume', (c) => {
   if (!careerId || !projectId || round < 1 || seasonYear < 2000) {
     throw new BadRequestError('career_id, project_id, round (>=1) e season_year são obrigatórios.')
   }
-  // Bandeira EXCLUSIVA de QA (selftest M1B-11): só vale em projetos de teste
-  // (nome iniciado em "QA_") e provoca falha DENTRO da transação, após as
-  // gravações de estado — prova o rollback integral. Nenhum efeito permanente.
-  // Defeito corrigido (RD-V2-M1B-R1): a bandeira era aceita de QUALQUER chamador
-  // em QUALQUER projeto — o gate por nome de projeto agora é efetivamente aplicado.
-  const qaForceRollback =
-    body._qa_force_rollback === true && String(project.get('name') || '').indexOf('QA_') === 0
 
   const career = $app.findRecordById('careers', careerId)
   if (!career || career.get('user_id') !== userId) {
@@ -209,6 +202,22 @@ routerAdd('POST', '/backend/v1/rd/finance/consume', (c) => {
   const project = $app.findRecordById('rd_projects', projectId)
   if (!project || project.get('career_id') !== careerId) {
     throw new NotFoundError('Projeto de P&D não encontrado nesta carreira.')
+  }
+
+  // Bandeira EXCLUSIVA de QA (selftest M1B-11): provoca falha DENTRO da transação,
+  // após as gravações de estado — prova o rollback integral. Sem efeito permanente.
+  // Segurança (RD-V2-M1B-R2): o prefixo QA_ no nome do projeto SOZINHO não autoriza
+  // — a bandeira exige CREDENCIAL de QA válida:
+  //   body._qa_token === $os.getenv("QA_SELFTEST_TOKEN")
+  // Requisições sem credencial válida recebem 403 e nenhum estado é alterado.
+  const qaSecret = String($os.getenv('QA_SELFTEST_TOKEN') || '').trim()
+  let qaForceRollback = false
+  if (body._qa_force_rollback === true) {
+    const qaProvided = String(body._qa_token || '').trim()
+    if (!qaSecret || !qaProvided || qaProvided !== qaSecret) {
+      throw new ForbiddenError('Acesso não autorizado à bandeira de QA (rollback forçado).')
+    }
+    qaForceRollback = String(project.get('name') || '').indexOf('QA_') === 0
   }
 
   const consumeKey = 'RD_CONSUME_' + careerId + '_' + projectId + '_' + seasonYear + '_R' + round

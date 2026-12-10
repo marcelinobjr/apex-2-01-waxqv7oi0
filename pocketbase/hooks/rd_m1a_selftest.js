@@ -11,6 +11,22 @@
 // helpers ficam DENTRO do callback (declarações top-level não são visíveis neles).
 
 routerAdd('GET', '/backend/v1/qa/rd-m1a', (c) => {
+  // ----------------- gate de QA (fail-closed, padrão RD-V2-M1B-R2) -----------------
+  // A suíte dispara operações financeiras reais (reservas): sem credencial de QA
+  // válida (header x-apex-qa-token, query ?token= ou body._qa_token, comparada com
+  // $os.getenv("QA_SELFTEST_TOKEN")) a rota responde 403. Se o segredo não estiver
+  // configurado, o acesso é NEGADO.
+  const qaEsperado = String($os.getenv('QA_SELFTEST_TOKEN') || '').trim()
+  const qaRecebido =
+    String(c.request.header.get('x-apex-qa-token') || '').trim() ||
+    String(c.request.url.query().get('token') || '').trim() ||
+    String((c.requestInfo().body || {})._qa_token || '').trim()
+  if (!qaEsperado || !qaRecebido || qaEsperado !== qaRecebido) {
+    return c.json(403, { error: 'forbidden' })
+  }
+  const body = c.requestInfo().body || {}
+  const keep = body.keep === true || c.request.url.query().get('keep') === 'true'
+
   // ----------------- helpers determinísticos (espelho de rd_pipeline.js) -----------------
   const FACILITY_COST = {
     aero: { cfd_cluster: 1, wind_tunnel: 1 },
@@ -191,8 +207,6 @@ routerAdd('GET', '/backend/v1/qa/rd-m1a', (c) => {
     results.push({ id: id, name: name, executed: executed, passed: passed, detail: detail || '' })
   }
 
-  const body = c.requestInfo().body || {}
-  const keep = body.keep === true
   const cleanup = []
   const ev = { projects: [], receipts: 0, states: [] }
   let user = null
