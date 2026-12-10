@@ -198,6 +198,10 @@ routerAdd('POST', '/backend/v1/rd/v2/annual/process-gp', (c) => {
     // DE BYTES (ex.: [91,123,...]). Se for o caso, decodifica para o objeto
     // real ANTES de usar; empurrar um objeto dentro de um array de bytes gera
     // JSON inválido e a gravação falha com "Must be a valid json value".
+    // PRIMEIRO SET: garante JSON válido no campo antes de qualquer outra coisa.
+    // O registro pode ter vindo com null (gravado por versão anterior), e o
+    // PocketBase recusa o save inteiro enquanto o campo for null.
+    proj.set('technical_reports', relatorios)
     if (!Array.isArray(relatorios)) {
       relatorios = []
     } else if (relatorios.length > 0) {
