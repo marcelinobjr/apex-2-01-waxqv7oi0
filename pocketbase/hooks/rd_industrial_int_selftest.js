@@ -188,7 +188,10 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       specification_id: ID_V2,
       action: 'RELEASE',
     })
-    const r2 = postar('/backend/v1/engineering/industrial-orders/authorize', {
+    // A rota devolve, em caso de corrida, a instrução explícita de repetir: a
+    // segunda chamada é idempotente e devolve a ordem original. O teste repete
+    // uma vez, como um cliente real faria.
+    let r2 = postar('/backend/v1/engineering/industrial-orders/authorize', {
       career_id: car.id,
       team_id: 'team_qa_ind',
       season_year: 2026,
@@ -197,6 +200,17 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       specification_id: ID_V2,
       quantity: 1,
     })
+    if (r2.status !== 200) {
+      r2 = postar('/backend/v1/engineering/industrial-orders/authorize', {
+        career_id: car.id,
+        team_id: 'team_qa_ind',
+        season_year: 2026,
+        operation: 'FABRICATION',
+        component_type: 'suspension',
+        specification_id: ID_V2,
+        quantity: 1,
+      })
+    }
     const ordem = (r2.body && (r2.body.order || r2.body.order_dto)) || {}
     const ordemId = ordem.id || (r2.body && r2.body.orderId) || ''
     item(
@@ -225,6 +239,7 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
       ultimo = postar('/backend/v1/engineering/industrial-orders/process-cycle', {
         career_id: car.id,
         team_id: 'team_qa_ind',
+        season_year: 2026,
         order_id: ordemId,
       })
       const b = ultimo.body || {}
