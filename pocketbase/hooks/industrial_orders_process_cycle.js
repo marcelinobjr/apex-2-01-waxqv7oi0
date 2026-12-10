@@ -295,7 +295,10 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
     }
 
     function processIndustrialCycle(app, params) {
-      var api = resolveAppRecord(app)
+      // MEDIDO (10/12/2026): `app[name].bind(app)` em host object do goja lança
+      // "TypeError: Receiver is not an object" — o bind DUPLICAVA o receiver e
+      // derrubava o ciclo inteiro. Aqui `app` é o txApp (já com receiver), então
+      // todo acesso é direto: app.save / app.findRecordsByFilter / etc.
       var careerId = String(params.careerId || '').trim()
       var teamId = String(params.teamId || '').trim()
       var seasonYear = Math.floor(Number(params.seasonYear || 0))
