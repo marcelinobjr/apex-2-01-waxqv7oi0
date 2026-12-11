@@ -263,13 +263,16 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-int', (c) => {
       {
         career_id: car.id,
         team_id: 'team_works',
-        season_year: 2028,
+        season_year: anoV2,
         specification_id: specV2,
         supply_type: 'WORKS',
       },
       tok,
     )
-    const rCfg28 = get('/backend/v1/rd/v2/pu-config?career_id=' + car.id + '&season_year=2028', tok)
+    const rCfg28 = get(
+      '/backend/v1/rd/v2/pu-config?career_id=' + car.id + '&season_year=' + anoV2,
+      tok,
+    )
     const by28 = (rCfg28.body && rCfg28.body.by_team) || {}
     const mudou = !!by28.team_works && by28.team_works.power === v2Power && v2Power !== v1Power
     item(
@@ -293,14 +296,14 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-int', (c) => {
       {
         career_id: car.id,
         team_id: 'team_cliente',
-        season_year: 2028,
+        season_year: anoV2,
         specification_id: specV2,
         supply_type: 'CUSTOMER',
       },
       tok,
     )
     const rCfg28b = get(
-      '/backend/v1/rd/v2/pu-config?career_id=' + car.id + '&season_year=2028',
+      '/backend/v1/rd/v2/pu-config?career_id=' + car.id + '&season_year=' + anoV2,
       tok,
     )
     const by28b = (rCfg28b.body && rCfg28b.body.by_team) || {}
@@ -332,17 +335,17 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-int', (c) => {
     )
     const spec2028 = $app.findRecordsByFilter(
       'power_unit_specifications',
-      'career_id = {:c} && season_year = 2028',
+      'career_id = {:c} && season_year = {:y}',
       '',
       5,
       0,
-      { c: car.id },
+      { c: car.id, y: anoV2 },
     )
     item(
       'M8I-06',
-      'Versões antigas PRESERVADAS: 2027 continua existindo após 2028 (§23)',
+      'Versões antigas PRESERVADAS: 2027 continua existindo após a versão nova (§23)',
       spec2027.length >= 1 && spec2028.length >= 1,
-      'specs 2027=' + spec2027.length + ' · 2028=' + spec2028.length,
+      'specs 2027=' + spec2027.length + ' · ' + anoV2 + '=' + spec2028.length,
     )
   } catch (err) {
     item(
