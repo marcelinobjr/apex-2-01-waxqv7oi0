@@ -340,12 +340,14 @@ routerAdd('POST', '/backend/v1/qa/rd-m9-op', (c) => {
       { c: car.id, t: 'IA team_rica' },
     ).length
     const nSpecAntes = especs.length
-    // repete o MESMO gp_round já processado
-    post(
+    // repete o MESMO gp_round já processado: a rota é idempotente por GP,
+    // então NADA novo pode ser criado (nem projeto, nem despesa, nem spec)
+    const rRep = post(
       '/backend/v1/engineering/ai/operate',
       { career_id: car.id, team_id: 'team_rica', season_year: 2026, gp_round: 2 },
       tok,
     )
+    const foiIdempotente = rRep.status === 200 && rRep.body && rRep.body.idempotent === true
     const nProjDepois = $app.findRecordsByFilter(
       'rd_projects',
       'career_id = {:c} && component_name = {:t} && status = "COMPLETED"',
@@ -367,7 +369,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m9-op', (c) => {
     item(
       'M9O-04',
       'Reprocessar não duplica projeto concluído nem a especificação dele',
-      nProjDepois === nProjAntes && nSpecDepois >= nSpecAntes,
+      foiIdempotente && nProjDepois === nProjAntes && nSpecDepois === nSpecAntes,
       'projetos concluídos ' +
         nProjAntes +
         '→' +
