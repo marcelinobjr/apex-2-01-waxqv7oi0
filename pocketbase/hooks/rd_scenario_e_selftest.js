@@ -219,28 +219,51 @@ routerAdd('POST', '/backend/v1/qa/rd-scenario-e', (c) => {
 
     prepararAno(ANO_INICIAL)
 
-    // contrato de PU do primeiro ano, para provar a herança a cada temporada
-    const rProg = post(
-      '/backend/v1/engineering/pu/program',
-      {
-        career_id: car.id,
-        manufacturer_key: 'qa_sce_pu',
-        display_name: 'QA SCEN E PU',
-        base_power: 84,
-        base_reliability: 92,
-        engineering_level: 3,
-        target_season_year: ANO_INICIAL + 1,
-        strategy: 'CONSERVADORA',
-        pu_regulation_id: 'PU-REG-' + String(ANO_INICIAL),
-      },
-      tok,
-    )
-    const specPu = rProg.body && rProg.body.specification_id ? rProg.body.specification_id : null
-    if (!specPu) {
-      avisos.push('programa de PU inicial sem spec (sorteio abortou); herança pode ficar vazia')
+    // CONTRATO DE PU DO PRIMEIRO ANO — pré-condição do §27 (herança).
+    // DEFEITO DA FIXTURE CORRIGIDO (medido 11/12): a chamada não passava
+    // `from_season_year`, que a rota exige — respondia 400 e NENHUMA spec
+    // existia, então a asserção de herança passava vazia (0 contratos).
+    // Além disso CONSERVADORA tem 8% de erro: a fixture tenta fabricantes
+    // DISTINTOS (repetir o mesmo programa não re-sorteia, por contrato) e
+    // registra todas as tentativas.
+    let specPu = null
+    let fabPu = null
+    const tentPu = []
+    for (let t = 0; t < 6 && !specPu; t++) {
+      const chaveT = 'qa_sce_pu_t' + String(t + 1)
+      const r = post(
+        '/backend/v1/engineering/pu/program',
+        {
+          career_id: car.id,
+          manufacturer_key: chaveT,
+          display_name: 'QA SCEN E PU ' + String(t + 1),
+          base_power: 84,
+          base_reliability: 92,
+          engineering_level: 3,
+          from_season_year: ANO_INICIAL,
+          target_season_year: ANO_INICIAL + 1,
+          strategy: 'CONSERVADORA',
+          pu_regulation_id: 'PU-REG-' + String(ANO_INICIAL),
+        },
+        tok,
+      )
+      const ok = !!(r.body && r.body.specification_id)
+      tentPu.push({
+        tentativa: t + 1,
+        fabricante: chaveT,
+        http: r.status,
+        resultado: ok
+          ? 'SPEC_GERADA'
+          : String((r.body && r.body.status) || (r.body && r.body.error) || 'ERRO'),
+      })
+      if (ok) {
+        specPu = r.body.specification_id
+        fabPu = chaveT
+      }
     }
+    avisos.push('tentativas de PU inicial: ' + JSON.stringify(tentPu))
     if (specPu) {
-      post(
+      const rs = post(
         '/backend/v1/engineering/pu/supply',
         {
           career_id: car.id,
@@ -251,6 +274,9 @@ routerAdd('POST', '/backend/v1/qa/rd-scenario-e', (c) => {
         },
         tok,
       )
+      avisos.push('contrato de PU inicial: fabricante ' + fabPu + ', HTTP ' + rs.status)
+    } else {
+      avisos.push('SEM spec de PU inicial — herança NÃO é provada neste run')
     }
 
     const inicio = Date.now()
