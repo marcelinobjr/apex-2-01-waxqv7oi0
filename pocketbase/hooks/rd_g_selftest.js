@@ -143,7 +143,8 @@ routerAdd('POST', '/backend/v1/qa/rd-g', (c) => {
       se.set('year', ano)
       se.set('name', 'QA ' + String(ano))
       se.set('status', 'ACTIVE')
-      se.set('current_round', comGpFechado ? 1 : 0)
+      // current_round não aceita 0: o PocketBase trata zero como vazio.
+      se.set('current_round', 1)
       se.set('total_rounds', 24)
       $app.save(se)
       if (comGpFechado) {

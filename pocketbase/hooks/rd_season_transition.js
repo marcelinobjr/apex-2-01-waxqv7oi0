@@ -353,7 +353,8 @@ routerAdd('POST', '/backend/v1/engineering/season/transition', (c) => {
         nova.set('year', anoAlvo)
         nova.set('name', 'Temporada ' + String(anoAlvo))
         nova.set('status', 'ACTIVE')
-        nova.set('current_round', 0)
+        // current_round não aceita 0 (PocketBase trata zero como vazio).
+        nova.set('current_round', 1)
         nova.set('total_rounds', 24)
         $app.save(nova)
         temporadaId = nova.id
