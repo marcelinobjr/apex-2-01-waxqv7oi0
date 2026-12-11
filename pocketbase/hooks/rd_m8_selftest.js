@@ -482,8 +482,8 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
       if (Array.isArray(o) && o.length > 0 && typeof o[0] === 'number') {
         let t = ''
         for (let i = 0; i < o.length; i++) t += String.fromCharCode(Number(o[i]))
-        o2 = JSON.parse(t)
-        satAplicada = o2.saturacao
+        const decodificado = JSON.parse(t)
+        satAplicada = decodificado.saturacao
       } else if (o && typeof o === 'object') {
         satAplicada = o.saturacao
       }
