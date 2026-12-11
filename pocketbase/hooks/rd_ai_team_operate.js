@@ -193,6 +193,27 @@ routerAdd('POST', '/backend/v1/engineering/ai/operate', (c) => {
     const capacidade = 2 + fabrica + estrutura
     const nivelInstalacao = Math.max(1, Math.min(5, fabrica || 1))
 
+    // IDEMPOTÊNCIA POR GP (§18): reprocessar o mesmo gp_round não pode
+    // duplicar projeto nem despesa. A marca vive no ledger da equipe.
+    const marcaGp = 'gp:' + String(seasonYear) + ':' + String(gpRound)
+    const jaProcessado =
+      ledger.aiGpMarks && ledger.aiGpMarks[teamId] && ledger.aiGpMarks[teamId][marcaGp] === true
+    if (gpRound > 0 && jaProcessado && !dryRun) {
+      return c.json(200, {
+        ok: true,
+        career_id: careerId,
+        team_id: teamId,
+        season_year: seasonYear,
+        gp_round: gpRound,
+        idempotent: true,
+        acoes: ['GP_JA_PROCESSADO'],
+        pesquisa: null,
+        concluidos: [],
+        recusas: [],
+        note: 'Este GP ja foi processado para esta equipe: nada foi duplicado.',
+      })
+    }
+
     const acoes = []
     const motivoRecusa = []
 
@@ -530,6 +551,15 @@ routerAdd('POST', '/backend/v1/engineering/ai/operate', (c) => {
       } else {
         concluidos.push({ project_id: p.id, plano: true, outcome: tipo, gain: ganho })
       }
+    }
+
+    // marca o GP como processado (idempotência das próximas chamadas)
+    if (!dryRun && gpRound > 0) {
+      ledger.aiGpMarks = ledger.aiGpMarks || {}
+      ledger.aiGpMarks[teamId] = ledger.aiGpMarks[teamId] || {}
+      ledger.aiGpMarks[teamId][marcaGp] = true
+      estado.set('contracts_ledger', ledger)
+      $app.save(estado)
     }
 
     return c.json(200, {
