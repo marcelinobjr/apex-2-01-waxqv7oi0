@@ -219,7 +219,16 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
           const jaMarcada = textoHist.indexOf('QA_FIXTURE') >= 0
           const prefixoFixture = /^(QA|TEST)[_-]/i.test(specIdTxt)
 
-          if (!jaMarcada && !prefixoFixture) {
+          // A carreira é do usuário COMPROVADO fixture (email/name com prova),
+          // logo tudo que pertence a ela é fixture por construção. Isto cobre as
+          // specs geradas pela cadeia de IA (M9-OP), que nascem
+          // 'AI_<team>_<familia>_V<n>' e nunca teriam prefixo QA_. Antes disto a
+          // limpeza as preservava e a carreira ficava presa na referência
+          // obrigatória de component_specifications (resíduo medido 10/12: 11
+          // usuários qa_m9op presos, 22 falhas).
+          const usuarioProvaForte =
+            prova === 'name:QA_FIXTURE' || prova === 'email:padrao_das_suites'
+          if (!jaMarcada && !prefixoFixture && !usuarioProvaForte) {
             preservadas.push(email + ' spec/' + specIdTxt + ': sem prefixo de fixture — PRESERVADA')
             continue
           }
