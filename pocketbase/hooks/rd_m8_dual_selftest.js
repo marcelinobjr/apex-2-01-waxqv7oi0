@@ -292,18 +292,24 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-dual', (c) => {
     // ══════════════════════════════ CAMINHO DE ABORTO ════════════════════════
     // AGRESSIVA tem 34% de erro de conceito. Cada tentativa é registrada; o
     // ramo de aborto só é aceito se cumprir TODAS as asserções dele.
-    const chaveAb = 'qa_m8d_ab_' + suf
+    // DEFEITO DE ASSERÇÃO CORRIGIDO (medido 11/12): a primeira versão insistia no
+    // MESMO fabricante e avançava a temporada. Quando a tentativa anterior dava
+    // SUCESSO, criava uma spec do mesmo fabricante — e o exame do aborto lia
+    // "specs=1" e "status=COMPLETED" de OUTRO programa (3/7 intermitente sem
+    // defeito real no produto). Agora cada tentativa usa um fabricante NOVO e
+    // ISOLADO, na mesma temporada: assim as asserções do aborto falam só dele.
+    let chaveAb = null
     let rAb = null
     let anoAb = 2027
-    let abortosValidos = 0
     let tentativasAborto = 0
     for (let t = 0; t < 12; t++) {
+      const chaveT = 'qa_m8d_ab_' + suf + '_t' + String(t + 1)
       const r = post(
         '/backend/v1/engineering/pu/program',
         {
           career_id: car.id,
-          manufacturer_key: chaveAb,
-          display_name: 'QA M8D AB',
+          manufacturer_key: chaveT,
+          display_name: 'QA M8D AB ' + String(t + 1),
           base_power: 84,
           base_reliability: 92,
           engineering_level: 3,
@@ -323,6 +329,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-dual', (c) => {
       tentativas.push({
         caminho: 'aborto',
         tentativa: t + 1,
+        fabricante: chaveT,
         temporada_alvo: anoAb,
         status: r.status,
         resultado: abortou ? 'FAILED_ABORTED' : temSpec ? 'SPEC_GERADA' : 'OUTRO',
@@ -333,7 +340,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-dual', (c) => {
       })
       if (abortou && !temSpec) {
         rAb = r
-        abortosValidos++
+        chaveAb = chaveT
         break
       }
       anoAb++
