@@ -149,24 +149,40 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-int', (c) => {
     }
 
     // ---------------------------------------- fabricante + 2 versões
-    const rProg1 = post(
-      '/backend/v1/engineering/pu/program',
-      {
-        career_id: car.id,
-        manufacturer_key: 'qa_m8i_pu_' + suf,
-        display_name: 'QA M8I PU',
-        base_power: 84,
-        base_reliability: 92,
-        engineering_level: 3,
-        from_season_year: 2026,
-        target_season_year: 2027,
-        strategy: 'CONSERVADORA',
-        pu_regulation_id: 'PU-2027',
-      },
-      tok,
-    )
-    const specV1 = rProg1.body && rProg1.body.specification_id
-    const v1Power = rProg1.body && rProg1.body.power
+    // A PRIMEIRA versão precisa existir para os contratos works/cliente. Com
+    // CONSERVADORA há 8% de erro de conceito e o sorteio pode abortar; uma
+    // fixture sem spec deixava M8I-01/02/06 vermelhos sem defeito no produto.
+    // A fixture tenta fabricantes distintos (repetir o MESMO programa não
+    // re-sorteia, por contrato) e registra todas as tentativas.
+    let specV1 = null
+    let v1Power = null
+    let anoV1 = 2027
+    const fabM8I = 'qa_m8i_pu_' + suf
+    for (let tent = 0; tent < 6 && !specV1; tent++) {
+      const r = post(
+        '/backend/v1/engineering/pu/program',
+        {
+          career_id: car.id,
+          manufacturer_key: fabM8I,
+          display_name: 'QA M8I PU',
+          base_power: 84,
+          base_reliability: 92,
+          engineering_level: 3,
+          from_season_year: anoV1 - 1,
+          target_season_year: anoV1,
+          strategy: 'CONSERVADORA',
+          pu_regulation_id: 'PU-' + String(anoV1),
+        },
+        tok,
+      )
+      if (r.body && r.body.specification_id) {
+        specV1 = r.body.specification_id
+        v1Power = r.body.power
+      } else {
+        anoV1++
+      }
+    }
+    const rProg1 = { body: { specification_id: specV1, power: v1Power } }
 
     // ---------------------------------------- contrato works + cliente (mesma spec)
     const supW = post(
@@ -174,7 +190,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-int', (c) => {
       {
         career_id: car.id,
         team_id: 'team_works',
-        season_year: 2027,
+        season_year: anoV1,
         specification_id: specV1,
         supply_type: 'WORKS',
       },
@@ -185,7 +201,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-int', (c) => {
       {
         career_id: car.id,
         team_id: 'team_cliente',
-        season_year: 2027,
+        season_year: anoV1,
         specification_id: specV1,
         supply_type: 'CUSTOMER',
       },
@@ -193,7 +209,10 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-int', (c) => {
     )
 
     // ---------------------------------------- M8I-01 resolvedor entrega
-    const rCfg = get('/backend/v1/rd/v2/pu-config?career_id=' + car.id + '&season_year=2027', tok)
+    const rCfg = get(
+      '/backend/v1/rd/v2/pu-config?career_id=' + car.id + '&season_year=' + anoV1,
+      tok,
+    )
     const byTeam = (rCfg.body && rCfg.body.by_team) || {}
     const temWorks = !!byTeam.team_works
     item(
@@ -338,11 +357,11 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-int', (c) => {
     // ---------------------------------------- M8I-06 histórico preservado
     const spec2027 = $app.findRecordsByFilter(
       'power_unit_specifications',
-      'career_id = {:c} && season_year = 2027',
+      'career_id = {:c} && season_year = {:y}',
       '',
       5,
       0,
-      { c: car.id },
+      { c: car.id, y: anoV1 },
     )
     const spec2028 = $app.findRecordsByFilter(
       'power_unit_specifications',
