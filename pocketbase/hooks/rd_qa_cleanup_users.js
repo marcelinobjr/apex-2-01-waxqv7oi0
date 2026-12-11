@@ -102,6 +102,10 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
   }
 
   const DEPENDENTES_DA_CARREIRA = [
+    'power_unit_supply_contracts',
+    'power_unit_programs',
+    'power_unit_specifications',
+    'power_unit_manufacturers',
     'industrial_recovery_attempts',
     'rd_gp_processing_marks',
     'industrial_cycle_capacity_logs',
