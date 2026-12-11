@@ -259,19 +259,26 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-dual', (c) => {
         tok,
       )
       const specsDepois = specsDoFabricante(chaveOk).length
+      // OBSERVAÇÃO DE CONTRATO (medida 11/12): a resposta de SUCESSO novo devolve
+      // `specification_id`, mas a resposta IDEMPOTENTE devolve o mesmo dado como
+      // `result_specification_id`. Os dois são o mesmo registro; a asserção
+      // aceita qualquer um dos dois e compara com o id já gravado.
+      const idDevolvido = rep.body.specification_id || rep.body.result_specification_id || null
       idemOk =
         rep.status === 200 &&
         !!rep.body &&
         rep.body.idempotent === true &&
-        rep.body.specification_id === specOk &&
+        idDevolvido === specOk &&
         specsDepois === 1
       detalheIdem =
         'HTTP ' +
         rep.status +
         ' · idempotent=' +
         (rep.body ? rep.body.idempotent : '?') +
-        ' · mesma spec=' +
-        (!!rep.body && rep.body.specification_id === specOk) +
+        ' · spec devolvida=' +
+        String(idDevolvido) +
+        ' · igual à gravada=' +
+        (idDevolvido === specOk) +
         ' · specs no fabricante=' +
         specsDepois
     }
