@@ -252,7 +252,21 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
                   'Marcador de proveniência aplicado pela limpeza de QA (specification_id com prefixo de fixture e histórico de QA).',
               })
               sp.set('origin_history', JSON.stringify(lista))
-              $app.save(sp)
+              try {
+                $app.save(sp)
+              } catch (e1) {
+                // Registro de fixture ARQUIVADO por uma versão antiga da rota de
+                // ciclo de vida: `release_state` ficou com valor fora do select
+                // (medido: 'ESTADO_SEM_CONTRATO'). O save normal valida o schema
+                // e recusa antes de gravar o marcador. Aqui o alvo é só ANEXAR o
+                // marcador para a guarda poder decidir; `saveNoValidate` pula a
+                // validação de CAMPO (as guardas de modelo continuam rodando) e
+                // o release_state volta a um valor canônico no mesmo passo.
+                const estadosValidos = ['LIBERADA', 'AGUARDANDO_LIBERACAO', 'NAO_LIBERADA']
+                const atual = String(sp.getString('release_state') || '')
+                if (estadosValidos.indexOf(atual) < 0) sp.set('release_state', 'NAO_LIBERADA')
+                $app.saveNoValidate(sp)
+              }
             } catch (e) {
               preservadas.push(
                 email + ' spec/' + specIdTxt + ': falha ao marcar — ' + String(e).slice(0, 60),
