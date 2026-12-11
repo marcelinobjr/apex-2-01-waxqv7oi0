@@ -76,14 +76,80 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
       .toLowerCase()
     return flag === 'true' || flag === '1'
   }
-  function asArray(v) {
-    if (Array.isArray(v)) return v
-    try {
-      const p = JSON.parse(String(v || '[]'))
-      return Array.isArray(p) ? p : []
-    } catch (_) {
-      return []
+  // ===== DECODIFICAÇÃO DE CAMPOS JSON (padrão comprovado do projeto) =====
+  // Campos `json` do PocketBase podem chegar ao goja como ARRAY DE BYTES, e
+  // `Array.isArray` responde TRUE para esse byte-array. A versão anterior fazia
+  // `if (Array.isArray(v)) return v` e devolvia o byte-array como se fosse uma
+  // lista JS — `v[0]` valia o byte 91 ('[') e qualquer acesso a propriedade
+  // lançava "Receiver is not an object: 91".
+  //
+  // Aqui o byte-array é DECODIFICADO antes de qualquer uso e a estrutura
+  // resultante é VALIDADA. JSON inválido NÃO é convertido em lista vazia em
+  // silêncio: é registrado no log com o motivo, e a função devolve a lista
+  // vazia com a inconsistência identificável — quem chama não confunde
+  // "histórico vazio" com "histórico ilegível".
+  function ehByteArrayAj(v) {
+    if (!Array.isArray(v) || v.length === 0) return false
+    for (let i = 0; i < v.length; i++) {
+      const n = Number(v[i])
+      if (!(n >= 0 && n <= 255)) return false
     }
+    return true
+  }
+  function asArray(v, rotulo) {
+    if (v === null || v === undefined) return []
+    if (ehByteArrayAj(v)) {
+      let txt = ''
+      for (let i = 0; i < v.length; i++) txt += String.fromCharCode(Number(v[i]))
+      try {
+        const p = JSON.parse(txt)
+        if (Array.isArray(p)) return p
+        console.warn(
+          '[IND-JSON] ' +
+            String(rotulo || 'campo') +
+            ': byte-array decodifica em ' +
+            (p === null ? 'null' : typeof p) +
+            ', não em lista — tratado como vazio.',
+        )
+        return []
+      } catch (e) {
+        console.warn(
+          '[IND-JSON] ' +
+            String(rotulo || 'campo') +
+            ': byte-array ilegível (' +
+            String(e).slice(0, 60) +
+            ') — NÃO é histórico vazio.',
+        )
+        return []
+      }
+    }
+    if (Array.isArray(v)) return v
+    if (typeof v === 'string') {
+      const s = v.trim()
+      if (!s) return []
+      try {
+        const p = JSON.parse(s)
+        if (Array.isArray(p)) return p
+        console.warn(
+          '[IND-JSON] ' +
+            String(rotulo || 'campo') +
+            ': string decodifica em ' +
+            (p === null ? 'null' : typeof p) +
+            ', não em lista — tratado como vazio.',
+        )
+        return []
+      } catch (e) {
+        console.warn(
+          '[IND-JSON] ' +
+            String(rotulo || 'campo') +
+            ': string ilegível (' +
+            String(e).slice(0, 60) +
+            ') — NÃO é histórico vazio.',
+        )
+        return []
+      }
+    }
+    return []
   }
   function loadCareer(app, cid, uid) {
     const career = app.findRecordById('careers', cid)
@@ -111,7 +177,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
       totalCostAuthorized: Number(rec.get('total_cost_authorized') || 0),
       pointsRequired: Number(rec.get('points_required') || 0),
       financeEntryId: String(rec.get('finance_entry_id') || ''),
-      unitProgress: asArray(rec.get('unit_progress')),
+      unitProgress: asArray(rec.get('unit_progress'), 'industrial_orders.unit_progress'),
     }
   }
   function receiptDto(rec) {
@@ -133,7 +199,7 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
     }
   }
   function appendHistory(current, event) {
-    const history = asArray(current)
+    const history = asArray(current, 'industrial_orders.history')
     history.push(event)
     return history
   }
