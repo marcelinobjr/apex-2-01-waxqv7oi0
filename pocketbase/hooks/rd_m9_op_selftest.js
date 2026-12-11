@@ -239,7 +239,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m9-op', (c) => {
     )
     const projetosPobre = $app.findRecordsByFilter(
       'rd_projects',
-      'career_id = {:c} && ai_team_id = {:t}',
+      'career_id = {:c} && component_name = {:t}',
       '',
       10,
       0,
@@ -327,7 +327,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m9-op', (c) => {
       '',
       20,
       0,
-      { c: car.id, t: 'team_rica' },
+      { c: car.id, t: 'IA team_rica' },
     ).length
     const nSpecAntes = especs.length
     // repete o MESMO gp_round já processado
@@ -338,11 +338,11 @@ routerAdd('POST', '/backend/v1/qa/rd-m9-op', (c) => {
     )
     const nProjDepois = $app.findRecordsByFilter(
       'rd_projects',
-      'career_id = {:c} && ai_team_id = {:t} && status = "COMPLETED"',
+      'career_id = {:c} && component_name = {:t} && status = "COMPLETED"',
       '',
       20,
       0,
-      { c: car.id, t: 'team_rica' },
+      { c: car.id, t: 'IA team_rica' },
     ).length
     const nSpecDepois = $app.findRecordsByFilter(
       'component_specifications',
