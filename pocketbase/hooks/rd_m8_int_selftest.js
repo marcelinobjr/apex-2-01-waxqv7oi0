@@ -254,6 +254,9 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-int', (c) => {
     )
     const specV2 = rProg2.body && rProg2.body.specification_id
     const v2Power = rProg2.body && rProg2.body.power
+    // diagnóstico: registra o que a rota devolveu quando não há especificação
+    const diagProg2 =
+      'HTTP ' + rProg2.status + ' · ' + JSON.stringify(rProg2.body || {}).slice(0, 200)
     // contrato 2028 para a mesma equipe: outro ano, não altera 2027
     const supW2 = post(
       '/backend/v1/engineering/pu/supply',
@@ -278,7 +281,9 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-int', (c) => {
         ' · 2028=' +
         v2Power +
         ' · resolvedor 2028=' +
-        (by28.team_works ? by28.team_works.power : '-'),
+        (by28.team_works ? by28.team_works.power : '-') +
+        ' · ' +
+        diagProg2,
     )
 
     // ---------------------------------------- M8I-05 evolução afeta todos os clientes
