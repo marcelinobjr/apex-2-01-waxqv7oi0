@@ -226,8 +226,13 @@ routerAdd('POST', '/backend/v1/engineering/pu/program', (c) => {
     // --------------------------------------- chave do programa (UMA por versão)
     // Esta é a peça central do §3: se existir uma equipe de fábrica e três
     // clientes, todos apontam para ESTE programa. Não há sorteio por cliente.
-    const programKey =
-      careerId + ':' + manufacturerKey + ':' + String(targetYear) + ':v' + String(alvoVersao)
+    // DEFEITO CORRIGIDO (medido no M8-05): a chave incluía o número da próxima
+    // versão, que AVANÇA depois que o programa roda. Com isso, repetir a mesma
+    // chamada gerava uma chave diferente e um programa novo a cada vez —
+    // idempotência quebrada e evolução tecnológica infinita. A chave agora é
+    // <carreira>:<fabricante>:<ano-alvo>: o programa de uma temporada existe
+    // UMA vez por fabricante, e o número de versão é atribuído na criação.
+    const programKey = careerId + ':' + manufacturerKey + ':' + String(targetYear)
 
     const existentes = $app.findRecordsByFilter(
       'power_unit_programs',
