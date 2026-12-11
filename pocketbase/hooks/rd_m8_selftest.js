@@ -156,38 +156,42 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
     // na segunda rodada).
     const ALPHA = 'qa_pu_alpha_' + suf
     const BETA = 'qa_pu_beta_' + suf
-    const rMan1 = post(
-      '/backend/v1/engineering/pu/program',
-      {
-        career_id: c1.id,
-        manufacturer_key: ALPHA,
-        display_name: 'QA PU Alpha',
-        base_power: 84,
-        base_reliability: 92,
-        engineering_level: 4,
-        from_season_year: 2026,
-        target_season_year: 2027,
-        strategy: 'EQUILIBRADA',
-        pu_regulation_id: 'PU-REG-2026',
-      },
-      tok,
-    )
-    const rMan2 = post(
-      '/backend/v1/engineering/pu/program',
-      {
-        career_id: c1.id,
-        manufacturer_key: BETA,
-        display_name: 'QA PU Beta',
-        base_power: 84,
-        base_reliability: 92,
-        engineering_level: 4,
-        from_season_year: 2026,
-        target_season_year: 2027,
-        strategy: 'EQUILIBRADA',
-        pu_regulation_id: 'PU-REG-2026',
-      },
-      tok,
-    )
+
+    // FRACASSO DE CONCEITO É RESULTADO LEGÍTIMO (§6): com EQUILIBRADA há 18% de
+    // chance de o programa encerrar em FAILED_ABORTED SEM gerar especificação.
+    // A suíte não pode tratar isso como defeito do produto — ela mede o CONTRATO,
+    // não o dado do sorteio. Então tenta a temporada-alvo seguinte (nova seed,
+    // mesmo fabricante) até obter especificação, no máximo 4 vezes.
+    function programComRetry(manufacturerKey, displayName, anoBase) {
+      let ultimo = null
+      let ano = anoBase
+      for (let tentativa = 0; tentativa < 4; tentativa++) {
+        ultimo = post(
+          '/backend/v1/engineering/pu/program',
+          {
+            career_id: c1.id,
+            manufacturer_key: manufacturerKey,
+            display_name: displayName,
+            base_power: 84,
+            base_reliability: 92,
+            engineering_level: 4,
+            from_season_year: ano - 1,
+            target_season_year: ano,
+            strategy: 'CONSERVADORA',
+            pu_regulation_id: 'PU-REG-2026',
+          },
+          tok,
+        )
+        if (ultimo.body && ultimo.body.specification_id) break
+        ano++
+      }
+      return { r: ultimo, ano: ano }
+    }
+    const pa = programComRetry(ALPHA, 'QA PU Alpha', 2027)
+    const pb = programComRetry(BETA, 'QA PU Beta', 2027)
+    const rMan1 = pa.r
+    const rMan2 = pb.r
+    const anoA = pa.ano
     const ok1 = rMan1.status === 200 && rMan1.body && rMan1.body.ok === true
     const ok2 = rMan2.status === 200 && rMan2.body && rMan2.body.ok === true
     const difere =
@@ -218,7 +222,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
         {
           career_id: c1.id,
           team_id: 'team_qa_m8',
-          season_year: 2027,
+          season_year: anoA,
           specification_id: alphaSpecId,
           supply_type: 'WORKS',
         },
@@ -229,7 +233,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
         {
           career_id: c1.id,
           team_id: 'team_qa_cliente',
-          season_year: 2027,
+          season_year: anoA,
           specification_id: alphaSpecId,
           supply_type: 'CUSTOMER',
         },
@@ -256,8 +260,8 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
         {
           career_id: c1.id,
           manufacturer_key: BETA,
-          from_season_year: 2027,
-          target_season_year: 2028,
+          from_season_year: anoA,
+          target_season_year: anoA + 1,
           strategy: 'CONSERVADORA',
           pu_regulation_id: 'PU-REG-2026',
         },
@@ -270,7 +274,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
             {
               career_id: c1.id,
               team_id: 'team_qa_m8',
-              season_year: 2027,
+              season_year: anoA,
               specification_id: novaSpec,
             },
             tok,
@@ -296,8 +300,8 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
       {
         career_id: c1.id,
         manufacturer_key: ALPHA,
-        from_season_year: 2026,
-        target_season_year: 2027,
+        from_season_year: anoA - 1,
+        target_season_year: anoA,
         strategy: 'EQUILIBRADA',
       },
       tok,
