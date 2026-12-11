@@ -88,9 +88,32 @@ cronAdd('industrial_cycle_recovery', '* * * * *', function () {
     return
   }
 
-  // Núcleo compartilhado (industrial_cycle_core.js): declaração global avaliada
-  // no carregamento dos hooks — visível neste callback na mesma JSVM.
-  var core = buildIndustrialCycleCore()
+  // ═══════════════════════════════════════════════════════════════════
+  // FONTE CANÔNICA ÚNICA — MAS AGORA PELA ROTA, NÃO POR FUNÇÃO IMPORTADA
+  // ═══════════════════════════════════════════════════════════════════
+  // DEFEITO CORRIGIDO (11/12/2026, MEDIDO): este job chamava
+  //   var core = buildIndustrialCycleCore()
+  // esperando a função declarada em industrial_cycle_core.js. Esse arquivo
+  // hoje é SÓ REGISTRO da decisão — nenhuma função é declarada nele. Resultado:
+  // ReferenceError em TODO tick, e a recuperação automática morria em silêncio.
+  // Ou seja: o processamento industrial automático não existia na prática.
+  //
+  // A JSVM avalia cada callback em pool de VM separado (hooks_guide §2), então
+  // helper de nível de arquivo é invisível aqui. O padrão que ATRAVESSA
+  // arquivos é o registro de ROTA, que é global ao processo — o mesmo já usado
+  // pelo gatilho de encerramento de GP (rd_m1c_d_gp_close_trigger.js).
+  //
+  // Portanto: a recuperação NÃO reimplementa nada. Ela chama a MESMA rota que
+  // o jogador usa, preservando fonte canônica única, transação, idempotência e
+  // todas as guardas homologadas.
+  function parseInstantRec(v) {
+    if (v === null || v === undefined) return null
+    var s = String(v).trim()
+    if (!s) return null
+    if (/^\d{4}-\d{2}-\d{2} /.test(s)) s = s.replace(' ', 'T')
+    var t = Date.parse(s)
+    return Number.isFinite(t) ? t : null
+  }
 
   function attemptsKeyOf(careerId, teamId, seasonYear, gpId) {
     return careerId + '|' + teamId + '|' + seasonYear + '|' + gpId
@@ -281,8 +304,8 @@ cronAdd('industrial_cycle_recovery', '* * * * *', function () {
       { cid: careerId, tid: teamId, sy: seasonYear },
     )
     if (marks.length === 0) continue
-    var activationAt = core.parseInstant(marks[0].get('activated_at'))
-    var closeAt = core.parseInstant(eventClosedAt)
+    var activationAt = parseInstantRec(marks[0].get('activated_at'))
+    var closeAt = parseInstantRec(eventClosedAt)
     if (activationAt === null || closeAt === null || closeAt < activationAt) continue
 
     // ------------------------------------------------------------
@@ -294,16 +317,47 @@ cronAdd('industrial_cycle_recovery', '* * * * *', function () {
     var outcome = 'SKIPPED'
     var failure = null
     try {
-      $app.runInTransaction(function (txApp) {
-        var result = core.processIndustrialCycle(txApp, {
-          careerId: careerId,
-          teamId: teamId,
-          seasonYear: seasonYear,
-          gpId: gpId,
-          userId: userId,
-        })
-        outcome = result && result.idempotent ? 'IDEMPOTENT' : 'PROCESSED'
+      // Chama a ROTA canônica (mesma do jogador e do encerramento oficial).
+      // Nada do ciclo é reimplementado aqui.
+      var donoToken = ''
+      try {
+        donoToken = $app.findRecordById('users', userId).newAuthToken()
+      } catch (_) {
+        donoToken = ''
+      }
+      var baseUrlRec = String($os.getenv('PB_INSTANCE_URL') || '').replace(/\/+$/, '')
+      var qaTokenRec = String(
+        $os.getenv('QA_SELFTEST_TOKEN') || $os.getenv('QA_BOOTSTRAP_TOKEN') || '',
+      ).trim()
+      var resCycle = $http.send({
+        url: baseUrlRec + '/backend/v1/engineering/industrial-orders/process-cycle',
+        method: 'POST',
+        timeout: 60,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: donoToken,
+          'x-apex-qa-token': qaTokenRec,
+        },
+        body: JSON.stringify({
+          career_id: careerId,
+          team_id: teamId,
+          season_year: seasonYear,
+          gp_id: gpId,
+        }),
       })
+      var bodyCycle = null
+      try {
+        bodyCycle = JSON.parse(String(resCycle.body || '{}'))
+      } catch (_) {
+        bodyCycle = null
+      }
+      if (resCycle.statusCode === 200 && bodyCycle) {
+        outcome = bodyCycle.idempotent ? 'IDEMPOTENT' : 'PROCESSED'
+      } else {
+        failure = new Error(
+          String((bodyCycle && bodyCycle.message) || 'HTTP ' + resCycle.statusCode),
+        )
+      }
     } catch (cycleErr) {
       failure = cycleErr
     }
