@@ -443,6 +443,30 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
         caixaDepois,
     )
 
+    // DIAGNÓSTICO (M5): o que a instalação devolveu e como a unidade ficou
+    let diagInst = ''
+    try {
+      diagInst =
+        'body=' +
+        JSON.stringify(r6.body || {}).slice(0, 220) +
+        ' | unidade=' +
+        (function () {
+          try {
+            const x = $app.findRecordById('car_components', un ? un.id : '')
+            return (
+              'is_installed=' +
+              x.get('is_installed') +
+              ' car_index=' +
+              x.get('car_index') +
+              ' status=' +
+              x.get('status')
+            )
+          } catch (e) {
+            return 'erro:' + String(e).slice(0, 50)
+          }
+        })()
+    } catch (_) {}
+
     // ═════════ IND-07: a mesma unidade NÃO fica nos dois cockpits ═════════
     const r7 = postar('/backend/v1/engineering/v2/physical-installation', {
       career_id: car.id,
@@ -476,7 +500,9 @@ routerAdd('POST', '/backend/v1/qa/rd-industrial-int', (c) => {
         ' carro2=' +
         instaladasC2 +
         ' · 2ª tentativa HTTP=' +
-        r7.status,
+        r7.status +
+        ' · DIAG ' +
+        diagInst,
     )
 
     // ═════════ IND-08: resolvedor enxerga o ganho SÓ onde a peça está ═════════
