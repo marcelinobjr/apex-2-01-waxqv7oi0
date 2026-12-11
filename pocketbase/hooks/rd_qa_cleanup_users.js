@@ -221,9 +221,25 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
           const prefixoFixture = /^(QA|TEST)[_-]/i.test(specIdTxt)
 
           if (!jaMarcada) {
+            // Prova composta. `origin_history` é OPCIONAL na coleção: exigir que
+            // ele cite QA sempre preservaria specs legítimas de fixture gravadas
+            // com histórico vazio. A prova efetiva é o specification_id de
+            // fixture + carreira de usuário JÁ comprovado fixture (feito acima).
+            // Com histórico NÃO vazio, ele ainda precisa citar QA.
             const historicoCitaQA = /QA_FIXTURE|QA_|QA\b/i.test(textoHist)
-            if (!(prefixoFixture && historicoCitaQA)) {
-              preservadas.push(email + ' spec/' + specIdTxt + ': sem prova composta — PRESERVADA')
+            const historicoVazio =
+              String(textoHist).replace(/[\s\[\]"'{}]/g, '') === '' || String(textoHist) === '[]'
+            if (!(prefixoFixture && (historicoVazio || historicoCitaQA))) {
+              preservadas.push(
+                email +
+                  ' spec/' +
+                  specIdTxt +
+                  ': sem prova composta (prefixo=' +
+                  prefixoFixture +
+                  ', hist=' +
+                  String(textoHist).slice(0, 40) +
+                  ') — PRESERVADA',
+              )
               continue
             }
             try {
