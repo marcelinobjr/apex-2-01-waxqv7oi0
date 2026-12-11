@@ -430,14 +430,15 @@ routerAdd('POST', '/backend/v1/qa/rd-g', (c) => {
         detalheLongev = 'sem temporada em ' + anoAtual
         break
       }
-      // garante um GP encerrado nesta temporada
+      // garante um GP encerrado nesta temporada CORRENTE. O filtro por
+      // season_id é obrigatório: GP de outra temporada não conta para a §21.
       const evs = $app.findRecordsByFilter(
         'season_events',
-        'career_id = {:c} && status = "COMPLETED"',
+        'season_id = {:s} && status = "COMPLETED"',
         '',
         1,
         0,
-        { c: cL.id },
+        { s: se[0].id },
       )
       if (evs.length === 0) {
         const ec = $app.findCollectionByNameOrId('season_events')
