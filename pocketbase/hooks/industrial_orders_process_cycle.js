@@ -753,6 +753,10 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/process-cycle', (c)
                   hash32(deliveryKey).toString(16).toUpperCase(),
               )
               unit.set('season_year', seasonYear)
+              // TEMPORADA: a unidade física pertence à temporada em que foi
+              // FABRICADA (seasonYear da autorização), NÃO à de origem da spec.
+              // A origem segue intacta na especificação; fica registrada no
+              // histórico de uso para rastreabilidade.
               unit.set('manufacturer_id', teamId)
               unit.set('status', 'AVAILABLE_BENCH')
               unit.set('mileage_km', 0)

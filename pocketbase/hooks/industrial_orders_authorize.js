@@ -431,12 +431,82 @@ routerAdd('POST', '/backend/v1/engineering/industrial-orders/authorize', (c) => 
         if (specs.length === 0) {
           throw new NotFoundError('Especificação técnica não encontrada nesta carreira.')
         }
+        // ═══════════════════════════════════════════════════════════════
+        // COMPATIBILIDADE ENTRE TEMPORADAS (M5 §3, autorizada)
+        // ═══════════════════════════════════════════════════════════════
+        // TRÊS temporadas distintas, que antes eram UMA só:
+        //   A) `spec.season_year`    — temporada de ORIGEM da especificação:
+        //      o ano em que a peça foi projetada. PRESERVADO, nunca reescrito.
+        //   B) `career.current_year` — temporada ATUAL da carreira.
+        //   C) `seasonYear` (body)   — temporada de AUTORIZAÇÃO/FABRICAÇÃO:
+        //      é ela que manda em custo, capacidade, recibo e na unidade
+        //      física entregue.
+        //
+        // A versão anterior exigia `spec.season_year === seasonYear`, o que
+        // tornava impossível fabricar em 2027 uma peça projetada em 2026,
+        // mesmo com ela na mesma equipe e liberada.
+        //
+        // A regra agora: a spec tem de ser MESMA CARREIRA, MESMA EQUIPE, MESMA
+        // FAMÍLIA, LIBERADA, NÃO ser de temporada FUTURA e ser regulamentarmente
+        // compatível com a temporada da fabricação. O ano de origem NÃO é mais
+        // condição de igualdade — é limite superior.
         const spec = specs[0]
-        if (
-          String(spec.get('team_id') || '') !== teamId ||
-          Number(spec.get('season_year') || 0) !== seasonYear
-        ) {
-          throw new BadRequestError('A especificação não pertence a esta equipe/temporada.')
+        if (String(spec.get('team_id') || '') !== teamId) {
+          throw new BadRequestError('A especificação não pertence a esta equipe.')
+        }
+        const specYear = Number(spec.get('season_year') || 0)
+        if (!Number.isInteger(specYear) || specYear <= 0) {
+          throw new BadRequestError(
+            'Especificação sem temporada de origem válida — fabricação bloqueada.',
+          )
+        }
+        // (F) SPEC DE TEMPORADA FUTURA: não existe tecnologia do futuro.
+        if (specYear > seasonYear) {
+          throw new BadRequestError(
+            'A especificação foi projetada na temporada ' +
+              specYear +
+              ' e não pode ser fabricada na temporada ' +
+              seasonYear +
+              ' — tecnologia de temporada futura.',
+          )
+        }
+        // (C) COMPATIBILIDADE REGULAMENTAR com o regulamento VIGENTE na
+        // temporada da fabricação. O veredito é registrado no servidor em
+        // `rd_specification_compliance` (escopo + código do regulamento).
+        // Fail-closed: sem veredito, a fabricação intertemporada é RECUSADA —
+        // compatibilidade não é assumida por ausência de dado. Spec da PRÓPRIA
+        // temporada da fabricação não precisa disso: nasceu sob este regulamento.
+        if (specYear !== seasonYear) {
+          const comps = txApp.findRecordsByFilter(
+            'rd_specification_compliance',
+            'career_id = {:cid} && specification_id = {:sid}',
+            '',
+            50,
+            0,
+            { cid: careerId, sid: spec.id },
+          )
+          let compativel = false
+          let motivo = ''
+          for (let ci = 0; ci < comps.length; ci++) {
+            const v = String(comps[ci].get('verdict') || '').toUpperCase()
+            const escopo = String(comps[ci].get('scope') || '')
+            if (escopo && escopo !== String(seasonYear)) continue
+            if (v === 'INCOMPATIVEL' || v === 'REJEITADA' || v === 'NAO_COMPATIVEL') {
+              motivo = String(comps[ci].get('note') || comps[ci].get('regulation_code') || '')
+              break
+            }
+            if (v === 'COMPATIVEL' || v === 'APROVADA' || v === 'OK') compativel = true
+          }
+          if (!compativel) {
+            throw new BadRequestError(
+              'A especificação da temporada ' +
+                specYear +
+                ' não possui veredito de COMPATIBILIDADE com o regulamento vigente em ' +
+                seasonYear +
+                (motivo ? ' (' + motivo + ')' : ' (nenhum veredito registrado)') +
+                ' — fabricação intertemporada recusada.',
+            )
+          }
         }
         if (String(spec.get('component_type') || '') !== componentType) {
           throw new BadRequestError('A especificação não pertence à família informada.')
