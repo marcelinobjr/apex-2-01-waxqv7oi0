@@ -201,6 +201,13 @@ export function buildCompetitorsList(
    * (baseline da equipe para os dois carros) — nada muda com os gates desligados.
    */
   cockpitTechnicals?: Record<1 | 2, Record<string, number>> | null,
+  /**
+   * MISSÃO 6 / M8: potência e confiabilidade NOMINAIS da PU contratada, por
+   * equipe, vindas de /rd/v2/pu-config. Quando a equipe não tem contrato (ou
+   * o gate está desligado), ela não aparece aqui e o motor usa o catálogo
+   * global — comportamento legado, declarado.
+   */
+  puPerTeam?: Record<string, { power: number; reliability: number }> | null,
 ): CompetitorEntry[] {
   let configs = career.teams_config_frozen || []
   const entries: CompetitorEntry[] = []
@@ -429,12 +436,21 @@ export function buildCompetitorsList(
         }
       }
 
+      // MISSÃO 6 / M8: a PU vem do CONTRATO da equipe quando existir.
+      // Sem contrato, permanece o catálogo global (legado). O valor nominal é o
+      // da ESPECIFICAÇÃO — works e cliente com a mesma spec recebem igual (§3).
+      const puContratada = puPerTeam ? puPerTeam[tc.teamId] : null
+      const potenciaNominal = puContratada ? Number(puContratada.power) : Number(engineObj.potencia)
+      const confiabilidadeNominal = puContratada
+        ? Number(puContratada.reliability)
+        : Number(engineObj.confiabilidade)
+
       const effectiveEnginePower = calculateEffectiveEnginePower(
-        engineObj.potencia,
+        potenciaNominal,
         installedPuConditionPct,
       )
       const effectiveEngineReliability = calculateEffectiveEngineReliability(
-        engineObj.confiabilidade,
+        confiabilidadeNominal,
         installedPuConditionPct,
       )
 
@@ -465,8 +481,8 @@ export function buildCompetitorsList(
         carPerformance: finalCarPerf,
         enginePower: effectiveEnginePower,
         engineReliability: effectiveEngineReliability,
-        catalogEnginePower: engineObj.potencia,
-        catalogEngineReliability: engineObj.confiabilidade,
+        catalogEnginePower: potenciaNominal,
+        catalogEngineReliability: confiabilidadeNominal,
         installedPuConditionPct,
         installedPuComponentId,
         genericComponentsRiskPerLap,

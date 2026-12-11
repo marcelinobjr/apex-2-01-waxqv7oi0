@@ -713,7 +713,19 @@ export const weekendSimulationService = {
       cockpitTech = null
     }
 
-    let competitors = buildCompetitorsList(career, [], undefined, cockpitTech)
+    // MISSÃO 6 / M8: a PU contratada da equipe entra no motor.
+    // Sem contrato (ou gate desligado) `puOverride` é null e o motor mantém o
+    // catálogo global — comportamento legado, inalterado.
+    let puOverride: Record<string, { power: number; reliability: number }> | null = null
+    try {
+      const { resolvePowerUnits, toEngineOverride } = await import('./powerUnitResolver')
+      const unidades = await resolvePowerUnits(career.id, Number(career.current_year) || undefined)
+      puOverride = toEngineOverride(unidades)
+    } catch {
+      puOverride = null
+    }
+
+    let competitors = buildCompetitorsList(career, [], undefined, cockpitTech, puOverride)
     // INJURY-LINEUP-01 (14/11/2026): titular lesionado não corre.
     // IA -> entra o próprio reserva (ou a Academia dela) automaticamente.
     // Jogador -> só entra quem ele escolheu; a escolha carrega custo quando não
