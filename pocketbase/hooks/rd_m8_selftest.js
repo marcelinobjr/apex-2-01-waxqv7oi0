@@ -149,11 +149,18 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
     }
 
     // ------------------------------------------------ M8-01 independente
+    // Os fabricantes da suíte levam o sufixo único desta execução no nome:
+    // a chave do programa é <carreira>:<fabricante>:<ano>. Sem o sufixo, uma
+    // execução anterior deixaria o programa "já existente" e a suíte leria
+    // idempotência em vez de exercitar o sorteio (defeito medido: M8 dava 7/10
+    // na segunda rodada).
+    const ALPHA = 'qa_pu_alpha_' + suf
+    const BETA = 'qa_pu_beta_' + suf
     const rMan1 = post(
       '/backend/v1/engineering/pu/program',
       {
         career_id: c1.id,
-        manufacturer_key: 'qa_pu_alpha',
+        manufacturer_key: ALPHA,
         display_name: 'QA PU Alpha',
         base_power: 84,
         base_reliability: 92,
@@ -169,7 +176,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
       '/backend/v1/engineering/pu/program',
       {
         career_id: c1.id,
-        manufacturer_key: 'qa_pu_beta',
+        manufacturer_key: BETA,
         display_name: 'QA PU Beta',
         base_power: 84,
         base_reliability: 92,
@@ -248,7 +255,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
         '/backend/v1/engineering/pu/program',
         {
           career_id: c1.id,
-          manufacturer_key: 'qa_pu_alpha',
+          manufacturer_key: BETA,
           from_season_year: 2027,
           target_season_year: 2028,
           strategy: 'CONSERVADORA',
@@ -288,7 +295,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
       '/backend/v1/engineering/pu/program',
       {
         career_id: c1.id,
-        manufacturer_key: 'qa_pu_alpha',
+        manufacturer_key: ALPHA,
         from_season_year: 2026,
         target_season_year: 2027,
         strategy: 'EQUILIBRADA',
@@ -315,7 +322,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
       '',
       5,
       0,
-      { c: c1.id, k: 'qa_pu_alpha' },
+      { c: c1.id, k: ALPHA },
     )
     const seedRegistrada =
       progRec.length > 0 ? String((progRec[0].get('outcome') || {}).seed || '') : ''
