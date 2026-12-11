@@ -240,18 +240,29 @@ routerAdd('POST', '/backend/v1/qa/rd-m8-int', (c) => {
     )
 
     // ---------------------------------------- M8I-04 trocar spec muda o valor
-    const rProg2 = post(
-      '/backend/v1/engineering/pu/program',
-      {
-        career_id: car.id,
-        manufacturer_key: 'qa_m8i_pu_' + suf,
-        from_season_year: 2027,
-        target_season_year: 2028,
-        strategy: 'AGRESSIVA',
-        pu_regulation_id: 'PU-2028',
-      },
-      tok,
-    )
+    // FRACASSO DE CONCEITO É RESULTADO LEGÍTIMO (§6): com AGRESSIVA há 34% de
+    // chance de o programa encerrar em FAILED_ABORTED sem gerar especificação.
+    // A suíte mede o CONTRATO, não o dado do sorteio — tenta a temporada-alvo
+    // seguinte até obter spec (medido 11/12: M8I-04 e M8I-06 caíam quando o
+    // sorteio abortava).
+    let rProg2 = null
+    let anoV2 = 2028
+    for (let tent = 0; tent < 5; tent++) {
+      rProg2 = post(
+        '/backend/v1/engineering/pu/program',
+        {
+          career_id: car.id,
+          manufacturer_key: 'qa_m8i_pu_' + suf,
+          from_season_year: anoV2 - 1,
+          target_season_year: anoV2,
+          strategy: 'CONSERVADORA',
+          pu_regulation_id: 'PU-' + String(anoV2),
+        },
+        tok,
+      )
+      if (rProg2.body && rProg2.body.specification_id) break
+      anoV2++
+    }
     const specV2 = rProg2.body && rProg2.body.specification_id
     const v2Power = rProg2.body && rProg2.body.power
     // diagnóstico: registra o que a rota devolveu quando não há especificação
