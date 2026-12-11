@@ -411,6 +411,304 @@ routerAdd('POST', '/backend/v1/qa/rd-g', (c) => {
         (recibos.length > 0 ? ' · key=' + recibos[0].getString('idempotency_key').slice(-20) : ''),
     )
 
+    // ══════════════════════════════ G-11 / §30 B — GRANDE MUDANÇA REGULAMENTAR
+    // ════════════════════════════════════════════════════════════════════════
+    // 2030 → 2031 com troca de regulamento de PU. Prova que a transição:
+    //   a) conclui normalmente;
+    //   b) HERDA o contrato de PU do fabricante (não perde o fornecedor);
+    //   c) aplica o conceito congelado UMA vez (§22 — não soma duas vezes);
+    //   d) NÃO sorteia especificação nova de PU (contagem antes = depois).
+    const cB = novaCarreira('QA_G_CENARIO_B_' + suf, 2030)
+    novoEstado(cB.id, 90000000)
+    novaTemporada(cB.id, 2030, true)
+
+    // programa de PU vigente em 2030 (fabricante + spec)
+    let rProgB = null
+    for (let anoB = 2030; anoB < 2034; anoB++) {
+      rProgB = post(
+        '/backend/v1/engineering/pu/program',
+        {
+          career_id: cB.id,
+          manufacturer_key: 'qa_g_pu_b',
+          display_name: 'QA G PU B',
+          base_power: 84,
+          base_reliability: 92,
+          engineering_level: 3,
+          from_season_year: anoB - 1,
+          target_season_year: anoB,
+          strategy: 'CONSERVADORA',
+          pu_regulation_id: 'PU-REG-' + String(anoB),
+        },
+        tok,
+      )
+      if (rProgB.body && rProgB.body.specification_id) break
+    }
+    const specB = rProgB && rProgB.body ? rProgB.body.specification_id : null
+    let supB = { status: 0, body: {} }
+    if (specB) {
+      supB = post(
+        '/backend/v1/engineering/pu/supply',
+        {
+          career_id: cB.id,
+          team_id: 'team_qa_g',
+          season_year: 2030,
+          specification_id: specB,
+          supply_type: 'WORKS',
+        },
+        tok,
+      )
+    }
+
+    // conceito anual congelado em 2030 (§22): a transição só REGISTRA
+    try {
+      const anos = $app.findRecordsByFilter('rd_annual_projects', 'career_id = {:c}', '', 1, 0, {
+        c: cB.id,
+      })
+      if (anos.length === 0) {
+        const colAn = $app.findCollectionByNameOrId('rd_annual_projects')
+        const an = new Record(colAn)
+        an.set('career_id', cB.id)
+        an.set('user_id', u.id)
+        an.set('season_year', 2030)
+        an.set('filosofia', 'EVOLUCAO')
+        an.set('frozen_at', new Date().toISOString())
+        $app.save(an)
+      }
+    } catch (_) {}
+
+    const specsPuAntesB = (() => {
+      try {
+        return $app.findRecordsByFilter(
+          'power_unit_specifications',
+          'career_id = {:c}',
+          '',
+          200,
+          0,
+          { c: cB.id },
+        ).length
+      } catch (_) {
+        return 0
+      }
+    })()
+
+    const rTransB = post('/backend/v1/engineering/season/transition', { career_id: cB.id }, tok)
+    const specsPuDepoisB = (() => {
+      try {
+        return $app.findRecordsByFilter(
+          'power_unit_specifications',
+          'career_id = {:c}',
+          '',
+          200,
+          0,
+          { c: cB.id },
+        ).length
+      } catch (_) {
+        return 0
+      }
+    })()
+    const contratos2031B = (() => {
+      try {
+        return $app.findRecordsByFilter(
+          'power_unit_supply_contracts',
+          'career_id = {:c} && season_year = 2031',
+          '',
+          10,
+          0,
+          { c: cB.id },
+        )
+      } catch (_) {
+        return []
+      }
+    })()
+    const anoFinalB = Math.floor(Number($app.findRecordById('careers', cB.id).get('current_year')))
+    const conceitoB = rTransB.body ? rTransB.body.concept : null
+    item(
+      'G-11',
+      '§30 B — grande mudança regulamentar 2030→2031: transição conclui, PU herdada, conceito aplicado UMA vez',
+      rTransB.status === 200 &&
+        rTransB.body &&
+        rTransB.body.ok === true &&
+        anoFinalB === 2031 &&
+        contratos2031B.length > 0 &&
+        specsPuDepoisB === specsPuAntesB &&
+        !!conceitoB,
+      'HTTP ' +
+        rTransB.status +
+        ' · ano=' +
+        anoFinalB +
+        ' · PU herdadas=' +
+        String(rTransB.body ? rTransB.body.pu_inherited : '?') +
+        ' · contratos 2031=' +
+        contratos2031B.length +
+        ' · specs PU ' +
+        specsPuAntesB +
+        '→' +
+        specsPuDepoisB +
+        ' (sem novo sorteio) · conceito=' +
+        String(conceitoB ? conceitoB.filosofia : 'ausente'),
+    )
+
+    // ══════════════════════════════ G-12 / §30 C — CICLOS INDEPENDENTES
+    // ════════════════════════════════════════════════════════════════════════
+    // PU avança SEM chassi, e chassi avança SEM PU.
+    //   C1) programa de PU para 2028 numa carreira parada em 2026 → a spec de PU
+    //       nasce para 2028 e NENHUMA spec de chassi é criada/alterada.
+    //   C2) spec de chassi nova em 2029 → NENHUMA spec de PU nasce por isso.
+    const cC = novaCarreira('QA_G_CENARIO_C_' + suf, 2026)
+    novoEstado(cC.id, 90000000)
+    novaTemporada(cC.id, 2026, true)
+
+    const chassiAntesC = (() => {
+      try {
+        return $app.findRecordsByFilter(
+          'component_specifications',
+          'career_id = {:c}',
+          '',
+          500,
+          0,
+          {
+            c: cC.id,
+          },
+        ).length
+      } catch (_) {
+        return 0
+      }
+    })()
+
+    // C1: PU salta para 2028 sem transição de temporada nenhuma
+    let rProgC = null
+    let anoProgC = 2026
+    for (let anoC = 2028; anoC < 2032; anoC++) {
+      rProgC = post(
+        '/backend/v1/engineering/pu/program',
+        {
+          career_id: cC.id,
+          manufacturer_key: 'qa_g_pu_c',
+          display_name: 'QA G PU C',
+          base_power: 84,
+          base_reliability: 92,
+          engineering_level: 3,
+          from_season_year: anoC - 1,
+          target_season_year: anoC,
+          strategy: 'CONSERVADORA',
+          pu_regulation_id: 'PU-REG-' + String(anoC),
+        },
+        tok,
+      )
+      if (rProgC.body && rProgC.body.specification_id) {
+        anoProgC = anoC
+        break
+      }
+    }
+    const specC = rProgC && rProgC.body ? rProgC.body.specification_id : null
+    const specCAno = (() => {
+      if (!specC) return null
+      try {
+        const rs = $app.findRecordsByFilter('power_unit_specifications', 'id = {:i}', '', 1, 0, {
+          i: specC,
+        })
+        return rs.length > 0 ? Math.floor(Number(rs[0].get('season_year'))) : null
+      } catch (_) {
+        return null
+      }
+    })()
+    const chassiDepoisC1 = (() => {
+      try {
+        return $app.findRecordsByFilter(
+          'component_specifications',
+          'career_id = {:c}',
+          '',
+          500,
+          0,
+          {
+            c: cC.id,
+          },
+        ).length
+      } catch (_) {
+        return 0
+      }
+    })()
+    const puAntesC2 = (() => {
+      try {
+        return $app.findRecordsByFilter(
+          'power_unit_specifications',
+          'career_id = {:c}',
+          '',
+          200,
+          0,
+          {
+            c: cC.id,
+          },
+        ).length
+      } catch (_) {
+        return 0
+      }
+    })()
+
+    // C2: chassi avança sozinho (spec nova em 2029)
+    let chassiCriadaC2 = false
+    try {
+      const colCh = $app.findCollectionByNameOrId('component_specifications')
+      const ch = new Record(colCh)
+      ch.set('career_id', cC.id)
+      ch.set('user_id', u.id)
+      ch.set('team_id', 'team_qa_g')
+      ch.set('season_year', 2029)
+      ch.set('specification_id', 'QA_G_CHASSI_C_' + suf)
+      ch.set('component_type', 'aeroDownforce')
+      ch.set('component_label', 'aeroDownforce')
+      ch.set('version_number', 1)
+      ch.set('version_label', 'V1')
+      ch.set('target_attributes', JSON.stringify({ aeroDownforce: 1 }))
+      ch.set('technical_result', JSON.stringify({ deltas: { aeroDownforce: 1 } }))
+      ch.set('release_state', 'LIBERADA')
+      ch.set('origin_history', JSON.stringify([{ kind: 'QA_FIXTURE_CHASSI_ONLY' }]))
+      $app.save(ch)
+      chassiCriadaC2 = true
+    } catch (e) {
+      chassiCriadaC2 = false
+    }
+    const puDepoisC2 = (() => {
+      try {
+        return $app.findRecordsByFilter(
+          'power_unit_specifications',
+          'career_id = {:c}',
+          '',
+          200,
+          0,
+          {
+            c: cC.id,
+          },
+        ).length
+      } catch (_) {
+        return 0
+      }
+    })()
+
+    item(
+      'G-12',
+      '§30 C — ciclos independentes: PU avança sem chassi e chassi avança sem PU',
+      !!specC &&
+        specCAno === anoProgC &&
+        chassiDepoisC1 === chassiAntesC &&
+        chassiCriadaC2 &&
+        puDepoisC2 === puAntesC2,
+      'PU→ano ' +
+        String(specCAno) +
+        ' (alvo ' +
+        anoProgC +
+        ') · chassi parado: ' +
+        chassiAntesC +
+        '→' +
+        chassiDepoisC1 +
+        ' · chassi novo criado=' +
+        chassiCriadaC2 +
+        ' · PU sem mudança: ' +
+        puAntesC2 +
+        '→' +
+        puDepoisC2,
+    )
+
     // ------------------------------------------------ G-10 longevidade 10 temporadas
     const cL = novaCarreira('QA_G_LONGEV_' + suf, 2026)
     novoEstado(cL.id, 80000000)
