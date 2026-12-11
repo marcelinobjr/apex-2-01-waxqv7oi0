@@ -280,14 +280,24 @@ routerAdd('POST', '/backend/v1/qa/rd-m9-op', (c) => {
       { c: car.id, t: 'team_rica' },
     )
     const temSpec = especs.length > 0
+    // A conclusão pode ocorrer numa das chamadas do laço; o que importa é haver
+    // especificação gerada e projeto efetivamente concluído.
+    const projsConcluidos = $app.findRecordsByFilter(
+      'rd_projects',
+      'career_id = {:c} && status = "COMPLETED"',
+      '',
+      20,
+      0,
+      { c: car.id },
+    )
     item(
       'M9O-03',
       'Conclusão por GP gera especificação LIBERADA',
-      !!concluido && temSpec,
+      temSpec && projsConcluidos.length > 0,
       'resultado=' +
         (concluido ? concluido.outcome : '-') +
-        ' · ganho=' +
-        (concluido ? concluido.gain : '-') +
+        ' · projetos concluídos=' +
+        projsConcluidos.length +
         ' · specs=' +
         especs.length,
     )
