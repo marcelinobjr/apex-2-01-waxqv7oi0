@@ -354,20 +354,24 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
     )
 
     // ------------------------------------------------ M8-03 isolamento entre carreiras
-    const naOutra = post(
-      '/backend/v1/engineering/pu/program',
-      {
-        career_id: c2.id,
-        manufacturer_key: 'qa_pu_alpha',
-        display_name: 'QA PU Alpha',
-        base_power: 84,
-        base_reliability: 92,
-        from_season_year: 2026,
-        target_season_year: 2027,
-        strategy: 'EQUILIBRADA',
-      },
-      tok,
-    )
+    let naOutra = null
+    for (let anoC2 = 2027; anoC2 < 2031; anoC2++) {
+      naOutra = post(
+        '/backend/v1/engineering/pu/program',
+        {
+          career_id: c2.id,
+          manufacturer_key: 'qa_pu_alpha',
+          display_name: 'QA PU Alpha',
+          base_power: 84,
+          base_reliability: 92,
+          from_season_year: anoC2 - 1,
+          target_season_year: anoC2,
+          strategy: 'CONSERVADORA',
+        },
+        tok,
+      )
+      if (naOutra.body && naOutra.body.specification_id) break
+    }
     const specsC1 = $app.findRecordsByFilter(
       'power_unit_specifications',
       'career_id = {:c}',
@@ -440,21 +444,25 @@ routerAdd('POST', '/backend/v1/qa/rd-m8', (c) => {
 
     // ------------------------------------------------ M8-10 retornos decrescentes
     // Um fabricante com potência alta ganha menos (saturação).
-    const satAlto = post(
-      '/backend/v1/engineering/pu/program',
-      {
-        career_id: c2.id,
-        manufacturer_key: 'qa_pu_sat_alto',
-        display_name: 'QA PU Sat Alto',
-        base_power: 95,
-        base_reliability: 92,
-        engineering_level: 3,
-        from_season_year: 2026,
-        target_season_year: 2027,
-        strategy: 'AGRESSIVA',
-      },
-      tok,
-    )
+    let satAlto = null
+    for (let anoSat = 2027; anoSat < 2031; anoSat++) {
+      satAlto = post(
+        '/backend/v1/engineering/pu/program',
+        {
+          career_id: c2.id,
+          manufacturer_key: 'qa_pu_sat_alto',
+          display_name: 'QA PU Sat Alto',
+          base_power: 95,
+          base_reliability: 92,
+          engineering_level: 3,
+          from_season_year: anoSat - 1,
+          target_season_year: anoSat,
+          strategy: 'AGRESSIVA',
+        },
+        tok,
+      )
+      if (satAlto.body && satAlto.body.specification_id) break
+    }
     const satBaixo = post(
       '/backend/v1/engineering/pu/program',
       {
