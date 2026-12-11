@@ -185,11 +185,11 @@ routerAdd('POST', '/backend/v1/qa/rd-m9-op', (c) => {
     const pesquisa = r1.body && r1.body.pesquisa
     const projetosRica = $app.findRecordsByFilter(
       'rd_projects',
-      'career_id = {:c} && ai_team_id = {:t}',
+      'career_id = {:c} && component_name = {:t}',
       '',
       10,
       0,
-      { c: car.id, t: 'team_rica' },
+      { c: car.id, t: 'IA team_rica' },
     )
     const tierOk =
       !!pesquisa &&
@@ -243,7 +243,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m9-op', (c) => {
       '',
       10,
       0,
-      { c: car.id, t: 'team_pobre' },
+      { c: car.id, t: 'IA team_pobre' },
     )
     item(
       'M9O-06',
@@ -323,7 +323,7 @@ routerAdd('POST', '/backend/v1/qa/rd-m9-op', (c) => {
     // ---------------------------------------------- M9O-04 reprocessar não duplica
     const nProjAntes = $app.findRecordsByFilter(
       'rd_projects',
-      'career_id = {:c} && ai_team_id = {:t} && status = "COMPLETED"',
+      'career_id = {:c} && component_name = {:t} && status = "COMPLETED"',
       '',
       20,
       0,

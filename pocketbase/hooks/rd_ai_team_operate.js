@@ -266,10 +266,15 @@ routerAdd('POST', '/backend/v1/engineering/ai/operate', (c) => {
         rec.set('progress_pct', 0)
         rec.set('state_history', [])
         rec.set('rd_engine', 'v2')
-        rec.set('ai_team_id', teamId)
+        // Não existe campo de equipe em rd_projects: o dono da pesquisa vai no
+        // result_detail e no component_name. É por esses dois que a suíte
+        // identifica de qual adversária é o projeto.
+        rec.set('component_type', FAMILIA_DA_CATEGORIA[areaEscolhida] || 'suspension')
+        rec.set('component_name', 'IA ' + teamId)
         rec.set('result_detail', {
           v2_engine: { config_version: 1, tier: tier, strategy: estrategia },
           ai_owned: true,
+          ai_team_id: teamId,
         })
         $app.save(rec)
 
@@ -308,7 +313,9 @@ routerAdd('POST', '/backend/v1/engineering/ai/operate', (c) => {
     const concluidos = []
     for (let i = 0; i < projetosAtivos.length; i++) {
       const p = projetosAtivos[i]
-      const donoProjeto = p.getString('ai_team_id') || ''
+      // o dono vai em result_detail (a coleção não tem campo de equipe)
+      const detProj = decod(p.get('result_detail'), {}, 'rd_projects.result_detail')
+      const donoProjeto = String(detProj.ai_team_id || '')
       if (donoProjeto !== teamId) continue
       const restantes = Math.max(0, Number(p.get('rounds_remaining') || 0) - 1)
       const total = Math.max(1, Number(p.get('duration_rounds') || 1))
