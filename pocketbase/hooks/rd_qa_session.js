@@ -57,6 +57,13 @@ routerAdd('POST', '/backend/v1/qa/rd-session', (c) => {
   // sufixo: permite criar carreiras de cenário distintas no mesmo usuário de QA
   const sufixo = String(body.suffix || '').slice(0, 20)
   const careerName = 'QA_UI_Career' + (sufixo ? '_' + sufixo : '')
+  // ROUND ABERTO PARA FIXTURE DE CORRIDA: sem estes parâmetros o calendário
+  // marca os 12 primeiros rounds como já processados e o fim de semana recusa
+  // simular ("Etapa anterior já processada"), impossibilitando homologar a
+  // corrida simulada e a sprint. Com open_round/sprint_round a fixture passa a
+  // ter etapa realmente disponível e uma etapa com formato SPRINT.
+  const openRound = Math.max(0, Math.floor(Number(body.open_round || 0)))
+  const sprintRound = Math.max(0, Math.floor(Number(body.sprint_round || 0)))
   if (email.indexOf('@apex-test.invalid') < 0) {
     return c.json(400, { ok: false, error: 'E-mail de QA deve terminar em @apex-test.invalid' })
   }
@@ -184,6 +191,9 @@ routerAdd('POST', '/backend/v1/qa/rd-session', (c) => {
         ev.set('status', 'SCHEDULED')
         // os 12 primeiros oficialmente encerrados: metade do calendário
         if (i <= 12) ev.set('official_closed_at', new Date().toISOString())
+        if (sprintRound > 0 && i === sprintRound) ev.set('weekend_format', 'SPRINT')
+        // etapa ABERTA: sem official_closed_at, fica disputável na fixture
+        if (openRound > 0 && i === openRound) ev.set('official_closed_at', '')
         $app.save(ev)
       }
     }
