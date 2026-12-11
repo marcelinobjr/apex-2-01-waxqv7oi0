@@ -3,50 +3,33 @@
 /**
  * APEX 2.01 — MISSÃO 6 / M8 — FABRICANTES DE UNIDADE DE POTÊNCIA.
  *
- * Cria a entidade TECNOLÓGICA independente das equipes:
- *   power_unit_manufacturers   — o fabricante no escopo da carreira
- *   power_unit_specifications  — versão tecnológica vigente (histórico imutável)
- *   power_unit_programs        — programa de desenvolvimento (uma vez por versão)
- *   power_unit_supply_contracts— qual versão cada equipe usa em cada temporada
- *
- * POR QUE UMA ESPECIFICAÇÃO SEPARADA DE `engines`:
- *   `engines` é o CATÁLOGO GLOBAL do jogo (fora da carreira, sem user_id).
- *   O desenvolvimento da PU é POR CARREIRA e POR TEMPORADA: precisa de
- *   isolamento (career_id), versionamento, histórico e regulamento próprio.
- *   Misturar os dois faria uma carreira alterar o catálogo de outra.
- *
- * REGRAS GRAVADAS NO SCHEMA:
- *   - power_unit_specifications tem índice UNIQUE por
- *     (career_id, manufacturer_id, season_year, version_number): não existe
- *     duas versões com o mesmo número.
- *   - o índice de `power_unit_programs` é UNIQUE por
- *     (career_id, program_key): um programa por versão-alvo, para que a
- *     evolução aconteça UMA vez, não uma por equipe cliente (§3).
- *   - power_unit_supply_contracts tem UNIQUE por
- *     (career_id, team_id, season_year): uma equipe usa UMA especificação por
- *     temporada (§8 — registro inequívoco).
- *
- * FAIL-CLOSED: nenhuma regra aqui liga comportamento novo por si. Quem
- * consome decide pelo gate RD_V2_PU_ENABLED (nasce desligado).
+ * A validação do PocketBase checa as access rules contra os campos da coleção
+ * NO MOMENTO do save. Por isso as regras são atribuídas DEPOIS de todos os
+ * campos — foi o erro medido na primeira tentativa desta migração.
  */
 migrate(
   (app) => {
+    const careersId = app.findCollectionByNameOrId('careers').id
+    const usersId = '_pb_users_auth_'
+
+    const regraDono = "@request.auth.id != '' && user_id = @request.auth.id"
+
+    function aplicarRegra(col, escrita) {
+      col.listRule = regraDono
+      col.viewRule = regraDono
+      col.createRule = escrita ? regraDono : null
+      col.updateRule = escrita ? regraDono : null
+      col.deleteRule = null
+    }
+
     // ============================================================ fabricantes
-    const manufacturers = new Collection({
-      name: 'power_unit_manufacturers',
-      type: 'base',
-      listRule: "@request.auth.id != '' && user_id = @request.auth.id",
-      viewRule: "@request.auth.id != '' && user_id = @request.auth.id",
-      createRule: null,
-      updateRule: null,
-      deleteRule: null,
-    })
+    const manufacturers = new Collection({ name: 'power_unit_manufacturers', type: 'base' })
     manufacturers.fields.add(
       new RelationField({
         name: 'career_id',
         required: true,
         maxSelect: 1,
-        collectionId: app.findCollectionByNameOrId('careers').id,
+        collectionId: careersId,
         cascadeDelete: true,
       }),
     )
@@ -55,19 +38,14 @@ migrate(
         name: 'user_id',
         required: true,
         maxSelect: 1,
-        collectionId: '_pb_users_auth_',
+        collectionId: usersId,
         cascadeDelete: false,
       }),
     )
-    // Identidade estável do fabricante DENTRO da carreira (ex: 'pu_renault').
-    // Não é o id do catálogo `engines`: é a identidade tecnológica da carreira.
     manufacturers.fields.add(new TextField({ name: 'manufacturer_key', required: true }))
     manufacturers.fields.add(new TextField({ name: 'display_name', required: true }))
-    // Vínculo opcional ao catálogo global — quando existir, para herdar nome/cor.
     manufacturers.fields.add(new TextField({ name: 'catalog_engine_id', required: false }))
     manufacturers.fields.add(new TextField({ name: 'country_code', required: false }))
-    // Tecnologia vigente (nominal). São os MESMOS nomes que o motor esportivo
-    // consome via catalogEnginePower / catalogEngineReliability.
     manufacturers.fields.add(
       new NumberField({ name: 'nominal_power', required: true, onlyInt: true }),
     )
@@ -83,24 +61,17 @@ migrate(
       'CREATE UNIQUE INDEX idx_pum_key ON power_unit_manufacturers (career_id, manufacturer_key)',
       'CREATE INDEX idx_pum_career ON power_unit_manufacturers (career_id)',
     ]
+    aplicarRegra(manufacturers, false)
     app.save(manufacturers)
 
     // =================================================== especificações (PU)
-    const specs = new Collection({
-      name: 'power_unit_specifications',
-      type: 'base',
-      listRule: "@request.auth.id != '' && user_id = @request.auth.id",
-      viewRule: "@request.auth.id != '' && user_id = @request.auth.id",
-      createRule: null,
-      updateRule: null,
-      deleteRule: null,
-    })
+    const specs = new Collection({ name: 'power_unit_specifications', type: 'base' })
     specs.fields.add(
       new RelationField({
         name: 'career_id',
         required: true,
         maxSelect: 1,
-        collectionId: app.findCollectionByNameOrId('careers').id,
+        collectionId: careersId,
         cascadeDelete: false,
       }),
     )
@@ -109,7 +80,7 @@ migrate(
         name: 'user_id',
         required: true,
         maxSelect: 1,
-        collectionId: '_pb_users_auth_',
+        collectionId: usersId,
         cascadeDelete: false,
       }),
     )
@@ -117,17 +88,12 @@ migrate(
     specs.fields.add(new NumberField({ name: 'season_year', required: true, onlyInt: true }))
     specs.fields.add(new NumberField({ name: 'version_number', required: true, onlyInt: true }))
     specs.fields.add(new TextField({ name: 'version_label' }))
-    // Atributos nominais DESTA versão. Toda equipe que usar esta especificação
-    // recebe EXATAMENTE estes valores (§3 — nenhum sorteio por cliente).
     specs.fields.add(new NumberField({ name: 'power', required: true, onlyInt: true }))
     specs.fields.add(new NumberField({ name: 'reliability', required: true, onlyInt: true }))
-    // Ciclo regulamentar de PU a que esta versão pertence (§7 — independente
-    // do regulamento de chassi).
-    specs.fields.add(new TextField({ name: 'pu_regulation_id', required: false }))
-    specs.fields.add(new TextField({ name: 'regulatory_status' })) // VIGENTE|FUTURA|OBSOLETA
-    // Rastreabilidade: qual programa produziu esta versão.
-    specs.fields.add(new TextField({ name: 'program_key', required: false }))
-    specs.fields.add(new TextField({ name: 'predecessor_specification_id', required: false }))
+    specs.fields.add(new TextField({ name: 'pu_regulation_id' }))
+    specs.fields.add(new TextField({ name: 'regulatory_status' }))
+    specs.fields.add(new TextField({ name: 'program_key' }))
+    specs.fields.add(new TextField({ name: 'predecessor_specification_id' }))
     specs.fields.add(new JSONField({ name: 'deltas', maxSize: 200000 }))
     specs.fields.add(new JSONField({ name: 'origin_history', maxSize: 1000000 }))
     specs.fields.add(new TextField({ name: 'released_at' }))
@@ -137,24 +103,17 @@ migrate(
       'CREATE INDEX idx_pus_career ON power_unit_specifications (career_id)',
       'CREATE INDEX idx_pus_manu ON power_unit_specifications (career_id, manufacturer_key)',
     ]
+    aplicarRegra(specs, false)
     app.save(specs)
 
-    // ========================================================= programas
-    const programs = new Collection({
-      name: 'power_unit_programs',
-      type: 'base',
-      listRule: "@request.auth.id != '' && user_id = @request.auth.id",
-      viewRule: "@request.auth.id != '' && user_id = @request.auth.id",
-      createRule: null,
-      updateRule: null,
-      deleteRule: null,
-    })
+    // ============================================================ programas
+    const programs = new Collection({ name: 'power_unit_programs', type: 'base' })
     programs.fields.add(
       new RelationField({
         name: 'career_id',
         required: true,
         maxSelect: 1,
-        collectionId: app.findCollectionByNameOrId('careers').id,
+        collectionId: careersId,
         cascadeDelete: true,
       }),
     )
@@ -163,13 +122,11 @@ migrate(
         name: 'user_id',
         required: true,
         maxSelect: 1,
-        collectionId: '_pb_users_auth_',
+        collectionId: usersId,
         cascadeDelete: false,
       }),
     )
     programs.fields.add(new TextField({ name: 'manufacturer_key', required: true }))
-    // Chave determinística: <carreira>:<fabricante>:<anoAlvo>:v<versão>
-    // Garante UM programa por versão-alvo, não um por equipe cliente.
     programs.fields.add(new TextField({ name: 'program_key', required: true }))
     programs.fields.add(
       new NumberField({ name: 'from_season_year', required: true, onlyInt: true }),
@@ -181,11 +138,11 @@ migrate(
       new NumberField({ name: 'target_version_number', required: true, onlyInt: true }),
     )
     programs.fields.add(new TextField({ name: 'pu_regulation_id' }))
-    programs.fields.add(new TextField({ name: 'strategy' })) // CONSERVADORA|EQUILIBRADA|AGRESSIVA
+    programs.fields.add(new TextField({ name: 'strategy' }))
     programs.fields.add(new NumberField({ name: 'investment', onlyInt: true }))
     programs.fields.add(new NumberField({ name: 'duration_gps', onlyInt: true }))
     programs.fields.add(new NumberField({ name: 'gps_elapsed', onlyInt: true }))
-    programs.fields.add(new TextField({ name: 'status' })) // ACTIVE|COMPLETED|FAILED_ABORTED
+    programs.fields.add(new TextField({ name: 'status' }))
     programs.fields.add(new JSONField({ name: 'outcome', maxSize: 500000 }))
     programs.fields.add(new JSONField({ name: 'state_history', maxSize: 1000000 }))
     programs.fields.add(new TextField({ name: 'completed_at' }))
@@ -195,24 +152,17 @@ migrate(
       'CREATE INDEX idx_pup_career ON power_unit_programs (career_id)',
       'CREATE INDEX idx_pup_status ON power_unit_programs (career_id, status)',
     ]
+    aplicarRegra(programs, false)
     app.save(programs)
 
     // ================================================= fornecimento (contrato)
-    const supply = new Collection({
-      name: 'power_unit_supply_contracts',
-      type: 'base',
-      listRule: "@request.auth.id != '' && user_id = @request.auth.id",
-      viewRule: "@request.auth.id != '' && user_id = @request.auth.id",
-      createRule: null,
-      updateRule: null,
-      deleteRule: null,
-    })
+    const supply = new Collection({ name: 'power_unit_supply_contracts', type: 'base' })
     supply.fields.add(
       new RelationField({
         name: 'career_id',
         required: true,
         maxSelect: 1,
-        collectionId: app.findCollectionByNameOrId('careers').id,
+        collectionId: careersId,
         cascadeDelete: true,
       }),
     )
@@ -221,7 +171,7 @@ migrate(
         name: 'user_id',
         required: true,
         maxSelect: 1,
-        collectionId: '_pb_users_auth_',
+        collectionId: usersId,
         cascadeDelete: false,
       }),
     )
@@ -229,9 +179,7 @@ migrate(
     supply.fields.add(new NumberField({ name: 'season_year', required: true, onlyInt: true }))
     supply.fields.add(new TextField({ name: 'manufacturer_key', required: true }))
     supply.fields.add(new TextField({ name: 'specification_id', required: true }))
-    supply.fields.add(new TextField({ name: 'supply_type' })) // WORKS|CUSTOMER
-    // Vigência: a versão vale para a temporada inteira, salvo contrato explícito
-    // que permita evolução intra-temporada (§8).
+    supply.fields.add(new TextField({ name: 'supply_type' }))
     supply.fields.add(new BoolField({ name: 'allows_midseason_upgrade' }))
     supply.fields.add(new NumberField({ name: 'supply_fee', onlyInt: true }))
     supply.fields.add(new JSONField({ name: 'contract_history', maxSize: 500000 }))
@@ -239,10 +187,10 @@ migrate(
       'CREATE UNIQUE INDEX idx_pusc_team_year ON power_unit_supply_contracts (career_id, team_id, season_year)',
       'CREATE INDEX idx_pusc_career ON power_unit_supply_contracts (career_id)',
     ]
+    aplicarRegra(supply, false)
     app.save(supply)
   },
   (app) => {
-    // down — remove na ordem inversa das dependências
     for (const nome of [
       'power_unit_supply_contracts',
       'power_unit_programs',
