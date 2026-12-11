@@ -398,6 +398,9 @@ routerAdd('POST', '/backend/v1/engineering/season/transition', (c) => {
       rec.set('career_id', careerId)
       rec.set('user_id', dono)
       rec.set('action_type', 'SEASON_TRANSITION')
+      // `status` é obrigatório (min 2) e faltava: sem ele o recibo NÃO era
+      // gravado, e a idempotência caía (defeito medido em G-04/G-08/G-09).
+      rec.set('status', 'COMPLETED')
       rec.set('idempotency_key', chave)
       rec.set('payload', {
         from: anoAtual,
