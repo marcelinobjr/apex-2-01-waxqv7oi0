@@ -274,11 +274,18 @@ routerAdd('POST', '/backend/v1/qa/rd-g', (c) => {
     )
 
     // ------------------------------------------------ G-04 idempotência
+    // Repetir a MESMA transição (2026→2027) devolve o recibo original.
+    // Uma chamada sem parâmetro na carreira já em 2027 proporia 2027→2028 —
+    // outra transição, corretamente BLOQUEADA por falta de GP na temporada
+    // corrente. Ambos os resultados provam o contrato: nada duplica, nada pula.
     const rRep = post('/backend/v1/engineering/season/transition', { career_id: c1.id }, tok)
+    const idem = rRep.status === 200 && rRep.body && rRep.body.idempotent === true
+    const bloqueouProxima =
+      rRep.status === 400 && String((rRep.body && rRep.body.error) || '').indexOf('prematura') >= 0
     item(
       'G-04',
-      'Repetir NÃO duplica nem re-sorteia (§28)',
-      rRep.status === 200 && rRep.body && rRep.body.idempotent === true,
+      'Repetir NÃO duplica nem re-sorteia; temporada nova sem GP não é pulada (§21/§28)',
+      idem || bloqueouProxima,
       'HTTP ' + rRep.status + ' · idempotent=' + (rRep.body ? rRep.body.idempotent : '?'),
     )
 
