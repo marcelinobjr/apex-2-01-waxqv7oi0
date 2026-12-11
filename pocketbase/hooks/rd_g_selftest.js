@@ -459,7 +459,10 @@ routerAdd('POST', '/backend/v1/qa/rd-g', (c) => {
       )
     }
 
-    // conceito anual congelado em 2030 (§22): a transição só REGISTRA
+    // conceito anual congelado em 2030 (§22): a transição só REGISTRA.
+    // Os campos obrigatórios vêm da migração 0141 — usar `season_year` ou
+    // `filosofia` (como a versão anterior desta suíte fazia) fazia o save
+    // falhar em silêncio e o conceito nunca existia.
     try {
       const anos = $app.findRecordsByFilter('rd_annual_projects', 'career_id = {:c}', '', 1, 0, {
         c: cB.id,
@@ -469,12 +472,25 @@ routerAdd('POST', '/backend/v1/qa/rd-g', (c) => {
         const an = new Record(colAn)
         an.set('career_id', cB.id)
         an.set('user_id', u.id)
-        an.set('season_year', 2030)
-        an.set('filosofia', 'EVOLUCAO')
+        an.set('team_id', 'team_qa_g')
+        an.set('origin_season', 2030)
+        an.set('target_season', 2031)
+        an.set('philosophy', 'EVOLUCAO')
+        an.set('regulation_snapshot', JSON.stringify({ code: 'QA-REG-2031' }))
+        an.set('regulation_code', 'QA-REG-2031')
+        an.set('scope', 'GLOBAL')
+        an.set('state', 'FROZEN')
+        an.set('authorized_investment', 5000000)
+        an.set('total_gps', 6)
+        an.set('duration_gps', 6)
+        an.set('unlocked_after_gp', 1)
+        an.set('seed', 'qag_b_' + suf)
         an.set('frozen_at', new Date().toISOString())
         $app.save(an)
       }
-    } catch (_) {}
+    } catch (e) {
+      console.warn('[G-11] anual: ' + String(e))
+    }
 
     const specsPuAntesB = (() => {
       try {
@@ -662,11 +678,16 @@ routerAdd('POST', '/backend/v1/qa/rd-g', (c) => {
       ch.set('target_attributes', JSON.stringify({ aeroDownforce: 1 }))
       ch.set('technical_result', JSON.stringify({ deltas: { aeroDownforce: 1 } }))
       ch.set('release_state', 'LIBERADA')
+      // `unit_fabrication_cost` é OBRIGATÓRIO em component_specifications
+      // (migração 0125). Sem ele o save falhava e o cenário C2 ficava sem
+      // prova (medido 11/12: 'chassi novo criado=false').
+      ch.set('unit_fabrication_cost', 180000)
       ch.set('origin_history', JSON.stringify([{ kind: 'QA_FIXTURE_CHASSI_ONLY' }]))
       $app.save(ch)
       chassiCriadaC2 = true
     } catch (e) {
       chassiCriadaC2 = false
+      console.warn('[G-12] chassi: ' + String(e))
     }
     const puDepoisC2 = (() => {
       try {

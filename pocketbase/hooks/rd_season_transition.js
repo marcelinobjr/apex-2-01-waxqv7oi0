@@ -181,17 +181,25 @@ routerAdd('POST', '/backend/v1/engineering/season/transition', (c) => {
     }
 
     // ---------------------------------------- conceito congelado (§22)
+    // DEFEITOS MEDIDOS 11/12/2026 (migração 0141 é a fonte da verdade):
+    //   1) o filtro usava `season_year`, campo que NÃO EXISTE em
+    //      rd_annual_projects — o campo é `target_season`. Como o erro era
+    //      engolido pelo catch, `conceito_encontrado` era SEMPRE false e o
+    //      conceito congelado nunca era aplicado.
+    //   2) a leitura usava `filosofia`/`concept_type`; o campo é `philosophy`.
     const anoRec = (() => {
       try {
         const rs = $app.findRecordsByFilter(
           'rd_annual_projects',
-          'career_id = {:c} && season_year = {:y}',
+          'career_id = {:c} && target_season = {:y}',
           '',
           5,
           0,
-          { c: careerId, y: anoAtual },
+          { c: careerId, y: anoAlvo },
         )
-        return rs.length > 0 ? rs[0] : null
+        if (rs.length === 0) return null
+        const escolhido = rs[0]
+        return escolhido
       } catch (_) {
         return null
       }
@@ -204,7 +212,7 @@ routerAdd('POST', '/backend/v1/engineering/season/transition', (c) => {
       gps_encerrados: jogosEncerrados,
       conceito_encontrado: !!anoRec,
       conceito_filosofia: anoRec
-        ? String(anoRec.get('filosofia') || anoRec.get('concept_type') || '')
+        ? String(anoRec.get('philosophy') || anoRec.get('philosophy_type') || '')
         : null,
       conceito_congelado_em: anoRec
         ? String(anoRec.get('frozen_at') || anoRec.get('completed_at') || '')
