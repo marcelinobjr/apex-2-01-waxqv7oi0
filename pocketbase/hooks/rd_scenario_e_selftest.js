@@ -50,6 +50,11 @@ routerAdd('POST', '/backend/v1/qa/rd-scenario-e', (c) => {
   }
 
   const body = c.requestInfo().body || {}
+  // LIMITE ESTRUTURAL MEDIDO (migracao 0002): careers.current_year tem
+  // `max: 2050`. Uma carreira que começa em 2026 só alcança 2050 = 24
+  // temporadas e PARAM no meio do §30. Para cumprir 30-50 numa carreira ÚNICA
+  // a fixture começa em 2000. Restrição de SCHEMA, não regra econômica.
+  const ANO_INICIAL = Math.max(1950, Math.min(2050, Math.floor(Number(body.start_year || 2000))))
   const TOTAL = Math.max(1, Math.min(60, Math.floor(Number(body.seasons || 50))))
   const KEEP = body.keep === true
   const baseUrl = String($os.getenv('PB_INSTANCE_URL') || '').replace(/\/+$/, '')
@@ -106,8 +111,8 @@ routerAdd('POST', '/backend/v1/qa/rd-scenario-e', (c) => {
     car = new Record(cc)
     car.set('user_id', user.id)
     car.set('name', 'QA_SCEN_E_' + suf)
-    car.set('initial_year', 2026)
-    car.set('current_year', 2026)
+    car.set('initial_year', ANO_INICIAL)
+    car.set('current_year', ANO_INICIAL)
     car.set('universe_type', 'REAL')
     car.set('manager_archetype_id', 'balanced')
     car.set('managed_team_id', 'team_scen_e')
@@ -212,9 +217,9 @@ routerAdd('POST', '/backend/v1/qa/rd-scenario-e', (c) => {
       return se
     }
 
-    prepararAno(2026)
+    prepararAno(ANO_INICIAL)
 
-    // contrato de PU de 2026, para provar a herança a cada temporada
+    // contrato de PU do primeiro ano, para provar a herança a cada temporada
     const rProg = post(
       '/backend/v1/engineering/pu/program',
       {
@@ -224,10 +229,9 @@ routerAdd('POST', '/backend/v1/qa/rd-scenario-e', (c) => {
         base_power: 84,
         base_reliability: 92,
         engineering_level: 3,
-        from_season_year: 2026,
-        target_season_year: 2027,
+        target_season_year: ANO_INICIAL + 1,
         strategy: 'CONSERVADORA',
-        pu_regulation_id: 'PU-REG-2026',
+        pu_regulation_id: 'PU-REG-' + String(ANO_INICIAL),
       },
       tok,
     )
@@ -241,7 +245,7 @@ routerAdd('POST', '/backend/v1/qa/rd-scenario-e', (c) => {
         {
           career_id: car.id,
           team_id: 'team_scen_e',
-          season_year: 2026,
+          season_year: ANO_INICIAL,
           specification_id: specPu,
           supply_type: 'WORKS',
         },
@@ -250,7 +254,7 @@ routerAdd('POST', '/backend/v1/qa/rd-scenario-e', (c) => {
     }
 
     const inicio = Date.now()
-    let ano = 2026
+    let ano = ANO_INICIAL
     let temporadasOk = 0
 
     for (let i = 0; i < TOTAL; i++) {
@@ -320,28 +324,49 @@ routerAdd('POST', '/backend/v1/qa/rd-scenario-e', (c) => {
       if (specPu && contratos < 1) {
         falhas.push('temporada ' + i + ': contrato de PU não herdado para ' + (ano + 1))
       }
-      // idempotência do fechamento repetido (amostras 10 e 25)
+      // IDEMPOTÊNCIA — contrato vigente, MEDIDO: depois que a transição X→X+1
+      // conclui, a temporada X+1 começa sem GP encerrado. Repetir o POST cai na
+      // pré-condição do §21 e responde 400 "prematura". O que importa é NÃO
+      // DUPLICAR: recibos e temporadas inalterados. (A versão anterior exigia
+      // 200 aqui — e por isso acusava falha num comportamento correto.)
       if (i === 9 || i === 24) {
         const recA = contar('career_receipts', 'career_id = {:c}', { c: car.id })
+        const temA = contar('seasons', 'career_id = {:c}', { c: car.id })
         const rep = post('/backend/v1/engineering/season/transition', { career_id: car.id }, tok)
         const recB = contar('career_receipts', 'career_id = {:c}', { c: car.id })
-        const idemOk =
-          rep.status === 200 && rep.body && rep.body.idempotent === true && recA === recB
-        if (!idemOk) {
+        const temB = contar('seasons', 'career_id = {:c}', { c: car.id })
+        const recusa = rep.status === 400
+        const idemViaChave = rep.status === 200 && rep.body && rep.body.idempotent === true
+        if (!(recusa || idemViaChave) || recA !== recB || temA !== temB) {
           falhas.push(
             'idempotência na temporada ' +
               (i + 1) +
               ': HTTP ' +
               rep.status +
-              ' · idempotent=' +
-              String(rep.body && rep.body.idempotent) +
               ' · recibos ' +
               recA +
               '→' +
-              recB,
+              recB +
+              ' · temporadas ' +
+              temA +
+              '→' +
+              temB,
           )
         } else {
-          avisos.push('idempotência OK na temporada ' + (i + 1) + ' (sem novo recibo)')
+          avisos.push(
+            'idempotência OK na temporada ' +
+              (i + 1) +
+              ' — ' +
+              (recusa ? 'recusa 400 (§21), sem duplicar' : 'idempotent=true pela chave') +
+              ' · recibos ' +
+              recA +
+              '=' +
+              recB +
+              ' · temporadas ' +
+              temA +
+              '=' +
+              temB,
+          )
         }
       }
 
@@ -402,7 +427,7 @@ routerAdd('POST', '/backend/v1/qa/rd-scenario-e', (c) => {
       career_id: car.id,
       user_id: user.id,
       user_email: user.getString('email'),
-      ano_inicial: 2026,
+      ano_inicial: ANO_INICIAL,
       ano_final: ano,
       temporadas_alvo: TOTAL,
       temporadas_concluidas: temporadasOk,
