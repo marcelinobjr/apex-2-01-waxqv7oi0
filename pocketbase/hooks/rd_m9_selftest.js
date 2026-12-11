@@ -318,12 +318,14 @@ routerAdd('POST', '/backend/v1/qa/rd-m9', (c) => {
     st2.set('user_id', u.id)
     st2.set('cash_balance', 50000000)
     st2.set('reserved_cash', 10000000)
+    st2.set('cost_cap_budget', 135000000)
+    st2.set('cost_cap_spent', 0)
+    st2.set('reserved_cost_cap', 0)
     st2.set('sponsor_income_annual', 60000000)
     st2.set('team_morale', 70)
     st2.set('facilities_state', { team_rica: { factory: 4, industrial_structure: 2 } })
     st2.set('contracts_ledger', { aiWallets: { team_rica: { balance: 60000000, committed: 0 } } })
     $app.save(st2)
-
     const r3 = post(
       '/backend/v1/engineering/ai/decide',
       { career_id: car2.id, season_year: 2026, gp_round: 5, dry_run: true },
