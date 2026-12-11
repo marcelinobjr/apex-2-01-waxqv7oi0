@@ -194,15 +194,21 @@ routerAdd('GET', '/backend/v1/rd/v2/cockpit-config', (c) => {
       const integridade = Number.isFinite(u.integrity_pct) ? u.integrity_pct : 100
       const operacional = integridade >= 25
       const permitidos = FAMILIA_ATRIBUTOS[u.family] || []
+      // INTEG-GAP-01: uma unidade JÁ INSTALADA abaixo do limiar perde o BENEFÍCIO,
+      // mas NÃO pode virar "V1" e melhorar o carro. Antes, ao cruzar 24%, uma peça
+      // com delta NEGATIVO perdia a penalidade e o carro GANHAVA ritmo por ter
+      // quebrado. Agora, abaixo do limiar o delta é limitado a no máximo 0: pode
+      // PREJUDICAR, nunca beneficiar. A regra de INSTALAÇÃO (> 25) permanece
+      // intacta e separada — esta é a regra de OPERAÇÃO da unidade instalada.
       const aplicados = {}
-      if (operacional) {
-        for (const k in deltas) {
-          if (permitidos.indexOf(k) < 0) continue
-          const v3 = Number(deltas[k])
-          if (!Number.isFinite(v3)) continue
-          contribuicao[idx][k] += v3
-          aplicados[k] = v3
-        }
+      for (const k in deltas) {
+        if (permitidos.indexOf(k) < 0) continue
+        const v3 = Number(deltas[k])
+        if (!Number.isFinite(v3)) continue
+        const aplicavel = operacional ? v3 : Math.min(0, v3)
+        if (aplicavel === 0) continue
+        contribuicao[idx][k] += aplicavel
+        aplicados[k] = aplicavel
       }
       detalhe[idx].push({
         family: u.family,
