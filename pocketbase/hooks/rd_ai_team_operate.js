@@ -510,7 +510,7 @@ routerAdd('POST', '/backend/v1/engineering/ai/operate', (c) => {
         }
 
         p.set('status', 'COMPLETED')
-        p.set('status_canonical', 'COMPLETED')
+        p.set('status_canonical', 'READY')
         p.set('rounds_remaining', 0)
         p.set('progress_pct', 100)
         p.set('completed_at', concluiuEm)
