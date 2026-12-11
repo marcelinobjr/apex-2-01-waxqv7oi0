@@ -10,7 +10,7 @@
 //    OBRIGATÓRIA com `cascadeDelete: false` (pbc_292731341). A versão anterior
 //    apagava a CARREIRA antes das specs; o PocketBase recusava com "part of a
 //    required reference" e o `catch (_) {}` engolia — carreira presa, usuário
-//    preso. A ordem correta é: dependentes → specs → carreira → usuário.
+//    preso. Ordem correta: dependentes → specs → carreira → usuário.
 //
 // 2) MARCADOR AUSENTE. Mesmo na ordem certa, a ESPEC-GUARD-02 exige DUAS
 //    condições para excluir uma spec: RD_QA_FIXTURE_CLEANUP ligado E o marcador
@@ -24,13 +24,13 @@
 // - NÃO apaga registro órfão de forma genérica.
 // - NÃO trata `@apex-test.invalid` como prova suficiente.
 //
-// Para a spec sem marcador, a rota exige PROVA COMPOSTA:
+// PROVA DE FIXTURE de uma spec (todas obrigatórias):
 //   a) `specification_id` com prefixo de fixture (QA_ / QA- / TEST_);
 //   b) a carreira pertence a usuário `@apex-test.invalid`;
-//   c) o usuário foi comprovado fixture (nome QA_FIXTURE, e-mail das suítes,
-//      ou spec com marcador);
-//   d) o histórico da spec cita QA quando existe.
-// Só com TODAS, ela ANEXA um marcador ao histórico (append, nada removido) e
+//   c) o usuário já foi comprovado fixture (nome QA_FIXTURE ou e-mail das
+//      suítes). O CONTEÚDO do histórico NÃO entra nessa prova: medido que umas
+//      suítes gravam "Motivo: QA" e outras texto de arquivamento sem citar QA.
+// Só com todas, a rota ANEXA o marcador ao histórico (append; nada removido) e
 // deixa a exclusão passar pelo caminho NORMAL da guarda — que continua sendo
 // quem decide. Sem todas, a spec é PRESERVADA e listada em `preservadas`.
 
@@ -101,7 +101,6 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
     return c.json(500, { ok: false, error: String(e) })
   }
 
-  // Dependentes da CARREIRA, na ordem em que podem sair.
   const DEPENDENTES_DA_CARREIRA = [
     'industrial_recovery_attempts',
     'rd_gp_processing_marks',
@@ -191,7 +190,7 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
       for (let k = 0; k < carreiras.length; k++) {
         const cid = carreiras[k].id
 
-        // 1) demais dependentes da carreira
+        // 1) dependentes da carreira
         for (let d = 0; d < DEPENDENTES_DA_CARREIRA.length; d++) {
           const n = apagarPorCarreira(DEPENDENTES_DA_CARREIRA[d], cid)
           if (n > 0) detalhe.push(DEPENDENTES_DA_CARREIRA[d] + ':' + n)
@@ -220,23 +219,12 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
           const jaMarcada = textoHist.indexOf('QA_FIXTURE') >= 0
           const prefixoFixture = /^(QA|TEST)[_-]/i.test(specIdTxt)
 
+          if (!jaMarcada && !prefixoFixture) {
+            preservadas.push(email + ' spec/' + specIdTxt + ': sem prefixo de fixture — PRESERVADA')
+            continue
+          }
+
           if (!jaMarcada) {
-            // O CONTEÚDO do histórico NÃO é invariante: umas suítes gravam
-            // "Motivo: QA", outras gravam texto de arquivamento sem citar QA.
-            // Exigi-lo preservava specs legítimas (medido: 20 preservadas por
-            // isso). A prova que se sustenta é do REGISTRO e do DONO:
-            //   spec   -> specification_id com prefixo de fixture (QA_/TEST_);
-            //   dono   -> usuário JÁ comprovado fixture (feito acima).
-            // O histórico não é apagado: recebe o marcador por append.
-            if (!prefixoFixture) {
-              preservadas.push(
-                email +
-                  ' spec/' +
-                  specIdTxt +
-                  ': specification_id sem prefixo de fixture — PRESERVADA',
-              )
-              continue
-            }
             try {
               let lista = []
               try {
@@ -249,27 +237,18 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
                 at: new Date().toISOString(),
                 kind: 'QA_FIXTURE_MARK',
                 description:
-                  'Marcador de proveniência aplicado pela limpeza de QA (specification_id com prefixo de fixture e histórico de QA).',
+                  'Marcador de proveniência aplicado pela limpeza de QA (specification_id com prefixo de fixture e dono comprovado de QA).',
               })
               sp.set('origin_history', JSON.stringify(lista))
-              try {
-                $app.save(sp)
-              } catch (e1) {
-                // Registro de fixture ARQUIVADO por uma versão antiga da rota de
-                // ciclo de vida: `release_state` ficou com valor fora do select
-                // (medido: 'ESTADO_SEM_CONTRATO'). O save normal valida o schema
-                // e recusa antes de gravar o marcador. Aqui o alvo é só ANEXAR o
-                // marcador para a guarda poder decidir; `saveNoValidate` pula a
-                // validação de CAMPO (as guardas de modelo continuam rodando) e
-                // o release_state volta a um valor canônico no mesmo passo.
-                const estadosValidos = ['LIBERADA', 'AGUARDANDO_LIBERACAO', 'NAO_LIBERADA']
-                const atual = String(sp.getString('release_state') || '')
-                if (estadosValidos.indexOf(atual) < 0) sp.set('release_state', 'NAO_LIBERADA')
-                $app.saveNoValidate(sp)
-              }
+              // `saveNoValidate` pula só a validação de CAMPO. É necessário
+              // porque alguns registros de fixture antigos ficaram com
+              // `release_state` fora do select (medido: 'ESTADO_SEM_CONTRATO')
+              // e o save normal recusa o documento inteiro antes de gravar o
+              // marcador. As guardas de MODELO continuam rodando.
+              $app.saveNoValidate(sp)
             } catch (e) {
               preservadas.push(
-                email + ' spec/' + specIdTxt + ': falha ao marcar — ' + String(e).slice(0, 60),
+                email + ' spec/' + specIdTxt + ': falha ao marcar — ' + String(e).slice(0, 70),
               )
               continue
             }
@@ -280,7 +259,7 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
             specsApagadas++
           } catch (e) {
             preservadas.push(
-              email + ' spec/' + specIdTxt + ': guarda recusou — ' + String(e).slice(0, 70),
+              email + ' spec/' + specIdTxt + ': guarda recusou — ' + String(e).slice(0, 80),
             )
           }
         }
@@ -291,7 +270,7 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
           $app.delete(carreiras[k])
           detalhe.push('careers:1')
         } catch (e) {
-          falhas.push(email + ' careers/' + cid + ': ' + String(e).slice(0, 90))
+          falhas.push(email + ' careers/' + cid + ': ' + String(e).slice(0, 100))
         }
       }
 
@@ -325,7 +304,7 @@ routerAdd('POST', '/backend/v1/qa/rd-cleanup-users', (c) => {
       $app.delete(u)
       apagados.push(email + ' [' + prova + '] -> ' + detalhe.join(', '))
     } catch (e) {
-      falhas.push(email + ': ' + String(e).slice(0, 120))
+      falhas.push(email + ': ' + String(e).slice(0, 130))
     }
   }
 
