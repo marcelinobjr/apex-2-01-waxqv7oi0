@@ -126,6 +126,11 @@ routerAdd('POST', '/backend/v1/engineering/season/transition', (c) => {
     }
 
     // ---------------------------------------- PRÉ-CONDIÇÕES (§21)
+    // A verificação é da temporada CORRENTE, não da carreira inteira.
+    // DEFEITO MEDIDO (G-04/G-08): checar a carreira inteira deixava uma segunda
+    // chamada avançar 2027→2028 imediatamente, porque os GPs de 2026 ainda
+    // contavam como "encerrados". Com o escopo no ano corrente, a temporada
+    // nova (sem GPs disputados) não pode ser pulada — é a regra do §21.
     const jogosEncerrados = (() => {
       try {
         const evs = $app.findRecordsByFilter(
@@ -141,12 +146,37 @@ routerAdd('POST', '/backend/v1/engineering/season/transition', (c) => {
         return 0
       }
     })()
-    if (jogosEncerrados === 0 && !dryRun) {
+    const jogosDaTemporadaAtual = (() => {
+      try {
+        const se = $app.findRecordsByFilter(
+          'seasons',
+          'career_id = {:c} && year = {:y}',
+          '',
+          1,
+          0,
+          { c: careerId, y: anoAtual },
+        )
+        if (se.length === 0) return 0
+        const evs = $app.findRecordsByFilter(
+          'season_events',
+          'season_id = {:s} && status = "COMPLETED"',
+          '',
+          1,
+          0,
+          { s: se[0].id },
+        )
+        return evs.length
+      } catch (_) {
+        return 0
+      }
+    })()
+    if (jogosDaTemporadaAtual === 0 && !dryRun) {
       return c.json(400, {
         ok: false,
         error:
-          'Transição prematura: nenhum GP oficialmente encerrado nesta carreira (§21). ' +
-          'Use dry_run=true apenas para inspecionar o plano.',
+          'Transição prematura: a temporada ' +
+          String(anoAtual) +
+          ' não tem nenhum GP oficialmente encerrado (§21). Use dry_run=true apenas para inspecionar o plano.',
       })
     }
 
