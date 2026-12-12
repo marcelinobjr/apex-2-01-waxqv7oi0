@@ -16,7 +16,10 @@ export interface FinanceSnapshot {
   receiptsTotal: number
   sponsorContracts: SponsorContract[]
   sponsorProposals: SponsorProposal[]
+  teamName: string
+  seasonYear: number
   currentRound: number
+  totalRounds: number
 }
 
 export interface FinanceTotals {
@@ -62,63 +65,90 @@ const FREQUENCY_ROUNDS: Record<SponsorContract['paymentFrequency'], number> = {
   PER_SEASON: 1,
 }
 
+/**
+ * Anualização por vigência e frequência: multiplica o valor por pagamento
+ * pelo número real de períodos da vigência do contrato no calendário da
+ * carreira (GPs, meses ou temporada única). Sem números fixados em código
+ * para valores — apenas o fallback de períodos por frequência.
+ */
 export function annualizeContract(contract: SponsorContract, careerYear: number) {
   const freq = contract.paymentFrequency
-  let perPeriodUsd = 0
-  let periods = 0
-  let note = ''
+  const perPeriodUsd = Number(contract.fixedPaymentUsd || 0)
 
   if (freq === 'PER_RACE' && contract.startRound && contract.endRound) {
-    perPeriodUsd = contract.fixedPaymentUsd
-    periods = contract.endRound - contract.startRound + 1
-    note = `${contract.startRound} → ${contract.endRound} GPs (calendário da carreira)`
-    return { perPeriodUsd, periods, annual: perPeriodUsd * periods, note }
+    const periods = Math.max(0, contract.endRound - contract.startRound + 1)
+    return {
+      perPeriodUsd,
+      periods,
+      annual: perPeriodUsd * periods,
+      note: `${periods} pagamentos (GPs ${contract.startRound} → ${contract.endRound}, calendário da carreira)`,
+    }
   }
 
   if (freq === 'PER_SEASON') {
-    perPeriodUsd = contract.fixedPaymentUsd
-    periods = 1
-    note = 'Parcela única por temporada'
-    return { perPeriodUsd, periods, annual: perPeriodUsd * periods, note }
+    return {
+      perPeriodUsd,
+      periods: 1,
+      annual: perPeriodUsd,
+      note: `Parcela única por temporada (${careerYear})`,
+    }
   }
 
-  if (freq === 'MONTHLY' && contract.startRound && contract.endRound) {
-    perPeriodUsd = contract.fixedPaymentUsd
-    periods = contract.endRound - contract.startRound + 1
-    note = `${contract.startRound} → ${contract.endRound} meses do calendário`
-    return { perPeriodUsd, periods, annual: perPeriodUsd * periods, note }
+  if (freq === 'MONTHLY') {
+    if (contract.startMonth && contract.endMonth) {
+      const periods = Math.max(0, contract.endMonth - contract.startMonth + 1)
+      return {
+        perPeriodUsd,
+        periods,
+        annual: perPeriodUsd * periods,
+        note: `${periods} pagamentos (meses ${contract.startMonth} → ${contract.endMonth})`,
+      }
+    }
+    if (contract.startRound && contract.endRound) {
+      const periods = Math.max(0, contract.endRound - contract.startRound + 1)
+      return {
+        perPeriodUsd,
+        periods,
+        annual: perPeriodUsd * periods,
+        note: `${periods} pagamentos (meses ${contract.startRound} → ${contract.endRound})`,
+      }
+    }
   }
 
-  perPeriodUsd = contract.fixedPaymentUsd
-  periods = FREQUENCY_ROUNDS[freq]
-  note = `Equivalente ${periods} pagamentos de ${formatUsdCompact(perPeriodUsd)} (frequência ${FREQUENCY_LABELS[freq]})`
-  return { perPeriodUsd, periods, annual: perPeriodUsd * periods, note }
+  const periods = FREQUENCY_ROUNDS[freq] ?? 1
+  return {
+    perPeriodUsd,
+    periods,
+    annual: perPeriodUsd * periods,
+    note: `Equivalente a ${periods} pagamentos de ${formatUsdCompact(perPeriodUsd)} (frequência ${FREQUENCY_LABELS[freq] ?? freq})`,
+  }
 }
 
 export function toCommercialRow(contract: SponsorContract, careerYear: number): CommercialRow {
   const a = annualizeContract(contract, careerYear)
+  const isPerSeason = contract.paymentFrequency === 'PER_SEASON'
+  const usesMonths =
+    contract.paymentFrequency === 'MONTHLY' && Boolean(contract.startMonth || contract.startRound)
   return {
     id: contract.id,
     sponsorName: contract.sponsorName,
-    status: contract.status === 'ACTIVE' ? 'Ativo' : contract.status,
+    status: contractStatusLabel(contract),
     typeLabel: contract.type === 'MAIN' ? 'Patrocinador principal' : 'Patrocinador secundário',
     frequencyLabel: FREQUENCY_LABELS[contract.paymentFrequency] ?? contract.paymentFrequency,
     fixedPaymentUsd: contract.fixedPaymentUsd,
     fixedAnnualUsd: a.annual,
     annualizationNote: a.note,
-    startLabel:
-      contract.paymentFrequency === 'PER_SEASON' || !contract.startRound
-        ? `Temporada ${careerYear}`
-        : contract.paymentFrequency === 'MONTHLY'
-          ? `Mês ${contract.startRound}`
-          : `GP ${contract.startRound}`,
-    endLabel:
-      contract.paymentFrequency === 'PER_SEASON' || !contract.endRound
-        ? `Temporada ${careerYear + (contract.durationYears || 1) - 1}`
-        : contract.paymentFrequency === 'MONTHLY'
-          ? `Mês ${contract.endRound}`
-          : `GP ${contract.endRound}`,
-    bonuses: contract.bonuses.map((b) => ({
+    startLabel: isPerSeason
+      ? `Temporada ${contract.season_year || careerYear}`
+      : usesMonths
+        ? `Mês ${contract.startMonth ?? contract.startRound ?? '—'}`
+        : `GP ${contract.startRound ?? '—'}`,
+    endLabel: isPerSeason
+      ? `Temporada ${contract.season_year || careerYear}`
+      : usesMonths
+        ? `Mês ${contract.endMonth ?? contract.endRound ?? '—'}`
+        : `GP ${contract.endRound ?? '—'}`,
+    bonuses: (contract.bonuses ?? []).map((b) => ({
       description: b.description,
       rewardUsd: b.rewardUsd,
     })),
@@ -128,6 +158,8 @@ export function toCommercialRow(contract: SponsorContract, careerYear: number): 
 export function computeTotals(
   state: CareerStateRecord,
   receipts: CareerReceiptRecord[],
+  sponsorContracts: SponsorContract[],
+  careerYear: number,
 ): FinanceTotals {
   const grossCash = Number(state.cash_balance || 0)
   const reservedCash = Number(state.reserved_cash || 0)
@@ -143,14 +175,25 @@ export function computeTotals(
     const income = Number(p.income ?? p.amountUsd ?? 0)
     if (!Number.isFinite(income) || income <= 0) continue
     const t = r.action_type
-    if (t === 'SPONSOR_BONUS_PAYMENT' || t === 'SPONSOR_RACE_PAYMENT') {
+    if (t === 'SPONSOR_BONUS_PAYMENT') {
       bonusRealized += income
     } else if (t === 'FIA_PRIZE_MONEY' || t === 'PRIZE_MONEY' || t === 'FIA_PRIZE_MONEY_TABLE') {
       championshipRealized += income
-    } else if (t.startsWith('REVENUE_')) {
+    } else if (
+      t === 'REVENUE_MERCHANDISING' ||
+      t === 'REVENUE_HOSPITALITY' ||
+      t === 'REVENUE_LICENSING' ||
+      t === 'REVENUE_COMMERCIAL_EVENTS'
+    ) {
       otherRealized += income
     }
   }
+
+  // Somatório anualizado real dos contratos (vigência + frequência). Nenhuma
+  // receita fictícia: apenas contratos ATIVOS presentes no ledger da carreira.
+  const contractsFixedAnnual = sponsorContracts
+    .filter((c) => c.status === 'ACTIVE')
+    .reduce((sum, c) => sum + annualizeContract(c, careerYear).annual, 0)
 
   const ledger = (state.contracts_ledger || {}) as ContractsLedger
   const salariesAnnual =
@@ -159,6 +202,8 @@ export function computeTotals(
   return {
     grossCash,
     reservedCash,
+    // REGRA: grossCash − reservedCash exatamente UMA vez (reserved_cash já é
+    // parte do saldo bruto; descontar de novo subtrai duas vezes).
     availableCash: grossCash - reservedCash,
     capBudget,
     capSpent,
@@ -166,7 +211,7 @@ export function computeTotals(
     capCommitted: capSpent + reservedCap,
     capEffectiveMargin: capBudget - (capSpent + reservedCap),
     baseIncomeAnnual: Number(state.sponsor_income_annual || 0),
-    contractsFixedAnnual: 0,
+    contractsFixedAnnual,
     bonusRealized,
     championshipRealized,
     otherRealized,
@@ -188,7 +233,7 @@ export function countProposalSummary(proposals: SponsorProposal[]) {
   return { main, secondary, open, accepted }
 }
 
-const STATUS_LABELS: Record<string, string> = {
+const PROPOSAL_STATUS_LABELS: Record<string, string> = {
   OPEN: 'Disponível',
   IN_NEGOTIATION: 'Em negociação',
   ACCEPTED: 'Aceita',
@@ -197,7 +242,7 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 export function proposalStatusLabel(p: SponsorProposal) {
-  return STATUS_LABELS[p.status] ?? p.status
+  return PROPOSAL_STATUS_LABELS[p.status] ?? 'Situação não informada'
 }
 
 export function formatUsdCompact(value: number) {
@@ -278,6 +323,7 @@ function payloadNumber(p: Record<string, unknown>, ...keys: string[]): number {
 export function classifyMovement(actionType: string): LedgerMovement {
   if (RESERVE_TYPES.has(actionType)) return 'RESERVED'
   if (COMMIT_TYPES.has(actionType)) return 'RESERVE_CONSUMED'
+  // FINANCE_RELEASE → RESERVE_RELEASED: liberação de reserva NÃO é receita.
   if (RELEASE_TYPES.has(actionType)) return 'RESERVE_RELEASED'
   if (FINANCIAL_RECEIPT_TYPES.has(actionType)) {
     return actionType.startsWith('SPONSOR') ||
@@ -328,7 +374,8 @@ export function buildLedgerRow(receipt: CareerReceiptRecord): LedgerRow {
       const releasedCash = payloadNumber(p, 'releasedCash', 'costCash')
       const releasedCap = payloadNumber(p, 'releasedCap', 'costCap')
       cashEffect = releasedCash
-      cashEffectKind = 'NONE'
+      // Liberação devolve disponibilidade: NÃO é receita (cashEffectKind NONE),
+      // apenas marca o teto como liberado.
       capEffect = releasedCap
       capEffectKind = 'CAP_RELEASED'
     }
@@ -369,8 +416,26 @@ export function buildLedgerRow(receipt: CareerReceiptRecord): LedgerRow {
   }
 }
 
+/** Rótulo pt-BR para qualquer action_type, sem nunca vazar o valor cru. */
+export function actionTypeLabel(actionType: string): string {
+  const known = ACTION_TYPE_FALLBACK_LABELS[actionType]
+  if (known) return known
+  const words = actionType
+    .toLowerCase()
+    .split('_')
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+  return words.length > 0 ? words.join(' ') : 'Movimento registrado'
+}
+
+const ACTION_TYPE_FALLBACK_LABELS: Record<string, string> = {
+  CAREER_BOOTSTRAP: 'Abertura da carreira',
+  ADMIN_CASH_INJECTION: 'Aporte administrativo',
+  SEASON_TRANSITION: 'Transição de temporada',
+}
+
 export function buildLedgerDescription(receipt: CareerReceiptRecord): string {
-  const p = (receipt.payload || {}) as Record<string, any>
+  const p = (receipt.payload || {}) as Record<string, unknown>
   if (typeof p.description === 'string' && p.description.trim()) {
     return p.description
   }
@@ -417,7 +482,26 @@ export function buildLedgerDescription(receipt: CareerReceiptRecord): string {
     case 'RD_FABRICATION_ORDER':
       return `Encomenda de fabricação (${usd(cost)})`
     default:
-      return t
+      // Fallback pt-BR legível — nunca vazar action_type cru ao jogador.
+      return `Movimento registrado: ${actionTypeLabel(t)}`
+  }
+}
+
+export function cashEffectLabel(r: LedgerRow): string {
+  if (r.cashEffectKind === 'NONE' || r.cashEffect == null) return '—'
+  if (r.cashEffectKind === 'CASH_IN') return `+ ${formatUsdFull(r.cashEffect)}`
+  return `− ${formatUsdFull(Math.abs(r.cashEffect))}`
+}
+
+export function capEffectLabel(r: LedgerRow): string {
+  if (r.capEffectKind === 'NONE' || r.capEffect == null) return '—'
+  switch (r.capEffectKind) {
+    case 'CAP_CONSUMED':
+      return `Consumiu ${formatUsdFull(Math.abs(r.capEffect))}`
+    case 'CAP_RESERVE':
+      return `Reservou ${formatUsdFull(Math.abs(r.capEffect))}`
+    case 'CAP_RELEASED':
+      return `Liberou ${formatUsdFull(Math.abs(r.capEffect))}`
   }
 }
 
@@ -429,7 +513,9 @@ export function contractStatusLabel(c: SponsorContract): string {
       return 'Pendente de assinatura'
     case 'EXPIRED':
       return 'Expirado'
+    case 'TERMINATED':
+      return 'Rescindido'
     default:
-      return c.status
+      return 'Situação não informada'
   }
 }

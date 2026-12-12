@@ -21,9 +21,7 @@ const OTHER_REVENUE_LABELS: Record<string, string> = {
 export function FinanceContractsTab({ snapshot, totals, rows, careerYear }: Props) {
   const [expanded, setExpanded] = useState<string | null>(rows[0]?.id ?? null)
   const main = rows.find(
-    (r) =>
-      r.id === rows.find((c) => c.id)?.id &&
-      snapshot.sponsorContracts.find((c) => c.id === r.id)?.type === 'MAIN',
+    (r) => snapshot.sponsorContracts.find((c) => c.id === r.id)?.type === 'MAIN',
   )
 
   const otherRevenueByType = useMemo(() => {
