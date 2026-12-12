@@ -126,11 +126,18 @@ export function buildCurrentView(f: FacilityInfo): FacilityCurrentView {
         benefits: ['Prazos menores nos novos projetos', 'Planejamento do desenvolvimento'],
       }
     case 'pit_stop_center': {
-      const range = pitStopCrewTimeRangeS(f.level)
+      // Números do servidor (effectDetail) quando presentes; espelho local só como fallback.
+      const d = f.effectDetail
+      const range = d
+        ? { min: d.crewTimeMinS, max: d.crewTimeMaxS }
+        : pitStopCrewTimeRangeS(f.level)
       return {
         metrics: [
           { label: 'Troca', value: `${fmtS(range.min)}–${fmtS(range.max)}` },
-          { label: 'Risco de falha', value: fmtPct(pitStopErrorChancePct(f.level)) },
+          {
+            label: 'Risco de falha',
+            value: fmtPct(d ? d.errorChancePct : pitStopErrorChancePct(f.level)),
+          },
         ],
         benefits: ['Coordenação de double stack nas corridas'],
       }
@@ -175,14 +182,22 @@ export function buildNextLevelView(f: FacilityInfo): NextLevelView | null {
 
   switch (f.code) {
     case 'pit_stop_center': {
-      const curErr = fmtPct(pitStopErrorChancePct(f.level))
+      // Nível atual: números do servidor (effectDetail); próximo nível: fórmula declarada.
+      const d = f.effectDetail
+      const curErr = fmtPct(d ? d.errorChancePct : pitStopErrorChancePct(f.level))
       const nextErr = fmtPct(pitStopErrorChancePct(nextLevel))
-      const curRange = pitStopCrewTimeRangeS(f.level)
+      const curRange = d
+        ? { min: d.crewTimeMinS, max: d.crewTimeMaxS }
+        : pitStopCrewTimeRangeS(f.level)
       const nextRange = pitStopCrewTimeRangeS(nextLevel)
+      const ds = d
+        ? ` Atraso do double stack: ${fmtS(d.doubleStackMinS)}–${fmtS(d.doubleStackMaxS)}.`
+        : ''
       return {
         headline: `Risco de falha: ${curErr} → ${nextErr}`,
         items: [
           `Tempo de troca: ${fmtS(curRange.min)}–${fmtS(curRange.max)} → ${fmtS(nextRange.min)}–${fmtS(nextRange.max)}`,
+          `Mesmo no nível 5, o risco de falha nunca chega a zero (3%).${ds}`,
         ],
         maintenanceAnnualAfter: maintenanceAfter,
       }
@@ -310,5 +325,21 @@ export function buildDetailText(f: FacilityInfo): string[] {
       return ['Cada nível reduz em 1 rodada a duração de um projeto novo (mínimo de 1 rodada).']
     default:
       return []
+  }
+}
+
+/** Nota discreta exibida quando a instalação já está no nível máximo. */
+export function buildMaxLevelNote(f: FacilityInfo): string[] {
+  switch (f.code) {
+    case 'pit_stop_center':
+      return [
+        'A estrutura está completa: risco de falha de 3% e o tempo de troca mais rápido possível.',
+      ]
+    case 'driver_academy': {
+      const cap = ACADEMY_LEVEL_BALANCE[5]
+      return cap ? cap.benefitsDescription : ['A estrutura está completa.']
+    }
+    default:
+      return ['A estrutura está completa — os benefícios atuais permanecem em todas as corridas.']
   }
 }

@@ -66,7 +66,7 @@
 
 .apx2fac-summary {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 12px;
   padding: 14px clamp(14px, 2vw, 22px);
   border-radius: 14px;
@@ -98,6 +98,13 @@
   .apx2fac-summary {
     grid-template-columns: repeat(2, 1fr);
     gap: 14px 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .apx2fac-summary {
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
 }
 
@@ -422,6 +429,11 @@
   font-size: 0.8rem;
   line-height: 1.5;
   color: rgba(255, 255, 255, 0.72);
+}
+
+.apx2fac-details-body .apx2fac-details-max {
+  color: #8fe6a8;
+  font-weight: 600;
 }
 
 /* ações */

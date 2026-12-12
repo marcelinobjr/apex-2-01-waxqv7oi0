@@ -4,7 +4,7 @@
 // no servidor (facilitiesService.upgrade). Nenhum identificador interno ou
 // jargão de pipeline é exibido ao jogador.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertCircle,
@@ -18,7 +18,6 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import pb from '@/lib/pocketbase/client'
 import { translateAuthMessage } from '@/lib/authMessages'
 import { facilitiesService, type FacilityInfo } from '@/services/rdService'
 import type { CareerRecord } from '@/services/career'
@@ -26,6 +25,7 @@ import { careerService } from '@/services/career'
 import {
   buildCurrentView,
   buildDetailText,
+  buildMaxLevelNote,
   buildNextLevelView,
   FACILITY_ROLE_SUBTITLES,
   formatUsdM,
@@ -49,53 +49,45 @@ function useFacilitiesLoad() {
   const [facilities, setFacilities] = useState<FacilityInfo[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const mounted = useRef(true)
 
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+  const reload = useCallback(async (signal: { cancelled: boolean }) => {
+    setLoading(true)
+    setError(null)
+    try {
+      const activeCareer = await careerService.getActiveCareer()
+      if (!activeCareer) throw new Error('Nenhuma carreira ativa encontrada.')
+      if (signal.cancelled) return
+      setCareer(activeCareer)
 
-  useEffect(() => {
-    let cancelled = false
-    async function load() {
-      setLoading(true)
-      setError(null)
+      // Caixa da carreira ativa — fonte canônica: careerService.getCareerState.
       try {
-        const activeCareer = await careerService.getActiveCareer()
-        if (!activeCareer) throw new Error('Nenhuma carreira ativa encontrada.')
-        if (cancelled) return
-        setCareer(activeCareer)
-
-        try {
-          const st = await pb
-            .collection('career_state')
-            .getFirstListItem<{ cash_balance?: number }>(`career_id = "${activeCareer.id}"`)
-          if (!cancelled && st && typeof st.cash_balance === 'number') {
-            setCareerCash(st.cash_balance)
-          }
-        } catch {
-          /* carreira ainda sem career_state — caixa fica indisponível */
+        const st = await careerService.getCareerState(activeCareer.id)
+        if (!signal.cancelled && st && typeof st.cash_balance === 'number') {
+          setCareerCash(st.cash_balance)
         }
-
-        const state = await facilitiesService.getState(activeCareer.id)
-        if (!cancelled) setFacilities(state.facilities)
-      } catch (e) {
-        const message = e instanceof Error ? e.message : String(e)
-        if (!cancelled) setError(translateAuthMessage(message))
-      } finally {
-        if (!cancelled) setLoading(false)
+      } catch {
+        /* carreira ainda sem career_state — caixa fica indisponível */
       }
-    }
-    load()
-    return () => {
-      cancelled = true
+
+      const state = await facilitiesService.getState(activeCareer.id)
+      if (!signal.cancelled) setFacilities(state.facilities)
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e)
+      if (!signal.cancelled) setError(translateAuthMessage(message))
+    } finally {
+      if (!signal.cancelled) setLoading(false)
     }
   }, [])
 
-  return { career, careerCash, facilities, loading, error }
+  useEffect(() => {
+    const signal = { cancelled: false }
+    reload(signal)
+    return () => {
+      signal.cancelled = true
+    }
+  }, [reload])
+
+  return { career, careerCash, facilities, loading, error, reload }
 }
 
 function LevelSegments({ level, max }: { level: number; max: number }) {
@@ -140,6 +132,7 @@ function FacilityCard({ facility, progress, onInvest, investing }: FacilityCardP
   const next = useMemo(() => buildNextLevelView(facility), [facility])
   const role = FACILITY_ROLE_SUBTITLES[facility.code] ?? ''
   const details = useMemo(() => buildDetailText(facility), [facility])
+  const maxNote = useMemo(() => buildMaxLevelNote(facility), [facility])
   const isMax = facility.atMax || facility.level >= facility.maxLevel
   const underConstruction = progress !== undefined && progress !== null
 
@@ -254,6 +247,12 @@ function FacilityCard({ facility, progress, onInvest, investing }: FacilityCardP
             </button>
             {detailsOpen && (
               <div className="apx2fac-details-body">
+                {isMax &&
+                  maxNote.map((d) => (
+                    <p key={d} className="apx2fac-details-max">
+                      {d}
+                    </p>
+                  ))}
                 {details.map((d) => (
                   <p key={d}>{d}</p>
                 ))}
@@ -290,7 +289,7 @@ function FacilityCard({ facility, progress, onInvest, investing }: FacilityCardP
 }
 
 export function TeamFacilitiesPage() {
-  const { career, careerCash, facilities, loading, error } = useFacilitiesLoad()
+  const { career, careerCash, facilities, loading, error, reload } = useFacilitiesLoad()
   const [investingCode, setInvestingCode] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -331,9 +330,11 @@ export function TeamFacilitiesPage() {
       } finally {
         setBusy(false)
         setInvestingCode(null)
+        // Revalida caixa, níveis e obras em andamento após a autorização.
+        void reload({ cancelled: false })
       }
     },
-    [career, busy],
+    [career, busy, reload],
   )
 
   return (
