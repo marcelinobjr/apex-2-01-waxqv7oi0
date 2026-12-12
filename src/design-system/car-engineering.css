@@ -988,6 +988,22 @@
   background: hsl(var(--ds-primary) / 0.12);
 }
 
+/* --- Retorno a Minha Equipe -----------------------------------------
+   Atalho de saída do módulo de engenharia. Ocupa a ponta direita da barra
+   (margin-left:auto vem do componente) e mantém o mesmo peso tipográfico das
+   abas, para não competir com a navegação de áreas. */
+
+.apx2car-projects-nav__btn--back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-color: hsl(var(--ds-border) / 0.55);
+}
+
+.apx2car-projects-nav__btn--back:hover {
+  border-color: hsl(var(--ds-primary) / 0.45);
+}
+
 .apx2car-projects-area {
   border: 1px solid hsl(var(--ds-border) / 0.5);
   border-radius: 0.75rem;

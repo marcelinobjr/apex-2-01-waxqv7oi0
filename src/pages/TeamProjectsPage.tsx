@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ChevronLeft } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -75,6 +77,7 @@ function StateBadge({ state }: { state: RdStateCanonical }) {
 }
 
 export function TeamProjectsPage({ career }: TeamProjectsPageProps) {
+  const navigate = useNavigate()
   const [data, setData] = useState<RdStateResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [busyProjectId, setBusyProjectId] = useState<string | null>(null)
@@ -191,6 +194,16 @@ export function TeamProjectsPage({ career }: TeamProjectsPageProps) {
             {a.label}
           </button>
         ))}
+        <button
+          type="button"
+          className="apx2car-projects-nav__btn apx2car-projects-nav__btn--back"
+          onClick={() => navigate('/equipe')}
+          aria-label="Voltar para Minha Equipe"
+          style={{ marginLeft: 'auto' }}
+        >
+          <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+          Minha Equipe
+        </button>
       </nav>
 
       {area === 'versoes' && (
