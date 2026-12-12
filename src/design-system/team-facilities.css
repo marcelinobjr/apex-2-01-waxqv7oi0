@@ -1,0 +1,532 @@
+/* src/design-system/team-facilities.css
+ * APEX GP Manager 2.0 — Instalações da Equipe (rota /equipe)
+ * APRESENTAÇÃO APENAS. Regras de jogo intocadas.
+ * Apêndice próprio (sem tocar tokens.css / main.css). */
+
+.apx2fac-page {
+  min-height: 60dvh;
+  padding-block: clamp(16px, 3vw, 32px) 64px;
+}
+
+.apx2fac-container {
+  width: min(1240px, 100% - clamp(24px, 6vw, 96px));
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(16px, 2.2vw, 24px);
+}
+
+/* ---------- retorno ---------- */
+
+.apx2fac-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease;
+}
+
+.apx2fac-back:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.apx2fac-back:focus-visible {
+  outline: 2px solid hsl(var(--ds-ring, 190 100% 50%));
+  outline-offset: 2px;
+}
+
+/* ---------- cabeçalho ---------- */
+
+.apx2fac-title {
+  margin: 0;
+  font-size: clamp(1.6rem, 3.4vw, 2.3rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.apx2fac-subtitle {
+  margin: 6px 0 0;
+  font-size: 0.95rem;
+  color: rgba(255, 255, 255, 0.72);
+  max-width: 62ch;
+}
+
+/* ---------- faixa-resumo ---------- */
+
+.apx2fac-summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  padding: 14px clamp(14px, 2vw, 22px);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(13, 20, 30, 0.55);
+}
+
+.apx2fac-summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.apx2fac-summary-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.apx2fac-summary-value {
+  font-size: clamp(1.05rem, 1.6vw, 1.3rem);
+  font-weight: 800;
+  color: #fff;
+}
+
+@media (max-width: 860px) {
+  .apx2fac-summary {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px 12px;
+  }
+}
+
+/* ---------- grade ---------- */
+
+.apx2fac-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(14px, 1.8vw, 20px);
+  align-items: stretch;
+}
+
+@media (max-width: 1080px) {
+  .apx2fac-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 660px) {
+  .apx2fac-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- cartão ---------- */
+
+.apx2fac-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(13, 20, 30, 0.72);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.apx2fac-card-media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.apx2fac-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.apx2fac-max-chip,
+.apx2fac-construction-chip {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.apx2fac-max-chip {
+  background: rgba(20, 26, 34, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.apx2fac-construction-chip {
+  background: rgba(20, 40, 30, 0.9);
+  border: 1px solid rgba(110, 220, 140, 0.5);
+  color: #8fe6a8;
+}
+
+.apx2fac-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  padding: 14px 16px 16px;
+}
+
+.apx2fac-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.apx2fac-card-title {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+
+.apx2fac-level-pill {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.apx2fac-card-role {
+  margin: 0;
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+/* cinco segmentos discretos (níveis 1–5) */
+
+.apx2fac-level-segments {
+  display: flex;
+  gap: 5px;
+}
+
+.apx2fac-segment {
+  height: 6px;
+  flex: 1;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.apx2fac-segment--on {
+  background: hsl(var(--ds-info, 190 100% 45%));
+}
+
+/* indicadores */
+
+.apx2fac-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+  gap: 8px;
+}
+
+.apx2fac-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.apx2fac-metric-value {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.apx2fac-metric-label {
+  font-size: 0.66rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* benefícios */
+
+.apx2fac-benefits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.apx2fac-benefits li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.apx2fac-benefits svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: hsl(var(--ds-success, 145 65% 45%));
+}
+
+/* manutenção */
+
+.apx2fac-maintenance {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.apx2fac-maintenance-label {
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.apx2fac-maintenance-value {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+/* próximo nível */
+
+.apx2fac-next {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(110, 220, 140, 0.35);
+  background: rgba(24, 44, 32, 0.45);
+}
+
+.apx2fac-next-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8fe6a8;
+}
+
+.apx2fac-next-headline {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.apx2fac-next-items {
+  margin: 0;
+  padding: 0 0 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.apx2fac-next-costs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(140, 230, 160, 0.3);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.apx2fac-next-costs span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* obra em andamento */
+
+.apx2fac-under-construction {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(240, 190, 80, 0.45);
+  background: rgba(52, 40, 14, 0.5);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #f2d488;
+}
+
+/* detalhes */
+
+.apx2fac-details-toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: hsl(var(--ds-info, 190 100% 55%));
+  cursor: pointer;
+}
+
+.apx2fac-details-toggle:focus-visible {
+  outline: 2px solid hsl(var(--ds-ring, 190 100% 50%));
+  outline-offset: 3px;
+}
+
+.apx2fac-chevron--open {
+  transform: rotate(180deg);
+  transition: transform 160ms ease;
+}
+
+.apx2fac-details-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.apx2fac-details-body p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* ações */
+
+.apx2fac-card-actions {
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.apx2fac-primary-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 0;
+  background: hsl(var(--ds-info, 190 100% 45%));
+  color: #06121a;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: filter 140ms ease;
+}
+
+.apx2fac-primary-btn:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.apx2fac-primary-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.apx2fac-primary-btn:focus-visible,
+.apx2fac-secondary-btn:focus-visible {
+  outline: 2px solid hsl(var(--ds-ring, 190 100% 50%));
+  outline-offset: 2px;
+}
+
+.apx2fac-secondary-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 140ms ease;
+}
+
+.apx2fac-secondary-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.apx2fac-max-note {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 0 2px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* estados de carregamento / erro */
+
+.apx2fac-state {
+  margin: 24px 0;
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.apx2fac-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 120, 120, 0.4);
+  background: rgba(60, 20, 20, 0.4);
+  color: #ffb4b4;
+}
+
+.apx2fac-error p {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apx2fac-back,
+  .apx2fac-primary-btn,
+  .apx2fac-secondary-btn,
+  .apx2fac-chevron--open {
+    transition: none;
+  }
+}
