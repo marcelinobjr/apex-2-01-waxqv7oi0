@@ -1,0 +1,580 @@
+/* ============================================================
+   Finanças e Teto — abas (Apex 2.01)
+   Página: src/pages/TeamFinancesPage.tsx + abas em finances/
+   Prefeitura: tokens --ds-* (src/design-system/tokens.css);
+   fundo discreto; valores monetários alinhados à direita com
+   números tabulares; contraste suficiente para comparar números.
+   ============================================================ */
+
+/* ---------- Moldura da página ---------- */
+.apx2fin-page {
+  min-height: calc(100dvh - var(--ds-navbar-height));
+  padding: var(--ds-space-6) var(--ds-space-4) var(--ds-space-10);
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-5);
+  color: hsl(var(--ds-text));
+  font-family: var(--ds-font-sans);
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-leading-normal);
+}
+
+@media (min-width: 768px) {
+  .apx2fin-page {
+    padding: var(--ds-space-8) var(--ds-space-6) var(--ds-space-12);
+  }
+}
+
+.apx2fin-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.apx2fin-back {
+  align-self: flex-start;
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  color: hsl(var(--ds-text-secondary));
+  text-decoration: none;
+  border-radius: var(--ds-radius-sm);
+  padding: var(--ds-space-1) var(--ds-space-2);
+  transition: color var(--ds-duration) var(--ds-ease);
+}
+
+.apx2fin-back:hover {
+  color: hsl(var(--ds-primary-hover));
+}
+
+.apx2fin-back:focus-visible {
+  outline: var(--ds-focus-ring-width) solid hsl(var(--ds-focus-ring));
+  outline-offset: var(--ds-focus-ring-offset);
+}
+
+.apx2fin-title {
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-h1-mobile);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: var(--ds-leading-tight);
+  margin: 0;
+  color: hsl(var(--ds-text));
+}
+
+@media (min-width: 768px) {
+  .apx2fin-title {
+    font-size: var(--ds-text-h1);
+  }
+}
+
+.apx2fin-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-5);
+}
+
+/* ---------- Visão financeira ---------- */
+.apx2fin-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-5);
+}
+
+.apx2fin-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--ds-space-5);
+}
+
+@media (min-width: 768px) {
+  .apx2fin-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.apx2fin-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.apx2fin-card-title {
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-2xl);
+  font-weight: 700;
+  line-height: var(--ds-leading-snug);
+  margin: 0;
+  color: hsl(var(--ds-text));
+}
+
+.apx2fin-card-subtitle {
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-md);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--ds-tracking-eyebrow);
+  margin: var(--ds-space-2) 0 0;
+  color: hsl(var(--ds-text-muted));
+}
+
+/* Composição — 7 linhas explícitas, rótulo à esquerda, valor à direita */
+.apx2fin-composition {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.apx2fin-composition-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-space-4);
+  padding: var(--ds-space-2) 0;
+  border-bottom: var(--ds-border-width) solid hsl(var(--ds-border));
+}
+
+.apx2fin-composition-row:last-child {
+  border-bottom: none;
+}
+
+.apx2fin-composition-row dt {
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2fin-composition-row dd {
+  margin: 0;
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: var(--ds-numeric-variant);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.apx2fin-strong {
+  color: hsl(var(--ds-primary));
+  font-weight: 700;
+}
+
+/* Barra do teto — 3 segmentos: consumido / reservado / livre */
+.apx2fin-capbar {
+  display: flex;
+  width: 100%;
+  height: 16px;
+  border-radius: var(--ds-radius-full);
+  overflow: hidden;
+  background: hsl(var(--ds-row));
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+}
+
+.apx2fin-capbar-seg {
+  height: 100%;
+  min-width: 0;
+  transition: width var(--ds-duration-slow) var(--ds-ease);
+}
+
+.apx2fin-capbar-consumed {
+  background: hsl(var(--ds-danger) / 0.85);
+}
+
+.apx2fin-capbar-reserved {
+  background: hsl(var(--ds-warning) / 0.85);
+}
+
+.apx2fin-capbar-free {
+  background: hsl(var(--ds-success) / 0.7);
+}
+
+.apx2fin-capbar-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2) var(--ds-space-5);
+}
+
+.apx2fin-capbar-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  font-size: var(--ds-text-sm);
+  font-variant-numeric: var(--ds-numeric-variant);
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2fin-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--ds-radius-full);
+  flex-shrink: 0;
+}
+
+/* Receitas — receita-base destacada, demais linhas padrão */
+.apx2fin-revenue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.apx2fin-revenue-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-space-4);
+  padding: var(--ds-space-2) 0;
+  border-bottom: var(--ds-border-width) solid hsl(var(--ds-border));
+}
+
+.apx2fin-revenue-row:last-child {
+  border-bottom: none;
+}
+
+.apx2fin-revenue-base {
+  background: hsl(var(--ds-info-bg));
+  border: var(--ds-border-width) solid hsl(var(--ds-info-border));
+  border-radius: var(--ds-radius);
+  padding: var(--ds-space-3);
+  margin-bottom: var(--ds-space-2);
+}
+
+.apx2fin-revenue-label {
+  display: block;
+  font-weight: 600;
+  color: hsl(var(--ds-text));
+}
+
+.apx2fin-revenue-note {
+  display: block;
+  font-size: var(--ds-text-sm);
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2fin-revenue-value {
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: var(--ds-numeric-variant);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ============================================================
+   Abas Contratos / Mercado / Extrato (apx-fin-*)
+   ============================================================ */
+.apx-fin-tab-root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-5);
+}
+
+.apx-fin-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--ds-space-5);
+}
+
+@media (min-width: 1024px) {
+  .apx-fin-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+.apx-fin-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-5);
+  min-width: 0;
+}
+
+.apx-fin-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.apx-fin-card-title {
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-xl);
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+}
+
+.apx-fin-block-hint {
+  margin: 0 0 var(--ds-space-2);
+  font-size: var(--ds-text-sm);
+  color: hsl(var(--ds-text-muted));
+}
+
+/* Contrato principal */
+.apx-fin-main-contract {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-3);
+  border: var(--ds-border-width) solid hsl(var(--ds-primary) / 0.35);
+  border-radius: var(--ds-radius);
+  background: hsl(var(--ds-primary) / 0.06);
+}
+
+.apx-fin-main-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  flex-wrap: wrap;
+}
+
+.apx-fin-sponsor-name {
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-lg);
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+}
+
+.apx-fin-stat-row {
+  display: flex;
+  gap: var(--ds-space-6);
+  flex-wrap: wrap;
+}
+
+.apx-fin-stat-label {
+  display: block;
+  font-size: var(--ds-text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--ds-tracking-eyebrow);
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx-fin-stat-row > div > span:last-child {
+  display: block;
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: var(--ds-numeric-variant);
+  font-weight: 600;
+  text-align: right;
+}
+
+/* Bônus */
+.apx-fin-bonus-box {
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-radius: var(--ds-radius);
+  background: hsl(var(--ds-row));
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+}
+
+.apx-fin-bonus-line {
+  margin: 0;
+  font-size: var(--ds-text-sm);
+  font-variant-numeric: var(--ds-numeric-variant);
+  color: hsl(var(--ds-text));
+}
+
+/* Badges */
+.apx-fin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--ds-space-2);
+  border-radius: var(--ds-radius-full);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  background: hsl(var(--ds-row));
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx-fin-badge--main {
+  background: hsl(var(--ds-primary) / 0.14);
+  border-color: hsl(var(--ds-primary) / 0.4);
+  color: hsl(var(--ds-primary));
+}
+
+.apx-fin-badge--sub {
+  margin-left: var(--ds-space-2);
+}
+
+/* Patrocinadores secundários */
+.apx-fin-sec-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.apx-fin-sec-item {
+  padding: var(--ds-space-3);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius);
+  background: hsl(var(--ds-surface));
+}
+
+.apx-fin-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  flex-wrap: wrap;
+}
+
+.apx-fin-sec-meta {
+  display: block;
+  font-size: var(--ds-text-sm);
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx-fin-sec-value {
+  display: block;
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: var(--ds-numeric-variant);
+  font-weight: 600;
+  text-align: right;
+  color: hsl(var(--ds-text));
+}
+
+.apx-fin-sec-detail {
+  margin-top: var(--ds-space-2);
+  padding-top: var(--ds-space-2);
+  border-top: var(--ds-border-width) dashed hsl(var(--ds-border));
+}
+
+/* Linhas de composição (contratos, mercado) */
+.apx-fin-composition {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.apx-fin-comp-line {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--ds-space-1) var(--ds-space-4);
+  padding: var(--ds-space-2) 0;
+  border-bottom: var(--ds-border-width) solid hsl(var(--ds-border));
+}
+
+.apx-fin-comp-line:last-child {
+  border-bottom: none;
+}
+
+.apx-fin-comp-label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  font-weight: 600;
+  color: hsl(var(--ds-text));
+}
+
+.apx-fin-comp-value {
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: var(--ds-numeric-variant);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+  color: hsl(var(--ds-text));
+}
+
+.apx-fin-comp-value--lg {
+  font-size: var(--ds-text-3xl);
+  font-family: var(--ds-font-display);
+  font-weight: 700;
+  color: hsl(var(--ds-primary));
+}
+
+.apx-fin-comp-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--ds-text-sm);
+  color: hsl(var(--ds-text-muted));
+}
+
+/* Card largo (coluna única forçada) */
+.apx-fin-card--wide {
+  grid-column: 1 / -1;
+}
+
+/* Extrato — tabela */
+.apx-fin-ledger-scroll {
+  max-height: 560px;
+  overflow: auto;
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius);
+}
+
+.apx-fin-ledger {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ds-text-sm);
+}
+
+.apx-fin-ledger thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: hsl(var(--ds-surface-raised));
+  text-align: left;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--ds-tracking-eyebrow);
+  color: hsl(var(--ds-text-muted));
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-bottom: var(--ds-border-width-strong) solid hsl(var(--ds-border));
+}
+
+.apx-fin-ledger td {
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-bottom: var(--ds-border-width) solid hsl(var(--ds-border));
+  vertical-align: top;
+}
+
+/* Efeito no caixa e no teto: colunas monetárias alinhadas à direita */
+.apx-fin-ledger td:nth-child(4),
+.apx-fin-ledger td:nth-child(5) {
+  text-align: right;
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: var(--ds-numeric-variant);
+  white-space: nowrap;
+}
+
+.apx-fin-ledger-row--success td:nth-child(2) {
+  color: hsl(var(--ds-success));
+}
+
+.apx-fin-ledger-row--danger td:nth-child(2) {
+  color: hsl(var(--ds-danger-text));
+}
+
+.apx-fin-ledger-row--warning td:nth-child(2) {
+  color: hsl(var(--ds-warning));
+}
+
+.apx-fin-ledger-row--info td:nth-child(2) {
+  color: hsl(var(--ds-info));
+}
+
+.apx-fin-ledger-row--neutral td:nth-child(2) {
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx-fin-idem {
+  display: block;
+  font-size: var(--ds-text-xs);
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx-fin-ledger-empty {
+  text-align: center;
+  padding: var(--ds-space-6) var(--ds-space-3);
+  color: hsl(var(--ds-text-muted));
+}
+
+/* ---------- Movimento reduzido ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .apx2fin-capbar-seg,
+  .apx2fin-back {
+    transition: none;
+  }
+}
