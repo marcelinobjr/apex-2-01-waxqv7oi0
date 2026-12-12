@@ -80,4 +80,3 @@ export function FinanceLedgerTab({ snapshot }: { snapshot: FinanceSnapshot }) {
     </div>
   )
 }
->>>>>>>

@@ -22,6 +22,7 @@ import { FinanceLedgerTab } from './finances/FinanceLedgerTab'
 import {
   RECEIPT_PAGE_LIMIT,
   computeTotals,
+  formatUsdMillions,
   toCommercialRow,
   type FinanceSnapshot,
 } from './finances/financesModel'
@@ -178,8 +179,8 @@ function TeamFinancesPageInner() {
       teamName: snapshot.teamName,
       seasonYear: snapshot.seasonYear,
       roundLabel: `GP ${snapshot.currentRound}/${snapshot.totalRounds}`,
-      availableCash: formatAvailable(t.availableCash),
-      margin: formatMargin(t.capEffectiveMargin),
+      availableCash: formatUsdMillions(t.availableCash),
+      margin: formatUsdMillions(t.capEffectiveMargin),
     }
   }, [snapshot])
 
