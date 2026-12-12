@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import pb from '@/lib/pocketbase/client'
-import {
-  careerService,
-  type CareerReceiptRecord,
-  type CareerRecord,
-  type CareerStateRecord,
-} from '@/services/career'
-import type { SponsorProposal } from '@/services/sponsorNegotiationService'
+import { careerService, type CareerReceiptRecord, type CareerStateRecord } from '@/services/career'
 import { ensureSponsorContractsInLedger } from '@/services/sponsorRevenueService'
 import { getOrInitializeSponsorProposals } from '@/services/sponsorNegotiationService'
 import { NavigationTabs, type NavigationTabItem } from '@/components/ds'
@@ -50,7 +44,6 @@ function readCareerIdFromLocation(): string | null {
 
 function TeamFinancesPageInner() {
   const [tab, setTab] = useState<TabId>('visao')
-  const [career, setCareer] = useState<CareerRecord | null>(null)
   const [state, setState] = useState<CareerStateRecord | null>(null)
   const [snapshot, setSnapshot] = useState<FinanceSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
@@ -128,6 +121,11 @@ function TeamFinancesPageInner() {
           currentRound: summary.currentRound,
           totalRounds: summary.totalRounds,
         })
+        // FIM-FIN-RUNTIME-01: o estado da carreira precisa ficar no state do
+        // React também. Sem isto, `state` permanecia null e a guarda
+        // `if (!career || !state || !snapshot) return null` escondia a página
+        // inteira em silêncio (só cabeçalho global, fundo e rodapé visíveis).
+        setState(stateWithProposals)
       } catch (err) {
         if (!cancelled) {
           setError(
@@ -145,12 +143,6 @@ function TeamFinancesPageInner() {
       cancelled = true
     }
   }, [reloadToken])
-
-  // Sincroniza o objeto `career` com o snapshot carregado (a página é
-  // somente leitura: nenhuma escrita em banco acontece nas abas).
-  useEffect(() => {
-    if (snapshot) setCareer(snapshot.career)
-  }, [snapshot])
 
   const handleProposalUpdated = useCallback((updatedState: CareerStateRecord) => {
     setState(updatedState)
@@ -206,8 +198,20 @@ function TeamFinancesPageInner() {
     )
   }
 
-  if (!career || !state || !snapshot) {
-    return null
+  if (!snapshot) {
+    // Defensivo: sem snapshot, sem loading e sem erro não deve acontecer —
+    // se acontecer, mostra mensagem em vez de tela em branco.
+    return (
+      <div className="apx2fin-page">
+        <ErrorState
+          title="Finanças indisponíveis"
+          message="Não foi possível carregar o estado financeiro da carreira. Tente novamente."
+          action={
+            <DsButton onClick={() => setReloadToken((t) => t + 1)}>Tentar novamente</DsButton>
+          }
+        />
+      </div>
+    )
   }
 
   return (
@@ -218,6 +222,13 @@ function TeamFinancesPageInner() {
         </Link>
         <h1 className="apx2fin-title">Finanças e Teto da Equipe</h1>
       </header>
+
+      {context && (
+        <p className="apx2fin-context">
+          {context.teamName} · Temporada {context.seasonYear} · {context.roundLabel} · Caixa
+          disponível {context.availableCash} · Margem no teto {context.margin}
+        </p>
+      )}
 
       <NavigationTabs
         items={tabItems}

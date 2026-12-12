@@ -75,6 +75,13 @@
   gap: var(--ds-space-5);
 }
 
+/* Contexto da carreira entre as abas (equipe/temporada/caixa/margem) */
+.apx2fin-context {
+  margin: 0;
+  font-size: var(--ds-text-sm);
+  color: hsl(var(--ds-text-muted));
+}
+
 /* ---------- Visão financeira ---------- */
 .apx2fin-section {
   display: flex;
