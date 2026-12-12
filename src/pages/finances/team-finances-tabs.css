@@ -37,7 +37,7 @@
   align-self: flex-start;
   font-size: var(--ds-text-sm);
   font-weight: 600;
-  color: hsl(var(--ds-text-secondary));
+  color: hsl(var(--ds-text-muted));
   text-decoration: none;
   border-radius: var(--ds-radius-sm);
   padding: var(--ds-space-1) var(--ds-space-2);
