@@ -37,7 +37,10 @@ export function FinanceContractsTab({ snapshot, totals, rows, careerYear }: Prop
     return map
   }, [snapshot.receipts])
 
-  const fallbackOther = (snapshot.career.otherRevenues as number | undefined) ?? 0
+  // Outras receitas registradas no ledger da carreira (campo canônico
+  // contracts_ledger.otherRevenues — OtherRevenueEntry[]) — nada é inventado.
+  const ledger = (snapshot.state.contracts_ledger || {}) as { otherRevenues?: unknown[] }
+  const fallbackOther = (ledger.otherRevenues as { amountUsd?: number }[] | undefined) ?? []
 
   return (
     <div className="apx-fin-tab-root">
@@ -175,7 +178,7 @@ export function FinanceContractsTab({ snapshot, totals, rows, careerYear }: Prop
               <p className="apx-fin-block-hint">
                 Apenas valores efetivamente registrados no livro-razão da temporada {careerYear}.
               </p>
-              {otherRevenueByType.size === 0 && fallbackOther === 0 && (
+              {otherRevenueByType.size === 0 && fallbackOther.length === 0 && (
                 <p className="apx-fin-block-hint">
                   Nenhuma receita diversificada registrada no período.
                 </p>
@@ -187,10 +190,14 @@ export function FinanceContractsTab({ snapshot, totals, rows, careerYear }: Prop
                     <span className="apx-fin-comp-value">{formatUsdFull(value)}</span>
                   </li>
                 ))}
-                {otherRevenueByType.size === 0 && fallbackOther > 0 && (
+                {otherRevenueByType.size === 0 && fallbackOther.length > 0 && (
                   <li className="apx-fin-comp-line">
                     <span className="apx-fin-comp-label">Outras receitas registradas</span>
-                    <span className="apx-fin-comp-value">{formatUsdFull(fallbackOther)}</span>
+                    <span className="apx-fin-comp-value">
+                      {formatUsdFull(
+                        fallbackOther.reduce((sum, r) => sum + (Number(r.amountUsd) || 0), 0),
+                      )}
+                    </span>
                   </li>
                 )}
               </ul>

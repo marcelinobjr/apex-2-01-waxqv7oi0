@@ -19,7 +19,12 @@ import { FinanceOverviewTab } from './finances/FinanceOverviewTab'
 import { FinanceContractsTab } from './finances/FinanceContractsTab'
 import { FinanceMarketTab } from './finances/FinanceMarketTab'
 import { FinanceLedgerTab } from './finances/FinanceLedgerTab'
-import { RECEIPT_PAGE_LIMIT, type FinanceSnapshot } from './finances/financesModel'
+import {
+  RECEIPT_PAGE_LIMIT,
+  computeTotals,
+  toCommercialRow,
+  type FinanceSnapshot,
+} from './finances/financesModel'
 import './finances/team-finances-tabs.css'
 
 const TAB_IDS = ['visao', 'contratos', 'mercado', 'extrato'] as const
@@ -112,7 +117,7 @@ function TeamFinancesPageInner() {
         if (cancelled) return
         setSnapshot({
           career: selected,
-          state: updatedState,
+          state: stateWithProposals,
           receipts,
           receiptsTotal,
           sponsorContracts: contracts,
@@ -140,6 +145,12 @@ function TeamFinancesPageInner() {
     }
   }, [reloadToken])
 
+  // Sincroniza o objeto `career` com o snapshot carregado (a página é
+  // somente leitura: nenhuma escrita em banco acontece nas abas).
+  useEffect(() => {
+    if (snapshot) setCareer(snapshot.career)
+  }, [snapshot])
+
   const handleProposalUpdated = useCallback((updatedState: CareerStateRecord) => {
     setState(updatedState)
     setSnapshot((prev) => (prev ? { ...prev, state: updatedState } : prev))
@@ -148,12 +159,29 @@ function TeamFinancesPageInner() {
   const tabItems: NavigationTabItem[] = useMemo(
     () =>
       TAB_IDS.map((id) => ({
-        id,
+        value: id,
         label: TAB_LABELS[id],
-        active: tab === id,
       })),
-    [tab],
+    [],
   )
+
+  // Contexto da carreira acessível entre as abas (equipe/temporada/caixa/margem).
+  const context = useMemo(() => {
+    if (!snapshot) return null
+    const t = computeTotals(
+      snapshot.state,
+      snapshot.receipts,
+      snapshot.sponsorContracts,
+      snapshot.seasonYear,
+    )
+    return {
+      teamName: snapshot.teamName,
+      seasonYear: snapshot.seasonYear,
+      roundLabel: `GP ${snapshot.currentRound}/${snapshot.totalRounds}`,
+      availableCash: formatAvailable(t.availableCash),
+      margin: formatMargin(t.capEffectiveMargin),
+    }
+  }, [snapshot])
 
   if (loading && !snapshot && !error) {
     return (
@@ -192,14 +220,25 @@ function TeamFinancesPageInner() {
 
       <NavigationTabs
         items={tabItems}
-        ariaLabel="Seções das Finanças e Teto"
-        onChange={(id) => setTab(id as TabId)}
+        value={tab}
+        aria-label="Seções das Finanças e Teto"
+        onValueChange={(id) => setTab(id as TabId)}
       />
 
       <div className="apx2fin-body">
         {tab === 'visao' && <FinanceOverviewTab snapshot={snapshot} />}
         {tab === 'contratos' && (
-          <FinanceContractsTab snapshot={snapshot} careerYear={snapshot.seasonYear} />
+          <FinanceContractsTab
+            snapshot={snapshot}
+            totals={computeTotals(
+              snapshot.state,
+              snapshot.receipts,
+              snapshot.sponsorContracts,
+              snapshot.seasonYear,
+            )}
+            rows={snapshot.sponsorContracts.map((c) => toCommercialRow(c, snapshot.seasonYear))}
+            careerYear={snapshot.seasonYear}
+          />
         )}
         {tab === 'mercado' && (
           <FinanceMarketTab

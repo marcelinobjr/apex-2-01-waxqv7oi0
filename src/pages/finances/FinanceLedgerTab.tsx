@@ -57,12 +57,7 @@ export function FinanceLedgerTab({ snapshot }: { snapshot: FinanceSnapshot }) {
                       <td>{r.description}</td>
                       <td>{cashEffectLabel(r)}</td>
                       <td>{capEffectLabel(r)}</td>
-                      <td>
-                        {r.isFinancial ? 'Financeiro' : 'Registro operacional'}
-                        <span className="apx-fin-idem" title={`Chave: ${r.idempotencyKey || '—'}`}>
-                          {r.idempotencyKey || ''}
-                        </span>
-                      </td>
+                      <td>{r.isFinancial ? 'Financeiro' : 'Registro operacional'}</td>
                     </tr>
                   )
                 })}
@@ -77,11 +72,12 @@ export function FinanceLedgerTab({ snapshot }: { snapshot: FinanceSnapshot }) {
             </table>
           </div>
           <p className="apx-fin-comp-hint">
-            Reserva não é despesa realizada; liberação de reserva não é receita. A chave de
-            idempotência de cada lançamento aparece no título da situação, para rastreabilidade.
+            Reserva não é despesa realizada; liberação de reserva não é receita. Códigos internos e
+            chaves de sistema ficam fora da apresentação ao jogador.
           </p>
         </CardContent>
       </Card>
     </div>
   )
 }
+>>>>>>>

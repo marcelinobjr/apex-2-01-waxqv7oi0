@@ -31,9 +31,6 @@ export function paymentFrequencyLabel(f?: string): string {
       return 'Por corrida'
     case 'MONTHLY':
       return 'Mensal'
-    case 'SEASON':
-    case 'YEARLY':
-    case 'ANNUAL':
     case 'PER_SEASON':
       return 'Por temporada'
     default:
@@ -101,9 +98,6 @@ export function annualizeContract(c: SponsorContract, totalRounds: number | null
     }
     case 'MONTHLY':
       return fixed * 12
-    case 'SEASON':
-    case 'YEARLY':
-    case 'ANNUAL':
     case 'PER_SEASON':
       return fixed
     default:
@@ -117,6 +111,9 @@ export function contractValidityLabel(c: SponsorContract): string {
   if (c.season_year) return `Temporada ${c.season_year}`
   return 'Vigência não informada'
 }
+
+// (annualizeContract acima permanece a variante local deste módulo; a variante
+// usada pelas abas é a de financesModel.ts, com nota de annualização.)
 
 // ------------------------------------------------------------------
 // Resumo financeiro canônico (fonte única para sidebar e abas).
