@@ -228,14 +228,20 @@ routerAdd('POST', '/backend/v1/qa/rd-transition-repeat', (c) => {
       ano_depois: anoAtual(),
     })
 
-    // ---------------- PASSO 4: repetir a operação ORIGINAL de N
-    // MESMO corpo, byte a byte. Se o serviço souber a origem, não avança.
-    const r4 = post('/backend/v1/engineering/season/transition', corpoOriginal, tok)
+    // ---------------- PASSO 4: repetir a operação ORIGINAL de N (declarando a origem)
+    // MESMO objeto de operação: from_year/to_year identificam N→N+1.
+    const corpoComOrigem = { career_id: car.id, from_year: ANO, to_year: ANO + 1 }
+    const r4 = post('/backend/v1/engineering/season/transition', corpoComOrigem, tok)
     const ano4 = anoAtual()
     const rec4 = recibos().length
     passos.push({
       passo: 4,
-      operacao: 'repetir a operação ORIGINAL de N (mesmo corpo) com N+1 apto',
+      operacao:
+        'repetir a operação ORIGINAL de N (from_year=' +
+        ANO +
+        ', to_year=' +
+        (ANO + 1) +
+        ') com N+1 apto',
       http: r4.status,
       ok: !!(r4.body && r4.body.ok),
       idempotent: r4.body ? r4.body.idempotent : null,

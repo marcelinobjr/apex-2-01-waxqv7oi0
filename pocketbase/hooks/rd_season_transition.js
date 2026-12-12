@@ -98,6 +98,84 @@ routerAdd('POST', '/backend/v1/engineering/season/transition', (c) => {
   }
 
   try {
+    // ---------------------------------------- IDENTIDADE DA OPERAÇÃO (§28)
+    // LACUNA MEDIDA (11/12/2026, rd-transition-repeat): a chave é derivada do
+    // ANO CORRENTE no momento da chamada e o corpo só traz `career_id`.
+    // Feito N, preparado N+1 legitimamente, REPETIR o mesmo POST de N fechava
+    // N+1 — a repetição tardia era lida como operação NOVA.
+    //
+    // Correção: a operação PODE declarar a origem (from_year/to_year). Quando
+    // declara:
+    //   - já existe recibo dessa origem → devolve o recibo, sem avançar;
+    //   - from_year != ano corrente      → 409, nada é alterado;
+    //   - senão executa normalmente.
+    // Compatibilidade: SEM from_year/to_year o comportamento anterior continua
+    // idêntico — nenhum consumidor existente quebra.
+    const origemDeclarada =
+      body.from_year === undefined || body.from_year === null
+        ? null
+        : Math.floor(Number(body.from_year))
+    const alvoDeclarado =
+      body.to_year === undefined || body.to_year === null ? null : Math.floor(Number(body.to_year))
+    if (origemDeclarada !== null) {
+      if (!(origemDeclarada > 0)) {
+        return c.json(400, { ok: false, error: 'from_year inválido.' })
+      }
+      if (alvoDeclarado !== null && alvoDeclarado !== origemDeclarada + 1) {
+        return c.json(400, {
+          ok: false,
+          error: 'to_year tem de ser from_year + 1: a transição avança uma temporada por vez.',
+        })
+      }
+      const chaveOrigem =
+        'TRANSITION:' + careerId + ':' + String(origemDeclarada) + ':' + String(origemDeclarada + 1)
+      let reciboOrigem = null
+      try {
+        const rs = $app.findRecordsByFilter(
+          'career_receipts',
+          'career_id = {:c} && idempotency_key = {:k}',
+          '',
+          1,
+          0,
+          { c: careerId, k: chaveOrigem },
+        )
+        if (rs.length > 0) reciboOrigem = rs[0]
+      } catch (_) {}
+      if (reciboOrigem) {
+        return c.json(200, {
+          ok: true,
+          idempotent: true,
+          receipt_id: reciboOrigem.id,
+          idempotency_key: chaveOrigem,
+          from_year: origemDeclarada,
+          to_year: origemDeclarada + 1,
+          message:
+            'Transição ' +
+            String(origemDeclarada) +
+            '→' +
+            String(origemDeclarada + 1) +
+            ' já executada — repetição reconhecida pela ORIGEM; nada foi alterado.',
+        })
+      }
+      const anoCorrenteAgora = Math.floor(Number(carreira.get('current_year') || 0))
+      if (origemDeclarada !== anoCorrenteAgora) {
+        return c.json(409, {
+          ok: false,
+          error:
+            'Operação fora de contexto: a transição corrente é ' +
+            String(anoCorrenteAgora) +
+            '→' +
+            String(anoCorrenteAgora + 1) +
+            ', e a operação declarou ' +
+            String(origemDeclarada) +
+            '→' +
+            String(origemDeclarada + 1) +
+            '. Nada foi alterado.',
+          current_year: anoCorrenteAgora,
+        })
+      }
+    }
+
     const anoAtual = Math.floor(Number(carreira.get('current_year') || 0))
     const anoAlvo = anoAtual + 1
     const chave = 'TRANSITION:' + careerId + ':' + String(anoAtual) + ':' + String(anoAlvo)
