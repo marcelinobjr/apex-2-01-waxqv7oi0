@@ -18,6 +18,11 @@ import {
 } from './financesPresentation'
 import type { FinanceSnapshot } from './financesModel'
 
+/** Percentual em pt-BR (vírgula decimal) — apenas apresentação, sem alterar valores. */
+function formatPctPtBr(value: number): string {
+  return value.toFixed(1).replace('.', ',')
+}
+
 export function FinanceOverviewTab({ snapshot }: { snapshot: FinanceSnapshot }) {
   const totals = useMemo(
     () =>
@@ -74,7 +79,7 @@ export function FinanceOverviewTab({ snapshot }: { snapshot: FinanceSnapshot }) 
           ))}
         </dl>
 
-        <h3 className="apx2fin-card-subtitle">Barra do teto anual</h3>
+        <h3 className="apx2fin-card-subtitle">Distribuição do teto</h3>
         <div
           className="apx2fin-capbar"
           role="img"
@@ -92,7 +97,7 @@ export function FinanceOverviewTab({ snapshot }: { snapshot: FinanceSnapshot }) 
           {segments.map((seg) => (
             <li key={seg.key}>
               <span className={`apx2fin-legend-dot apx2fin-capbar-${seg.key}`} aria-hidden="true" />
-              {seg.label}: {formatM(seg.value)} ({seg.widthPct.toFixed(1)}%)
+              {seg.label}: {formatM(seg.value)} ({formatPctPtBr(seg.widthPct)}%)
             </li>
           ))}
         </ul>

@@ -135,14 +135,20 @@ export function FinanceContractsTab({ snapshot, totals, rows, careerYear }: Prop
                         {r.fixedAnnualUsd != null &&
                           ` · anualizado ${formatUsdMillions(r.fixedAnnualUsd)}`}
                       </span>
-                      {expanded === r.id && (
+                      {/* Bônus vêm do contrato real (contracts_ledger) e aparecem
+                          sempre no cartão, sem exigir expansão. */}
+                      {r.bonuses.length > 0 && (
                         <div className="apx-fin-sec-detail">
-                          <p className="apx-fin-comp-hint">Anualização: {r.annualizationNote}</p>
                           {r.bonuses.map((b, i) => (
                             <p key={i} className="apx-fin-bonus-line">
                               Bônus: {b.description} — {formatUsdFull(b.rewardUsd)}
                             </p>
                           ))}
+                        </div>
+                      )}
+                      {expanded === r.id && (
+                        <div className="apx-fin-sec-detail">
+                          <p className="apx-fin-comp-hint">Anualização: {r.annualizationNote}</p>
                         </div>
                       )}
                     </button>
