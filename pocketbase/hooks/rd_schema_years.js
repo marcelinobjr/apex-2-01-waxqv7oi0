@@ -5,10 +5,9 @@
  *
  * GET /backend/v1/qa/rd-schema-years
  *
- * Lista, em TODAS as coleções, os campos numéricos cujo nome contém
- * "year"/"season"/"ano", com min/max REAIS do schema vivo. Existe porque um
- * limite de ano pode viver em várias coleções e a fonte da verdade é o schema
- * aplicado, não o arquivo de migração que criou a coleção.
+ * Lista os campos numéricos de ano ("year"/"season") com min/max REAIS do
+ * schema vivo, para um conjunto de coleções onde o ano importa. A fonte da
+ * verdade é o schema aplicado, não o arquivo de migração que criou a coleção.
  */
 routerAdd('GET', '/backend/v1/qa/rd-schema-years', (c) => {
   const qaEsperado = String(
@@ -19,26 +18,68 @@ routerAdd('GET', '/backend/v1/qa/rd-schema-years', (c) => {
     return c.json(403, { error: 'forbidden' })
   }
 
-  const colecoes = $app.findAllCollections ? $app.findAllCollections() : []
+  const nomes = [
+    'careers',
+    'seasons',
+    'season_events',
+    'rd_annual_projects',
+    'rd_annual_gp_marks',
+    'power_unit_specifications',
+    'power_unit_programs',
+    'power_unit_supply_contracts',
+    'component_specifications',
+    'official_calendars',
+    'driver_contracts',
+    'academy_contracts',
+    'facility_projects',
+  ]
+
   const achados = []
-  for (let i = 0; i < colecoes.length; i++) {
-    const col = colecoes[i]
-    let campos = []
+  const diagnosticos = []
+
+  for (let i = 0; i < nomes.length; i++) {
+    let col = null
     try {
-      campos = col.fields || []
+      col = $app.findCollectionByNameOrId(nomes[i])
     } catch (_) {
-      campos = []
+      diagnosticos.push({ colecao: nomes[i], erro: 'nao_encontrada' })
+      continue
     }
-    for (let k = 0; k < campos.length; k++) {
-      const f = campos[k]
-      const nome = String(f.name || '')
-      const n = nome.toLowerCase()
-      const ehAno = n.indexOf('year') >= 0 || n.indexOf('season') >= 0 || n === 'ano'
+    let campos = null
+    try {
+      campos = col.fields
+    } catch (_) {
+      campos = null
+    }
+    let via = 'col.fields'
+    if (!campos || campos.length === undefined || campos.length === 0) {
+      try {
+        const obj = JSON.parse(JSON.stringify(col))
+        if (obj.fields && obj.fields.length) {
+          campos = obj.fields
+          via = 'json.fields'
+        } else if (obj.schema && obj.schema.length) {
+          campos = obj.schema
+          via = 'json.schema'
+        }
+      } catch (e) {
+        diagnosticos.push({ colecao: nomes[i], erro: 'json:' + String(e).slice(0, 60) })
+      }
+    }
+    const nCampos = campos && campos.length !== undefined ? campos.length : 0
+    diagnosticos.push({ colecao: nomes[i], campos: nCampos, via: via })
+    if (nCampos === 0) continue
+
+    for (let k = 0; k < nCampos; k++) {
+      const f = campos[k] || {}
+      const nomeCampo = String(f.name || '')
+      const n = nomeCampo.toLowerCase()
+      const ehAno = n.indexOf('year') >= 0 || n.indexOf('season') >= 0
       if (!ehAno) continue
       if (String(f.type) !== 'number') continue
       achados.push({
-        colecao: String(col.name),
-        campo: nome,
+        colecao: nomes[i],
+        campo: nomeCampo,
         min: f.min === null || f.min === undefined ? null : Number(f.min),
         max: f.max === null || f.max === undefined ? null : Number(f.max),
         required: f.required === true,
@@ -46,11 +87,17 @@ routerAdd('GET', '/backend/v1/qa/rd-schema-years', (c) => {
     }
   }
 
-  const limitados = achados.filter((x) => x.max !== null && x.max < 2100)
+  const limitados = []
+  for (let i = 0; i < achados.length; i++) {
+    const a = achados[i]
+    if (a.max !== null && a.max < 2100) limitados.push(a)
+  }
+
   return c.json(200, {
     ok: true,
     total_campos_de_ano: achados.length,
     com_teto_abaixo_de_2100: limitados,
     todos: achados,
+    diagnosticos: diagnosticos,
   })
 })
