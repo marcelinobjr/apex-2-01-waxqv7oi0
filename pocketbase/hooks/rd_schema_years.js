@@ -5,9 +5,9 @@
  *
  * GET /backend/v1/qa/rd-schema-years
  *
- * Lista os campos numéricos de ano ("year"/"season") com min/max REAIS do
- * schema vivo, para um conjunto de coleções onde o ano importa. A fonte da
- * verdade é o schema aplicado, não o arquivo de migração que criou a coleção.
+ * Lista os campos de ano ("year"/"season") com min/max REAIS do schema vivo,
+ * nas coleções onde o ano importa. A fonte da verdade é o schema aplicado,
+ * não o arquivo de migração que criou a coleção.
  */
 routerAdd('GET', '/backend/v1/qa/rd-schema-years', (c) => {
   const qaEsperado = String(
@@ -46,12 +46,12 @@ routerAdd('GET', '/backend/v1/qa/rd-schema-years', (c) => {
       continue
     }
     let campos = null
+    let via = 'col.fields'
     try {
       campos = col.fields
     } catch (_) {
       campos = null
     }
-    let via = 'col.fields'
     if (!campos || campos.length === undefined || campos.length === 0) {
       try {
         const obj = JSON.parse(JSON.stringify(col))
@@ -67,16 +67,20 @@ routerAdd('GET', '/backend/v1/qa/rd-schema-years', (c) => {
       }
     }
     const nCampos = campos && campos.length !== undefined ? campos.length : 0
-    diagnosticos.push({ colecao: nomes[i], campos: nCampos, via: via })
-    if (nCampos === 0) continue
+    let anoNesta = 0
+    if (nCampos === 0) {
+      diagnosticos.push({ colecao: nomes[i], campos: 0, via: via })
+      continue
+    }
 
     for (let k = 0; k < nCampos; k++) {
       const f = campos[k] || {}
       const nomeCampo = String(f.name || '')
       const n = nomeCampo.toLowerCase()
-      const ehAno = n.indexOf('year') >= 0 || n.indexOf('season') >= 0
-      if (!ehAno) continue
-      if (String(f.type) !== 'number') continue
+      if (n.indexOf('year') < 0 && n.indexOf('season') < 0) continue
+      const tipo = String(f.type || '').toLowerCase()
+      if (tipo.indexOf('number') < 0) continue
+      anoNesta++
       achados.push({
         colecao: nomes[i],
         campo: nomeCampo,
@@ -85,6 +89,7 @@ routerAdd('GET', '/backend/v1/qa/rd-schema-years', (c) => {
         required: f.required === true,
       })
     }
+    diagnosticos.push({ colecao: nomes[i], campos: nCampos, campos_de_ano: anoNesta, via: via })
   }
 
   const limitados = []
