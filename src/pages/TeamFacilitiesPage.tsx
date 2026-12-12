@@ -1,8 +1,8 @@
 // src/pages/TeamFacilitiesPage.tsx
-// APEX GP Manager 2.0 — Instalações da Equipe (rota /equipe)
-// APRESENTAÇÃO APENAS: todas as regras, validações e chamadas de investimento
-// continuam EXATAMENTE como antes (investFacility + autorização financeira no
-// servidor). Nenhum identificador interno ou jargão de pipeline é exibido.
+// APEX GP Manager 2.0 — Instalações da Equipe (rota /equipe/instalacoes)
+// APRESENTAÇÃO APENAS: regras, validações e chamadas de investimento continuam
+// no servidor (facilitiesService.upgrade). Nenhum identificador interno ou
+// jargão de pipeline é exibido ao jogador.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -14,15 +14,15 @@ import {
   Check,
   ChevronDown,
   Construction,
-  Info,
   Lock,
   TrendingUp,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { pb } from '@/lib/pocketbase/client'
+import pb from '@/lib/pocketbase/client'
 import { translateAuthMessage } from '@/lib/authMessages'
-import { getFacilitiesState, investFacility, type FacilityInfo } from '@/services/rdService'
-import { getEffectiveFacilityLevel } from '@/services/facilityLevelService'
+import { facilitiesService, type FacilityInfo } from '@/services/rdService'
+import type { CareerRecord } from '@/services/career'
+import { careerService } from '@/services/career'
 import {
   buildCurrentView,
   buildDetailText,
@@ -31,27 +31,20 @@ import {
   formatUsdM,
   type FacilityMetric,
 } from '@/data/facilityPresentation'
-import { ACADEMY_LEVEL_BALANCE } from '@/services/academyService'
-import { teamEmblem } from '@/services/assetsResolver'
+import { resolveFacilityPhoto } from '@/services/assetsResolver'
 import '@/design-system/team-facilities.css'
 
-const FACILITIES_ROUTE = '/equipe'
-
-interface CareerLike {
-  id: string
-  managed_team_id: string
-  user: string
-}
+const TEAM_HUB_ROUTE = '/equipe'
+const ACADEMY_ROUTE = '/equipe/academia'
 
 interface ProgressProject {
   facilityCode: string
   targetLevel: number
-  roundsRemaining: number
+  roundsRemaining: number | null
 }
 
-function useCareerAndState() {
-  const [career, setCareer] = useState<CareerLike | null>(null)
-  const [careerState, setCareerState] = useState<any | null>(null)
+function useFacilitiesLoad() {
+  const [career, setCareer] = useState<CareerRecord | null>(null)
   const [careerCash, setCareerCash] = useState<number | null>(null)
   const [facilities, setFacilities] = useState<FacilityInfo[] | null>(null)
   const [loading, setLoading] = useState(true)
@@ -71,30 +64,27 @@ function useCareerAndState() {
       setLoading(true)
       setError(null)
       try {
-        const authId = pb.authStore.model?.id
-        if (!authId) throw new Error('Sessão não encontrada. Entre novamente.')
-        const careers = await pb.collection('careers').getList(1, 1, {
-          filter: `user = "${authId}" && active = true`,
-          sort: '-updated',
-        })
-        if (careers.items.length === 0) throw new Error('Nenhuma carreira ativa encontrada.')
-        const careerRec: any = careers.items[0]
-        if (!cancelled) setCareer(careerRec)
+        const activeCareer = await careerService.getActiveCareer()
+        if (!activeCareer) throw new Error('Nenhuma carreira ativa encontrada.')
+        if (cancelled) return
+        setCareer(activeCareer)
+
         try {
-          const st: any = await pb
+          const st = await pb
             .collection('career_state')
-            .getFirstListItem(`career = "${careerRec.id}"`)
-          if (!cancelled) {
-            setCareerState(st)
-            setCareerCash(typeof st?.cash_balance === 'number' ? st.cash_balance : null)
+            .getFirstListItem<{ cash_balance?: number }>(`career_id = "${activeCareer.id}"`)
+          if (!cancelled && st && typeof st.cash_balance === 'number') {
+            setCareerCash(st.cash_balance)
           }
         } catch {
-          /* carreira sem career_state ainda — caixa fica indisponível */
+          /* carreira ainda sem career_state — caixa fica indisponível */
         }
-        const state = await getFacilitiesState(careerRec.id)
+
+        const state = await facilitiesService.getState(activeCareer.id)
         if (!cancelled) setFacilities(state.facilities)
-      } catch (e: any) {
-        if (!cancelled) setError(translateAuthMessage(e?.message ?? String(e)))
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e)
+        if (!cancelled) setError(translateAuthMessage(message))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -105,10 +95,8 @@ function useCareerAndState() {
     }
   }, [])
 
-  return { career, careerState, careerCash, facilities, loading, error }
+  return { career, careerCash, facilities, loading, error }
 }
-
-const FALLBACK_TEAM_NAME = 'Equipe'
 
 function LevelSegments({ level, max }: { level: number; max: number }) {
   return (
@@ -134,6 +122,11 @@ function MetricChips({ metrics }: { metrics: FacilityMetric[] }) {
   )
 }
 
+function formatRounds(rounds: number | null | undefined): string {
+  if (rounds === null || rounds === undefined) return 'prazo conforme obra'
+  return rounds === 1 ? '1 rodada' : `${rounds} rodadas`
+}
+
 interface FacilityCardProps {
   facility: FacilityInfo
   progress?: ProgressProject
@@ -147,16 +140,14 @@ function FacilityCard({ facility, progress, onInvest, investing }: FacilityCardP
   const next = useMemo(() => buildNextLevelView(facility), [facility])
   const role = FACILITY_ROLE_SUBTITLES[facility.code] ?? ''
   const details = useMemo(() => buildDetailText(facility), [facility])
-  const isMax = facility.atMax || facility.level >= 5
-
-  const underConstruction =
-    progress !== undefined && progress !== null && progress.facilityCode === facility.code
+  const isMax = facility.atMax || facility.level >= facility.maxLevel
+  const underConstruction = progress !== undefined && progress !== null
 
   return (
     <article className="apx2fac-card">
       <div className="apx2fac-card-media">
         <img
-          src={facility.imageUrl}
+          src={resolveFacilityPhoto(facility.code)}
           alt={`Imagem da instalação ${facility.name}`}
           width={640}
           height={360}
@@ -174,11 +165,9 @@ function FacilityCard({ facility, progress, onInvest, investing }: FacilityCardP
       <div className="apx2fac-card-body">
         <header className="apx2fac-card-head">
           <h3 className="apx2fac-card-title">{facility.name}</h3>
-          <span className="apx2fac-level-pill">Nível {facility.level}</span>
+          <LevelSegments level={facility.level} max={facility.maxLevel} />
         </header>
         {role && <p className="apx2fac-card-role">{role}</p>}
-
-        <LevelSegments level={facility.level} max={5} />
 
         <MetricChips metrics={current.metrics} />
 
@@ -195,9 +184,7 @@ function FacilityCard({ facility, progress, onInvest, investing }: FacilityCardP
         <div className="apx2fac-maintenance">
           <span className="apx2fac-maintenance-label">Manutenção anual</span>
           <span className="apx2fac-maintenance-value">
-            {facility.maintenanceAnnualUsd > 0
-              ? formatUsdM(facility.maintenanceAnnualUsd)
-              : 'Isenta'}
+            {facility.maintenanceAnnual > 0 ? formatUsdM(facility.maintenanceAnnual) : 'Isenta'}
           </span>
         </div>
 
@@ -220,17 +207,17 @@ function FacilityCard({ facility, progress, onInvest, investing }: FacilityCardP
             <div className="apx2fac-next-costs">
               <span>
                 <Banknote size={13} aria-hidden />
-                Investimento {formatUsdM(facility.upgradeCostUsd)}
+                Investimento {formatUsdM(facility.nextUpgradeCost)}
               </span>
               <span>
                 <CalendarDays size={13} aria-hidden />
-                {facility.upgradeRounds} {facility.upgradeRounds === 1 ? 'rodada' : 'rodadas'}
+                {formatRounds(facility.nextUpgradeRounds)}
               </span>
               <span>
-                Manutenção após:{' '}
+                Manutenção após a obra:{' '}
                 {next.maintenanceAnnualAfter !== null
                   ? formatUsdM(next.maintenanceAnnualAfter)
-                  : 'consultar na obra'}
+                  : 'a confirmar na autorização'}
               </span>
             </div>
           </div>
@@ -243,7 +230,9 @@ function FacilityCard({ facility, progress, onInvest, investing }: FacilityCardP
               Obra em andamento para o nível {progress?.targetLevel} —{' '}
               {progress?.roundsRemaining === 1
                 ? 'conclui na próxima rodada'
-                : `${progress?.roundsRemaining ?? 0} rodadas restantes`}
+                : progress?.roundsRemaining
+                  ? `${progress.roundsRemaining} rodadas restantes`
+                  : 'em execução'}
             </span>
           </div>
         )}
@@ -275,7 +264,7 @@ function FacilityCard({ facility, progress, onInvest, investing }: FacilityCardP
 
         <div className="apx2fac-card-actions">
           {facility.code === 'driver_academy' && (
-            <Link to="/drivers-academy" className="apx2fac-secondary-btn">
+            <Link to={ACADEMY_ROUTE} className="apx2fac-secondary-btn">
               Acessar Academia de Pilotos
               <ArrowRight size={14} aria-hidden />
             </Link>
@@ -289,7 +278,7 @@ function FacilityCard({ facility, progress, onInvest, investing }: FacilityCardP
             >
               {investing ? 'Processando…' : `Investir no nível ${facility.level + 1}`}
             </button>
-          ) : !next && !underConstruction && isMax ? (
+          ) : isMax && !underConstruction ? (
             <span className="apx2fac-max-note">
               <Lock size={12} aria-hidden /> Estrutura completa
             </span>
@@ -300,45 +289,27 @@ function FacilityCard({ facility, progress, onInvest, investing }: FacilityCardP
   )
 }
 
-export default function TeamFacilitiesPage() {
-  const { career, careerState, careerCash, facilities, loading, error } = useCareerAndState()
+export function TeamFacilitiesPage() {
+  const { career, careerCash, facilities, loading, error } = useFacilitiesLoad()
   const [investingCode, setInvestingCode] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-
-  const resolveEffectiveLevel = useCallback(
-    (facilityCode: string): number => {
-      if (!career || !careerState) return 0
-      try {
-        return getEffectiveFacilityLevel(
-          facilityCode,
-          career.managed_team_id,
-          career as any,
-          careerState,
-        )
-      } catch {
-        return 0
-      }
-    },
-    [career, careerState],
-  )
 
   const summary = useMemo(() => {
     if (!facilities) return null
     const activeProjects: ProgressProject[] = []
     let totalMaintenance = 0
     for (const f of facilities) {
-      totalMaintenance += f.maintenanceAnnualUsd ?? 0
-      const lvl = resolveEffectiveLevel(f.code)
-      if (lvl > f.level) {
+      totalMaintenance += f.maintenanceAnnual ?? 0
+      if (f.inProgress) {
         activeProjects.push({
           facilityCode: f.code,
-          targetLevel: lvl,
-          roundsRemaining: 0, // detalhe fino; server não expõe rodadas restantes por facility
+          targetLevel: f.inProgress.toLevel,
+          roundsRemaining: f.inProgress.roundsRemaining,
         })
       }
     }
     return { totalMaintenance, activeProjects }
-  }, [facilities, resolveEffectiveLevel])
+  }, [facilities])
 
   const handleInvest = useCallback(
     async (facility: FacilityInfo) => {
@@ -346,14 +317,17 @@ export default function TeamFacilitiesPage() {
       setBusy(true)
       setInvestingCode(facility.code)
       try {
-        const result = await investFacility(career.id, facility.code)
+        const result = await facilitiesService.upgrade(career.id, facility.code)
         if (result?.success) {
-          toast.success(`Obra autorizada: ${facility.name} → nível ${facility.level + 1}.`)
+          toast.success(
+            `Obra autorizada: ${facility.name} → nível ${result.target_level ?? facility.level + 1}.`,
+          )
         } else {
-          toast.error(result?.message ?? 'Não foi possível autorizar a obra.')
+          toast.error('Não foi possível autorizar a obra.')
         }
-      } catch (e: any) {
-        toast.error(translateAuthMessage(e?.message ?? 'Falha ao autorizar a obra.'))
+      } catch (e) {
+        const message = e instanceof Error ? e.message : 'Falha ao autorizar a obra.'
+        toast.error(translateAuthMessage(message))
       } finally {
         setBusy(false)
         setInvestingCode(null)
@@ -362,12 +336,10 @@ export default function TeamFacilitiesPage() {
     [career, busy],
   )
 
-  const teamName = career ? FALLBACK_TEAM_NAME : FALLBACK_TEAM_NAME
-
   return (
     <div className="apx2fac-page">
       <div className="apx2fac-container">
-        <Link to="/equipe-hub" className="apx2fac-back">
+        <Link to={TEAM_HUB_ROUTE} className="apx2fac-back">
           ← Minha Equipe
         </Link>
 
@@ -382,8 +354,10 @@ export default function TeamFacilitiesPage() {
         {summary && (
           <section className="apx2fac-summary" aria-label="Resumo das instalações">
             <div className="apx2fac-summary-item">
-              <span className="apx2fac-summary-label">Instalações</span>
-              <span className="apx2fac-summary-value">{facilities?.length ?? 0}</span>
+              <span className="apx2fac-summary-label">Caixa disponível</span>
+              <span className="apx2fac-summary-value">
+                {careerCash !== null ? formatUsdM(careerCash) : '—'}
+              </span>
             </div>
             <div className="apx2fac-summary-item">
               <span className="apx2fac-summary-label">Manutenção anual total</span>
@@ -394,12 +368,6 @@ export default function TeamFacilitiesPage() {
             <div className="apx2fac-summary-item">
               <span className="apx2fac-summary-label">Obras em andamento</span>
               <span className="apx2fac-summary-value">{summary.activeProjects.length}</span>
-            </div>
-            <div className="apx2fac-summary-item">
-              <span className="apx2fac-summary-label">Caixa disponível</span>
-              <span className="apx2fac-summary-value">
-                {careerCash !== null ? formatUsdM(careerCash) : '—'}
-              </span>
             </div>
           </section>
         )}
@@ -430,3 +398,5 @@ export default function TeamFacilitiesPage() {
     </div>
   )
 }
+
+export default TeamFacilitiesPage
