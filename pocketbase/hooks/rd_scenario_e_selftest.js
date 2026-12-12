@@ -50,11 +50,13 @@ routerAdd('POST', '/backend/v1/qa/rd-scenario-e', (c) => {
   }
 
   const body = c.requestInfo().body || {}
-  // LIMITE ESTRUTURAL MEDIDO (migracao 0002): careers.current_year tem
-  // `max: 2050`. Uma carreira que começa em 2026 só alcança 2050 = 24
-  // temporadas e PARAM no meio do §30. Para cumprir 30-50 numa carreira ÚNICA
-  // a fixture começa em 2000. Restrição de SCHEMA, não regra econômica.
-  const ANO_INICIAL = Math.max(1950, Math.min(2050, Math.floor(Number(body.start_year || 2000))))
+  // HORIZONTE DE ANO (migração 0146, medida 11/12/2026): `careers.current_year`
+  // nasceu com `max: 2050` e uma carreira de 2026 parava em 24 transições.
+  // A 0146 ampliou para 1950..2100. O ensaio padrão agora parte do INÍCIO
+  // NORMAL da carreira (2026) e vai até 2076 = 50 transições, como o critério
+  // desta rodada exige. Nada é reescrito: é o fluxo real do produto.
+  const CHECKPOINTS = [10, 20, 24, 25, 30, 40, 50]
+  const ANO_INICIAL = Math.max(1950, Math.min(2100, Math.floor(Number(body.start_year || 2026))))
   const TOTAL = Math.max(1, Math.min(60, Math.floor(Number(body.seasons || 50))))
   const KEEP = body.keep === true
   const baseUrl = String($os.getenv('PB_INSTANCE_URL') || '').replace(/\/+$/, '')
@@ -399,7 +401,7 @@ routerAdd('POST', '/backend/v1/qa/rd-scenario-e', (c) => {
       temporadasOk++
       ano = anoDepois
 
-      if ((i + 1) % 10 === 0 || i + 1 === TOTAL) {
+      if (CHECKPOINTS.indexOf(i + 1) >= 0 || i + 1 === TOTAL) {
         checkpoints.push({
           temporada: i + 1,
           ano_final: ano,
