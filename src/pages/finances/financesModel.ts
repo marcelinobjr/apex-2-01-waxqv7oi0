@@ -432,6 +432,7 @@ const ACTION_TYPE_FALLBACK_LABELS: Record<string, string> = {
   CAREER_BOOTSTRAP: 'Abertura da carreira',
   ADMIN_CASH_INJECTION: 'Aporte administrativo',
   SEASON_TRANSITION: 'Transição de temporada',
+  FEEDER_SEASON_INITIALIZED: 'Temporada de base inicializada',
 }
 
 export function buildLedgerDescription(receipt: CareerReceiptRecord): string {
@@ -481,6 +482,8 @@ export function buildLedgerDescription(receipt: CareerReceiptRecord): string {
       return `Melhoria de instalação (${usd(cost)})`
     case 'RD_FABRICATION_ORDER':
       return `Encomenda de fabricação (${usd(cost)})`
+    case 'FEEDER_SEASON_INITIALIZED':
+      return 'Inicialização da temporada das categorias de base (F3/F2) — grids e classificações preparados'
     default:
       // Fallback pt-BR legível — nunca vazar action_type cru ao jogador.
       return `Movimento registrado: ${actionTypeLabel(t)}`

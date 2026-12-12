@@ -72,8 +72,7 @@ export function FinanceLedgerTab({ snapshot }: { snapshot: FinanceSnapshot }) {
             </table>
           </div>
           <p className="apx-fin-comp-hint">
-            Reserva não é despesa realizada; liberação de reserva não é receita. Códigos internos e
-            chaves de sistema ficam fora da apresentação ao jogador.
+            Reserva não é despesa realizada; liberação de reserva não é receita.
           </p>
         </CardContent>
       </Card>

@@ -1,17 +1,5 @@
 import React, { useState } from 'react'
-import {
-  Handshake,
-  TrendingUp,
-  ShieldAlert,
-  Award,
-  CheckCircle2,
-  XCircle,
-  HelpCircle,
-  ArrowRight,
-  DollarSign,
-  Clock,
-  Sparkles,
-} from 'lucide-react'
+import { Handshake } from 'lucide-react'
 import {
   SponsorProposal,
   evaluateSponsorCounterProposal,
@@ -123,66 +111,43 @@ export function SponsorNegotiationPanel({
   }
 
   return (
-    <div className="rounded-2xl border border-border/50 bg-card/40 p-6 backdrop-blur space-y-6">
-      {/* Cabeçalho */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/40">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
-            <Handshake className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="font-bold text-lg text-foreground">
-                Mercado & Negociação de Patrocinadores
-              </h3>
-              <span className="px-2 py-0.5 text-[10px] font-mono font-bold rounded bg-amber-400/20 text-amber-300">
-                NEGOTIATION-SPONSOR-01
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Propostas comerciais calibradas com faixas de mercado, espectro risco x recompensa e
-              até 4 rodadas de negociação.
-            </p>
-          </div>
-        </div>
-
-        {/* Filtro */}
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-black/40 border border-border/40 text-xs font-mono">
-          <button
-            onClick={() => setFilterType('ALL')}
-            className={`px-3 py-1.5 rounded-lg transition-colors ${
-              filterType === 'ALL'
-                ? 'bg-primary text-primary-foreground font-bold'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Todas ({proposals.length})
-          </button>
-          <button
-            onClick={() => setFilterType('MAIN')}
-            className={`px-3 py-1.5 rounded-lg transition-colors ${
-              filterType === 'MAIN'
-                ? 'bg-primary text-primary-foreground font-bold'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Principal ({proposals.filter((p) => p.sponsorType === 'MAIN').length})
-          </button>
-          <button
-            onClick={() => setFilterType('SECONDARY')}
-            className={`px-3 py-1.5 rounded-lg transition-colors ${
-              filterType === 'SECONDARY'
-                ? 'bg-primary text-primary-foreground font-bold'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Secundários ({proposals.filter((p) => p.sponsorType === 'SECONDARY').length})
-          </button>
-        </div>
+    <div className="rounded-2xl border border-border/50 bg-card/40 p-4 sm:p-6 backdrop-blur space-y-6 overflow-hidden">
+      {/* Filtro */}
+      <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-black/40 border border-border/40 text-xs font-mono">
+        <button
+          onClick={() => setFilterType('ALL')}
+          className={`px-3 py-1.5 rounded-lg transition-colors ${
+            filterType === 'ALL'
+              ? 'bg-primary text-primary-foreground font-bold'
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          Todas ({proposals.length})
+        </button>
+        <button
+          onClick={() => setFilterType('MAIN')}
+          className={`px-3 py-1.5 rounded-lg transition-colors ${
+            filterType === 'MAIN'
+              ? 'bg-primary text-primary-foreground font-bold'
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          Principal ({proposals.filter((p) => p.sponsorType === 'MAIN').length})
+        </button>
+        <button
+          onClick={() => setFilterType('SECONDARY')}
+          className={`px-3 py-1.5 rounded-lg transition-colors ${
+            filterType === 'SECONDARY'
+              ? 'bg-primary text-primary-foreground font-bold'
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          Secundários ({proposals.filter((p) => p.sponsorType === 'SECONDARY').length})
+        </button>
       </div>
 
-      {/* Tabela Resumo Comparativo */}
-      <div className="overflow-x-auto">
+      {/* Tabela Resumo Comparativo — rolagem contida no bloco da tabela, nunca na página */}
+      <div className="overflow-x-auto rounded-xl border border-border/30 -mx-1 px-1">
         <table className="w-full text-xs font-mono text-left border-collapse">
           <thead>
             <tr className="border-b border-border/40 text-muted-foreground uppercase text-[10px] tracking-wider bg-black/20">
@@ -305,23 +270,6 @@ export function SponsorNegotiationPanel({
         </table>
       </div>
 
-      {/* Banner de Projeção Financeira e Risco x Retorno */}
-      <div className="p-4 rounded-xl border border-border/40 bg-black/30 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-mono">
-        <div className="flex items-center gap-3">
-          <TrendingUp className="w-5 h-5 text-emerald-400 shrink-0" />
-          <div>
-            <span className="font-bold text-foreground">Projeção de Receita Fixa Garantida:</span>
-            <p className="text-muted-foreground text-[11px]">
-              Valores fixos anuais são garantidos pelas faixas canônicas do seu Tier (
-              {careerState.sponsor_income_annual
-                ? `$${(careerState.sponsor_income_annual / 1_000_000).toFixed(1)}M/ano atual`
-                : 'Calibrado'}
-              ). Bônus esportivos não são apresentados como receita líquida garantida.
-            </p>
-          </div>
-        </div>
-      </div>
-
       {/* Modal de Negociação e Contraproposta */}
       {selectedProposal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm animate-in fade-in">
@@ -351,7 +299,15 @@ export function SponsorNegotiationPanel({
               </div>
               <div>
                 <span className="text-muted-foreground block text-[10px]">Perfil de Risco:</span>
-                <strong className="text-amber-300">{selectedProposal.riskProfile}</strong>
+                <strong className="text-amber-300">
+                  {selectedProposal.riskProfile === 'CONSERVATIVE'
+                    ? 'Conservador'
+                    : selectedProposal.riskProfile === 'BALANCED'
+                      ? 'Equilibrado'
+                      : selectedProposal.riskProfile === 'AGGRESSIVE'
+                        ? 'Agressivo'
+                        : 'Não informado'}
+                </strong>
               </div>
               <div>
                 <span className="text-muted-foreground block text-[10px]">Fixo Oferecido:</span>
