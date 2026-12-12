@@ -2,9 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import pb from '@/lib/pocketbase/client'
 import { ClientResponseError } from 'pocketbase'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { LoadingState } from '@/components/ds'
-import { ErrorState } from '@/components/ds'
 import type {
   CareerRecord,
   CareerReceiptRecord,
@@ -12,28 +9,19 @@ import type {
   ContractsLedger,
 } from '@/services/career'
 import { careerService } from '@/services/career'
-import { listSponsorContracts } from '@/services/sponsorRevenueService'
+import { ensureSponsorContractsInLedger } from '@/services/sponsorRevenueService'
 import type { SponsorContract } from '@/services/sponsorRevenueService'
 import { getOrInitializeSponsorProposals } from '@/services/sponsorNegotiationService'
 import type { SponsorProposal } from '@/services/sponsorNegotiationService'
-import { computeTotals, countContractSummary, toCommercialRow } from './financesModel'
-import type { FinanceTotals, FinanceSnapshot } from './financesModel'
-import { RECEIPT_PAGE_LIMIT } from './financesModel'
-import {
-  summaryCards,
-  capBarSegments,
-  compositionLines,
-  incomeLines,
-  salariesLines,
-  capEffectLabel,
-  cashEffectLabel,
-  movementStyles,
-} from './financesPresentation'
-import { FinanceOverviewTab } from './FinanceOverviewTab'
-import { FinanceContractsTab } from './FinanceContractsTab'
-import { FinanceMarketTab } from './FinanceMarketTab'
-import { FinanceLedgerTab } from './FinanceLedgerTab'
-import './team-finances-tabs.css'
+import { computeTotals, toCommercialRow } from './finances/financesModel'
+import type { FinanceTotals, FinanceSnapshot } from './finances/financesModel'
+import { RECEIPT_PAGE_LIMIT } from './finances/financesModel'
+import { summaryCards } from './finances/financesPresentation'
+import { FinanceOverviewTab } from './finances/FinanceOverviewTab'
+import { FinanceContractsTab } from './finances/FinanceContractsTab'
+import { FinanceMarketTab } from './finances/FinanceMarketTab'
+import { FinanceLedgerTab } from './finances/FinanceLedgerTab'
+import './finances/team-finances-tabs.css'
 
 const TABS = [
   { id: 'visao', label: 'Visão financeira' },
@@ -44,7 +32,7 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]['id']
 
-export default function TeamFinancesPage() {
+export function TeamFinancesPage() {
   const [tab, setTab] = useState<TabId>('visao')
   const [snapshot, setSnapshot] = useState<FinanceSnapshot | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -54,17 +42,31 @@ export default function TeamFinancesPage() {
     setLoading(true)
     setError(null)
     try {
-      const career = await careerService.getActiveCareer()
-      if (!career) throw new Error('Nenhuma carreira ativa encontrada.')
+      const career: CareerRecord | null = await careerService.getActiveCareer()
+      if (!career) {
+        throw new Error(
+          'Nenhuma carreira ativa encontrada. Abra uma carreira para ver as finanças.',
+        )
+      }
 
-      const [state, contractsRaw, proposalsRaw] = await Promise.all([
-        careerService.getState(career.id),
-        pb.collection('career_state').getFirstListItem(`career='${career.id}'`),
-        pb.collection('career_state').getFirstListItem(`career='${career.id}'`),
-      ])
+      // Fonte única do estado: getCareerSummary já devolve career + state + temporada.
+      const summary = await careerService.getCareerSummary(career)
+      const baseState = summary.state
+      if (!baseState) {
+        throw new Error('Estado financeiro da carreira indisponível.')
+      }
 
+      const seasonYear = summary.seasonYear
+      const totalRounds = summary.totalRounds
+
+      // Garante contratos de patrocínio no ledger (função pura do serviço, sem escrita aqui).
+      const { updatedState, contracts } = ensureSponsorContractsInLedger(
+        baseState,
+        career.managed_team_id,
+        seasonYear,
+      )
+      const state: CareerStateRecord = updatedState
       const ledger = (state.contracts_ledger || {}) as ContractsLedger
-      const contracts: SponsorContract[] = listSponsorContracts(ledger)
 
       const proposals: SponsorProposal[] = await getOrInitializeSponsorProposals({
         career,
@@ -72,18 +74,22 @@ export default function TeamFinancesPage() {
       })
 
       const receipts = await pb.collection('career_receipts').getList(1, RECEIPT_PAGE_LIMIT, {
-        filter: `career='${career.id}'`,
+        filter: `career_id = "${career.id}"`,
         sort: '-created',
       })
 
       setSnapshot({
         career,
         state,
+        ledger,
         receipts: receipts.items as CareerReceiptRecord[],
         receiptsTotal: receipts.totalItems,
-        sponsorContracts: contracts,
+        sponsorContracts: contracts as SponsorContract[],
         sponsorProposals: proposals,
-        currentRound: state.current_round || 1,
+        teamName: summary.teamName,
+        seasonYear,
+        currentRound: summary.currentRound,
+        totalRounds,
       })
     } catch (e) {
       setError(
@@ -91,7 +97,7 @@ export default function TeamFinancesPage() {
           ? 'Não foi possível carregar os dados financeiros da carreira.'
           : e instanceof Error
             ? e.message
-            : 'Erro inesperado ao carregar finanças.',
+            : 'Erro inesperado ao carregar as finanças.',
       )
     } finally {
       setLoading(false)
@@ -103,14 +109,22 @@ export default function TeamFinancesPage() {
   }, [load])
 
   const totals: FinanceTotals | null = useMemo(
-    () => (snapshot ? computeTotals(snapshot.state, snapshot.receipts) : null),
+    () =>
+      snapshot
+        ? computeTotals(
+            snapshot.state,
+            snapshot.receipts,
+            snapshot.sponsorContracts,
+            snapshot.totalRounds,
+          )
+        : null,
     [snapshot],
   )
 
   const commercialRows = useMemo(() => {
     if (!snapshot) return []
     return snapshot.sponsorContracts.map((c) =>
-      toCommercialRow(c, snapshot.career.currentYear || new Date().getFullYear()),
+      toCommercialRow(c, snapshot.seasonYear, snapshot.totalRounds),
     )
   }, [snapshot])
 
@@ -143,13 +157,17 @@ export default function TeamFinancesPage() {
         </aside>
 
         <main className="apx-fin-main">
-          <div className="apx-fin-summary-mobile" aria-hidden="false">
-            {cards.map((c) => (
-              <div key={c.key} className="apx-fin-side-card">
-                <span className="apx-fin-side-label">{c.title}</span>
-                <strong className="apx-fin-side-value">{c.value}</strong>
-              </div>
-            ))}
+          <div className="apx-fin-summary-mobile">
+            <h2 className="apx-fin-summary-mobile-title">Resumo da equipe</h2>
+            <div className="apx-fin-summary-mobile-grid">
+              {cards.map((c) => (
+                <div key={c.key} className="apx-fin-side-card">
+                  <span className="apx-fin-side-label">{c.title}</span>
+                  <strong className="apx-fin-side-value">{c.value}</strong>
+                  <span className="apx-fin-side-note">{c.note}</span>
+                </div>
+              ))}
+            </div>
           </div>
 
           <div role="tablist" aria-label="Seções de finanças" className="apx-fin-tabs">
@@ -175,19 +193,13 @@ export default function TeamFinancesPage() {
             aria-labelledby={`tab-${tab}`}
             className="apx-fin-panel"
           >
-            {tab === 'visao' && (
-              <FinanceOverviewTab
-                snapshot={snapshot}
-                totals={totals}
-                contractsFixedAnnual={totals.contractsFixedAnnual}
-              />
-            )}
+            {tab === 'visao' && <FinanceOverviewTab snapshot={snapshot} totals={totals} />}
             {tab === 'contratos' && (
               <FinanceContractsTab
                 snapshot={snapshot}
                 totals={totals}
                 rows={commercialRows}
-                careerYear={snapshot.career.currentYear || new Date().getFullYear()}
+                careerYear={snapshot.seasonYear}
               />
             )}
             {tab === 'mercado' && (

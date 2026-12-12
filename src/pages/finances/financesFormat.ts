@@ -34,9 +34,10 @@ export function paymentFrequencyLabel(f?: string): string {
     case 'SEASON':
     case 'YEARLY':
     case 'ANNUAL':
+    case 'PER_SEASON':
       return 'Por temporada'
     default:
-      return f || 'Não informado'
+      return 'Não informado'
   }
 }
 
@@ -51,7 +52,7 @@ export function sponsorStatusLabel(s?: string): string {
     case 'TERMINATED':
       return 'Encerrado'
     default:
-      return s || 'Não informado'
+      return 'Não informado'
   }
 }
 
@@ -65,7 +66,7 @@ export function proposalStatusLabel(s: string, expired: boolean): string {
     case 'REJECTED':
       return 'Recusada'
     default:
-      return s
+      return 'Em análise'
   }
 }
 
@@ -78,7 +79,7 @@ export function riskProfileLabel(r?: string): string {
     case 'AGGRESSIVE':
       return 'Agressivo'
     default:
-      return r || 'Não informado'
+      return 'Não informado'
   }
 }
 
@@ -103,6 +104,7 @@ export function annualizeContract(c: SponsorContract, totalRounds: number | null
     case 'SEASON':
     case 'YEARLY':
     case 'ANNUAL':
+    case 'PER_SEASON':
       return fixed
     default:
       return null
@@ -111,13 +113,15 @@ export function annualizeContract(c: SponsorContract, totalRounds: number | null
 
 export function contractValidityLabel(c: SponsorContract): string {
   if (c.startRound && c.endRound) return `Etapas ${c.startRound} a ${c.endRound}`
+  if (c.startMonth && c.endMonth) return `Meses ${c.startMonth} a ${c.endMonth}`
   if (c.season_year) return `Temporada ${c.season_year}`
   return 'Vigência não informada'
 }
 
 // ------------------------------------------------------------------
 // Resumo financeiro canônico (fonte única para sidebar e abas).
-// cash_balance é SALDO BRUTO: caixa disponível = bruto − reservado.
+// cash_balance é SALDO BRUTO: caixa disponível = bruto − reservado,
+// subtraído uma única vez.
 // ------------------------------------------------------------------
 export interface FinancesSummary {
   grossCash: number
@@ -293,7 +297,7 @@ export function receiptStatusLabel(s: string): string {
     case 'VOIDED':
       return 'Anulado'
     default:
-      return s
+      return 'Situação não informada'
   }
 }
 
@@ -309,14 +313,28 @@ export function receiptDescription(r: CareerReceiptRecord): string {
       return 'Bônus de patrocinador por desempenho'
     case 'SPONSOR_MONTHLY_PAYMENT':
       return 'Patrocínio — pagamento mensal'
+    case 'SPONSOR_CONTRACT_FORMALIZED':
+      return 'Formalização de contrato comercial'
     case 'FINANCE_RESERVE':
       return p.source === 'RD_V2' ? 'Reserva de projeto de P&D' : 'Reserva financeira'
     case 'FINANCE_COMMIT':
       return 'Confirmação de reserva como despesa'
     case 'FINANCE_RELEASE':
       return 'Liberação de reserva (cancelamento)'
+    case 'FIA_PRIZE_MONEY':
+    case 'FIA_PRIZE_MONEY_TABLE':
+    case 'PRIZE_MONEY':
+      return 'Premiação de campeonato'
+    case 'DRIVER_CONTRACT_UPDATED':
+      return 'Atualização de contrato de piloto'
+    case 'FACILITY_UPGRADE':
+      return 'Melhoria de instalação da equipe'
+    case 'RD_FABRICATION_ORDER':
+      return 'Encomenda de fabricação'
     default:
       if (r.action_type.startsWith('REVENUE_')) return 'Receita comercial realizada'
+      if (r.action_type.startsWith('SPONSOR')) return 'Movimentação de patrocínio'
+      if (r.action_type.startsWith('RD_')) return 'Operação de P&D'
       return 'Registro de operação da carreira'
   }
 }
@@ -326,4 +344,8 @@ export const REVENUE_CATEGORY_LABELS: Record<string, string> = {
   HOSPITALITY: 'Hospitality & Paddock',
   LICENSING: 'Licenciamento',
   COMMERCIAL_EVENTS: 'Eventos comerciais',
+  OWNER_INVESTMENT: 'Aporte do proprietário',
+  TECHNICAL_REVENUE: 'Receita técnica',
+  OTHER_INCOME: 'Outras receitas',
+  PRIZE_MONEY: 'Premiação',
 }
