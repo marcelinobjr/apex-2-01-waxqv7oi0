@@ -162,7 +162,7 @@ export default function FinanceCommercialIdentityTab({
                 <li
                   key={sponsor.id}
                   className={
-                    sponsor.isMain
+                    sponsor.kind === 'main' || sponsor.kind === 'title'
                       ? 'apx2ci-season-sponsor apx2ci-season-sponsor--main'
                       : 'apx2ci-season-sponsor'
                   }

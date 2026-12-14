@@ -24,6 +24,7 @@ import {
   type FinanceSnapshot,
 } from './finances/financesModel'
 import './finances/team-finances-tabs.css'
+import './finances/team-commercial-identity.css'
 
 const TAB_IDS = ['visao', 'contratos', 'mercado', 'extrato', 'identidade'] as const
 type TabId = (typeof TAB_IDS)[number]
