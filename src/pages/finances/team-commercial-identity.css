@@ -1,0 +1,658 @@
+/* ============================================================
+   Identidade Comercial — CSS da aba (sufixo apx2ci-*)
+   Fundo escuro, painéis azul-petróleo, destaque ciano.
+   Tokens --ds-* (src/design-system/tokens.css); NÃO altera o CSS
+   das abas existentes (team-finances-tabs.css).
+   ============================================================ */
+
+.apx2ci-root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-5);
+  color: hsl(var(--ds-text));
+}
+
+/* ---------- Seletor de entidade (Carro / Piloto 1 / Piloto 2) ---------- */
+.apx2ci-entity-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.apx2ci-entity-button {
+  appearance: none;
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  background: hsl(var(--ds-surface));
+  color: hsl(var(--ds-text-muted));
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  padding: var(--ds-space-2) var(--ds-space-4);
+  border-radius: var(--ds-radius);
+  cursor: pointer;
+  transition:
+    color var(--ds-duration) var(--ds-ease),
+    border-color var(--ds-duration) var(--ds-ease),
+    background var(--ds-duration) var(--ds-ease);
+}
+
+.apx2ci-entity-button:hover {
+  color: hsl(var(--ds-text));
+  border-color: hsl(var(--ds-primary) / 0.5);
+}
+
+.apx2ci-entity-button--active {
+  background: hsl(var(--ds-primary) / 0.12);
+  border-color: hsl(var(--ds-primary));
+  color: hsl(var(--ds-primary));
+}
+
+.apx2ci-entity-button:focus-visible,
+.apx2ci-view-button:focus-visible,
+.apx2ci-spot:focus-visible,
+.apx2ci-row-button:focus-visible,
+.apx2ci-action:focus-visible {
+  outline: var(--ds-focus-ring-width) solid hsl(var(--ds-focus-ring));
+  outline-offset: var(--ds-focus-ring-offset);
+}
+
+/* ---------- Layout interno (3 colunas desktop, empilhado no mobile) ---------- */
+.apx2ci-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--ds-space-4);
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .apx2ci-layout {
+    grid-template-columns: 240px minmax(0, 1fr) 280px;
+  }
+}
+
+.apx2ci-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  min-width: 0;
+}
+
+/* ---------- Painel "Patrocinadores da temporada" ---------- */
+.apx2ci-panel-title {
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-md);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--ds-tracking-eyebrow);
+  color: hsl(var(--ds-text-muted));
+  margin: 0;
+}
+
+.apx2ci-season-sponsors {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.apx2ci-season-sponsor {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ds-space-3);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius);
+  background: hsl(var(--ds-surface));
+}
+
+.apx2ci-season-sponsor--main {
+  border-color: hsl(var(--ds-primary) / 0.4);
+  background: hsl(var(--ds-primary) / 0.06);
+}
+
+.apx2ci-season-sponsor-name {
+  font-family: var(--ds-font-display);
+  font-weight: 700;
+  font-size: var(--ds-text-base);
+  color: hsl(var(--ds-text));
+}
+
+.apx2ci-season-sponsor-meta {
+  font-size: var(--ds-text-sm);
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: var(--ds-numeric-variant);
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2ci-base-income {
+  padding: var(--ds-space-3);
+  border: var(--ds-border-width) solid hsl(var(--ds-info-border));
+  border-radius: var(--ds-radius);
+  background: hsl(var(--ds-info-bg));
+}
+
+.apx2ci-base-income-value {
+  margin: 0;
+  font-size: var(--ds-text-sm);
+  color: hsl(var(--ds-text));
+}
+
+.apx2ci-base-income-value strong {
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: var(--ds-numeric-variant);
+  font-weight: 700;
+  color: hsl(var(--ds-primary));
+}
+
+.apx2ci-base-income-note {
+  margin: 2px 0 0;
+  font-size: var(--ds-text-xs);
+  color: hsl(var(--ds-text-muted));
+}
+
+/* ---------- Palco (imagem + pontos) ---------- */
+.apx2ci-stage {
+  position: relative;
+  width: 100%;
+  border-radius: var(--ds-radius);
+  overflow: hidden;
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  background: hsl(var(--ds-row));
+}
+
+.apx2ci-stage-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: hsl(var(--ds-row));
+}
+
+.apx2ci-stage-img--driver {
+  aspect-ratio: 16 / 5;
+}
+
+.apx2ci-stage-fallback {
+  margin: 0;
+  padding: var(--ds-space-6) var(--ds-space-4);
+  text-align: center;
+  font-size: var(--ds-text-sm);
+  color: hsl(var(--ds-text-muted));
+}
+
+/* Ponto de patrocínio: número em círculo ciano */
+.apx2ci-spot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 30px;
+  height: 30px;
+  border-radius: var(--ds-radius-full);
+  border: 2px solid hsl(var(--ds-primary));
+  background: hsl(var(--ds-primary) / 0.18);
+  color: #eafcff;
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: var(--ds-numeric-variant);
+  font-size: var(--ds-text-sm);
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  transition:
+    background var(--ds-duration) var(--ds-ease),
+    transform var(--ds-duration) var(--ds-ease);
+}
+
+.apx2ci-spot:hover {
+  background: hsl(var(--ds-primary) / 0.35);
+}
+
+.apx2ci-spot--selected {
+  background: hsl(var(--ds-primary));
+  border-color: hsl(var(--ds-primary));
+  color: hsl(var(--ds-primary-text));
+  box-shadow: 0 0 0 4px hsl(var(--ds-primary) / 0.25);
+}
+
+.apx2ci-stage--driver .apx2ci-driver-view-tag {
+  position: absolute;
+  bottom: var(--ds-space-2);
+  transform: translateX(-50%);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  color: hsl(var(--ds-text-muted));
+  background: hsl(var(--ds-surface) / 0.85);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius-full);
+  padding: 2px var(--ds-space-2);
+  pointer-events: none;
+}
+
+/* ---------- Alternador de vistas do carro ---------- */
+.apx2ci-view-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.apx2ci-view-button {
+  appearance: none;
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  background: hsl(var(--ds-surface));
+  color: hsl(var(--ds-text-muted));
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  padding: var(--ds-space-1) var(--ds-space-3);
+  border-radius: var(--ds-radius-full);
+  cursor: pointer;
+  transition:
+    color var(--ds-duration) var(--ds-ease),
+    border-color var(--ds-duration) var(--ds-ease);
+}
+
+.apx2ci-view-button:hover {
+  color: hsl(var(--ds-text));
+  border-color: hsl(var(--ds-primary) / 0.5);
+}
+
+.apx2ci-view-button--active {
+  border-color: hsl(var(--ds-primary));
+  color: hsl(var(--ds-primary));
+  background: hsl(var(--ds-primary) / 0.1);
+}
+
+/* ---------- Tabela de áreas ---------- */
+.apx2ci-table-wrap {
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius);
+  overflow-x: auto;
+  background: hsl(var(--ds-surface));
+}
+
+.apx2ci-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ds-text-sm);
+}
+
+.apx2ci-table-caption {
+  text-align: left;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-lg);
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+  padding: var(--ds-space-3) var(--ds-space-4);
+}
+
+.apx2ci-table thead th {
+  text-align: left;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--ds-tracking-eyebrow);
+  color: hsl(var(--ds-text-muted));
+  padding: var(--ds-space-2) var(--ds-space-4);
+  border-bottom: var(--ds-border-width-strong) solid hsl(var(--ds-border));
+}
+
+.apx2ci-table td {
+  padding: var(--ds-space-2) var(--ds-space-4);
+  border-bottom: var(--ds-border-width) solid hsl(var(--ds-border));
+}
+
+.apx2ci-table tr:last-child td,
+.apx2ci-table tr:last-child th {
+  border-bottom: none;
+}
+
+/* Cabeçalho de linha é o botão de seleção da área inteira */
+.apx2ci-row-num {
+  padding: 0 !important;
+}
+
+.apx2ci-row-button {
+  appearance: none;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--ds-space-2) var(--ds-space-4);
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  transition: background var(--ds-duration) var(--ds-ease);
+}
+
+.apx2ci-row-button:hover {
+  background: hsl(var(--ds-primary) / 0.06);
+}
+
+.apx2ci-row-button--selected {
+  background: hsl(var(--ds-primary) / 0.12);
+  box-shadow: inset 3px 0 0 hsl(var(--ds-primary));
+}
+
+.apx2ci-row-order {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ds-radius-full);
+  border: var(--ds-border-width) solid hsl(var(--ds-primary) / 0.6);
+  color: hsl(var(--ds-primary));
+  font-family: var(--ds-font-numeric);
+  font-weight: 700;
+  font-size: var(--ds-text-xs);
+}
+
+.apx2ci-row-label {
+  font-weight: 600;
+  color: hsl(var(--ds-text));
+}
+
+.apx2ci-row-sponsor {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  color: hsl(var(--ds-text));
+}
+
+.apx2ci-row-sponsor--empty {
+  color: hsl(var(--ds-text-muted));
+}
+
+/* Células duplicadas (label/categoria/sponsor na segunda coluna) ficam
+   ocultas no desktop — o botão da primeira célula cobre a linha toda;
+   no mobile as colunas extras são úteis quando o botão quebra a linha. */
+.apx2ci-row-label-cell,
+.apx2ci-row td:nth-child(2),
+.apx2ci-row td:nth-child(3),
+.apx2ci-row td:nth-child(4) {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .apx2ci-table thead th:nth-child(2),
+  .apx2ci-table thead th:nth-child(3),
+  .apx2ci-table thead th:nth-child(4) {
+    display: none;
+  }
+
+  .apx2ci-row-button {
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      'order label'
+      'order cat'
+      'order sponsor';
+  }
+
+  .apx2ci-row-order {
+    grid-area: order;
+  }
+
+  .apx2ci-row-label {
+    grid-area: label;
+  }
+
+  .apx2ci-row-button .apx2ci-cat {
+    grid-area: cat;
+    justify-self: start;
+  }
+
+  .apx2ci-row-button .apx2ci-row-sponsor {
+    grid-area: sponsor;
+    justify-self: start;
+  }
+}
+
+/* ---------- Categorias ---------- */
+.apx2ci-cat {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--ds-space-2);
+  border-radius: var(--ds-radius-full);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  border: var(--ds-border-width) solid transparent;
+}
+
+.apx2ci-cat-premium {
+  background: hsl(var(--ds-warning) / 0.16);
+  color: hsl(var(--ds-warning));
+  border-color: hsl(var(--ds-warning) / 0.4);
+}
+
+.apx2ci-cat-principal {
+  background: hsl(var(--ds-primary) / 0.14);
+  color: hsl(var(--ds-primary));
+  border-color: hsl(var(--ds-primary) / 0.4);
+}
+
+.apx2ci-cat-secondary {
+  background: hsl(var(--ds-info) / 0.12);
+  color: hsl(var(--ds-info));
+  border-color: hsl(var(--ds-info) / 0.4);
+}
+
+.apx2ci-cat-support {
+  background: hsl(var(--ds-row));
+  color: hsl(var(--ds-text-muted));
+  border-color: hsl(var(--ds-border));
+}
+
+/* ---------- Painel de detalhes ---------- */
+.apx2ci-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-4);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius);
+  background: hsl(var(--ds-surface));
+}
+
+.apx2ci-details-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.apx2ci-details-order {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--ds-radius-full);
+  border: 2px solid hsl(var(--ds-primary));
+  color: hsl(var(--ds-primary));
+  font-family: var(--ds-font-numeric);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.apx2ci-details-title {
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-lg);
+  font-weight: 700;
+  margin: 0;
+  color: hsl(var(--ds-text));
+}
+
+.apx2ci-details-desc {
+  margin: 0;
+  font-size: var(--ds-text-sm);
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2ci-details-section-label {
+  margin: var(--ds-space-2) 0 0;
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--ds-tracking-eyebrow);
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2ci-current-sponsor {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: var(--ds-border-width) solid hsl(var(--ds-primary) / 0.35);
+  border-radius: var(--ds-radius);
+  background: hsl(var(--ds-primary) / 0.06);
+}
+
+.apx2ci-current-sponsor-name {
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+}
+
+.apx2ci-current-sponsor-type {
+  margin-left: auto;
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  color: hsl(var(--ds-primary));
+}
+
+.apx2ci-current-sponsor--empty,
+.apx2ci-details-empty {
+  margin: 0;
+  font-size: var(--ds-text-sm);
+  color: hsl(var(--ds-text-muted));
+}
+
+.apx2ci-details-empty {
+  padding: var(--ds-space-4);
+  border: var(--ds-border-width) dashed hsl(var(--ds-border));
+  border-radius: var(--ds-radius);
+}
+
+/* ---------- Patrocinadores elegíveis ---------- */
+.apx2ci-eligible {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.apx2ci-eligible-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius);
+  background: hsl(var(--ds-row));
+}
+
+.apx2ci-eligible-name {
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+  font-size: var(--ds-text-sm);
+  color: hsl(var(--ds-text));
+}
+
+.apx2ci-eligible-meta {
+  font-weight: 400;
+  font-size: var(--ds-text-xs);
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: var(--ds-numeric-variant);
+  color: hsl(var(--ds-text-muted));
+}
+
+/* ---------- Glifo tipográfico de patrocinador (sem logotipo oficial) ---------- */
+.apx2ci-sponsor-glyph {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: var(--ds-radius-sm);
+  background: hsl(var(--ds-primary) / 0.14);
+  color: hsl(var(--ds-primary));
+  font-family: var(--ds-font-display);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* ---------- Ações (desabilitadas na Fase A) ---------- */
+.apx2ci-draft-note {
+  margin: var(--ds-space-2) 0 0;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-radius: var(--ds-radius);
+  background: hsl(var(--ds-warning) / 0.08);
+  border: var(--ds-border-width) solid hsl(var(--ds-warning) / 0.3);
+  font-size: var(--ds-text-xs);
+  color: hsl(var(--ds-warning));
+}
+
+.apx2ci-actions {
+  display: flex;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.apx2ci-action {
+  appearance: none;
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  background: hsl(var(--ds-surface));
+  color: hsl(var(--ds-text));
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  padding: var(--ds-space-2) var(--ds-space-4);
+  border-radius: var(--ds-radius);
+  cursor: pointer;
+  min-height: 44px;
+  transition:
+    background var(--ds-duration) var(--ds-ease),
+    border-color var(--ds-duration) var(--ds-ease);
+}
+
+.apx2ci-action:hover:not(:disabled) {
+  border-color: hsl(var(--ds-primary) / 0.6);
+  background: hsl(var(--ds-primary) / 0.06);
+}
+
+.apx2ci-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.apx2ci-action--remove:hover:not(:disabled) {
+  border-color: hsl(var(--ds-danger) / 0.6);
+  background: hsl(var(--ds-danger) / 0.06);
+}
+
+.apx2ci-driver-name {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-xl);
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+}
+
+/* ---------- Movimento reduzido ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .apx2ci-entity-button,
+  .apx2ci-view-button,
+  .apx2ci-spot,
+  .apx2ci-row-button,
+  .apx2ci-action {
+    transition: none;
+  }
+}
