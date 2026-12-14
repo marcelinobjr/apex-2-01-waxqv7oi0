@@ -22,7 +22,7 @@ import {
 } from './finances/financesModel'
 import './finances/team-finances-tabs.css'
 
-const TAB_IDS = ['visao', 'contratos', 'mercado', 'extrato'] as const
+const TAB_IDS = ['visao', 'contratos', 'mercado', 'extrato', 'identidade'] as const
 type TabId = (typeof TAB_IDS)[number]
 
 const TAB_LABELS: Record<TabId, string> = {
@@ -30,6 +30,7 @@ const TAB_LABELS: Record<TabId, string> = {
   contratos: 'Contratos comerciais',
   mercado: 'Mercado e negociação',
   extrato: 'Extrato financeiro',
+  identidade: 'Identidade Comercial',
 }
 
 /** Chave de carreira da URL (?carreira=…), para deep-link. */

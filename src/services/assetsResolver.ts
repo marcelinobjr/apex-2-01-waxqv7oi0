@@ -167,6 +167,13 @@ const CURRENT_REPO_ASSETS_BASE_URL =
 const CURRENT_REPO_ASSET_OVERRIDES: ReadonlySet<string> = new Set([
   'estruturas/PU.jpg',
   'estruturas/suspensão.jpg',
+  // Identidade Comercial (Fase A) — vistas reais de patrocínio da carreira
+  // (mesma origem, pasta "Vistas para patrocinio", grafia sem acento).
+  'Vistas para patrocinio/F1-LD.jpg',
+  'Vistas para patrocinio/F1-LE.jpg',
+  'Vistas para patrocinio/F1-Sup.jpg',
+  'Vistas para patrocinio/F1-Tras.jpg',
+  'Vistas para patrocinio/Piloto.jpg',
 ])
 
 export function buildAssetUrl(relativePath: string): string {
