@@ -165,31 +165,35 @@ export function DriverStage({
             .filter((v) => v !== null)
           return (
             <figure key={view.id} className="apx2ci-driver-view">
-              <div
-                className="apx2ci-driver-view-crop"
-                style={{
-                  backgroundImage: `url("${boardUrl}")`,
-                  backgroundSize: '400% 100%',
-                  backgroundPosition: `${view.cropPct.x}% 0%`,
-                }}
-                role="img"
-                aria-label={`Vista ${DRIVER_VIEW_TAGS[view.id]} do macacão do piloto`}
-              />
-              {spots.map(({ row, pos, order }) => (
-                <button
-                  key={row.id}
-                  type="button"
-                  className={
-                    selected === row.id ? 'apx2ci-spot apx2ci-spot--selected' : 'apx2ci-spot'
-                  }
-                  style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
-                  aria-label={`${row.label} — vista ${DRIVER_VIEW_TAGS[view.id]}`}
-                  aria-pressed={selected === row.id}
-                  onClick={() => onSelect(row.id)}
-                >
-                  {order}
-                </button>
-              ))}
+              <div className="apx2ci-driver-view-media">
+                <div
+                  className="apx2ci-driver-view-crop"
+                  style={{
+                    backgroundImage: `url("${boardUrl}")`,
+                    backgroundSize: '400% 100%',
+                    backgroundPosition: `${view.cropPct.x}% 0%`,
+                  }}
+                  role="img"
+                  aria-label={`Vista ${DRIVER_VIEW_TAGS[view.id]} do macacão do piloto`}
+                />
+                <div className="apx2ci-driver-view-frame">
+                  {spots.map(({ row, pos, order }) => (
+                    <button
+                      key={row.id}
+                      type="button"
+                      className={
+                        selected === row.id ? 'apx2ci-spot apx2ci-spot--selected' : 'apx2ci-spot'
+                      }
+                      style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
+                      aria-label={`${row.label} — vista ${DRIVER_VIEW_TAGS[view.id]}`}
+                      aria-pressed={selected === row.id}
+                      onClick={() => onSelect(row.id)}
+                    >
+                      {order}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <figcaption className="apx2ci-driver-view-tag">
                 {DRIVER_VIEW_TAGS[view.id]}
               </figcaption>

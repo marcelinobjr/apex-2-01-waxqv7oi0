@@ -299,7 +299,7 @@
   position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 2000 / 714;
   border: var(--ds-border-width) solid hsl(var(--ds-border));
   border-radius: var(--ds-radius-sm);
   background-color: hsl(var(--ds-row));
@@ -378,9 +378,13 @@
   border-bottom: none;
 }
 
-/* Cabeçalho de linha é o botão de seleção da área inteira */
-.apx2ci-row-num {
-  padding: 0 !important;
+/* Cabeçalhos das colunas ocultas somem junto com as células (desktop). */
+@media (min-width: 768px) {
+  .apx2ci-table thead th:nth-child(2),
+  .apx2ci-table thead th:nth-child(3),
+  .apx2ci-table thead th:nth-child(4) {
+    display: none;
+  }
 }
 
 .apx2ci-row-button {
@@ -752,6 +756,23 @@
   background-repeat: no-repeat;
   background-size: 400% 100%;
   border-radius: var(--ds-radius-sm);
+}
+
+/* Mídia da vista: wrapper relativo — recorte + pontos sobrepõem a foto
+   exata (sem legenda/padding na conta dos %). */
+.apx2ci-driver-view-media {
+  position: relative;
+}
+
+/* Frame dos pontos: sobrepõe exatamente o recorte da imagem. */
+.apx2ci-driver-view-frame {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.apx2ci-driver-view-frame .apx2ci-spot {
+  pointer-events: auto;
 }
 
 .apx2ci-driver-view-tag {

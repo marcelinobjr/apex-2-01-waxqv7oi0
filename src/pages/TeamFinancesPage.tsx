@@ -206,6 +206,7 @@ function TeamFinancesPageInner() {
           fixedPaymentUsd: Number(c.fixedPaymentUsd) || 0,
           paymentFrequency: c.paymentFrequency,
         })),
+      snapshot.totalRounds,
     )
   }, [snapshot])
 
@@ -326,6 +327,15 @@ function TeamFinancesPageInner() {
                 snapshot.seasonYear,
               ).baseIncomeAnnual
             }
+            activeContracts={snapshot.sponsorContracts
+              .filter((c) => c.status === 'ACTIVE')
+              .map((c) => ({
+                id: c.id,
+                sponsorName: c.sponsorName,
+                type: c.type === 'MAIN' ? ('MAIN' as const) : ('SECONDARY' as const),
+                fixedPaymentUsd: Number(c.fixedPaymentUsd) || 0,
+                paymentFrequency: c.paymentFrequency,
+              }))}
           />
         )}
       </div>

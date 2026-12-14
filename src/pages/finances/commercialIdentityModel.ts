@@ -1,12 +1,13 @@
 /* ============================================================
    Identidade Comercial — modelo canônico (Fase A, somente leitura)
-   Coordenadas recalibradas sobre as imagens reais: vistas LD/LE/Superior
-   inspecionadas visualmente (formato panorâmico ~2,8:1, carro ocupando
-   toda a largura, rodas em ~y 45–95%). Traseira e Piloto.jpg não puderam
-   ser inspecionadas nesta rodada — coordenadas estimadas, a recalibrar
-   na conferência do usuário.
+   Coordenadas sobre as imagens reais aprovadas (repo
+   marcelinobjr/apex-2-01-waxqv7oi0, pasta "Vistas para patrocinio"):
+   vistas do carro panorâmicas (carro em toda a largura) e prancha do
+   piloto 2560×720 (4 fatias de 640×720). Traseira e coordenadas do
+   piloto são estimativas — recalibrar na conferência visual do usuário.
    ============================================================ */
 import { buildAssetUrl } from '@/services/assetsResolver'
+import type { PaymentFrequency } from '@/services/sponsorRevenueService'
 import { annualizeContract } from './financesFormat'
 
 export type CarViewId = 'side-right' | 'side-left' | 'top' | 'rear'
@@ -22,8 +23,6 @@ export interface ViewSpec {
 
 const ASSET_BASE = 'Vistas para patrocinio'
 
-// Dimensões reais dos assets (panorâmicas — NÃO 16:9; era a causa do
-// deslocamento dos pontos na rodada anterior).
 export const CAR_VIEWS: ViewSpec[] = [
   {
     id: 'side-right',
@@ -85,8 +84,13 @@ export const SPONSOR_AREA_CATEGORY_LABELS: Record<SponsorAreaCategory, string> =
   SUPPORT: 'Apoio',
 }
 
-/* Recortes da prancha do piloto: 4 vistas lado a lado (25% cada). */
+/*
+ * Recortes da prancha do piloto: 4 vistas lado a lado (25% cada).
+ * Prancha 2560×720 — cada fatia é exatamente 640×720.
+ */
 export const DRIVER_VIEWS: { id: DriverViewId; cropPct: { x: number; y: number } }[] = [
+  // Com background-size: 400% 100%, a posição em % divide o excesso (3× a
+  // largura do contêiner) — logo as 4 fatias caem em 0 / 33.33 / 66.67 / 100.
   { id: 'front', cropPct: { x: 0, y: 0 } },
   { id: 'side-right', cropPct: { x: 33.333, y: 0 } },
   { id: 'side-left', cropPct: { x: 66.667, y: 0 } },
@@ -94,14 +98,10 @@ export const DRIVER_VIEWS: { id: DriverViewId; cropPct: { x: number; y: number }
 ]
 
 /*
- * CARRO — posições sobre as imagens reais inspecionadas:
- * LD (lateral direita, bico à direita): asa dianteira x≈93 y≈62; bico
- * x≈86 y≈55; sidepod x≈48 y≈58; cobertura do motor x≈22 y≈38; asa
- * traseira x≈6 y≈30; espelho/halo x≈62 y≈35.
- * LE (lateral esquerda, bico à esquerda): espelhado.
- * Superior (bico à DIREITA na imagem real): asa dianteira x≈90 y≈50;
- * bico x≈80 y≈50; sidepods x≈40/58 y≈30 e 70; cobertura do motor
- * x≈30 y≈50; asa traseira x≈10 y≈50.
+ * CARRO — posições sobre as imagens reais (proporção da própria imagem;
+ * o wrapper do palco tem o mesmo aspect-ratio, então % nunca desloca):
+ * LD (bico à direita) / LE (bico à esquerda, espelhado) / Superior
+ * (bico à direita, sidepods acima e abaixo do eixo).
  */
 export const CAR_AREAS: SponsorAreaRow[] = [
   {
@@ -188,12 +188,12 @@ export const CAR_AREAS: SponsorAreaRow[] = [
 ]
 
 /*
- * PILOTO — prancha Piloto.jpg (4 vistas de 25% cada). Os pontos são
- * posicionados DENTRO de cada fatia (o contêiner do recorte), então as
+ * PILOTO — prancha Piloto.jpg (4 fatias de 640×720). Os pontos são
+ * posicionados DENTRO de cada fatia (contêiner do recorte), então as
  * porcentagens são relativas à vista individual: peito/ombros no topo
  * (y 18–30%), mangas nas laterais (x 18/82%), costados (x 45/55%),
- * coxas (y 62%), costas na vista traseira inteira. Piloto.jpg não pôde
- * ser inspecionado visualmente nesta rodada — conferir na prévia.
+ * coxas (y 62%), costas na vista traseira. Estimativas — conferir na
+ * prévia.
  */
 export const DRIVER_AREAS: SponsorAreaRow[] = [
   {
@@ -303,7 +303,36 @@ type ActiveContractInfo = {
   sponsorName: string
   type: 'MAIN' | 'SECONDARY'
   fixedPaymentUsd: number
-  paymentFrequency?: string
+  paymentFrequency?: PaymentFrequency
+  /** Janela de vigência por etapas (quando o contrato define). */
+  startRound?: number | null
+  endRound?: number | null
+}
+
+/**
+ * Anualização local: mesma conta de annualizeContract (financesFormat) —
+ * frequência e janela de vigência — sem exigir o registro completo de
+ * SponsorContract (a aba Identidade recebe só o resumo dos ativos).
+ */
+function annualizeActiveContract(
+  c: ActiveContractInfo,
+  totalRounds: number | null,
+): number | null {
+  const fixed = Number(c.fixedPaymentUsd || 0)
+  switch (c.paymentFrequency) {
+    case 'PER_RACE': {
+      let races: number | null = null
+      if (c.startRound && c.endRound) races = c.endRound - c.startRound + 1
+      else if (totalRounds && totalRounds > 0) races = totalRounds
+      return races == null ? null : fixed * races
+    }
+    case 'MONTHLY':
+      return fixed * 12
+    case 'PER_SEASON':
+      return fixed
+    default:
+      return null
+  }
 }
 
 /**
@@ -321,23 +350,11 @@ export function buildCommercialIdentitySnapshot(
     return b.fixedPaymentUsd - a.fixedPaymentUsd
   })
 
-  // Valor anual do contrato: anualiza o fixo respeitando frequência e
-  // janela de vigência (mesma conta da aba Contratos — nunca valor fixo
-  // mensal rotulado de anual).
   const sponsors: CommercialIdentitySponsor[] = ordered.map((c) => ({
     id: c.id,
     name: c.sponsorName,
     kind: c.type === 'MAIN' ? 'main' : 'secondary',
-    annualValue: annualizeContract(
-      {
-        id: c.id,
-        sponsorName: c.sponsorName,
-        type: c.type,
-        fixedPaymentUsd: c.fixedPaymentUsd,
-        paymentFrequency: c.paymentFrequency,
-      },
-      totalRounds,
-    ),
+    annualValue: annualizeActiveContract(c, totalRounds),
   }))
 
   const assign = (areas: SponsorAreaRow[]): SponsorAreaRow[] => {
