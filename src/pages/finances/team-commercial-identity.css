@@ -3,6 +3,12 @@
    Fundo escuro, painéis azul-petróleo, destaque ciano.
    Tokens --ds-* (src/design-system/tokens.css); NÃO altera o CSS
    das abas existentes (team-finances-tabs.css).
+
+   Organização (pranchas aprovadas):
+   - Coluna esquerda ~25%: patrocinadores ativos da temporada.
+   - Área principal ~75%: palco (imagem + pontos) com seletor
+     de vistas à direita.
+   - Região inferior: tabela de áreas + detalhes do espaço.
    ============================================================ */
 
 .apx2ci-root {
@@ -49,6 +55,7 @@
 
 .apx2ci-entity-button:focus-visible,
 .apx2ci-view-button:focus-visible,
+.apx2ci-thumb:focus-visible,
 .apx2ci-spot:focus-visible,
 .apx2ci-row-button:focus-visible,
 .apx2ci-action:focus-visible {
@@ -56,7 +63,7 @@
   outline-offset: var(--ds-focus-ring-offset);
 }
 
-/* ---------- Layout interno (3 colunas desktop, empilhado no mobile) ---------- */
+/* ---------- Layout principal: patrocinadores 25% | palco 75% ---------- */
 .apx2ci-layout {
   display: grid;
   grid-template-columns: 1fr;
@@ -66,7 +73,8 @@
 
 @media (min-width: 1024px) {
   .apx2ci-layout {
-    grid-template-columns: 240px minmax(0, 1fr) 280px;
+    /* Prancha: patrocinadores à esquerda (25%) e palco amplo (75%). */
+    grid-template-columns: minmax(210px, 25%) minmax(0, 1fr);
   }
 }
 
@@ -153,6 +161,9 @@
 }
 
 /* ---------- Palco (imagem + pontos) ---------- */
+/* O wrapper tem o aspect-ratio da PRÓPRIA imagem: os pontos em % ficam
+   sempre dentro da área efetivamente ocupada pela foto (sem letterbox),
+   então acompanham o redimensionamento sem deslocar nem cortar. */
 .apx2ci-stage {
   position: relative;
   width: 100%;
@@ -166,13 +177,8 @@
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 16 / 9;
   object-fit: contain;
   background: hsl(var(--ds-row));
-}
-
-.apx2ci-stage-img--driver {
-  aspect-ratio: 16 / 5;
 }
 
 .apx2ci-stage-fallback {
@@ -187,15 +193,15 @@
 .apx2ci-spot {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--ds-radius-full);
   border: 2px solid hsl(var(--ds-primary));
   background: hsl(var(--ds-primary) / 0.18);
   color: #eafcff;
   font-family: var(--ds-font-numeric);
   font-variant-numeric: var(--ds-numeric-variant);
-  font-size: var(--ds-text-sm);
+  font-size: var(--ds-text-xs);
   font-weight: 700;
   display: grid;
   place-items: center;
@@ -217,23 +223,34 @@
   box-shadow: 0 0 0 4px hsl(var(--ds-primary) / 0.25);
 }
 
-.apx2ci-stage--driver .apx2ci-driver-view-tag {
-  position: absolute;
-  bottom: var(--ds-space-2);
-  transform: translateX(-50%);
-  font-size: var(--ds-text-xs);
-  font-weight: 600;
-  color: hsl(var(--ds-text-muted));
-  background: hsl(var(--ds-surface) / 0.85);
-  border: var(--ds-border-width) solid hsl(var(--ds-border));
-  border-radius: var(--ds-radius-full);
-  padding: 2px var(--ds-space-2);
-  pointer-events: none;
+/* Pontos encostados na borda direita/esquerda não saem do palco:
+   o raio do círculo é compensado pelo próprio translate(-50%). */
+.apx2ci-spot--edge-left {
+  transform: translate(-30%, -50%);
 }
 
-/* ---------- Alternador de vistas do carro ---------- */
+.apx2ci-spot--edge-right {
+  transform: translate(-70%, -50%);
+}
+
+/* ---------- Alternador de vistas do carro (miniaturas à direita) ---------- */
+.apx2ci-stage-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--ds-space-3);
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .apx2ci-stage-row {
+    /* Prancha: imagem principal ampla com as miniaturas empilhadas à direita. */
+    grid-template-columns: minmax(0, 1fr) 92px;
+  }
+}
+
 .apx2ci-view-switcher {
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
   gap: var(--ds-space-2);
 }
@@ -262,6 +279,59 @@
   border-color: hsl(var(--ds-primary));
   color: hsl(var(--ds-primary));
   background: hsl(var(--ds-primary) / 0.1);
+}
+
+/* Miniaturas empilhadas à direita da imagem principal */
+.apx2ci-thumb-rail {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ds-space-2);
+}
+
+@media (min-width: 900px) {
+  .apx2ci-thumb-rail {
+    grid-template-columns: 1fr;
+  }
+}
+
+.apx2ci-thumb {
+  appearance: none;
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius-sm);
+  background-color: hsl(var(--ds-row));
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  padding: 0;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color var(--ds-duration) var(--ds-ease);
+}
+
+.apx2ci-thumb:hover {
+  border-color: hsl(var(--ds-primary) / 0.5);
+}
+
+.apx2ci-thumb--active {
+  border-color: hsl(var(--ds-primary));
+  box-shadow: 0 0 0 2px hsl(var(--ds-primary) / 0.3);
+}
+
+.apx2ci-thumb-tag {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: hsl(var(--ds-text));
+  background: hsl(var(--ds-surface) / 0.85);
+  pointer-events: none;
 }
 
 /* ---------- Tabela de áreas ---------- */
@@ -449,6 +519,24 @@
   border-color: hsl(var(--ds-border));
 }
 
+/* ---------- Região inferior: detalhes + tabela ---------- */
+.apx2ci-bottom {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--ds-space-4);
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .apx2ci-bottom {
+    grid-template-columns: minmax(210px, 25%) minmax(0, 1fr);
+  }
+
+  .apx2ci-bottom .apx2ci-details-col {
+    order: -1;
+  }
+}
+
 /* ---------- Painel de detalhes ---------- */
 .apx2ci-details {
   display: flex;
@@ -539,42 +627,6 @@
   border-radius: var(--ds-radius);
 }
 
-/* ---------- Patrocinadores elegíveis ---------- */
-.apx2ci-eligible {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-2);
-}
-
-.apx2ci-eligible-item {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-2);
-  padding: var(--ds-space-2) var(--ds-space-3);
-  border: var(--ds-border-width) solid hsl(var(--ds-border));
-  border-radius: var(--ds-radius);
-  background: hsl(var(--ds-row));
-}
-
-.apx2ci-eligible-name {
-  display: flex;
-  flex-direction: column;
-  font-weight: 600;
-  font-size: var(--ds-text-sm);
-  color: hsl(var(--ds-text));
-}
-
-.apx2ci-eligible-meta {
-  font-weight: 400;
-  font-size: var(--ds-text-xs);
-  font-family: var(--ds-font-numeric);
-  font-variant-numeric: var(--ds-numeric-variant);
-  color: hsl(var(--ds-text-muted));
-}
-
 /* ---------- Glifo tipográfico de patrocinador (sem logotipo oficial) ---------- */
 .apx2ci-sponsor-glyph {
   display: grid;
@@ -590,7 +642,7 @@
   font-weight: 700;
 }
 
-/* ---------- Ações (desabilitadas na Fase A) ---------- */
+/* ---------- Aviso de rascunho (Fase A) ---------- */
 .apx2ci-draft-note {
   margin: var(--ds-space-2) 0 0;
   padding: var(--ds-space-2) var(--ds-space-3);
@@ -599,6 +651,15 @@
   border: var(--ds-border-width) solid hsl(var(--ds-warning) / 0.3);
   font-size: var(--ds-text-xs);
   color: hsl(var(--ds-warning));
+}
+
+/* Aviso discreto (capacete ampliado indisponível): sem destaque amarelo,
+   texto pequeno em cor neutra, dentro do cartão da vista. */
+.apx2ci-unavailable-note {
+  margin: 0;
+  font-size: var(--ds-text-xs);
+  color: hsl(var(--ds-text-muted));
+  font-style: italic;
 }
 
 .apx2ci-actions {
@@ -646,13 +707,15 @@
   color: hsl(var(--ds-text));
 }
 
-/* ---------- Palco do piloto (4 vistas simultâneas da prancha) ---------- */
+/* ---------- Palco do piloto (4 vistas lado a lado da prancha) ---------- */
 .apx2ci-driver-stage {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-2);
 }
 
+/* Lado a lado, horizontal, altura uniforme: cada vista é uma fatia
+   640×720 da prancha (proporção 8/9), então todas ficam iguais. */
 .apx2ci-driver-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -661,6 +724,7 @@
 
 @media (min-width: 900px) {
   .apx2ci-driver-grid {
+    /* Prancha: as 4 vistas em linha horizontal. */
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
@@ -677,9 +741,8 @@
   padding: var(--ds-space-2);
 }
 
-.apx2ci-driver-view--zoom {
-  border-color: hsl(var(--ds-primary));
-  box-shadow: 0 0 0 3px hsl(var(--ds-primary) / 0.25);
+.apx2ci-driver-view--selected {
+  border-color: hsl(var(--ds-primary) / 0.6);
 }
 
 /* Recorte da prancha: 400% de largura, uma vista por posição */
@@ -691,6 +754,15 @@
   border-radius: var(--ds-radius-sm);
 }
 
+.apx2ci-driver-view-tag {
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  color: hsl(var(--ds-text-muted));
+  text-align: center;
+}
+
+/* Capacete ampliado: opção desabilitada com indicação discreta —
+   a prancha (640×720 por vista) não permite ampliação com qualidade. */
 .apx2ci-helmet-btn {
   appearance: none;
   border: var(--ds-border-width) solid hsl(var(--ds-border));
@@ -700,34 +772,18 @@
   font-weight: 600;
   padding: var(--ds-space-1) var(--ds-space-2);
   border-radius: var(--ds-radius-full);
-  cursor: pointer;
+  cursor: not-allowed;
   min-height: 32px;
-  transition:
-    color var(--ds-duration) var(--ds-ease),
-    border-color var(--ds-duration) var(--ds-ease);
 }
 
-.apx2ci-helmet-btn:hover {
-  color: hsl(var(--ds-text));
-  border-color: hsl(var(--ds-primary) / 0.5);
-}
-
-.apx2ci-helmet-btn[aria-pressed='true'] {
-  border-color: hsl(var(--ds-primary));
-  color: hsl(var(--ds-primary));
-  background: hsl(var(--ds-primary) / 0.1);
+.apx2ci-helmet-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .apx2ci-helmet-btn:focus-visible {
   outline: var(--ds-focus-ring-width) solid hsl(var(--ds-focus-ring));
   outline-offset: var(--ds-focus-ring-offset);
-}
-
-.apx2ci-driver-view-tag {
-  font-size: var(--ds-text-xs);
-  font-weight: 600;
-  color: hsl(var(--ds-text-muted));
-  text-align: center;
 }
 
 /* Título do painel de detalhes */
@@ -740,13 +796,9 @@
 
 /* ---------- Movimento reduzido ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .apx2ci-helmet-btn {
-    transition: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
   .apx2ci-entity-button,
   .apx2ci-view-button,
+  .apx2ci-thumb,
   .apx2ci-spot,
   .apx2ci-row-button,
   .apx2ci-action {

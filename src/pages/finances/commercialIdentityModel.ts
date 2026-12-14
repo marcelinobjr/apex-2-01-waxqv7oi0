@@ -1,297 +1,294 @@
 /* ============================================================
-   Identidade Comercial — config canônica das áreas de patrocínio
-   (Fase A: interface somente — NÃO persiste, NÃO cria receita)
-   Fontes de dados: contratos ATIVOS da carreira via snapshot;
-   nenhuma área, valor ou patrocinador fixado aqui além de
-   geometria/copy de apresentação das áreas de exposição.
+   Identidade Comercial — modelo canônico (Fase A, somente leitura)
+   Coordenadas recalibradas sobre as imagens reais: vistas LD/LE/Superior
+   inspecionadas visualmente (formato panorâmico ~2,8:1, carro ocupando
+   toda a largura, rodas em ~y 45–95%). Traseira e Piloto.jpg não puderam
+   ser inspecionadas nesta rodada — coordenadas estimadas, a recalibrar
+   na conferência do usuário.
    ============================================================ */
 import { buildAssetUrl } from '@/services/assetsResolver'
+import { annualizeContract } from './financesFormat'
 
-/** Categorias de área (cores diferenciadas na UI). */
-export const SPONSOR_AREA_CATEGORY_LABELS = {
-  PREMIUM: 'Premium',
-  PRINCIPAL: 'Principal',
-  SECONDARY: 'Secundária',
-  SUPPORT: 'Apoio',
-} as const
+export type CarViewId = 'side-right' | 'side-left' | 'top' | 'rear'
+export type DriverViewId = 'front' | 'side-right' | 'side-left' | 'rear'
 
-export type SponsorAreaCategory = keyof typeof SPONSOR_AREA_CATEGORY_LABELS
+export interface ViewSpec {
+  id: CarViewId
+  label: string
+  url: string
+  width: number
+  height: number
+}
 
-/** Vistas do carro (arquivos reais do repositório aprovado, 1600×900). */
-export const CAR_VIEWS = [
+const ASSET_BASE = 'Vistas para patrocinio'
+
+// Dimensões reais dos assets (panorâmicas — NÃO 16:9; era a causa do
+// deslocamento dos pontos na rodada anterior).
+export const CAR_VIEWS: ViewSpec[] = [
   {
     id: 'side-right',
     label: 'Lateral direita',
-    file: 'F1-LD.jpg',
-    url: buildAssetUrl('Vistas para patrocinio/F1-LD.jpg'),
-    width: 1600,
-    height: 900,
+    url: buildAssetUrl(`${ASSET_BASE}/F1-LD.jpg`),
+    width: 2000,
+    height: 714,
   },
   {
     id: 'side-left',
     label: 'Lateral esquerda',
-    file: 'F1-LE.jpg',
-    url: buildAssetUrl('Vistas para patrocinio/F1-LE.jpg'),
-    width: 1600,
-    height: 900,
+    url: buildAssetUrl(`${ASSET_BASE}/F1-LE.jpg`),
+    width: 2000,
+    height: 714,
   },
   {
     id: 'top',
     label: 'Superior',
-    file: 'F1-Sup.jpg',
-    url: buildAssetUrl('Vistas para patrocinio/F1-Sup.jpg'),
-    width: 1600,
-    height: 900,
+    url: buildAssetUrl(`${ASSET_BASE}/F1-Sup.jpg`),
+    width: 2000,
+    height: 714,
   },
   {
     id: 'rear',
     label: 'Traseira',
-    file: 'F1-Tras.jpg',
-    url: buildAssetUrl('Vistas para patrocinio/F1-Tras.jpg'),
-    width: 1600,
-    height: 900,
+    url: buildAssetUrl(`${ASSET_BASE}/F1-Tras.jpg`),
+    width: 2000,
+    height: 714,
   },
-] as const
+]
 
-export type CarViewId = (typeof CAR_VIEWS)[number]['id']
-
-/**
- * Vistas do piloto: a prancha real Piloto.jpg (2560×720) traz as 4 vistas
- * lado a lado — frontal, lateral direita, lateral esquerda, costas.
- * Cada vista tem 640px de largura; cropPct corta a fatia correspondente
- * (x = início da fatia em % da largura da prancha, w = largura da fatia em %).
- * LIMITAÇÃO REGISTRADA: a resolução por vista (640×720) NÃO permite ampliar
- * o capacete com qualidade; a Fase A mantém a estrutura pronta para receber
- * imagens dedicadas do capacete depois (ver seção Piloto da aba).
- */
 export const DRIVER_BOARD = {
-  file: 'Piloto.jpg',
-  url: buildAssetUrl('Vistas para patrocinio/Piloto.jpg'),
+  url: buildAssetUrl(`${ASSET_BASE}/Piloto.jpg`),
   width: 2560,
   height: 720,
-} as const
-
-export const DRIVER_VIEWS = [
-  { id: 'front', label: 'Frontal', cropPct: { x: 0, w: 25 } },
-  { id: 'side-right', label: 'Lateral direita', cropPct: { x: 25, w: 25 } },
-  { id: 'side-left', label: 'Lateral esquerda', cropPct: { x: 50, w: 25 } },
-  { id: 'rear', label: 'Costas', cropPct: { x: 75, w: 25 } },
-] as const
-
-export type DriverViewId = (typeof DRIVER_VIEWS)[number]['id']
-
-export interface SponsorSpotConfig {
-  /** Identificador estável da área física. */
-  id: string
-  /** Número exibido no ponto (ordem na prancha). */
-  order: number
-  label: string
-  category: SponsorAreaCategory
-  description: string
-  /**
-   * Área física canônica compartilhada entre vistas: a mesma superfície
-   * NÃO gera dois espaços independentes (seleção consistente entre vistas).
-   */
-  surface: string
-  /** Posição RELATIVA (%) do ponto por vista — nunca pixel absoluto. */
-  positions: Partial<Record<string, { xPct: number; yPct: number }>>
 }
 
-/* ------------------------------------------------------------------
-   ÁREAS DO CARRO — uma entrada por superfície física única.
-   ------------------------------------------------------------------ */
-export const CAR_SPONSOR_AREAS: SponsorSpotConfig[] = [
-  {
-    id: 'car-sidepods',
-    order: 1,
-    label: 'Sidepods (laterais)',
-    category: 'PREMIUM',
-    description:
-      'Área de maior visibilidade do carro, com alto valor comercial e, em geral, reservada ao patrocinador principal.',
-    surface: 'sidepods',
-    positions: {
-      'side-right': { xPct: 55, yPct: 58 },
-      'side-left': { xPct: 45, yPct: 58 },
-      top: { xPct: 40, yPct: 28 },
-    },
-  },
-  {
-    id: 'car-engine-cover',
-    order: 2,
-    label: 'Cobertura do motor',
-    category: 'PRINCIPAL',
-    description:
-      'Superfície elevada atrás do piloto, visível em tomadas aéreas e de frente, associada à identidade da equipe.',
-    surface: 'engine-cover',
-    positions: {
-      'side-right': { xPct: 43, yPct: 30 },
-      'side-left': { xPct: 57, yPct: 30 },
-      top: { xPct: 36, yPct: 50 },
-    },
-  },
-  {
-    id: 'car-front-wing',
-    order: 3,
-    label: 'Asa dianteira',
-    category: 'SECONDARY',
-    description:
-      'Primeiro ponto de contato visual nas transmissões, visível em praticamente todas as tomadas frontais.',
-    surface: 'front-wing',
-    positions: {
-      'side-right': { xPct: 93, yPct: 72 },
-      'side-left': { xPct: 7, yPct: 72 },
-      top: { xPct: 92, yPct: 50 },
-    },
-  },
-  {
-    id: 'car-rear-wing',
-    order: 4,
-    label: 'Asa traseira',
-    category: 'PRINCIPAL',
-    description:
-      'Destaque em ultrapassagens e tomadas traseiras, com forte presença em replays de corrida.',
-    surface: 'rear-wing',
-    positions: {
-      'side-right': { xPct: 9, yPct: 26 },
-      'side-left': { xPct: 91, yPct: 26 },
-      rear: { xPct: 50, yPct: 32 },
-      top: { xPct: 6, yPct: 50 },
-    },
-  },
-  {
-    id: 'car-nose',
-    order: 5,
-    label: 'Assoalho / bico',
-    category: 'SUPPORT',
-    description: 'Área de apoio com exposição constante em close-ups de box e alinhamento no grid.',
-    surface: 'nose-floor',
-    positions: {
-      'side-right': { xPct: 78, yPct: 76 },
-      'side-left': { xPct: 22, yPct: 76 },
-      top: { xPct: 60, yPct: 50 },
-    },
-  },
-]
-
-/* ------------------------------------------------------------------
-   ÁREAS DO PILOTO — uma entrada por superfície física única
-   (compartilhadas entre os dois pilotos: cada seção instancia
-   com o seu próprio patrocinador aplicado).
-   ------------------------------------------------------------------ */
-export const DRIVER_SPONSOR_AREAS: SponsorSpotConfig[] = [
-  {
-    id: 'driver-chest',
-    order: 1,
-    label: 'Peito (principal)',
-    category: 'PREMIUM',
-    description:
-      'Área de maior destaque no macacão do piloto, com alta valorização comercial e, em geral, reservada ao patrocinador principal.',
-    surface: 'chest',
-    positions: {
-      front: { xPct: 50, yPct: 42 },
-    },
-  },
-  {
-    id: 'driver-shoulders',
-    order: 2,
-    label: 'Ombros (E/D)',
-    category: 'SECONDARY',
-    description:
-      'Visível em close-ups de entrevistas e no pódio, com boa exposição em plano médio.',
-    surface: 'shoulders',
-    positions: {
-      front: { xPct: 50, yPct: 22 },
-    },
-  },
-  {
-    id: 'driver-sleeves',
-    order: 3,
-    label: 'Mangas (E/D)',
-    category: 'SECONDARY',
-    description: 'Exposição constante durante o pilotagem e acenos para a arquibancada.',
-    surface: 'sleeves',
-    positions: {
-      front: { xPct: 18, yPct: 55 },
-      'side-right': { xPct: 42, yPct: 55 },
-      'side-left': { xPct: 58, yPct: 55 },
-    },
-  },
-  {
-    id: 'driver-sides',
-    order: 4,
-    label: 'Laterais do macacão',
-    category: 'SUPPORT',
-    description:
-      'Área de apoio nas laterais do traje, visível em tomadas laterais e caminhadas no paddock.',
-    surface: 'suit-sides',
-    positions: {
-      'side-right': { xPct: 52, yPct: 48 },
-      'side-left': { xPct: 48, yPct: 48 },
-    },
-  },
-  {
-    id: 'driver-back',
-    order: 5,
-    label: 'Costas',
-    category: 'PRINCIPAL',
-    description: 'Superfície nobre das costas do macacão, destaque em tomadas traseiras e no grid.',
-    surface: 'back',
-    positions: {
-      rear: { xPct: 50, yPct: 45 },
-    },
-  },
-]
-
-/* ------------------------------------------------------------------
-   Vistas em que cada área aparece — derivado das posições.
-   ------------------------------------------------------------------ */
-export function areasForView(
-  areas: SponsorSpotConfig[],
-  viewId: string,
-): (SponsorSpotConfig & { position: { xPct: number; yPct: number } })[] {
-  return areas
-    .map((a) => {
-      const position = a.positions[viewId]
-      return position ? { ...a, position } : null
-    })
-    .filter(
-      (a): a is SponsorSpotConfig & { position: { xPct: number; yPct: number } } => a !== null,
-    )
+export interface SponsorAreaPosition {
+  xPct: number
+  yPct: number
 }
 
-/** Todas as vistas em que uma área física aparece (para seleção cruzada). */
-export function viewsForArea(area: SponsorSpotConfig): string[] {
-  return Object.keys(area.positions)
-}
-
-/* ------------------------------------------------------------------
-   Snapshot da aba: linhas de áreas + patrocinadores ATIVOS.
-   Nada é persistido nem calculado aqui além da leitura de apresentação.
-   ------------------------------------------------------------------ */
-export interface SponsorAreaSponsorRef {
-  id: string
-  name: string
-  annualValue: number
-  isMain: boolean
-}
+export type SponsorAreaCategory = 'PREMIUM' | 'PRINCIPAL' | 'SECONDARY' | 'SUPPORT'
 
 export interface SponsorAreaRow {
   id: string
   label: string
-  category: SponsorAreaCategory
   description: string
   surface: string
-  positions: Partial<Record<string, { xPct: number; yPct: number }>>
-  /** Patrocinador associado DEMONSTRATIVAMENTE (Fase A — não persiste). */
-  assignedSponsor: SponsorAreaSponsorRef | null
+  category: SponsorAreaCategory
+  positions: Partial<Record<CarViewId | DriverViewId, SponsorAreaPosition>>
+  assignedSponsor?: { name: string; sponsorId?: string }
 }
 
+export const SPONSOR_AREA_CATEGORY_LABELS: Record<SponsorAreaCategory, string> = {
+  PREMIUM: 'Premium',
+  PRINCIPAL: 'Principal',
+  SECONDARY: 'Secundária',
+  SUPPORT: 'Apoio',
+}
+
+/* Recortes da prancha do piloto: 4 vistas lado a lado (25% cada). */
+export const DRIVER_VIEWS: { id: DriverViewId; cropPct: { x: number; y: number } }[] = [
+  { id: 'front', cropPct: { x: 0, y: 0 } },
+  { id: 'side-right', cropPct: { x: 33.333, y: 0 } },
+  { id: 'side-left', cropPct: { x: 66.667, y: 0 } },
+  { id: 'rear', cropPct: { x: 100, y: 0 } },
+]
+
+/*
+ * CARRO — posições sobre as imagens reais inspecionadas:
+ * LD (lateral direita, bico à direita): asa dianteira x≈93 y≈62; bico
+ * x≈86 y≈55; sidepod x≈48 y≈58; cobertura do motor x≈22 y≈38; asa
+ * traseira x≈6 y≈30; espelho/halo x≈62 y≈35.
+ * LE (lateral esquerda, bico à esquerda): espelhado.
+ * Superior (bico à DIREITA na imagem real): asa dianteira x≈90 y≈50;
+ * bico x≈80 y≈50; sidepods x≈40/58 y≈30 e 70; cobertura do motor
+ * x≈30 y≈50; asa traseira x≈10 y≈50.
+ */
+export const CAR_AREAS: SponsorAreaRow[] = [
+  {
+    id: 'car-front-wing',
+    label: 'Asa dianteira',
+    description: 'Plano principal e flap superior da asa dianteira.',
+    surface: 'Plano principal + flap',
+    category: 'PRINCIPAL',
+    positions: {
+      'side-right': { xPct: 93, yPct: 62 },
+      'side-left': { xPct: 7, yPct: 62 },
+      top: { xPct: 90, yPct: 50 },
+    },
+  },
+  {
+    id: 'car-nose',
+    label: 'Bico',
+    description: 'Seção central do bico dianteiro.',
+    surface: 'Capô do bico',
+    category: 'SECONDARY',
+    positions: {
+      'side-right': { xPct: 85, yPct: 52 },
+      'side-left': { xPct: 15, yPct: 52 },
+      top: { xPct: 78, yPct: 50 },
+    },
+  },
+  {
+    id: 'car-sidepod-right',
+    label: 'Sidepod direito',
+    description: 'Superfície lateral do sidepod direito.',
+    surface: 'Flanco do sidepod',
+    category: 'PRINCIPAL',
+    positions: {
+      'side-right': { xPct: 48, yPct: 58 },
+      top: { xPct: 58, yPct: 28 },
+    },
+  },
+  {
+    id: 'car-sidepod-left',
+    label: 'Sidepod esquerdo',
+    description: 'Superfície lateral do sidepod esquerdo.',
+    surface: 'Flanco do sidepod',
+    category: 'PRINCIPAL',
+    positions: {
+      'side-left': { xPct: 48, yPct: 58 },
+      top: { xPct: 58, yPct: 72 },
+    },
+  },
+  {
+    id: 'car-engine-cover',
+    label: 'Cobertura do motor',
+    description: 'Cresta central e aleta da cobertura do motor.',
+    surface: 'Cresta + aleta',
+    category: 'SECONDARY',
+    positions: {
+      'side-right': { xPct: 20, yPct: 36 },
+      'side-left': { xPct: 80, yPct: 36 },
+      top: { xPct: 30, yPct: 50 },
+    },
+  },
+  {
+    id: 'car-rear-wing',
+    label: 'Asa traseira',
+    description: 'Plano principal da asa traseira.',
+    surface: 'Plano principal',
+    category: 'PRINCIPAL',
+    positions: {
+      'side-right': { xPct: 6, yPct: 32 },
+      'side-left': { xPct: 94, yPct: 32 },
+      top: { xPct: 10, yPct: 50 },
+    },
+  },
+  {
+    id: 'car-halo-mirror',
+    label: 'Halo e espelhos',
+    description: 'Envolvedor do halo e carcaça dos espelhos.',
+    surface: 'Halo + espelhos',
+    category: 'SUPPORT',
+    positions: {
+      'side-right': { xPct: 64, yPct: 34 },
+      'side-left': { xPct: 36, yPct: 34 },
+    },
+  },
+]
+
+/*
+ * PILOTO — prancha Piloto.jpg (4 vistas de 25% cada). Os pontos são
+ * posicionados DENTRO de cada fatia (o contêiner do recorte), então as
+ * porcentagens são relativas à vista individual: peito/ombros no topo
+ * (y 18–30%), mangas nas laterais (x 18/82%), costados (x 45/55%),
+ * coxas (y 62%), costas na vista traseira inteira. Piloto.jpg não pôde
+ * ser inspecionado visualmente nesta rodada — conferir na prévia.
+ */
+export const DRIVER_AREAS: SponsorAreaRow[] = [
+  {
+    id: 'driver-chest',
+    label: 'Peito',
+    description: 'Região central do peitoral do macacão.',
+    surface: 'Peitoral',
+    category: 'PREMIUM',
+    positions: {
+      front: { xPct: 50, yPct: 26 },
+    },
+  },
+  {
+    id: 'driver-shoulders',
+    label: 'Ombros',
+    description: 'Ombreira direita e esquerda do macacão.',
+    surface: 'Ombreiras',
+    category: 'SECONDARY',
+    positions: {
+      front: { xPct: 30, yPct: 20 },
+      rear: { xPct: 70, yPct: 20 },
+    },
+  },
+  {
+    id: 'driver-sleeve-right',
+    label: 'Manga direita',
+    description: 'Manga e punho do braço direito.',
+    surface: 'Manga + punho',
+    category: 'SECONDARY',
+    positions: {
+      front: { xPct: 18, yPct: 38 },
+    },
+  },
+  {
+    id: 'driver-sleeve-left',
+    label: 'Manga esquerda',
+    description: 'Manga e punho do braço esquerdo.',
+    surface: 'Manga + punho',
+    category: 'SECONDARY',
+    positions: {
+      front: { xPct: 82, yPct: 38 },
+    },
+  },
+  {
+    id: 'driver-side-right',
+    label: 'Lateral direita do tronco',
+    description: 'Costado direito do tronco e cintura.',
+    surface: 'Costado',
+    category: 'SUPPORT',
+    positions: {
+      'side-right': { xPct: 45, yPct: 34 },
+    },
+  },
+  {
+    id: 'driver-side-left',
+    label: 'Lateral esquerda do tronco',
+    description: 'Costado esquerdo do tronco e cintura.',
+    surface: 'Costado',
+    category: 'SUPPORT',
+    positions: {
+      'side-left': { xPct: 55, yPct: 34 },
+    },
+  },
+  {
+    id: 'driver-thighs',
+    label: 'Coxas',
+    description: 'Face frontal das coxas.',
+    surface: 'Coxas',
+    category: 'SUPPORT',
+    positions: {
+      front: { xPct: 50, yPct: 62 },
+    },
+  },
+  {
+    id: 'driver-back',
+    label: 'Costas',
+    description: 'Região dorsal do macacão (vista traseira).',
+    surface: 'Dorsal',
+    category: 'PRINCIPAL',
+    positions: {
+      rear: { xPct: 50, yPct: 30 },
+    },
+  },
+]
+
+/* ============================================================
+   Snapshot da aba — somente leitura, nada é gravado (Fase A).
+   Patrocinadores: só contratos ACTIVE (a página já filtra);
+   propostas abertas NUNCA entram.
+   ============================================================ */
 export interface CommercialIdentitySponsor {
   id: string
   name: string
   kind: 'title' | 'main' | 'secondary'
   annualValue: number
-  years: number
 }
 
 export interface CommercialIdentitySnapshot {
@@ -301,72 +298,66 @@ export interface CommercialIdentitySnapshot {
   driver2Areas: SponsorAreaRow[]
 }
 
-/**
- * Linhas de áreas com o patrocinador associado de forma DEMONSTRATIVA:
- * a área PREMIUM recebe o patrocinador principal, as demais recebem
- * secundários em ordem de contrato. Nada é gravado na carreira.
- */
-function buildAreaRows(
-  areas: SponsorSpotConfig[],
-  sponsors: CommercialIdentitySponsor[],
-): SponsorAreaRow[] {
-  const main = sponsors.find((s) => s.kind === 'main' || s.kind === 'title') ?? null
-  const secondaries = sponsors.filter((s) => s.kind === 'secondary')
-  let secondaryIndex = 0
-  return areas.map((area) => {
-    let assigned: SponsorAreaSponsorRef | null = null
-    if (area.category === 'PREMIUM' && main) {
-      assigned = {
-        id: main.id,
-        name: main.name,
-        annualValue: main.annualValue,
-        isMain: true,
-      }
-    } else if (
-      (area.category === 'PRINCIPAL' || area.category === 'SECONDARY') &&
-      secondaries.length > 0
-    ) {
-      const s = secondaries[secondaryIndex % secondaries.length]
-      secondaryIndex += 1
-      assigned = { id: s.id, name: s.name, annualValue: s.annualValue, isMain: false }
-    }
-    return {
-      id: area.id,
-      label: area.label,
-      category: area.category,
-      description: area.description,
-      surface: area.surface,
-      positions: area.positions,
-      assignedSponsor: assigned,
-    }
-  })
+type ActiveContractInfo = {
+  id: string
+  sponsorName: string
+  type: 'MAIN' | 'SECONDARY'
+  fixedPaymentUsd: number
+  paymentFrequency?: string
 }
 
 /**
- * Snapshot completo da aba a partir dos contratos ATIVOS da carreira real.
- * Propostas abertas NÃO entram (apenas contratos com status ACTIVE).
+ * Associação demonstrativa (Fase A): o patrocinador principal recebe a
+ * área PREMIUM (peito do piloto / asa dianteira... conforme entidade) e
+ * os demais secundários entram em ordem nas áreas seguintes. Nada é
+ * persistido; a associação definitiva vem na Fase B.
  */
 export function buildCommercialIdentitySnapshot(
-  activeContracts: Array<{
-    id: string
-    sponsorName: string
-    type: 'MAIN' | 'SECONDARY'
-    fixedPaymentUsd: number
-    paymentFrequency: string
-  }>,
+  activeContracts: ActiveContractInfo[],
+  totalRounds: number | null,
 ): CommercialIdentitySnapshot {
-  const sponsors: CommercialIdentitySponsor[] = activeContracts.map((c) => ({
+  const ordered = [...activeContracts].sort((a, b) => {
+    if (a.type !== b.type) return a.type === 'MAIN' ? -1 : 1
+    return b.fixedPaymentUsd - a.fixedPaymentUsd
+  })
+
+  // Valor anual do contrato: anualiza o fixo respeitando frequência e
+  // janela de vigência (mesma conta da aba Contratos — nunca valor fixo
+  // mensal rotulado de anual).
+  const sponsors: CommercialIdentitySponsor[] = ordered.map((c) => ({
     id: c.id,
     name: c.sponsorName,
     kind: c.type === 'MAIN' ? 'main' : 'secondary',
-    annualValue: Number(c.fixedPaymentUsd) || 0,
-    years: 1,
+    annualValue: annualizeContract(
+      {
+        id: c.id,
+        sponsorName: c.sponsorName,
+        type: c.type,
+        fixedPaymentUsd: c.fixedPaymentUsd,
+        paymentFrequency: c.paymentFrequency,
+      },
+      totalRounds,
+    ),
   }))
+
+  const assign = (areas: SponsorAreaRow[]): SponsorAreaRow[] => {
+    let sponsorIndex = 0
+    return areas.map((area) => {
+      if (area.category === 'SUPPORT' || sponsorIndex >= ordered.length) {
+        return { ...area, assignedSponsor: undefined }
+      }
+      const sponsor = ordered[sponsorIndex++]
+      return {
+        ...area,
+        assignedSponsor: { name: sponsor.sponsorName, sponsorId: sponsor.id },
+      }
+    })
+  }
 
   return {
     sponsors,
-    carAreas: buildAreaRows(CAR_SPONSOR_AREAS, sponsors),
-    driver1Areas: buildAreaRows(DRIVER_SPONSOR_AREAS, sponsors),
-    driver2Areas: buildAreaRows(DRIVER_SPONSOR_AREAS, sponsors),
+    carAreas: assign(CAR_AREAS),
+    driver1Areas: assign(DRIVER_AREAS),
+    driver2Areas: assign(DRIVER_AREAS),
   }
 }

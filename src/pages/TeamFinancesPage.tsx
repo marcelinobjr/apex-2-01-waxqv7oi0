@@ -318,6 +318,14 @@ function TeamFinancesPageInner() {
             driver2Name={driverIdentity.driver2Name}
             driver1Number={driverIdentity.driver1Number}
             driver2Number={driverIdentity.driver2Number}
+            baseIncomeAnnual={
+              computeTotals(
+                snapshot.state,
+                snapshot.receipts,
+                snapshot.sponsorContracts,
+                snapshot.seasonYear,
+              ).baseIncomeAnnual
+            }
           />
         )}
       </div>

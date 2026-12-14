@@ -1,23 +1,29 @@
 /* ============================================================
    Identidade Comercial — componente da quinta aba de Finanças
    (Fase A: interface somente — NÃO persiste, NÃO altera receita)
+
+   Organização (pranchas aprovadas):
+   - Coluna esquerda ~25%: patrocinadores ativos da temporada
+     (principal vs secundários, valores, periodicidade) e a
+     receita-base anual identificada separadamente.
+   - Área principal ~75%: seletor Carro / Piloto 1 / Piloto 2 +
+     palco com imagens grandes e pontos comerciais.
+   - Região inferior: tabela de áreas + detalhes do espaço.
    ============================================================ */
 import { useMemo, useState } from 'react'
-import { fmtM } from './financesFormat'
-import {
-  type CarViewId,
-  type CommercialIdentitySnapshot,
-  type DriverViewId,
-} from './commercialIdentityModel'
-import {
-  CarStage,
-  CarViewSwitcher,
-  DetailsPanel,
-  DriverStage,
-  SponsorAreaTable,
-} from './identityParts'
+import { fmtM, fmtSmart, paymentFrequencyLabel } from './financesFormat'
+import { type CarViewId, type CommercialIdentitySnapshot } from './commercialIdentityModel'
+import { CarStageWithThumbs, DetailsPanel, DriverStage, SponsorAreaTable } from './identityParts'
 
 type Entity = 'car' | 'driver1' | 'driver2'
+
+interface ActiveSponsorContractInfo {
+  id: string
+  sponsorName: string
+  type: 'MAIN' | 'SECONDARY'
+  fixedPaymentUsd: number
+  paymentFrequency: string
+}
 
 interface FinanceCommercialIdentityTabProps {
   snapshot: CommercialIdentitySnapshot
@@ -25,6 +31,10 @@ interface FinanceCommercialIdentityTabProps {
   driver2Name: string
   driver1Number: string | null
   driver2Number: string | null
+  /** Receita-base anual do estado da carreira (não recalculada aqui). */
+  baseIncomeAnnual: number
+  /** Contratos ativos que alimentaram o snapshot (para periodicidade). */
+  activeContracts: ActiveSponsorContractInfo[]
 }
 
 export default function FinanceCommercialIdentityTab({
@@ -33,14 +43,12 @@ export default function FinanceCommercialIdentityTab({
   driver2Name = 'Piloto 2',
   driver1Number = null,
   driver2Number = null,
+  baseIncomeAnnual,
+  activeContracts,
 }: FinanceCommercialIdentityTabProps) {
   const [entity, setEntity] = useState<Entity>('car')
   const [carView, setCarView] = useState<CarViewId>('side-right')
   const [selected, setSelected] = useState<string | null>(null)
-  // "Capacete (ampliado)": vista do piloto ampliada em destaque. A resolução
-  // por vista da prancha (640×720) não permite ampliar o capacete com
-  // qualidade — limitação registrada; Fase B trará imagens dedicadas.
-  const [helmetView, setHelmetView] = useState<DriverViewId | null>(null)
 
   const driverName = entity === 'driver1' ? driver1Name : driver2Name
   const driverNumber = entity === 'driver1' ? driver1Number : driver2Number
@@ -51,6 +59,13 @@ export default function FinanceCommercialIdentityTab({
   }, [entity, snapshot])
 
   const selectedRow = useMemo(() => rows.find((r) => r.id === selected) ?? null, [rows, selected])
+
+  // Periodicidade por contrato (fonte: contrato ativo do ledger).
+  const frequencyBySponsorId = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const c of activeContracts) map.set(c.id, paymentFrequencyLabel(c.paymentFrequency))
+    return map
+  }, [activeContracts])
 
   const handleSelect = (id: string) => {
     setSelected((prev) => (prev === id ? null : id))
@@ -76,7 +91,6 @@ export default function FinanceCommercialIdentityTab({
           onClick={() => {
             setEntity('car')
             setSelected(null)
-            setHelmetView(null)
           }}
         >
           Carro
@@ -122,33 +136,10 @@ export default function FinanceCommercialIdentityTab({
         </p>
       )}
 
+      {/* Layout da prancha: patrocinadores 25% (esquerda) | palco 75% */}
       <div className="apx2ci-layout">
-        {/* Coluna 2: palco com imagem e pontos */}
-        <div className="apx2ci-col apx2ci-col--stage">
-          {entity === 'car' ? (
-            <>
-              <CarViewSwitcher value={carView} onChange={setCarView} />
-              <CarStage
-                snapshot={snapshot}
-                carView={carView}
-                selected={selected}
-                onSelect={handleSelect}
-              />
-            </>
-          ) : (
-            <DriverStage
-              snapshot={snapshot}
-              which={entity}
-              selected={selected}
-              onSelect={handleSelect}
-              helmetView={helmetView}
-              onHelmetViewChange={setHelmetView}
-            />
-          )}
-        </div>
-
-        {/* Coluna 1: patrocinadores ativos; Coluna 3: detalhes */}
-        <div className="apx2ci-col">
+        {/* Coluna esquerda ~25%: patrocinadores ativos da temporada */}
+        <aside className="apx2ci-col apx2ci-col--sponsors" aria-label="Patrocinadores da temporada">
           <h3 className="apx2ci-panel-title">Patrocinadores da temporada</h3>
           <ul className="apx2ci-season-sponsors">
             {snapshot.sponsors.length === 0 ? (
@@ -176,15 +167,50 @@ export default function FinanceCommercialIdentityTab({
                         : 'Secundário'}
                     {' · '}
                     {fmtM(sponsor.annualValue)}
-                    {sponsor.years > 1 ? ` / ${sponsor.years} anos` : ''}
+                  </span>
+                  <span className="apx2ci-season-sponsor-meta">
+                    {frequencyBySponsorId.get(sponsor.id) ?? 'Não informado'}
                   </span>
                 </li>
               ))
             )}
           </ul>
-        </div>
 
-        <div className="apx2ci-col">
+          {/* Receita-base anual identificada separadamente */}
+          <div className="apx2ci-base-income">
+            <p className="apx2ci-base-income-value">
+              Receita-base anual: <strong>{fmtSmart(baseIncomeAnnual)}</strong>
+            </p>
+            <p className="apx2ci-base-income-note">
+              Fonte: sponsor_income_annual do estado da carreira (contratos ativos).
+            </p>
+          </div>
+        </aside>
+
+        {/* Área principal ~75%: palco com imagem e pontos */}
+        <div className="apx2ci-col apx2ci-col--stage">
+          {entity === 'car' ? (
+            <CarStageWithThumbs
+              snapshot={snapshot}
+              carView={carView}
+              selected={selected}
+              onSelect={handleSelect}
+              onChangeView={setCarView}
+            />
+          ) : (
+            <DriverStage
+              snapshot={snapshot}
+              which={entity}
+              selected={selected}
+              onSelect={handleSelect}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Região inferior: tabela de áreas + detalhes do espaço */}
+      <div className="apx2ci-bottom">
+        <div className="apx2ci-col apx2ci-details-col">
           <h3 className="apx2ci-panel-title">Detalhes do espaço</h3>
           {selectedRow ? (
             <DetailsPanel row={selectedRow} carView={entity === 'car' ? carView : null} />
@@ -194,10 +220,10 @@ export default function FinanceCommercialIdentityTab({
             </p>
           )}
         </div>
+        <div className="apx2ci-col apx2ci-table-col">
+          <SponsorAreaTable rows={rows} selected={selected} onSelect={handleSelect} />
+        </div>
       </div>
-
-      {/* Tabela dos espaços comerciais (área inferior) */}
-      <SponsorAreaTable rows={rows} selected={selected} onSelect={handleSelect} />
     </div>
   )
 }

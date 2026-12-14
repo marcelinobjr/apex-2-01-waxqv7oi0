@@ -36,36 +36,43 @@ const VIEW_LABELS: Record<DriverViewId | CarViewId, string> = {
   rear: 'Costas/traseira',
 }
 
-/* ---------- Seletor de vistas do carro ---------- */
+/* ---------- Palco do carro + miniaturas à direita (prancha) ---------- */
 
-export function CarViewSwitcher({
-  value,
-  onChange,
+export function CarStageWithThumbs({
+  snapshot,
+  carView,
+  selected,
+  onSelect,
+  onChangeView,
 }: {
-  value: CarViewId
-  onChange: (id: CarViewId) => void
+  snapshot: CommercialIdentitySnapshot
+  carView: CarViewId
+  selected: string | null
+  onSelect: (id: string) => void
+  onChangeView: (id: CarViewId) => void
 }) {
   return (
-    <div className="apx2ci-view-switcher" role="group" aria-label="Vista do carro">
-      {CAR_VIEW_ORDER.map((viewId) => {
-        const view = CAR_VIEWS.find((v) => v.id === viewId)
-        if (!view) return null
-        return (
-          <button
-            key={viewId}
-            type="button"
-            className={
-              value === viewId
-                ? 'apx2ci-view-button apx2ci-view-button--active'
-                : 'apx2ci-view-button'
-            }
-            aria-pressed={value === viewId}
-            onClick={() => onChange(viewId)}
-          >
-            {view.label}
-          </button>
-        )
-      })}
+    <div className="apx2ci-stage-row">
+      <CarStage snapshot={snapshot} carView={carView} selected={selected} onSelect={onSelect} />
+      <div className="apx2ci-thumb-rail" role="group" aria-label="Vistas do carro">
+        {CAR_VIEW_ORDER.map((viewId) => {
+          const view = CAR_VIEWS.find((v) => v.id === viewId)
+          if (!view) return null
+          return (
+            <button
+              key={viewId}
+              type="button"
+              className={carView === viewId ? 'apx2ci-thumb apx2ci-thumb--active' : 'apx2ci-thumb'}
+              style={{ backgroundImage: `url("${view.url}")` }}
+              aria-pressed={carView === viewId}
+              aria-label={`Alternar para vista ${view.label}`}
+              onClick={() => onChangeView(viewId)}
+            >
+              <span className="apx2ci-thumb-tag">{view.label}</span>
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -94,27 +101,37 @@ export function CarStage({
     .filter((v) => v !== null)
 
   return (
-    <div className="apx2ci-stage">
+    <div className="apx2ci-stage" style={{ aspectRatio: `${view.width} / ${view.height}` }}>
       <img
         src={view.url}
         alt={`Vista ${view.label} do carro da equipe`}
         width={view.width}
         height={view.height}
         className="apx2ci-stage-img"
+        loading="eager"
+        decoding="async"
       />
-      {spots.map(({ row, pos, order }) => (
-        <button
-          key={row.id}
-          type="button"
-          className={selected === row.id ? 'apx2ci-spot apx2ci-spot--selected' : 'apx2ci-spot'}
-          style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
-          aria-label={`${row.label} — ponto ${order}`}
-          aria-pressed={selected === row.id}
-          onClick={() => onSelect(row.id)}
-        >
-          {order}
-        </button>
-      ))}
+      {spots.map(({ row, pos, order }) => {
+        const edge =
+          pos.xPct <= 6 ? 'apx2ci-spot--edge-left' : pos.xPct >= 94 ? 'apx2ci-spot--edge-right' : ''
+        return (
+          <button
+            key={row.id}
+            type="button"
+            className={
+              selected === row.id
+                ? `apx2ci-spot ${edge} apx2ci-spot--selected`
+                : `apx2ci-spot ${edge}`
+            }
+            style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
+            aria-label={`${row.label} — ponto ${order}`}
+            aria-pressed={selected === row.id}
+            onClick={() => onSelect(row.id)}
+          >
+            {order}
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -126,15 +143,11 @@ export function DriverStage({
   which,
   selected,
   onSelect,
-  helmetView,
-  onHelmetViewChange,
 }: {
   snapshot: CommercialIdentitySnapshot
   which: 'driver1' | 'driver2'
   selected: string | null
   onSelect: (id: string) => void
-  helmetView: DriverViewId | null
-  onHelmetViewChange: (id: DriverViewId | null) => void
 }) {
   const rows = which === 'driver1' ? snapshot.driver1Areas : snapshot.driver2Areas
   const boardUrl = DRIVER_BOARD.url
@@ -143,7 +156,6 @@ export function DriverStage({
     <div className="apx2ci-driver-stage">
       <div className="apx2ci-driver-grid">
         {DRIVER_VIEWS.map((view) => {
-          const zoomed = helmetView === view.id
           const spots = rows
             .map((row, index) => {
               const pos = row.positions[view.id]
@@ -152,12 +164,7 @@ export function DriverStage({
             })
             .filter((v) => v !== null)
           return (
-            <figure
-              key={view.id}
-              className={
-                zoomed ? 'apx2ci-driver-view apx2ci-driver-view--zoom' : 'apx2ci-driver-view'
-              }
-            >
+            <figure key={view.id} className="apx2ci-driver-view">
               <div
                 className="apx2ci-driver-view-crop"
                 style={{
@@ -186,23 +193,18 @@ export function DriverStage({
               <figcaption className="apx2ci-driver-view-tag">
                 {DRIVER_VIEW_TAGS[view.id]}
               </figcaption>
-              <button
-                type="button"
-                className="apx2ci-helmet-btn"
-                aria-pressed={zoomed}
-                onClick={() => onHelmetViewChange(zoomed ? null : view.id)}
-              >
-                Capacete (ampliado)
-              </button>
             </figure>
           )
         })}
       </div>
-      <p className="apx2ci-draft-note">
-        Limitação registrada: a resolução por vista da prancha (640×720) não permite ampliar o
-        capacete com qualidade; a estrutura está pronta para receber imagens dedicadas do capacete
-        na Fase B.
-      </p>
+      {/* Capacete ampliado: opção desabilitada com indicação discreta —
+          a prancha (640×720 por vista) não permite ampliação com qualidade. */}
+      <div className="apx2ci-helmet-row">
+        <button type="button" className="apx2ci-helmet-btn" disabled>
+          Capacete (ampliado)
+        </button>
+        <span className="apx2ci-unavailable-note">Visualização ampliada indisponível.</span>
+      </div>
       <p className="apx2ci-draft-note">
         Associações demonstrativas — a associação definitiva de patrocinadores às áreas vem na Fase
         B, após aprovação visual.
