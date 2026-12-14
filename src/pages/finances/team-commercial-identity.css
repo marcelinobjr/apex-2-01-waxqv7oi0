@@ -216,7 +216,8 @@
 /* ---------- Marcadores numerados (alto contraste) ---------- */
 
 /* 32px: dentro da faixa 30-34 prescrita. Ciano sólido + borda escura +
-   número branco = legível sobre carroceria branca, pneu preto e macacão. */
+   número preto (pedido do usuário) = legível sobre o ciano e sobre
+   carroceria branca, pneu preto e macacão. */
 .apx2ci-spot {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -225,7 +226,7 @@
   border-radius: 50%;
   border: 2px solid rgba(4, 22, 30, 0.9);
   background: var(--ds-primary, #00e5ff);
-  color: #ffffff;
+  color: #000000;
   font-size: 0.85rem;
   font-weight: 800;
   line-height: 1;
@@ -255,7 +256,7 @@
 .apx2ci-spot--selected {
   background: #ffffff;
   border-color: rgba(4, 22, 30, 0.9);
-  color: #04566b;
+  color: #000000;
   transform: translate(-50%, -50%) scale(1.18);
   box-shadow:
     0 0 0 3px rgba(0, 229, 255, 0.45),
