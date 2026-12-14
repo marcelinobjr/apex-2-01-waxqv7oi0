@@ -13,6 +13,9 @@ import { FinanceOverviewTab } from './finances/FinanceOverviewTab'
 import { FinanceContractsTab } from './finances/FinanceContractsTab'
 import { FinanceMarketTab } from './finances/FinanceMarketTab'
 import { FinanceLedgerTab } from './finances/FinanceLedgerTab'
+import FinanceCommercialIdentityTab from './finances/FinanceCommercialIdentityTab'
+import { buildCommercialIdentitySnapshot } from './finances/commercialIdentityModel'
+import { findCanonicalDriver } from '@/data/game'
 import {
   RECEIPT_PAGE_LIMIT,
   computeTotals,
@@ -24,6 +27,13 @@ import './finances/team-finances-tabs.css'
 
 const TAB_IDS = ['visao', 'contratos', 'mercado', 'extrato', 'identidade'] as const
 type TabId = (typeof TAB_IDS)[number]
+
+/** Rótulo do número preferido do piloto (ou null quando não catalogado). */
+function driverNumberLabel(driverId: string | null | undefined): string | null {
+  if (!driverId) return null
+  const d = findCanonicalDriver(driverId)
+  return d?.numeroPreferido != null ? String(d.numeroPreferido) : null
+}
 
 const TAB_LABELS: Record<TabId, string> = {
   visao: 'Visão financeira',
@@ -47,6 +57,13 @@ function TeamFinancesPageInner() {
   const [tab, setTab] = useState<TabId>('visao')
   const [state, setState] = useState<CareerStateRecord | null>(null)
   const [snapshot, setSnapshot] = useState<FinanceSnapshot | null>(null)
+  // Identidade dos pilotos titulares (nomes reais + números), resolvidos no load.
+  const [driverIdentity, setDriverIdentity] = useState<{
+    driver1Name: string
+    driver2Name: string
+    driver1Number: string | null
+    driver2Number: string | null
+  } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
@@ -122,6 +139,20 @@ function TeamFinancesPageInner() {
           currentRound: summary.currentRound,
           totalRounds: summary.totalRounds,
         })
+        if (cancelled) return
+        // Pilotos titulares: ledger de contratos (autoridade) com fallback
+        // para o teams_config_frozen da carreira — mesmas fontes do summary.
+        const cfgFrozen = selected.teams_config_frozen?.find(
+          (tc) => tc.teamId === selected.managed_team_id,
+        )
+        const d1Id = stateWithProposals.contracts_ledger?.driver1?.driverId || cfgFrozen?.driver1Id
+        const d2Id = stateWithProposals.contracts_ledger?.driver2?.driverId || cfgFrozen?.driver2Id
+        setDriverIdentity({
+          driver1Name: summary.driver1Name,
+          driver2Name: summary.driver2Name,
+          driver1Number: driverNumberLabel(d1Id),
+          driver2Number: driverNumberLabel(d2Id),
+        })
         // FIM-FIN-RUNTIME-01: o estado da carreira precisa ficar no state do
         // React também. Sem isto, `state` permanecia null e a guarda
         // `if (!career || !state || !snapshot) return null` escondia a página
@@ -158,6 +189,24 @@ function TeamFinancesPageInner() {
       })),
     [],
   )
+
+  // Snapshot da aba Identidade Comercial: APENAS contratos ativos
+  // (propostas abertas nunca entram). Associação área↔patrocinador é
+  // demonstrativa (Fase A) e não persiste nada.
+  const identitySnapshot = useMemo(() => {
+    if (!snapshot) return null
+    return buildCommercialIdentitySnapshot(
+      snapshot.sponsorContracts
+        .filter((c) => c.status === 'ACTIVE')
+        .map((c) => ({
+          id: c.id,
+          sponsorName: c.sponsorName,
+          type: c.type === 'MAIN' ? ('MAIN' as const) : ('SECONDARY' as const),
+          fixedPaymentUsd: Number(c.fixedPaymentUsd) || 0,
+          paymentFrequency: c.paymentFrequency,
+        })),
+    )
+  }, [snapshot])
 
   // Contexto da carreira acessível entre as abas (equipe/temporada/caixa/margem).
   const context = useMemo(() => {
@@ -261,6 +310,15 @@ function TeamFinancesPageInner() {
           />
         )}
         {tab === 'extrato' && <FinanceLedgerTab snapshot={snapshot} />}
+        {tab === 'identidade' && identitySnapshot && driverIdentity && (
+          <FinanceCommercialIdentityTab
+            snapshot={identitySnapshot}
+            driver1Name={driverIdentity.driver1Name}
+            driver2Name={driverIdentity.driver2Name}
+            driver1Number={driverIdentity.driver1Number}
+            driver2Number={driverIdentity.driver2Number}
+          />
+        )}
       </div>
     </div>
   )

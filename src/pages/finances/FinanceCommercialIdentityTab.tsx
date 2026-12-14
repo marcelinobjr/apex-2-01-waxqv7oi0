@@ -29,10 +29,10 @@ interface FinanceCommercialIdentityTabProps {
 
 export default function FinanceCommercialIdentityTab({
   snapshot,
-  driver1Name,
-  driver2Name,
-  driver1Number,
-  driver2Number,
+  driver1Name = 'Piloto 1',
+  driver2Name = 'Piloto 2',
+  driver1Number = null,
+  driver2Number = null,
 }: FinanceCommercialIdentityTabProps) {
   const [entity, setEntity] = useState<Entity>('car')
   const [carView, setCarView] = useState<CarViewId>('side-right')
