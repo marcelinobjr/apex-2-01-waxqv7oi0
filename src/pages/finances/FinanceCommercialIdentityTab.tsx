@@ -13,7 +13,13 @@
 import { useMemo, useState } from 'react'
 import { fmtM, fmtSmart, paymentFrequencyLabel } from './financesFormat'
 import { type CarViewId, type CommercialIdentitySnapshot } from './commercialIdentityModel'
-import { CarStageWithThumbs, DetailsPanel, DriverStage, SponsorAreaTable } from './identityParts'
+import {
+  CarStageWithThumbs,
+  DetailsPanel,
+  DriverStage,
+  SponsorAreaTable,
+  areaOrder,
+} from './identityParts'
 
 type Entity = 'car' | 'driver1' | 'driver2'
 
@@ -176,13 +182,11 @@ export default function FinanceCommercialIdentityTab({
             )}
           </ul>
 
-          {/* Receita-base anual identificada separadamente */}
+          {/* Receita-base anual identificada separadamente dos contratos */}
           <div className="apx2ci-base-income">
+            <p className="apx2ci-base-income-label">Receita-base anual</p>
             <p className="apx2ci-base-income-value">
-              Receita-base anual: <strong>{fmtSmart(baseIncomeAnnual)}</strong>
-            </p>
-            <p className="apx2ci-base-income-note">
-              Fonte: sponsor_income_annual do estado da carreira (contratos ativos).
+              <strong>{fmtSmart(baseIncomeAnnual)}</strong>
             </p>
           </div>
         </aside>
@@ -208,20 +212,24 @@ export default function FinanceCommercialIdentityTab({
         </div>
       </div>
 
-      {/* Região inferior: tabela de áreas + detalhes do espaço */}
+      {/* Região inferior: tabela (65%) à esquerda + detalhes (35%) à direita */}
       <div className="apx2ci-bottom">
+        <div className="apx2ci-col apx2ci-table-col">
+          <SponsorAreaTable rows={rows} selected={selected} onSelect={handleSelect} />
+        </div>
         <div className="apx2ci-col apx2ci-details-col">
           <h3 className="apx2ci-panel-title">Detalhes do espaço</h3>
           {selectedRow ? (
-            <DetailsPanel row={selectedRow} carView={entity === 'car' ? carView : null} />
+            <DetailsPanel
+              row={selectedRow}
+              carView={entity === 'car' ? carView : null}
+              order={areaOrder(rows, selectedRow.id)}
+            />
           ) : (
             <p className="apx2ci-details-empty">
               Selecione um ponto na imagem ou uma linha na tabela para ver os detalhes.
             </p>
           )}
-        </div>
-        <div className="apx2ci-col apx2ci-table-col">
-          <SponsorAreaTable rows={rows} selected={selected} onSelect={handleSelect} />
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 /* ============================================================
    Identidade Comercial — palcos e painéis da aba (Fase A)
    ============================================================ */
+import { useEffect, useState } from 'react'
 import {
   CAR_VIEWS,
   DRIVER_BOARD,
@@ -26,17 +27,16 @@ const DRIVER_VIEW_TAGS: Record<DriverViewId, string> = {
   rear: 'Costas',
 }
 
-const CAR_VIEW_ORDER: CarViewId[] = ['side-right', 'side-left', 'top', 'rear']
-
-const VIEW_LABELS: Record<DriverViewId | CarViewId, string> = {
-  front: 'Frontal',
+const CAR_VIEW_LABELS: Record<CarViewId, string> = {
   'side-right': 'Lateral direita',
   'side-left': 'Lateral esquerda',
   top: 'Superior',
-  rear: 'Costas/traseira',
+  rear: 'Traseira',
 }
 
-/* ---------- Palco do carro + miniaturas à direita (prancha) ---------- */
+const CAR_VIEW_ORDER: CarViewId[] = ['side-right', 'side-left', 'top', 'rear']
+
+/* ---------- Palco do carro + miniaturas à direita ---------- */
 
 export function CarStageWithThumbs({
   snapshot,
@@ -51,24 +51,42 @@ export function CarStageWithThumbs({
   onSelect: (id: string) => void
   onChangeView: (id: CarViewId) => void
 }) {
+  const view = CAR_VIEWS.find((v) => v.id === carView) ?? CAR_VIEWS[0]
   return (
     <div className="apx2ci-stage-row">
-      <CarStage snapshot={snapshot} carView={carView} selected={selected} onSelect={onSelect} />
+      <div className="apx2ci-stage-col">
+        <p className="apx2ci-stage-caption" role="status" aria-live="polite">
+          Vista selecionada: <strong>{view.label}</strong>
+        </p>
+        <CarStage snapshot={snapshot} carView={carView} selected={selected} onSelect={onSelect} />
+      </div>
       <div className="apx2ci-thumb-rail" role="group" aria-label="Vistas do carro">
         {CAR_VIEW_ORDER.map((viewId) => {
-          const view = CAR_VIEWS.find((v) => v.id === viewId)
-          if (!view) return null
+          const v = CAR_VIEWS.find((item) => item.id === viewId)
+          if (!v) return null
           return (
             <button
               key={viewId}
               type="button"
               className={carView === viewId ? 'apx2ci-thumb apx2ci-thumb--active' : 'apx2ci-thumb'}
-              style={{ backgroundImage: `url("${view.url}")` }}
               aria-pressed={carView === viewId}
-              aria-label={`Alternar para vista ${view.label}`}
+              aria-label={`Alternar para vista ${v.label}`}
               onClick={() => onChangeView(viewId)}
             >
-              <span className="apx2ci-thumb-tag">{view.label}</span>
+              <span
+                className="apx2ci-thumb-canvas"
+                style={{ aspectRatio: `${v.width} / ${v.height}` }}
+              >
+                <img
+                  src={v.url}
+                  alt=""
+                  width={v.width}
+                  height={v.height}
+                  loading="lazy"
+                  decoding="async"
+                />
+              </span>
+              <span className="apx2ci-thumb-tag">{v.label}</span>
             </button>
           )
         })}
@@ -91,6 +109,16 @@ export function CarStage({
   onSelect: (id: string) => void
 }) {
   const view = CAR_VIEWS.find((v) => v.id === carView) ?? CAR_VIEWS[0]
+  // Proporção da PRÓPRIA imagem: reservada pelos valores do modelo e
+  // corrigida com as dimensões naturais no onLoad — assim o palco mostra
+  // a imagem INTEIRA (traseira completa: pneus e difusor) e os pontos em %
+  // acompanham o retângulo real renderizado em qualquer redimensionamento.
+  const [dims, setDims] = useState({ w: view.width, h: view.height })
+
+  useEffect(() => {
+    setDims({ w: view.width, h: view.height })
+  }, [view])
+
   const rows = snapshot.carAreas
   const spots = rows
     .map((row, index) => {
@@ -101,42 +129,69 @@ export function CarStage({
     .filter((v) => v !== null)
 
   return (
-    <div className="apx2ci-stage" style={{ aspectRatio: `${view.width} / ${view.height}` }}>
-      <img
-        src={view.url}
-        alt={`Vista ${view.label} do carro da equipe`}
-        width={view.width}
-        height={view.height}
-        className="apx2ci-stage-img"
-        loading="eager"
-        decoding="async"
-      />
-      {spots.map(({ row, pos, order }) => {
-        const edge =
-          pos.xPct <= 6 ? 'apx2ci-spot--edge-left' : pos.xPct >= 94 ? 'apx2ci-spot--edge-right' : ''
-        return (
-          <button
-            key={row.id}
-            type="button"
-            className={
-              selected === row.id
-                ? `apx2ci-spot ${edge} apx2ci-spot--selected`
-                : `apx2ci-spot ${edge}`
+    <div className="apx2ci-stage">
+      {/* Moldura azul-petróleo: o JPG tem fundo branco incorporado (não
+          remover via CSS — asset futuro com transparência verdadeira).
+          A moldura padding 16px envolve o retângulo real da imagem; os
+          pontos ficam DENTRO do retângulo, então acompanham o contain. */}
+      <div className="apx2ci-stage-frame" style={{ aspectRatio: `${dims.w} / ${dims.h}` }}>
+        <img
+          key={view.id}
+          src={view.url}
+          alt={`Vista ${view.label} do carro da equipe`}
+          width={view.width}
+          height={view.height}
+          className="apx2ci-stage-img"
+          loading="eager"
+          decoding="async"
+          onLoad={(event) => {
+            const img = event.currentTarget
+            if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+              setDims((prev) =>
+                prev.w === img.naturalWidth && prev.h === img.naturalHeight
+                  ? prev
+                  : { w: img.naturalWidth, h: img.naturalHeight },
+              )
             }
-            style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
-            aria-label={`${row.label} — ponto ${order}`}
-            aria-pressed={selected === row.id}
-            onClick={() => onSelect(row.id)}
-          >
-            {order}
-          </button>
-        )
-      })}
+          }}
+        />
+        {spots.map(({ row, pos, order }) => {
+          const edge =
+            pos.xPct <= 6
+              ? 'apx2ci-spot--edge-left'
+              : pos.xPct >= 94
+                ? 'apx2ci-spot--edge-right'
+                : ''
+          return (
+            <button
+              key={row.id}
+              type="button"
+              className={
+                selected === row.id
+                  ? `apx2ci-spot ${edge} apx2ci-spot--selected`
+                  : `apx2ci-spot ${edge}`
+              }
+              style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
+              aria-label={`${row.label} — ponto ${order}`}
+              aria-pressed={selected === row.id}
+              onClick={() => onSelect(row.id)}
+            >
+              {order}
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }
 
 /* ---------- Palco do piloto (4 vistas simultâneas da prancha) ---------- */
+
+/* A ordem do marcador = posição da área na lista (id estável preservado). */
+export function areaOrder(rows: SponsorAreaRow[], id: string): number | null {
+  const index = rows.findIndex((r) => r.id === id)
+  return index >= 0 ? index + 1 : null
+}
 
 export function DriverStage({
   snapshot,
@@ -209,22 +264,33 @@ export function DriverStage({
         </button>
         <span className="apx2ci-unavailable-note">Visualização ampliada indisponível.</span>
       </div>
-      <p className="apx2ci-draft-note">
-        Associações demonstrativas — a associação definitiva de patrocinadores às áreas vem na Fase
-        B, após aprovação visual.
-      </p>
     </div>
   )
 }
 
 /* ---------- Painel de detalhes ---------- */
 
-export function DetailsPanel({ row, carView }: { row: SponsorAreaRow; carView: CarViewId | null }) {
+export function DetailsPanel({
+  row,
+  carView,
+  order,
+}: {
+  row: SponsorAreaRow
+  carView: CarViewId | null
+  order: number | null
+}) {
+  // Carro: rótulos das vistas do carro; piloto: rótulos do macacão.
+  const viewLabels: Record<string, string> = carView ? CAR_VIEW_LABELS : DRIVER_VIEW_TAGS
   const views = Object.keys(row.positions)
   const visiblePos = carView ? (row.positions[carView] ?? null) : null
   return (
     <div className="apx2ci-details">
       <div className="apx2ci-details-head">
+        {order != null && (
+          <span className="apx2ci-details-order" aria-hidden="true">
+            {order}
+          </span>
+        )}
         <span className="apx2ci-details-title-head">{row.label}</span>
       </div>
       <p className="apx2ci-details-desc">{row.description}</p>
@@ -235,18 +301,15 @@ export function DetailsPanel({ row, carView }: { row: SponsorAreaRow; carView: C
       <p className="apx2ci-details-section-label">Superfície física única</p>
       <p className="apx2ci-details-desc">{row.surface}</p>
       <p className="apx2ci-details-section-label">Vistas em que aparece</p>
-      <p className="apx2ci-details-desc">{views.map((v) => VIEW_LABELS[v] ?? v).join(' · ')}</p>
+      <p className="apx2ci-details-desc">{views.map((v) => viewLabels[v] ?? v).join(' · ')}</p>
       {carView && !visiblePos && (
-        <p className="apx2ci-details-desc">
-          Área não visível na vista atual — troque a vista para ver o ponto.
+        <p className="apx2ci-view-note" role="status">
+          Área não visível nesta vista. Escolha outra vista para ver o marcador.
         </p>
       )}
       <p className="apx2ci-details-section-label">Patrocinador atual</p>
       <p className="apx2ci-current-sponsor-name">
         {row.assignedSponsor ? row.assignedSponsor.name : '—'}
-      </p>
-      <p className="apx2ci-draft-note">
-        Associação demonstrativa — a associação definitiva vem na Fase B.
       </p>
     </div>
   )
@@ -277,7 +340,8 @@ export function SponsorAreaTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => {
+          {rows.map((row, index) => {
+            const order = index + 1
             const viewCount = Object.keys(row.positions).length
             return (
               <tr
@@ -289,12 +353,16 @@ export function SponsorAreaTable({
                     type="button"
                     className={
                       selected === row.id
-                        ? 'apx2ci-row-button apx2ci-row-button--selected'
-                        : 'apx2ci-row-button'
+                        ? 'apx2ci-row-cell apx2ci-row-cell--selected'
+                        : 'apx2ci-row-cell'
                     }
                     aria-pressed={selected === row.id}
                     onClick={() => onSelect(row.id)}
                   >
+                    {/* Mesma numeração dos marcadores do palco. */}
+                    <span className="apx2ci-row-order" aria-hidden="true">
+                      {order}
+                    </span>
                     <span className="apx2ci-row-label">{row.label}</span>
                   </button>
                 </td>

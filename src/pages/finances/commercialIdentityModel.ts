@@ -2,9 +2,15 @@
    Identidade Comercial — modelo canônico (Fase A, somente leitura)
    Coordenadas sobre as imagens reais aprovadas (repo
    marcelinobjr/apex-2-01-waxqv7oi0, pasta "Vistas para patrocinio"):
-   vistas do carro panorâmicas (carro em toda a largura) e prancha do
-   piloto 2560×720 (4 fatias de 640×720). Traseira e coordenadas do
-   piloto são estimativas — recalibrar na conferência visual do usuário.
+   laterais e superior panorâmicas (~2.55:1) e traseira ~3:2 (quadro
+   completo com pneus e difusor); prancha do piloto 2560×720 (4 fatias
+   de 640×720). Os campos width/height são a proporção aproximada para
+   a primeira pintura — o palco corrige com as dimensões naturais da
+   imagem no onLoad (identityParts), então os marcadores acompanham o
+   retângulo real renderizado em qualquer redimensionamento.
+   OBS ASSET: os JPGs têm fundo branco incorporado; não remover via CSS
+   — o palco usa moldura azul-petróleo. Asset futuro com transparência
+   verdadeira eliminaria a moldura clara.
    ============================================================ */
 import { buildAssetUrl } from '@/services/assetsResolver'
 import type { PaymentFrequency } from '@/services/sponsorRevenueService'
@@ -23,34 +29,36 @@ export interface ViewSpec {
 
 const ASSET_BASE = 'Vistas para patrocinio'
 
+// Proporções aproximadas de primeira pintura (corrigidas no onLoad):
+// laterais ~2.65:1, superior ~2.55:1, traseira ~3:2 (quadro completo).
 export const CAR_VIEWS: ViewSpec[] = [
   {
     id: 'side-right',
     label: 'Lateral direita',
     url: buildAssetUrl(`${ASSET_BASE}/F1-LD.jpg`),
     width: 2000,
-    height: 714,
+    height: 755,
   },
   {
     id: 'side-left',
     label: 'Lateral esquerda',
     url: buildAssetUrl(`${ASSET_BASE}/F1-LE.jpg`),
     width: 2000,
-    height: 714,
+    height: 755,
   },
   {
     id: 'top',
     label: 'Superior',
     url: buildAssetUrl(`${ASSET_BASE}/F1-Sup.jpg`),
     width: 2000,
-    height: 714,
+    height: 785,
   },
   {
     id: 'rear',
     label: 'Traseira',
     url: buildAssetUrl(`${ASSET_BASE}/F1-Tras.jpg`),
-    width: 2000,
-    height: 714,
+    width: 1200,
+    height: 800,
   },
 ]
 
@@ -98,10 +106,17 @@ export const DRIVER_VIEWS: { id: DriverViewId; cropPct: { x: number; y: number }
 ]
 
 /*
- * CARRO — posições sobre as imagens reais (proporção da própria imagem;
- * o wrapper do palco tem o mesmo aspect-ratio, então % nunca desloca):
- * LD (bico à direita) / LE (bico à esquerda, espelhado) / Superior
- * (bico à direita, sidepods acima e abaixo do eixo).
+ * CARRO — posições calibradas sobre as imagens reais (proporção da
+ * própria imagem; o palco casa o aspect-ratio com a imagem no onLoad,
+ * então % nunca desloca):
+ * LD/LE (bico à direita / à esquerda, espelhadas): asa dianteira na
+ * ponta (x 94/6, y 70), bico (x 84/16, y 52), sidepod (x 46, y 58),
+ * cobertura do motor/aleta (x 30/70, y 28), asa traseira (x 8/92,
+ * y 22), halo (x 67/33, y 33).
+ * Superior: bico à direita — asa dianteira (x 88), bico (x 72),
+ * sidepods acima/abaixo do eixo (x 56, y 26/74), cobertura (x 30),
+ * asa traseira (x 8).
+ * Traseira: asa no topo (x 50, y 26) e difusor abaixo (x 50, y 72).
  */
 export const CAR_AREAS: SponsorAreaRow[] = [
   {
@@ -111,9 +126,9 @@ export const CAR_AREAS: SponsorAreaRow[] = [
     surface: 'Plano principal + flap',
     category: 'PRINCIPAL',
     positions: {
-      'side-right': { xPct: 93, yPct: 62 },
-      'side-left': { xPct: 7, yPct: 62 },
-      top: { xPct: 90, yPct: 50 },
+      'side-right': { xPct: 94, yPct: 70 },
+      'side-left': { xPct: 6, yPct: 70 },
+      top: { xPct: 88, yPct: 50 },
     },
   },
   {
@@ -123,9 +138,9 @@ export const CAR_AREAS: SponsorAreaRow[] = [
     surface: 'Capô do bico',
     category: 'SECONDARY',
     positions: {
-      'side-right': { xPct: 85, yPct: 52 },
-      'side-left': { xPct: 15, yPct: 52 },
-      top: { xPct: 78, yPct: 50 },
+      'side-right': { xPct: 84, yPct: 52 },
+      'side-left': { xPct: 16, yPct: 52 },
+      top: { xPct: 72, yPct: 50 },
     },
   },
   {
@@ -135,8 +150,8 @@ export const CAR_AREAS: SponsorAreaRow[] = [
     surface: 'Flanco do sidepod',
     category: 'PRINCIPAL',
     positions: {
-      'side-right': { xPct: 48, yPct: 58 },
-      top: { xPct: 58, yPct: 28 },
+      'side-right': { xPct: 46, yPct: 58 },
+      top: { xPct: 56, yPct: 26 },
     },
   },
   {
@@ -146,8 +161,8 @@ export const CAR_AREAS: SponsorAreaRow[] = [
     surface: 'Flanco do sidepod',
     category: 'PRINCIPAL',
     positions: {
-      'side-left': { xPct: 48, yPct: 58 },
-      top: { xPct: 58, yPct: 72 },
+      'side-left': { xPct: 46, yPct: 58 },
+      top: { xPct: 56, yPct: 74 },
     },
   },
   {
@@ -157,8 +172,8 @@ export const CAR_AREAS: SponsorAreaRow[] = [
     surface: 'Cresta + aleta',
     category: 'SECONDARY',
     positions: {
-      'side-right': { xPct: 20, yPct: 36 },
-      'side-left': { xPct: 80, yPct: 36 },
+      'side-right': { xPct: 30, yPct: 28 },
+      'side-left': { xPct: 70, yPct: 28 },
       top: { xPct: 30, yPct: 50 },
     },
   },
@@ -169,9 +184,20 @@ export const CAR_AREAS: SponsorAreaRow[] = [
     surface: 'Plano principal',
     category: 'PRINCIPAL',
     positions: {
-      'side-right': { xPct: 6, yPct: 32 },
-      'side-left': { xPct: 94, yPct: 32 },
-      top: { xPct: 10, yPct: 50 },
+      'side-right': { xPct: 8, yPct: 22 },
+      'side-left': { xPct: 92, yPct: 22 },
+      top: { xPct: 8, yPct: 50 },
+      rear: { xPct: 50, yPct: 26 },
+    },
+  },
+  {
+    id: 'car-diffuser',
+    label: 'Difusor',
+    description: 'Difusor traseiro e light box central.',
+    surface: 'Difusor + light box',
+    category: 'SECONDARY',
+    positions: {
+      rear: { xPct: 50, yPct: 72 },
     },
   },
   {
@@ -181,8 +207,8 @@ export const CAR_AREAS: SponsorAreaRow[] = [
     surface: 'Halo + espelhos',
     category: 'SUPPORT',
     positions: {
-      'side-right': { xPct: 64, yPct: 34 },
-      'side-left': { xPct: 36, yPct: 34 },
+      'side-right': { xPct: 67, yPct: 33 },
+      'side-left': { xPct: 33, yPct: 33 },
     },
   },
 ]
@@ -314,10 +340,7 @@ type ActiveContractInfo = {
  * frequência e janela de vigência — sem exigir o registro completo de
  * SponsorContract (a aba Identidade recebe só o resumo dos ativos).
  */
-function annualizeActiveContract(
-  c: ActiveContractInfo,
-  totalRounds: number | null,
-): number | null {
+function annualizeActiveContract(c: ActiveContractInfo, totalRounds: number | null): number | null {
   const fixed = Number(c.fixedPaymentUsd || 0)
   switch (c.paymentFrequency) {
     case 'PER_RACE': {
