@@ -145,12 +145,30 @@ export const WeekendStateRecoveryPanel: React.FC<WeekendStateRecoveryPanelProps>
 
   return (
     <Card className="border-amber-500/40 bg-slate-900/90 text-white shadow-xl">
-      <CardHeader className="p-4 sm:p-5 border-b border-slate-800">
+      <CardHeader
+        className={cn(
+          'p-4 border-b',
+          hasPendingCheckpoint
+            ? 'border-amber-500/40 bg-amber-500/5'
+            : 'border-slate-800 bg-transparent',
+        )}
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
-            <CardTitle className="text-base sm:text-lg flex items-center gap-2 text-amber-300">
-              <RotateCcw className="w-5 h-5 text-amber-400" />
-              Recuperador de Sessão de Corrida (WE-STATE-PERSIST-01)
+            <CardTitle
+              className={cn(
+                'text-base flex items-center gap-2',
+                hasPendingCheckpoint ? 'text-amber-300' : 'text-slate-300',
+              )}
+            >
+              <RotateCcw
+                className={cn(
+                  'w-5 h-5',
+                  hasPendingCheckpoint ? 'text-amber-400' : 'text-slate-400',
+                )}
+                aria-hidden="true"
+              />
+              Recuperar fim de semana
             </CardTitle>
             <p className="text-xs text-slate-400">
               Detecta checkpoints de corrida persistidos quando o progresso de fim de semana foi
@@ -164,52 +182,54 @@ export const WeekendStateRecoveryPanel: React.FC<WeekendStateRecoveryPanelProps>
             disabled={loadingPreview || loadingApply}
             className="border-amber-500/60 text-amber-300 hover:bg-amber-500/10 text-xs shrink-0"
           >
-            {loadingPreview ? 'Analisando evento...' : 'Gerar Preview de Recuperação'}
+            {loadingPreview ? 'Analisando evento...' : 'Verificar pendência'}
           </Button>
         </div>
       </CardHeader>
 
       <CardContent className="p-4 sm:p-5 space-y-4">
-        {previewEvent && (
+        {previewEvent && !repairSuccess && (
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4 space-y-3 font-mono text-xs">
             <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-              <span className="text-slate-400">Evento:</span>
+              <span className="text-slate-400">Etapa em disputa:</span>
               <span className="text-white font-bold">
-                {previewEvent.id} (Circuito: {previewEvent.circuit_id})
+                {previewEvent.track_name || previewEvent.circuit_id} · Etapa {previewEvent.round}
               </span>
             </div>
 
             <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-              <span className="text-slate-400">Status do Evento:</span>
+              <span className="text-slate-400">Estado da etapa:</span>
               <Badge variant="outline" className="border-slate-700 text-slate-300">
-                {previewEvent.status}
+                {previewEvent.status === 'COMPLETED'
+                  ? 'Oficializada'
+                  : previewEvent.status === 'IN_PROGRESS'
+                    ? 'Em andamento'
+                    : 'Em disputa'}
               </Badge>
             </div>
 
             <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-              <span className="text-slate-400">Sessão Recuperável:</span>
+              <span className="text-slate-400">Sessão recuperável:</span>
               {recoveryInfo ? (
                 <Badge className="bg-emerald-600 text-white font-bold">
-                  {recoveryInfo.sessionType} — VOLTA {recoveryInfo.currentLap}/
-                  {recoveryInfo.totalLaps}
+                  {recoveryInfo.sessionType === 'SPRINT' ? 'Sprint' : 'Corrida'} — volta{' '}
+                  {recoveryInfo.currentLap}/{recoveryInfo.totalLaps}
                 </Badge>
               ) : (
                 <Badge variant="outline" className="border-slate-700 text-slate-500">
-                  NENHUMA
+                  Nenhuma
                 </Badge>
               )}
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="text-slate-400">Progresso do Fim de Semana Atual:</span>
+              <span className="text-slate-400">Progresso do fim de semana:</span>
               <span
                 className={
                   previewEvent.results?.weekendProgress ? 'text-emerald-400' : 'text-amber-400'
                 }
               >
-                {previewEvent.results?.weekendProgress
-                  ? 'PRESENTE'
-                  : 'AUSENTE (Reconstrução Necessária)'}
+                {previewEvent.results?.weekendProgress ? 'Preservado' : 'A reconstruir'}
               </span>
             </div>
           </div>
@@ -221,10 +241,10 @@ export const WeekendStateRecoveryPanel: React.FC<WeekendStateRecoveryPanelProps>
             <div className="space-y-1">
               <p className="font-bold">Aviso de Recuperação Controlada:</p>
               <p className="text-slate-300 leading-relaxed">
-                A aplicação deste repair irá restaurar o ponteiro do fim de semana para o estágio{' '}
+                Ao confirmar, o ponteiro do fim de semana volta para a{' '}
                 <strong>{recoveryInfo.sessionType === 'SPRINT' ? 'Sprint' : 'Corrida'}</strong>,
-                permitindo que você clique em Retomar Corrida na volta {recoveryInfo.currentLap}.
-                Nenhum resultado de temporada anterior ou pontos serão alterados.
+                permitindo retomar a disputa na volta {recoveryInfo.currentLap}. Nenhum resultado
+                oficial ou pontuação da temporada será alterado.
               </p>
               <div className="pt-2">
                 <Button
@@ -234,7 +254,7 @@ export const WeekendStateRecoveryPanel: React.FC<WeekendStateRecoveryPanelProps>
                   className="bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold text-xs gap-1.5"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  {loadingApply ? 'Aplicando...' : 'Confirmar e Aplicar Recuperação'}
+                  {loadingApply ? 'Aplicando...' : 'Confirmar recuperação'}
                 </Button>
               </div>
             </div>

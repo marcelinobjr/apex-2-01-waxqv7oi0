@@ -17,9 +17,15 @@ interface SeasonNextGpPanelProps {
 }
 
 /**
- * Painel de destaque do próximo Grande Prêmio. As ações usam os mesmos fluxos
- * existentes da página (rota do fim de semana, simulação e modal de GP); nenhum
+ * UX-08A item 3 — painel de destaque do próximo Grande Prêmio, protagonista da
+ * página (logo abaixo das abas). Mantém nome, país, circuito, voltas,
+ * comprimento, formato, condições disponíveis, estado do fim de semana e as
+ * ações existentes (rota do fim de semana, simulação e modal de GP); nenhum
  * caminho novo para iniciar, avançar ou oficializar.
+ *
+ * APEX-CIRCUIT-CONTRAST-01: o traçado é apresentado sobre painel azul-petróleo
+ * com moldura ciano (tratamento só na camada de apresentação); os SVGs
+ * canônicos não são alterados.
  */
 export function SeasonNextGpPanel({
   season,
@@ -44,7 +50,7 @@ export function SeasonNextGpPanel({
   return (
     <section
       aria-labelledby="season-next-gp-title"
-      className="rounded-2xl border border-primary/40 bg-card/60 p-4 md:p-6 grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center"
+      className="stc-gp-panel rounded-2xl border border-primary/40 bg-card/60 p-4 md:p-6 grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center"
     >
       <div className="space-y-3 min-w-0">
         <div className="flex flex-wrap items-center gap-2">
@@ -67,7 +73,8 @@ export function SeasonNextGpPanel({
             {event.track_name}
           </h2>
           <p className="text-sm text-muted-foreground">
-            {circ?.voltas ?? '—'} voltas · {circ?.extensaoKm ?? '—'} km
+            Circuito de {circ?.nome || event.track_name} · {circ?.voltas ?? '—'} voltas ·{' '}
+            {circ?.extensaoKm ?? '—'} km
           </p>
         </div>
         <p className="text-xs font-mono text-muted-foreground">
@@ -120,13 +127,13 @@ export function SeasonNextGpPanel({
         )}
       </div>
 
-      <div className="rounded-xl border border-border/40 bg-background/40 p-3 flex items-center justify-center min-h-[180px]">
+      <div className="stc-gp-trace rounded-xl border border-cyan-400/30 bg-background/60 p-3 flex items-center justify-center min-h-[180px]">
         <img
           src={imagem}
           alt=""
           width={480}
           height={320}
-          className="max-h-[260px] w-full object-contain"
+          className="max-h-[260px] w-full object-contain stc-gp-trace-img"
           onError={(e) => {
             e.currentTarget.src = assets.branding.cover
           }}

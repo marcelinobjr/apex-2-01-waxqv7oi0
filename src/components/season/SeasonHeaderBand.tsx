@@ -1,7 +1,7 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Flag } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
-import { findCanonicalDriver } from '@/data/game'
+import { cn } from '@/lib/utils'
 import type { CareerRecord } from '@/services/career'
 import type { SeasonEventRecord, SeasonRecord } from '@/services/teamManagement'
 
@@ -12,18 +12,27 @@ interface SeasonHeaderBandProps {
   nextEvent?: SeasonEventRecord
 }
 
-/** Nome legível do piloto (catálogo → rótulo genérico); nunca o id cru na tela. */
-function nomePiloto(driverId: string, driverName: string): string {
+/**
+ * Nome legível e curto do piloto (catálogo → rótulo genérico); nunca o id cru
+ * na tela. No cabeçalho compacto o sobrenome basta para caber em uma linha.
+ */
+function sobrenomePiloto(driverId: string, driverName: string): string {
   const canon = findCanonicalDriver(driverId)
-  if (canon?.nome) return canon.nome
-  if (driverName.startsWith('gen_')) return 'Novato da base'
-  return driverName || driverId
+  const nome = canon?.nome || (driverName.startsWith('gen_') ? '' : driverName)
+  if (!nome) return 'Novato'
+  const partes = nome.trim().split(/\s+/)
+  return partes.length > 1 ? partes[partes.length - 1] : nome
 }
 
 /**
- * Cabeçalho compartilhado das abas da Temporada: carreira, equipe, temporada,
- * etapa atual, próximo GP, posição no Mundial de Construtores e de cada piloto
- * da equipe. Todos os dados vêm de career/season/events já carregados pela página.
+ * UX-08A item 2 — cabeçalho compacto da Temporada: uma única faixa com
+ * identidade da carreira/equipe, temporada, etapa atual, GPs oficializados,
+ * pontos e posição da equipe e pontos dos pilotos da casa. O que o painel do
+ * próximo GP já destaca (nome/país/circuito do GP) NÃO é repetido aqui.
+ *
+ * Antes da primeira classificação oficializada (0 pontos para todos), a
+ * posição 0º é apresentada como "— · empate inicial" — apresentação apenas:
+ * nenhuma regra de desempate ou ordem do motor é alterada.
  */
 export function SeasonHeaderBand({ career, season, events, nextEvent }: SeasonHeaderBandProps) {
   const navigate = useNavigate()
@@ -41,72 +50,90 @@ export function SeasonHeaderBand({ career, season, events, nextEvent }: SeasonHe
 
   const totalRounds = season.total_rounds || events.length
   const oficializados = events.filter((ev) => ev.status === 'COMPLETED').length
+  const temporadaEncerrada = season.status === 'COMPLETED'
 
-  const cells: Array<{ label: string; value: string; detail?: string[] }> = [
-    {
-      label: 'Etapa atual',
-      value: `${season.current_round} / ${totalRounds}`,
-      detail: [`${oficializados} GPs oficializados`],
-    },
-    {
-      label: 'Próximo GP',
-      value: nextEvent ? nextEvent.track_name : 'Temporada encerrada',
-      detail: nextEvent ? [`Etapa ${nextEvent.round} de ${totalRounds}`] : undefined,
-    },
-    {
-      label: 'Mundial de Construtores',
-      value: constructorRow ? `${constructorIdx + 1}º · ${constructorRow.points} pts` : '—',
-      detail: constructorRow && constructors[0] ? [constructorRow.teamName] : undefined,
-    },
-    {
-      label: 'Pilotos da equipe',
-      value: managedDrivers.length
-        ? managedDrivers
-            .map(
-              ({ d, pos }) => `${nomePiloto(d.driverId, d.driverName)} ${pos}º · ${d.points} pts`,
-            )
-            .join(' · ')
-        : '—',
-    },
-  ]
+  // Apresentação apenas: com todas as pontuações em 0 (antes da 1ª oficialização)
+  // ninguém "conquistou" posição — exibimos empate inicial em vez de um 1º lugar.
+  const pontuacaoZero = constructorRow
+    ? constructorRow.points === 0 &&
+      constructors.every((c) => c.points === 0) &&
+      oficializados === 0
+    : false
+
+  const etapaAtual = temporadaEncerrada
+    ? 'Encerrada'
+    : `Etapa ${nextEvent?.round ?? season.current_round} / ${totalRounds}`
 
   return (
     <section
       aria-label="Contexto da temporada"
-      className="rounded-2xl border border-border/50 bg-card/40 p-4 md:p-5 space-y-4"
+      className="stc-header-band rounded-2xl border border-border/50 bg-card/50 px-4 py-3"
     >
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-mono uppercase tracking-wide text-muted-foreground truncate">
-            {career.name}
-          </p>
-          <p className="text-lg font-extrabold text-foreground truncate">{teamName}</p>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[10px] font-mono uppercase tracking-widest text-primary font-bold truncate">
+              {career.name}
+            </p>
+            <p className="text-base font-extrabold text-foreground leading-tight truncate">
+              {teamName}
+              <span className="ml-2 text-sm font-bold text-muted-foreground">
+                Temporada {season.year}
+              </span>
+            </p>
+          </div>
         </div>
+
         <Button
           variant="outline"
           size="sm"
           onClick={() => navigate('/equipe')}
-          className="gap-1.5 self-start md:self-auto"
+          className="gap-1.5 self-start lg:self-auto shrink-0"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           Minha Equipe
         </Button>
       </div>
 
-      <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        {cells.map((cell) => (
-          <div key={cell.label} className="rounded-xl border border-border/40 bg-background/40 p-3">
-            <dt className="text-[11px] font-mono uppercase tracking-wide text-muted-foreground">
-              {cell.label}
-            </dt>
-            <dd className="mt-1 text-sm font-bold text-foreground break-words">{cell.value}</dd>
-            {cell.detail?.map((line) => (
-              <dd key={line} className="text-xs text-muted-foreground">
-                {line}
-              </dd>
-            ))}
-          </div>
-        ))}
+      <dl className="stc-header-grid mt-3 grid grid-cols-2 gap-x-4 gap-y-2 md:grid-cols-5 border-t border-border/30 pt-3">
+        <div className="stc-header-cell">
+          <dt>{temporadaEncerrada ? 'Temporada' : 'Etapa atual'}</dt>
+          <dd>{etapaAtual}</dd>
+        </div>
+        <div className="stc-header-cell">
+          <dt>
+            <Flag className="inline w-3 h-3 mr-1 -mt-0.5" aria-hidden="true" />
+            GPs oficializados
+          </dt>
+          <dd>
+            {oficializados} / {totalRounds}
+          </dd>
+        </div>
+        <div className="stc-header-cell">
+          <dt>Mundial de Construtores</dt>
+          <dd>
+            {constructorRow
+              ? pontuacaoZero
+                ? '— · empate inicial'
+                : `${constructorIdx + 1}º · ${constructorRow.points} pts`
+              : '—'}
+          </dd>
+        </div>
+        <div className="stc-header-cell stc-header-cell--wide">
+          <dt>Pilotos da equipe</dt>
+          <dd>
+            {managedDrivers.length
+              ? managedDrivers
+                  .map(
+                    ({ d, pos }) =>
+                      `${sobrenomePiloto(d.driverId, d.driverName)} ${
+                        pontuacaoZero ? '—' : `${pos}º`
+                      } · ${d.points} pts`,
+                  )
+                  .join(' · ')
+              : '—'}
+          </dd>
+        </div>
       </dl>
     </section>
   )
