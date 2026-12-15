@@ -1,16 +1,18 @@
-import { AlertTriangle, ChevronDown, GraduationCap, RefreshCw } from 'lucide-react'
+import { AlertTriangle, ChevronDown, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import {
-  getPendingRecoveryActions,
-  validateWeekendRecoveryState,
-} from '@/services/weekendRecoveryService'
-import type { CareerRecord, CareerStateRecord } from '@/services/career'
+  diagnoseUnconsolidatedRace,
+  recoverUnconsolidatedRace,
+} from '@/services/raceRecoveryService'
+import type { CareerRecord } from '@/services/career'
 import type { SeasonEventRecord } from '@/services/teamManagement'
 
 interface WeekendStateRecoveryPanelProps {
   career: CareerRecord
+  /** Eventos da temporada — fonte do diagnóstico REAL (raceRecoveryService). */
+  events: SeasonEventRecord[]
   onStateRepaired: () => void | Promise<void>
   /** UX-08: modo faixa compacta (Visão Geral) — alerta só quando há pendência real. */
   compact?: boolean
@@ -19,74 +21,95 @@ interface WeekendStateRecoveryPanelProps {
   className?: string
 }
 
-type RecoveryAction = ReturnType<typeof getPendingRecoveryActions>[number]
+interface PendingRecoveryItem {
+  id: string
+  label: string
+}
 
 /**
- * Painel de recuperação de estado do fim de semana (UX-08) — SEM apagar serviços
- * nem validações: validateWeekendRecoveryState + getPendingRecoveryActions
- * continuam sendo a única fonte da verdade.
+ * Painel de recuperação de estado do fim de semana (UX-08).
  *
- * - Modo completo (default): verificação imediata + painel permanente com
- *   diagnóstico detalhado (comportamento anterior).
+ * Fonte única da verdade: raceRecoveryService (JEDDAH-RACE-RECOVERY) —
+ * diagnoseUnconsolidatedRace (leitura) e recoverUnconsolidatedRace (reparo
+ * idempotente, que NÃO re-simula e usa os idempotency keys canônicos).
+ * Nenhum serviço paralelo, nenhuma lógica duplicada, nenhum reparo automático:
+ * o reparo só acontece quando o jogador clica em "Reparar estado".
+ *
+ * - Modo completo (default): verificação sob demanda + painel permanente.
  * - Modo `compact` + `autoCheck` (Visão Geral): verificação silenciosa na
- *   montagem; SÓ RENDERIZA quando existe pendência real, como faixa única com
- *   diagnóstico + reparo + re-verificação sob demanda.
+ *   montagem; sem pendência real → apenas uma linha discreta; com pendência
+ *   real → faixa de alerta com diagnóstico, reparo e re-verificação.
  */
 export function WeekendStateRecoveryPanel({
   career,
+  events,
   onStateRepaired,
   compact = false,
   autoCheck = false,
   className,
 }: WeekendStateRecoveryPanelProps) {
-  const [checking, setChecking] = useState(false)
+  const [repairing, setRepairing] = useState(false)
   const [checkError, setCheckError] = useState<string | null>(null)
-  const [pending, setPending] = useState<RecoveryAction[]>([])
+  const [pending, setPending] = useState<PendingRecoveryItem[]>([])
   const [expanded, setExpanded] = useState(false)
   const lastCheckRef = useRef<string | null>(null)
-  const mountedRef = useRef(true)
 
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
-
-  const runCheck = async () => {
-    setChecking(true)
-    setCheckError(null)
+  const runCheck = () => {
     try {
-      const state = await validateWeekendRecoveryState(career.id)
-      const actions = getPendingRecoveryActions(state)
-      if (mountedRef.current) {
-        setPending(actions)
-        lastCheckRef.current = new Date().toLocaleTimeString('pt-BR')
+      const items: PendingRecoveryItem[] = []
+      for (const ev of events) {
+        const d = diagnoseUnconsolidatedRace(ev)
+        if (d.canRecover) {
+          items.push({
+            id: ev.id,
+            label: `Etapa ${d.round} · ${d.trackName}: corrida concluída aguardando homologação oficial.`,
+          })
+        }
       }
+      setPending(items)
+      setCheckError(null)
+      lastCheckRef.current = new Date().toLocaleTimeString('pt-BR')
     } catch (err) {
       // APEX-I18N-ERRORS: mensagem legível em pt-BR com terminologia APEX.
       console.error('[WeekendStateRecovery] falha na verificação', err)
-      if (mountedRef.current) {
-        setCheckError('Não foi possível concluir a verificação de recuperação agora.')
-      }
-    } finally {
-      if (mountedRef.current) setChecking(false)
+      setCheckError('Não foi possível concluir a verificação de recuperação agora.')
     }
   }
 
   useEffect(() => {
-    // Verificação silenciosa na montagem (modo compacto da Visão Geral) ou
-    // verificação imediata do modo completo. Roda por carreira.
-    void runCheck()
+    // Verificação silenciosa na montagem (modo compacto) — o diagnóstico é
+    // local (leitura do estado persistido), sem chamada de rede.
+    if (autoCheck) runCheck()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [career.id])
+  }, [career.id, events])
 
-  const temPendencia = pending.length > 0 || Boolean(checkError)
+  const handleRepair = async () => {
+    if (pending.length === 0) return
+    setRepairing(true)
+    try {
+      for (const item of pending) {
+        await recoverUnconsolidatedRace(item.id)
+      }
+      runCheck()
+      await onStateRepaired()
+    } catch (err) {
+      console.error('[WeekendStateRecovery] falha ao reparar estado', err)
+      setCheckError('Não foi possível concluir o reparo agora.')
+    } finally {
+      setRepairing(false)
+    }
+  }
 
   // ── Modo compacto (Visão Geral) ────────────────────────────────────────────
   if (compact) {
-    // Verificação silenciosa: sem pendência real → NADA é renderizado.
-    if (!temPendencia) return null
+    if (pending.length === 0 && !checkError) {
+      // Sem pendência real: acesso discreto na área secundária.
+      return (
+        <p className={cn('stc-ov-recovery-idle', className)}>
+          Recuperação de fim de semana: nenhuma pendência detectada.
+        </p>
+      )
+    }
 
     return (
       <section
@@ -110,11 +133,11 @@ export function WeekendStateRecoveryPanel({
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => void onStateRepaired()}
-              disabled={checking}
+              onClick={() => void handleRepair()}
+              disabled={repairing}
               className="h-7 text-xs border-amber-500/50 text-amber-100 hover:bg-amber-500/15 shrink-0"
             >
-              Reparar estado
+              {repairing ? 'Reparando…' : 'Reparar estado'}
             </Button>
             <Button
               type="button"
@@ -150,12 +173,12 @@ export function WeekendStateRecoveryPanel({
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={() => void runCheck()}
-                disabled={checking}
+                onClick={runCheck}
+                disabled={repairing}
                 className="h-7 text-xs gap-1 text-amber-200 hover:text-amber-100"
               >
                 <RefreshCw className="w-3 h-3" aria-hidden="true" />
-                {checking ? 'Verificando…' : 'Verificar agora'}
+                Verificar agora
               </Button>
             </div>
           )}
@@ -164,7 +187,7 @@ export function WeekendStateRecoveryPanel({
     )
   }
 
-  // ── Modo completo (comportamento anterior, fora da Visão Geral) ────────────
+  // ── Modo completo (fora da Visão Geral) ────────────────────────────────────
   return (
     <section
       aria-labelledby="stc-recovery-title"
@@ -181,21 +204,31 @@ export function WeekendStateRecoveryPanel({
           type="button"
           size="sm"
           variant="outline"
-          onClick={() => void runCheck()}
-          disabled={checking}
+          onClick={runCheck}
+          disabled={repairing}
           className="h-7 text-xs shrink-0"
         >
-          {checking ? 'Verificando…' : 'Verificar agora'}
+          Verificar agora
         </Button>
       </div>
       <div className="px-4 pb-4 space-y-1">
         {pending.map((action) => (
-          <p key={action.id} className="text-xs text-amber-300">
-            {action.label}
-          </p>
+          <div key={action.id} className="flex items-center justify-between gap-2">
+            <p className="text-xs text-amber-300">{action.label}</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void handleRepair()}
+              disabled={repairing}
+              className="h-6 text-[11px] shrink-0"
+            >
+              {repairing ? 'Reparando…' : 'Reparar'}
+            </Button>
+          </div>
         ))}
         {checkError && <p className="text-xs text-amber-300">{checkError}</p>}
-        {!checkError && pending.length === 0 && !checking && (
+        {!checkError && pending.length === 0 && (
           <p className="text-xs text-muted-foreground">
             Nenhuma pendência de recuperação detectada.
           </p>
@@ -209,7 +242,3 @@ export function WeekendStateRecoveryPanel({
     </section>
   )
 }
-
-// Marca para o bundler manter GraduationCap referenciado caso o painel completo
-// venha a exibir controles regulamentares junto (uso futuro, sem efeito agora).
-void GraduationCap
