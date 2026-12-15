@@ -58,6 +58,9 @@ import {
   type WeekendSimulationSummary,
 } from '@/services/weekendSimulationService'
 import { FastForward } from 'lucide-react'
+import { SeasonHeaderBand } from '@/components/season/SeasonHeaderBand'
+import { SeasonNextGpPanel } from '@/components/season/SeasonNextGpPanel'
+import { SeasonTabsNav, type SeasonTab } from '@/components/season/SeasonTabsNav'
 
 export function SeasonPage() {
   const navigate = useNavigate()
@@ -67,7 +70,7 @@ export function SeasonPage() {
   const [events, setEvents] = useState<SeasonEventRecord[]>([])
   const [components, setComponents] = useState<CarComponentRecord[]>([])
   const [receipts, setReceipts] = useState<CareerReceiptRecord[]>([])
-  const [activeTab, setActiveTab] = useState<'calendar' | 'standings' | 'transition'>('calendar')
+  const [activeTab, setActiveTab] = useState<SeasonTab>('calendar')
   const [loading, setLoading] = useState(true)
   const [advancing, setAdvancing] = useState(false)
   const [transitioning, setTransitioning] = useState(false)
@@ -527,6 +530,17 @@ export function SeasonPage() {
         </div>
       </div>
 
+      <SeasonHeaderBand
+        career={career}
+        season={season}
+        events={events}
+        nextEvent={
+          season.status === 'COMPLETED' || currentEvent.status === 'COMPLETED'
+            ? undefined
+            : currentEvent
+        }
+      />
+
       {/* ROOKIE-FP-QUOTA-01A: Contador regulamentar de novatos em treinos livres */}
       <RookieQuotaTrackerCard
         career={career}
@@ -557,29 +571,8 @@ export function SeasonPage() {
         />
       )}
 
-      {/* Tabs */}
-      <div className="flex items-center gap-3 border-b border-border/40 pb-4">
-        <button
-          onClick={() => setActiveTab('calendar')}
-          className={`px-4 py-2 rounded-xl font-bold text-sm transition-all flex items-center gap-2 ${
-            activeTab === 'calendar'
-              ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20'
-              : 'bg-card/50 text-muted-foreground hover:bg-card hover:text-foreground border border-border/40'
-          }`}
-        >
-          <Calendar className="w-4 h-4" /> Calendário ({events.length} GPs)
-        </button>
-        <button
-          onClick={() => setActiveTab('standings')}
-          className={`px-4 py-2 rounded-xl font-bold text-sm transition-all flex items-center gap-2 ${
-            activeTab === 'standings'
-              ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20'
-              : 'bg-card/50 text-muted-foreground hover:bg-card hover:text-foreground border border-border/40'
-          }`}
-        >
-          <Trophy className="w-4 h-4" /> Classificação Mundial
-        </button>
-      </div>
+      {/* Abas: Calendário | Mundial de Pilotos | Mundial de Construtores | Radar */}
+      <SeasonTabsNav active={activeTab} onChange={setActiveTab} />
 
       {/* Seletor de Resumo Histórico caso haja anos anteriores */}
       {pastSeasons.length > 0 && (
@@ -606,6 +599,15 @@ export function SeasonPage() {
       {/* Visão de Calendário */}
       {activeTab === 'calendar' && (
         <div className="space-y-4">
+          {currentEvent.status !== 'COMPLETED' && season.status !== 'COMPLETED' && (
+            <SeasonNextGpPanel
+              season={season}
+              event={currentEvent}
+              totalRounds={season.total_rounds || events.length}
+              onSimulate={handleOpenSimulationModal}
+              onAdjust={handleOpenGrandPrixModal}
+            />
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {events.map((ev) => {
               const circ = circuits.find((c) => c.id === ev.circuit_id)
@@ -800,7 +802,7 @@ export function SeasonPage() {
       )}
 
       {/* Visão de Classificação (Pontuação FIA Canônica INV-01) */}
-      {activeTab === 'standings' && (
+      {activeTab === 'constructors' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Construtores */}
           <div className="rounded-2xl border border-border/50 bg-card/40 p-6 backdrop-blur space-y-4">
@@ -841,7 +843,11 @@ export function SeasonPage() {
               })}
             </div>
           </div>
+        </div>
+      )}
 
+      {activeTab === 'drivers' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Pilotos */}
           <div className="rounded-2xl border border-border/50 bg-card/40 p-6 backdrop-blur space-y-4">
             <h3 className="font-bold text-lg flex items-center gap-2">
