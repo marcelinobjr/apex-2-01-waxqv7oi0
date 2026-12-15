@@ -46,7 +46,7 @@ import {
   type EligibleTeamDTO,
   type CandidateTeamDTO,
 } from '@/services/seasonTeamReplacementService'
-import { RookieQuotaTrackerCard } from '@/components/career/RookieQuotaTrackerCard'
+import { RookieQuotaCompactCard } from '@/components/season/RookieQuotaCompactCard'
 import { Season2027RepairPanel } from '@/components/season/Season2027RepairPanel'
 import { Season2027PropagatePanel } from '@/components/season/Season2027PropagatePanel'
 import { Season2027StandingsIdentityRepairPanel } from '@/components/season/Season2027StandingsIdentityRepairPanel'
@@ -63,6 +63,8 @@ import { SeasonHeaderBand } from '@/components/season/SeasonHeaderBand'
 import { SeasonNextGpPanel } from '@/components/season/SeasonNextGpPanel'
 import { SeasonTabsNav, type SeasonTab } from '@/components/season/SeasonTabsNav'
 import { SeasonCalendarOverview } from '@/components/season/SeasonCalendarOverview'
+import { CircuitDetailDialog } from '@/components/season/CircuitDetailDialog'
+import { circuits } from '@/data/game'
 
 export function SeasonPage() {
   const navigate = useNavigate()
@@ -72,14 +74,21 @@ export function SeasonPage() {
   const [events, setEvents] = useState<SeasonEventRecord[]>([])
   const [components, setComponents] = useState<CarComponentRecord[]>([])
   const [receipts, setReceipts] = useState<CareerReceiptRecord[]>([])
-  // UX-08A: a aba ativa vive na URL (?aba=drivers|constructors); sem parâmetro (ou valor
-  // desconhecido) abre o Calendário, mantendo os links antigos /temporada funcionando.
+  // UX-08A: a aba ativa vive na URL (?aba=overview|calendar|drivers|constructors).
+  // Visão geral é o DEFAULT (novo). Links legados /temporada?aba=drivers|constructors
+  // continuam funcionando exatamente como antes.
   const [searchParams, setSearchParams] = useSearchParams()
   const abaParam = searchParams.get('aba')
   const activeTab: SeasonTab =
-    abaParam === 'drivers' || abaParam === 'constructors' ? abaParam : 'calendar'
+    abaParam === 'overview' ||
+    abaParam === 'drivers' ||
+    abaParam === 'constructors'
+      ? abaParam
+      : abaParam === 'calendar'
+        ? 'calendar'
+        : 'overview' // default quando ?aba= não vem
   const setActiveTab = (tab: SeasonTab) => {
-    setSearchParams(tab === 'calendar' ? {} : { aba: tab })
+    setSearchParams(tab === 'overview' ? {} : { aba: tab })
   }
   const [loading, setLoading] = useState(true)
   const [advancing, setAdvancing] = useState(false)
@@ -98,6 +107,10 @@ export function SeasonPage() {
   const [isSimulating, setIsSimulating] = useState(false)
   const [simProgress, setSimProgress] = useState<WeekendSimulationProgress | null>(null)
   const [simSummary, setSimSummary] = useState<WeekendSimulationSummary | null>(null)
+  // UX-08A: painel de detalhes do circuito — só abre por clique explícito
+  // (traçado/cartão do GP ou ação de detalhes); nunca automaticamente.
+  const [circuitDialogOpen, setCircuitDialogOpen] = useState(false)
+  const [circuitDialogEvent, setCircuitDialogEvent] = useState<SeasonEventRecord | null>(null)
 
   const loadData = async () => {
     try {
@@ -193,6 +206,13 @@ export function SeasonPage() {
       return
     }
     setGpModalOpen(true)
+  }
+
+  // UX-08A: abre o painel de detalhes do circuito da etapa informada (por
+  // padrão a etapa em destaque na Visão geral). Nunca dispara sozinho.
+  const handleOpenCircuitDetails = (ev?: SeasonEventRecord) => {
+    setCircuitDialogEvent(ev ?? currentEvent)
+    setCircuitDialogOpen(true)
   }
 
   // Abertura do modal de simulação de fim de semana (WEEKEND-SIM-01)
@@ -492,54 +512,6 @@ export function SeasonPage() {
 
   return (
     <div className="space-y-6 animate-in fade-in">
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <span className="text-xs font-mono uppercase text-primary font-bold">
-            Módulo 5.x · Temporada Mundial
-          </span>
-          <h1 className="text-3xl font-extrabold tracking-tight">Temporada {season.year}</h1>
-          <p className="text-sm text-muted-foreground">
-            Classificações derivadas estritamente do ledger canônico (INV-01/02) e calendário de 43
-            circuitos.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {pastSeasons.length > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleOpenHistoricalRecap(pastSeasons[pastSeasons.length - 1])}
-              className="text-xs font-mono font-bold border-border/50 gap-1.5"
-            >
-              <History className="w-3.5 h-3.5" /> Resumo Histórico
-            </Button>
-          )}
-
-          {season.status === 'COMPLETED' ? (
-            <Button
-              onClick={handleSeasonTransition}
-              disabled={transitioning}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-            >
-              <RotateCw className={`w-4 h-4 mr-2 ${transitioning ? 'animate-spin' : ''}`} />
-              {transitioning
-                ? 'Encerrando temporada — processando etapas com segurança.'
-                : `Encerrar Temporada & Ver Resumo`}
-            </Button>
-          ) : (
-            <Button
-              onClick={handleOpenGrandPrixModal}
-              disabled={advancing || !currentEvent}
-              className="font-bold shadow-lg shadow-primary/20 bg-primary hover:bg-primary/90 text-primary-foreground"
-            >
-              <Play className="w-4 h-4 mr-2" />
-              {advancing ? 'Oficializando...' : `Disputar GP #${season.current_round}`}
-            </Button>
-          )}
-        </div>
-      </div>
-
       <SeasonHeaderBand
         career={career}
         season={season}
@@ -551,30 +523,18 @@ export function SeasonPage() {
         }
       />
 
-      {/* ROOKIE-FP-QUOTA-01A: Contador regulamentar de novatos em treinos livres */}
-      <div id="cota-novatos-tl">
-        <RookieQuotaTrackerCard
-          career={career}
-          careerState={state}
-          events={events}
-          receipts={receipts}
-        />
-      </div>
+      {/* Abas: Visão geral | Calendário | Mundial de Pilotos | Mundial de Construtores | Radar */}
+      <SeasonTabsNav active={activeTab} onChange={setActiveTab} />
 
-      {/* SEASON-2027-REPAIR-01: recomposição controlada da temporada 2027 já criada */}
+      {/* Painéis regulamentares/reparos (2027): preservados, abaixo das abas */}
       {season.year === 2027 && (
         <Season2027RepairPanel career={career} season={season} onApplied={loadData} />
       )}
 
-      {/* SEASON-2027-PROPAGATE-01: propagação controlada do roster de 2027 (standings, eventos, dossiês, estado técnico) */}
       {season.year === 2027 && (
         <Season2027PropagatePanel career={career} season={season} onApplied={loadData} />
       )}
 
-      {/* WE-STATE-PERSIST-01: Recuperação controlada de sessão com checkpoint e weekendProgress ausente */}
-      <WeekendStateRecoveryPanel career={career} onStateRepaired={loadData} />
-
-      {/* SEASON-2027-STANDINGS-IDENTITY-REPAIR-V2: auditoria e recomposição canônica dos standings */}
       {season.year === 2027 && (
         <Season2027StandingsIdentityRepairPanel
           career={career}
@@ -582,9 +542,6 @@ export function SeasonPage() {
           onApplied={loadData}
         />
       )}
-
-      {/* Abas: Calendário | Mundial de Pilotos | Mundial de Construtores | Radar */}
-      <SeasonTabsNav active={activeTab} onChange={setActiveTab} />
 
       {/* Seletor de Resumo Histórico caso haja anos anteriores */}
       {pastSeasons.length > 0 && (
@@ -617,15 +574,6 @@ export function SeasonPage() {
             onSimulate={handleOpenSimulationModal}
             onAdjust={handleOpenGrandPrixModal}
           />
-          {currentEvent.status !== 'COMPLETED' && season.status !== 'COMPLETED' && (
-            <SeasonNextGpPanel
-              season={season}
-              event={currentEvent}
-              totalRounds={season.total_rounds || events.length}
-              onSimulate={handleOpenSimulationModal}
-              onAdjust={handleOpenGrandPrixModal}
-            />
-          )}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {events.map((ev) => {
               const circ = circuits.find((c) => c.id === ev.circuit_id)
@@ -952,10 +900,22 @@ export function SeasonPage() {
           onConfirmKeep={handleConfirmKeepTeam}
           onConfirmReplace={handleConfirmReplaceTeam}
         />
-      )}
+     {/* UX-08A — VISÃO GERAL: GP protagonista + progresso de sessões + janela 6 etapas */}
+     {activeTab === 'overview' && (
+       <SeasonOverviewTab
+         season={season}
+         events={events}
+         currentEvent={currentEvent}
+         onOpenWeekend={(ev) => navigate(`/temporada/fim-de-semana/${ev.id}`)}
+         onOpenResult={(ev) => navigate(`/temporada/resultado/${ev.id}`)}
+         onSimulate={handleOpenSimulationModal}
+         onAdjust={handleOpenGrandPrixModal}
+         onOpenCircuit={handleOpenCircuitDetails}
+       />
+     )}
 
-      {/* Modal do Resumo da Temporada (SEASON-RECAP-01) */}
-      {recapSnapshot && (
+     {/* Modal do Resumo da Temporada (SEASON-RECAP-01) */}
+     {recapSnapshot && (
         <SeasonRecapModal
           isOpen={recapModalOpen}
           onClose={() => setRecapModalOpen(false)}
