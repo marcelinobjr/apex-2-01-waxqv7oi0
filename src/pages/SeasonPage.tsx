@@ -63,6 +63,7 @@ import { SeasonHeaderBand } from '@/components/season/SeasonHeaderBand'
 import { SeasonNextGpPanel } from '@/components/season/SeasonNextGpPanel'
 import { SeasonTabsNav, type SeasonTab } from '@/components/season/SeasonTabsNav'
 import { SeasonCalendarOverview } from '@/components/season/SeasonCalendarOverview'
+import { SeasonOverviewTab } from '@/components/season/SeasonOverviewTab'
 import { CircuitDetailDialog } from '@/components/season/CircuitDetailDialog'
 import { circuits } from '@/data/game'
 

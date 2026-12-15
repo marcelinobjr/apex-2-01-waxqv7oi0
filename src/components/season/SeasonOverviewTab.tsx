@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { SeasonRecord, SeasonEventRecord } from '@/services/teamManagement'
-import type { CareerRecord, CareerStateRecord } from '@/services/career'
+import type { CareerRecord, CareerReceiptRecord, CareerStateRecord } from '@/services/career'
 import { SeasonNextGpPanel } from './SeasonNextGpPanel'
 import { WeekendStateRecoveryPanel } from './WeekendStateRecoveryPanel'
 import { RookieQuotaCompactCard } from './RookieQuotaCompactCard'
@@ -57,7 +57,7 @@ export interface SeasonOverviewTabProps {
   /** Contexto da carreira — repassado aos painéis regulamentares existentes. */
   career: CareerRecord
   careerState?: CareerStateRecord | null
-  receipts?: Array<Record<string, unknown>>
+  receipts?: Array<CareerReceiptRecord | Record<string, unknown>>
   onOpenWeekend: (ev: SeasonEvent) => void
   onOpenResult: (ev: SeasonEvent) => void
   onSimulate: (ev: SeasonEvent) => void
@@ -256,7 +256,7 @@ export function SeasonOverviewTab({
                   else if (step.state === 'atual' || step.state === 'futura') onOpenWeekend(ev)
                   else onOpenCircuit(ev)
                 }}
-                aria-label={`Etapa ${step.round}: ${step.name}. Estado: ${meta.label}`}
+                aria-label={`Etapa ${step.round}: ${ev?.track_name ?? `etapa ${step.round}`}. Estado: ${meta.label}`}
               >
                 <div className="stc-gp-card-round">
                   <span className="stc-trail-dot" aria-hidden="true" />
@@ -273,7 +273,9 @@ export function SeasonOverviewTab({
                   )}
                 </div>
                 <div className="stc-gp-card-body">
-                  <span className="stc-gp-card-name">{step.name}</span>
+                  <span className="stc-gp-card-name">
+                    {ev?.track_name ?? `Etapa ${step.round}`}
+                  </span>
                 </div>
                 <span className="stc-gp-card-state">
                   <Icon className="w-3.5 h-3.5" aria-hidden="true" />

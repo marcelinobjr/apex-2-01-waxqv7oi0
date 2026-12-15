@@ -246,3 +246,558 @@
       border-color 150ms ease;
   }
 }
+
+/* ==========================================================================
+   UX-08A — APÊNDICE (v0.0.617): classes usadas pelos componentes novos
+   (SeasonTabsNav, SeasonHeaderBand, SeasonOverviewTab, SeasonCalendarOverview,
+   SeasonNextGpPanel, RookieQuotaCompactCard) que não tinham definição.
+   Linguagem visual da Central da Equipe: fundo azul quase preto, painéis
+   azul-petróleo, destaques em ciano, bordas discretas. Tokens --ds-* com
+   fallback; estados identificados por ícone/texto além da cor.
+   ========================================================================== */
+
+/* ---------- Abas (SeasonTabsNav) ---------- */
+
+.stc-tabs {
+  border-bottom: 1px solid hsl(var(--border) / 0.5);
+}
+
+.stc-tabs-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stc-tabs-item {
+  display: flex;
+  min-width: 0;
+}
+
+.stc-tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.5rem 0.5rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: hsl(var(--muted-foreground));
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.stc-tab:hover {
+  color: hsl(var(--foreground));
+  background: hsl(var(--border) / 0.15);
+}
+
+.stc-tab:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: -2px;
+}
+
+.stc-tab--active,
+.stc-tab[data-active] {
+  color: #22d3ee;
+  border-bottom-color: #22d3ee;
+  background: var(--ds-panel, hsl(205 40% 12% / 0.8));
+}
+
+/* ---------- Faixa de cabeçalho (SeasonHeaderBand) ---------- */
+
+.stc-header-band {
+  background: linear-gradient(
+    180deg,
+    var(--ds-panel, hsl(205 40% 12% / 0.75)),
+    var(--ds-bg, hsl(215 45% 6%))
+  );
+}
+
+.stc-header-cell dt {
+  font-family: ui-monospace, monospace;
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-header-cell dd {
+  margin: 0.125rem 0 0;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: hsl(var(--foreground));
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 768px) {
+  .stc-header-cell--wide {
+    grid-column: span 2;
+  }
+}
+
+/* ---------- Painel regulamentar compacto (RookieQuotaCompactCard) ---------- */
+
+.stc-reg-panel {
+  background: linear-gradient(
+    180deg,
+    var(--ds-panel, hsl(205 40% 12% / 0.75)),
+    var(--ds-bg, hsl(215 45% 6%))
+  );
+}
+
+/* ---------- Painel do próximo GP + traçado (SeasonNextGpPanel) ---------- */
+
+.stc-gp-panel {
+  background: linear-gradient(
+    180deg,
+    var(--ds-panel, hsl(205 40% 12% / 0.8)),
+    var(--ds-bg, hsl(215 45% 6%))
+  );
+}
+
+.stc-gp-trace {
+  background:
+    radial-gradient(circle at 50% 40%, rgba(34, 211, 238, 0.08), transparent 65%),
+    var(--ds-panel, hsl(205 40% 12% / 0.9));
+}
+
+.stc-gp-trace-img {
+  filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.25));
+}
+
+/* ---------- Visão geral (SeasonOverviewTab) ---------- */
+
+.stc-overview-hero {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.stc-circuit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  justify-self: start;
+  padding: 0.375rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  background: rgba(34, 211, 238, 0.08);
+  color: #22d3ee;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stc-circuit-link:hover {
+  background: rgba(34, 211, 238, 0.16);
+}
+
+.stc-circuit-link:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+.stc-overview-summary {
+  margin: 0;
+}
+
+.stc-sessions-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin-bottom: 0.6rem;
+}
+
+.stc-sessions-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.stc-sessions-sub {
+  font-family: ui-monospace, monospace;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-session-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stc-session-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.375rem;
+  border: 1px solid hsl(var(--border) / 0.5);
+  background: hsl(var(--border) / 0.08);
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  min-width: 0;
+}
+
+.stc-session-dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 9999px;
+  background: hsl(var(--muted-foreground));
+  flex-shrink: 0;
+}
+
+.stc-session-label {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.stc-session-state {
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}
+
+.stc-session-chip--done,
+.stc-session-chip--concluida {
+  border-color: rgba(45, 212, 191, 0.5);
+  background: rgba(20, 184, 166, 0.1);
+}
+
+.stc-session-chip--done .stc-session-dot,
+.stc-session-chip--concluida .stc-session-dot {
+  background: #5eead4;
+}
+
+.stc-session-chip--done .stc-session-state,
+.stc-session-chip--concluida .stc-session-state {
+  color: #5eead4;
+}
+
+.stc-session-chip--running,
+.stc-session-chip--em_andamento {
+  border-color: #22d3ee;
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.35);
+}
+
+.stc-session-chip--running .stc-session-dot,
+.stc-session-chip--em_andamento .stc-session-dot {
+  background: #22d3ee;
+}
+
+.stc-session-chip--running .stc-session-state,
+.stc-session-chip--em_andamento .stc-session-state {
+  color: #22d3ee;
+}
+
+.stc-session-chip--pendente {
+  opacity: 0.75;
+}
+
+.stc-session-trail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* ---------- Janela de etapas (SeasonOverviewTab) ---------- */
+
+.stc-window {
+  padding: 0.875rem;
+  border-radius: 0.75rem;
+  border: 1px solid hsl(var(--border) / 0.5);
+  background: var(--ds-panel, hsl(205 40% 12% / 0.6));
+}
+
+.stc-window-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.stc-window-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.stc-window-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.stc-window-range {
+  min-width: 4.5rem;
+  text-align: center;
+}
+
+.stc-window-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.625rem;
+}
+
+@media (min-width: 640px) {
+  .stc-window-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .stc-window-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.stc-window-empty {
+  margin: 0.5rem 0 0;
+}
+
+/* ---------- Cartão de etapa (stc-gp-card) ---------- */
+
+.stc-gp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid hsl(var(--border) / 0.5);
+  background: var(--ds-bg, hsl(215 45% 6%));
+  color: hsl(var(--foreground));
+  text-align: left;
+  min-width: 0;
+  width: 100%;
+}
+
+button.stc-gp-card {
+  cursor: pointer;
+  font: inherit;
+}
+
+button.stc-gp-card:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+.stc-gp-card-round {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: ui-monospace, monospace;
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-gp-card-name {
+  font-weight: 800;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stc-gp-card-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: auto;
+  font-family: ui-monospace, monospace;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: hsl(var(--muted-foreground));
+}
+
+/* Estados por modificadores de estado (Calendário) e por stc-state--* (Visão geral) */
+
+.stc-gp-card--done,
+.stc-gp-card.stc-state--officialized {
+  border-color: rgba(45, 212, 191, 0.45);
+}
+
+.stc-gp-card--done .stc-gp-card-state,
+.stc-gp-card.stc-state--officialized .stc-gp-card-state {
+  color: #5eead4;
+}
+
+.stc-gp-card--current,
+.stc-gp-card.stc-state--inprogress {
+  border-color: rgba(34, 211, 238, 0.55);
+  background:
+    linear-gradient(180deg, rgba(34, 211, 238, 0.08), transparent 60%),
+    var(--ds-bg, hsl(215 45% 6%));
+}
+
+.stc-gp-card--current .stc-gp-card-state,
+.stc-gp-card.stc-state--inprogress .stc-gp-card-state {
+  color: #22d3ee;
+}
+
+.stc-gp-card.stc-state--available {
+  border-color: hsl(var(--border));
+}
+
+.stc-gp-card--compact,
+.stc-gp-card.stc-state--blocked {
+  border-style: dashed;
+  opacity: 0.72;
+}
+
+.stc-gp-card--selected,
+.stc-gp-card--active {
+  border-color: #22d3ee;
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.45);
+}
+
+.stc-badge-sprint {
+  background: rgba(251, 191, 36, 0.15);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: #fbbf24;
+}
+
+.stc-badge-focus {
+  background: #22d3ee;
+  border: 1px solid #22d3ee;
+  color: #05070d;
+}
+
+/* ---------- Trilha numerada + pontos (stc-trail-dot) ---------- */
+
+.stc-trail-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  height: 2rem;
+  padding: 0 0.375rem;
+  border-radius: 0.375rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid hsl(var(--border) / 0.5);
+  color: hsl(var(--foreground));
+  background: transparent;
+  cursor: pointer;
+}
+
+.stc-trail-dot:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+.stc-trail-dot--done {
+  color: #5eead4;
+  border-color: rgba(45, 212, 191, 0.5);
+  background: rgba(20, 184, 166, 0.12);
+}
+
+.stc-trail-dot--current {
+  color: #05070d;
+  background: #22d3ee;
+  border-color: #22d3ee;
+}
+
+.stc-trail-dot--future {
+  color: hsl(var(--foreground));
+}
+
+.stc-trail-dot--locked {
+  opacity: 0.5;
+  border-style: dashed;
+}
+
+.stc-trail-dot--selected {
+  border-color: #22d3ee;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.35);
+}
+
+/* Ponto decorativo dentro do cartão (SeasonOverviewTab): menor, sem número */
+.stc-gp-card-round .stc-trail-dot {
+  min-width: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  padding: 0;
+  border-radius: 9999px;
+  background: hsl(var(--muted-foreground));
+  cursor: default;
+}
+
+.stc-gp-card--done .stc-gp-card-round .stc-trail-dot,
+.stc-gp-card.stc-state--officialized .stc-gp-card-round .stc-trail-dot {
+  background: #5eead4;
+}
+
+.stc-gp-card--current .stc-gp-card-round .stc-trail-dot,
+.stc-gp-card.stc-state--inprogress .stc-gp-card-round .stc-trail-dot {
+  background: #22d3ee;
+}
+
+.stc-gp-card--compact .stc-gp-card-round .stc-trail-dot,
+.stc-gp-card.stc-state--blocked .stc-gp-card-round .stc-trail-dot {
+  border-style: dashed;
+}
+
+.stc-trail-sprint {
+  margin-left: 0.2rem;
+  font-size: 0.6rem;
+  font-weight: 800;
+  color: #fbbf24;
+}
+
+/* ---------- Calendário (SeasonCalendarOverview) ---------- */
+
+.stc-calendar {
+  min-width: 0;
+}
+
+.stc-calendar-grid {
+  min-width: 0;
+}
+
+.stc-calendar-grid .stc-gp-card {
+  min-width: 0;
+}
+
+/* ---------- Movimento (mesma política do bloco original) ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .stc-tab,
+  .stc-gp-card,
+  .stc-trail-dot,
+  .stc-session-chip,
+  .stc-circuit-link {
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      box-shadow 150ms ease;
+  }
+}
