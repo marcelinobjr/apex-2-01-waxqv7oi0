@@ -1220,27 +1220,8 @@ button.stc-gp-card:focus-visible {
   border-top: 1px solid rgba(34, 211, 238, 0.08);
 }
 
-.stc-ov-trace-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.3rem 0.1rem;
-  border: none;
-  background: none;
-  color: #22d3ee;
-  font-size: 0.72rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.stc-ov-trace-btn:hover {
-  text-decoration: underline;
-}
-
-.stc-ov-trace-btn:focus-visible {
-  outline: 2px solid #22d3ee;
-  outline-offset: 2px;
-}
+/* UX-08 (correção final): o acesso a "Detalhes" saiu da Visão geral — os
+   estilos .stc-ov-trace-btn e .stc-ov-details-btn foram removidos junto. */
 
 .stc-ov-col-right {
   display: flex;
@@ -1297,31 +1278,16 @@ button.stc-gp-card:focus-visible {
   background: hsl(215 45% 4%);
 }
 
-/* Item A — fotografia contida, altura MÁXIMA limitada: preserva a proporção
-   original (contain, sem distorção/recorte arbitrário) e impede que a imagem
-   determine uma altura excessiva para a página inteira. */
+/* UX-08 (correção final) — fotografia LARGURA PLENA do contêiner: a altura
+   decorre da proporção real da imagem (height:auto), não de um limite fixo
+   que produzia grandes margens pretas laterais (efeito do contain com
+   max-height). Sem distorção, sem corte, sem cover (diretriz do card PU). */
 .stc-ov-photo {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 240px;
   object-fit: contain;
   background: hsl(215 45% 4%);
-}
-
-/* Botão transparente que envolve a fotografia (clique abre os detalhes). */
-.stc-ov-photo-btn {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: none;
-  background: none;
-  cursor: pointer;
-}
-
-.stc-ov-photo-btn:focus-visible {
-  outline: 2px solid #22d3ee;
-  outline-offset: -2px;
 }
 
 .stc-ov-photo-fallback {
@@ -1584,11 +1550,38 @@ button.stc-gp-card:focus-visible {
 
 @media (prefers-reduced-motion: no-preference) {
   .stc-ov-panel,
-  .stc-ov-sess,
-  .stc-ov-trace-btn {
+  .stc-ov-sess {
     transition:
       background-color 150ms ease,
       border-color 150ms ease,
       box-shadow 150ms ease;
+  }
+}
+
+/* --- Traçado PERMANENTE no cabeçalho técnico (sem clique) --- */
+
+.stc-ov-tech-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.stc-ov-tech-trace-img {
+  /* APEX-CIRCUIT-CONTRAST-01: traçado branco de alto contraste sobre fundo
+     escuro, tratamento APENAS aqui na camada de apresentação — o SVG canônico
+     não é alterado. Proporções preservadas (width/height fixos + contain). */
+  width: 132px;
+  height: 84px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: brightness(0) invert(1);
+  opacity: 0.92;
+}
+
+@media (max-width: 480px) {
+  .stc-ov-tech-trace-img {
+    width: 96px;
+    height: 62px;
   }
 }

@@ -49,8 +49,6 @@ export interface SeasonOverviewTabProps {
   onSimulate: (ev: SeasonEvent) => void
   /** Navegação para a aba Calendário (CTA "Ver calendário"). */
   onVerCalendario: () => void
-  /** Ação explícita de detalhes do circuito (foto da esquerda). */
-  onOpenCircuit: (ev: SeasonEvent) => void
   /** Chamado quando a recuperação de fim de semana repara um estado. */
   onStateRepaired?: () => void
 }
@@ -115,7 +113,6 @@ export function SeasonOverviewTab({
   onOpenWeekend,
   onSimulate,
   onVerCalendario,
-  onOpenCircuit,
   onStateRepaired,
 }: SeasonOverviewTabProps) {
   /**
@@ -205,13 +202,13 @@ export function SeasonOverviewTab({
           técnico do GP + histórico na carreira à direita (~60%). Mobile empilha. */}
       {currentEvent && (
         <div className="stc-ov-grid">
-          <SeasonCircuitHistoryPanel event={currentEvent} onOpenCircuit={onOpenCircuit} />
+          <SeasonCircuitHistoryPanel event={currentEvent} />
           <div className="stc-ov-col-right">
             <SeasonNextGpTechPanel
               event={currentEvent}
               circuit={circuits.find((c) => c.id === currentEvent.circuit_id) ?? null}
+              totalRounds={season.total_rounds}
               weekendColumns={weekendColumns}
-              onOpenCircuit={() => onOpenCircuit(currentEvent)}
             />
             <SeasonGpCareerHistoryTable rows={gpHistoryRows} />
           </div>

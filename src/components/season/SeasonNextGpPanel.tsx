@@ -9,7 +9,6 @@ import { WeekendStateRecoveryPanel } from './WeekendStateRecoveryPanel'
 interface SeasonNextGpPanelProps {
   event: SeasonEventRecord
   circuit: Circuit | null
-  onOpenCircuit?: (event: SeasonEventRecord) => void
   career: import('@/services/career').CareerRecord
   events: SeasonEventRecord[]
   onStateRepaired?: () => void | Promise<void>
@@ -24,19 +23,19 @@ interface SeasonNextGpPanelProps {
 export function SeasonNextGpPanel({
   event,
   circuit,
-  onOpenCircuit,
   career,
   events,
   onStateRepaired,
 }: SeasonNextGpPanelProps) {
   return (
     <div className="stc-ov-grid">
-      <SeasonCircuitHistoryPanel event={event} onOpenCircuit={onOpenCircuit} />
+      <SeasonCircuitHistoryPanel event={event} />
       <div className="stc-ov-col-right">
         <SeasonNextGpTechPanel
           event={event}
           circuit={circuit}
-          onOpenCircuit={() => onOpenCircuit?.(event)}
+          totalRounds={0}
+          weekendColumns={[]}
         />
         <SeasonGpCareerHistoryTable rows={[]} />
       </div>

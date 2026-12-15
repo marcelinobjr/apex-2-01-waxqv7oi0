@@ -62,7 +62,6 @@ import { SeasonHeaderBand } from '@/components/season/SeasonHeaderBand'
 import { SeasonTabsNav, type SeasonTab } from '@/components/season/SeasonTabsNav'
 import { SeasonCalendarOverview } from '@/components/season/SeasonCalendarOverview'
 import { SeasonOverviewTab } from '@/components/season/SeasonOverviewTab'
-import { CircuitDetailDialog } from '@/components/season/CircuitDetailDialog'
 import { circuits } from '@/data/game'
 
 export function SeasonPage() {
@@ -104,10 +103,9 @@ export function SeasonPage() {
   const [isSimulating, setIsSimulating] = useState(false)
   const [simProgress, setSimProgress] = useState<WeekendSimulationProgress | null>(null)
   const [simSummary, setSimSummary] = useState<WeekendSimulationSummary | null>(null)
-  // UX-08A: painel de detalhes do circuito — só abre por clique explícito
-  // (traçado/cartão do GP ou ação de detalhes); nunca automaticamente.
-  const [circuitDialogOpen, setCircuitDialogOpen] = useState(false)
-  const [circuitDialogEvent, setCircuitDialogEvent] = useState<SeasonEventRecord | null>(null)
+  // UX-08 (correção final): a Visão geral não tem mais acesso a "Detalhes" —
+  // sem estado do CircuitDetailDialog nesta página (o componente segue no
+  // projeto, disponível a outras páginas).
 
   const loadData = async () => {
     try {
@@ -205,12 +203,8 @@ export function SeasonPage() {
     setGpModalOpen(true)
   }
 
-  // UX-08A: abre o painel de detalhes do circuito da etapa informada (por
-  // padrão a etapa em destaque na Visão geral). Nunca dispara sozinho.
-  const handleOpenCircuitDetails = (ev?: SeasonEventRecord) => {
-    setCircuitDialogEvent(ev ?? currentEvent)
-    setCircuitDialogOpen(true)
-  }
+  // UX-08 (correção final): a Visão geral não tem mais acesso a "Detalhes" —
+  // o CircuitDetailDialog permanece no projeto, disponível a outras páginas.
 
   // Abertura do modal de simulação de fim de semana (WEEKEND-SIM-01)
   const handleOpenSimulationModal = (ev: SeasonEventRecord) => {
@@ -910,7 +904,6 @@ export function SeasonPage() {
           onOpenWeekend={(ev) => navigate(`/temporada/fim-de-semana/${ev.id}`)}
           onSimulate={handleOpenSimulationModal}
           onVerCalendario={() => setActiveTab('calendar')}
-          onOpenCircuit={handleOpenCircuitDetails}
           onStateRepaired={loadData}
         />
       )}
@@ -959,15 +952,6 @@ export function SeasonPage() {
           }}
         />
       )}
-
-      {/* UX-08A — painel de detalhes do circuito: só abre por clique explícito
-          (Visão geral: traçado/cartão do GP ou ação de detalhes); nunca sozinho. */}
-      <CircuitDetailDialog
-        open={circuitDialogOpen}
-        onOpenChange={setCircuitDialogOpen}
-        circuit={circuits.find((c) => c.id === circuitDialogEvent?.circuit_id) ?? null}
-        event={circuitDialogEvent}
-      />
     </div>
   )
 }
