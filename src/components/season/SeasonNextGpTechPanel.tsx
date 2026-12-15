@@ -31,8 +31,11 @@ export function SeasonNextGpTechPanel({
         <h2 id="stc-ov-gp-title" className="stc-ov-panel-title">
           Próximo Grande Prêmio
         </h2>
-        <span className="stc-ov-format-tag" data-sprint={event.has_sprint ? 'true' : 'false'}>
-          {event.has_sprint ? 'Formato Sprint' : 'Formato Convencional'}
+        <span
+          className="stc-ov-format-tag"
+          data-sprint={event.weekend_format === 'SPRINT' ? 'true' : 'false'}
+        >
+          {event.weekend_format === 'SPRINT' ? 'Formato Sprint' : 'Formato Convencional'}
         </span>
       </header>
 
@@ -63,7 +66,7 @@ export function SeasonNextGpTechPanel({
             <dt>Etapa</dt>
             <dd>
               {event.round}
-              {event.has_sprint ? ' · Sprint' : ''}
+              {event.weekend_format === 'SPRINT' ? ' · Sprint' : ''}
             </dd>
           </div>
           <div className="stc-ov-tech-item">

@@ -46,7 +46,6 @@ import {
   type EligibleTeamDTO,
   type CandidateTeamDTO,
 } from '@/services/seasonTeamReplacementService'
-import { RookieQuotaCompactCard } from '@/components/season/RookieQuotaCompactCard'
 import { Season2027RepairPanel } from '@/components/season/Season2027RepairPanel'
 import { Season2027PropagatePanel } from '@/components/season/Season2027PropagatePanel'
 import { Season2027StandingsIdentityRepairPanel } from '@/components/season/Season2027StandingsIdentityRepairPanel'
@@ -60,7 +59,6 @@ import {
 } from '@/services/weekendSimulationService'
 import { FastForward } from 'lucide-react'
 import { SeasonHeaderBand } from '@/components/season/SeasonHeaderBand'
-import { SeasonNextGpPanel } from '@/components/season/SeasonNextGpPanel'
 import { SeasonTabsNav, type SeasonTab } from '@/components/season/SeasonTabsNav'
 import { SeasonCalendarOverview } from '@/components/season/SeasonCalendarOverview'
 import { SeasonOverviewTab } from '@/components/season/SeasonOverviewTab'
@@ -909,10 +907,7 @@ export function SeasonPage() {
           events={events}
           currentEvent={currentEvent}
           career={career}
-          careerState={state}
-          receipts={receipts}
           onOpenWeekend={(ev) => navigate(`/temporada/fim-de-semana/${ev.id}`)}
-          onOpenResult={(ev) => navigate(`/temporada/resultado/${ev.id}`)}
           onSimulate={handleOpenSimulationModal}
           onVerCalendario={() => setActiveTab('calendar')}
           onOpenCircuit={handleOpenCircuitDetails}

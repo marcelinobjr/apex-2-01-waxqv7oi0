@@ -23,12 +23,12 @@ import { useMemo } from 'react'
 import { CalendarDays, FastForward } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { SeasonRecord, SeasonEventRecord } from '@/services/teamManagement'
-import type { CareerRecord, CareerReceiptRecord, CareerStateRecord } from '@/services/career'
+import type { CareerRecord } from '@/services/career'
 import { circuits } from '@/data/game'
 import { getWeekendSessions } from '@/services/calendarService'
 import { weekendSimulationService } from '@/services/weekendSimulationService'
 import { SeasonCircuitHistoryPanel } from './SeasonCircuitHistoryPanel'
-import { SeasonNextGpTechPanel, type WeekendSessionDisplayItem } from './SeasonNextGpTechPanel'
+import { SeasonNextGpTechPanel } from './SeasonNextGpTechPanel'
 import { SeasonGpCareerHistoryTable } from './SeasonGpCareerHistoryTable'
 import { WeekendStateRecoveryPanel } from './WeekendStateRecoveryPanel'
 import { getWeekendSessionTrail } from './seasonCalendarModel'
@@ -43,8 +43,6 @@ export interface SeasonOverviewTabProps {
   currentEvent: SeasonEvent | null
   /** Contexto da carreira — repassado ao painel de recuperação existente. */
   career: CareerRecord
-  careerState?: CareerStateRecord | null
-  receipts?: Array<CareerReceiptRecord | Record<string, unknown>>
   /** Handler ORIGINAL: abre a rota do Fim de Semana (Entrar no GP). */
   onOpenWeekend: (ev: SeasonEvent) => void
   /** Handler ORIGINAL: abre a simulação com os bloqueios do motor. */
@@ -57,22 +55,37 @@ export interface SeasonOverviewTabProps {
   onStateRepaired?: () => void
 }
 
-const SESSION_STATE_LABEL: Record<string, string> = {
-  concluida: 'Concluída',
-  em_andamento: 'Em andamento',
-  pendente: 'Pendente',
+/**
+ * Item da programação exibida no painel técnico — contrato REAL do painel
+ * (SeasonNextGpTechPanel): código, nome, tipo, dia e estado persistido.
+ */
+interface TechSessionDisplayItem {
+  code: string
+  name: string
+  sessionType: string
+  day: string
+  state: string
+}
+
+/** Linha do histórico do GP na carreira — contrato REAL da tabela. */
+interface GpCareerHistoryRow {
+  temporada: number
+  vencedor: string
+  equipeVencedora: string
+  autorMelhorVolta: string
+  tempoMelhorVolta: string
 }
 
 /**
  * Dia canônico de cada sessão do contrato de formato (ordem canônica
- * TL1→…→Corrida preservada): Sexta = treinos + qualis de Sprint; Sábado =
- * Sprint e/ou Q1–Q3; Domingo = Corrida. A sequência EFETIVA vem de
+ * TL1→…→Corrida preservada): Sexta = TL1/TL2 + qualis de Sprint; Sábado =
+ * TL3, Sprint e/ou Q1–Q3; Domingo = Corrida. A sequência EFETIVA vem de
  * sessions_planned/getWeekendSessions (o Race Engine pode variar na Sprint).
  */
 const SESSION_DAY_BY_CODE: Record<string, string> = {
   TL1: 'Sexta',
   TL2: 'Sexta',
-  TL3: 'Sexta',
+  TL3: 'Sábado',
   SQ1: 'Sexta',
   SQ2: 'Sexta',
   SQ3: 'Sexta',
@@ -83,11 +96,11 @@ const SESSION_DAY_BY_CODE: Record<string, string> = {
   Corrida: 'Domingo',
 }
 
-const WEATHER_CONDITION_LABEL: Record<string, string> = {
-  SECO: 'Seco',
-  CHUVA_LEVE: 'Chuva leve',
-  CHUVA_FORTE: 'Chuva forte',
-  NUBLADO: 'Nublado',
+/** Tempo de volta em formato legível (mm:ss.mmm / ss.mmm) — nada inventado. */
+function formatLapTime(timeS: number): string {
+  const m = Math.floor(timeS / 60)
+  const s = timeS - m * 60
+  return m > 0 ? `${m}:${s.toFixed(3).padStart(6, '0')}` : `${s.toFixed(3)}s`
 }
 
 export function SeasonOverviewTab({
@@ -95,8 +108,6 @@ export function SeasonOverviewTab({
   events,
   currentEvent,
   career,
-  careerState,
-  receipts,
   onOpenWeekend,
   onSimulate,
   onVerCalendario,
@@ -105,25 +116,52 @@ export function SeasonOverviewTab({
 }: SeasonOverviewTabProps) {
   /**
    * Programação do fim de semana do painel técnico: contrato do FORMATO REAL
-   * da etapa (getWeekendSessions / sessions_planned — na Sprint, a sequência
+   * da etapa (sessions_planned / getWeekendSessions — na Sprint, a sequência
    * efetiva definida pelo Race Engine) cruzado com o estado PERSISTIDO
    * (getWeekendSessionTrail). Nada fixo, nada inferido.
    */
-  const weekendSessions = useMemo<WeekendSessionDisplayItem[]>(() => {
+  const weekendSessions = useMemo<TechSessionDisplayItem[]>(() => {
     if (!currentEvent) return []
     const formato = currentEvent.weekend_format || 'CONVENTIONAL'
     const sessionTrail = getWeekendSessionTrail(currentEvent)
     const stateByCode = new Map(sessionTrail.items.map((item) => [item.code, item.state]))
-    return getWeekendSessions(formato).map((s) => {
-      const estado = stateByCode.get(s.code) ?? 'pendente'
-      return {
-        dia: SESSION_DAY_BY_CODE[s.code] ?? 'Domingo',
-        sessao: s.name,
-        estado,
-        estadoLabel: SESSION_STATE_LABEL[estado] ?? estado,
-      }
-    })
+    const contract =
+      currentEvent.sessions_planned && currentEvent.sessions_planned.length > 0
+        ? currentEvent.sessions_planned
+        : getWeekendSessions(formato)
+    return contract.map((s) => ({
+      code: s.code,
+      name: s.name,
+      sessionType: s.sessionType,
+      day: SESSION_DAY_BY_CODE[s.code] ?? 'Domingo',
+      state: stateByCode.get(s.code) ?? 'pendente',
+    }))
   }, [currentEvent])
+
+  /**
+   * Histórico do GP na carreira: adapta os resultados OFICIAIS homologados
+   * (ev.results.homologatedResult — resultAuthorityService) das etapas do
+   * MESMO circuito para as linhas da tabela. Nada de resultados provisórios,
+   * nada inventado: sem homologação oficial, a edição não entra.
+   */
+  const gpHistoryRows = useMemo<GpCareerHistoryRow[]>(() => {
+    if (!currentEvent) return []
+    const rows: GpCareerHistoryRow[] = []
+    for (const ev of events) {
+      if (ev.circuit_id !== currentEvent.circuit_id) continue
+      const hg = ev.results?.homologatedResult
+      if (!hg || hg.sessionType !== 'RACE' || hg.status !== 'HOMOLOGATED') continue
+      const vencedor = hg.classification.find((c) => c.position === 1)
+      rows.push({
+        temporada: season.year,
+        vencedor: vencedor?.driverName ?? hg.winnerDriverId,
+        equipeVencedora: vencedor?.teamName ?? '—',
+        autorMelhorVolta: hg.fastestLap?.driverName ?? '—',
+        tempoMelhorVolta: hg.fastestLap ? formatLapTime(hg.fastestLap.timeS) : '—',
+      })
+    }
+    return rows
+  }, [currentEvent, events, season.year])
 
   // Estados derivados do motor — os mesmos do hero antigo, sem regra nova.
   const etapaConcluida = currentEvent?.status === 'COMPLETED'
@@ -152,35 +190,11 @@ export function SeasonOverviewTab({
           <div className="stc-ov-col-right">
             <SeasonNextGpTechPanel
               event={currentEvent}
-              etapaAtual={currentEvent.round}
-              etapasTotais={events.length}
-              formatoLabel={currentEvent.weekend_format === 'SPRINT' ? 'Sprint' : 'Convencional'}
-              isSprint={currentEvent.weekend_format === 'SPRINT'}
+              circuit={circuits.find((c) => c.id === currentEvent.circuit_id) ?? null}
               sessions={weekendSessions}
-              temperaturaLabel={
-                currentEvent.weather?.trackTempC != null
-                  ? `Pista ${currentEvent.weather.trackTempC} °C`
-                  : null
-              }
-              chuvaProbLabel={
-                // Probabilidade canônica EXCLUSIVA do catálogo do circuito
-                // (Circuit.rain_probability) — nunca derivada de condition
-                // (SECO/CHUVA_LEVE não viram porcentagem).
-                (() => {
-                  const circ = circuits.find((c) => c.id === currentEvent.circuit_id)
-                  return typeof circ?.rain_probability === 'number'
-                    ? `${Math.round(circ.rain_probability)}% de chance de chuva`
-                    : null
-                })()
-              }
-              chuvaCondicaoLabel={
-                currentEvent.weather?.condition
-                  ? (WEATHER_CONDITION_LABEL[currentEvent.weather.condition] ??
-                    currentEvent.weather.condition)
-                  : null
-              }
+              onOpenCircuit={() => onOpenCircuit(currentEvent)}
             />
-            <SeasonGpCareerHistoryTable event={currentEvent} allEvents={events} />
+            <SeasonGpCareerHistoryTable rows={gpHistoryRows} />
           </div>
         </div>
       )}
@@ -229,11 +243,13 @@ export function SeasonOverviewTab({
         </Button>
       </section>
 
-      {/* Recuperação de fim de semana — mecanismo preservado. Faixa compacta:
-          o alerta completo só aparece quando há pendência REAL detectada. */}
+      {/* Recuperação de fim de semana — mecanismo preservado, com a fonte REAL
+          do diagnóstico (events). Faixa compacta: o alerta completo só aparece
+          quando há pendência REAL detectada. */}
       <WeekendStateRecoveryPanel
         career={career}
-        onStateRepaired={onStateRepaired}
+        events={events}
+        onStateRepaired={onStateRepaired ?? (() => {})}
         compact
         autoCheck
       />
