@@ -13,7 +13,7 @@
  * Apresentação exclusiva: nenhum caminho novo para iniciar, avançar ou
  * oficializar. APEX-CIRCUIT-CONTRAST-01: os SVGs canônicos não são alterados.
  */
-import { ChevronRight, FastForward, Settings2 } from 'lucide-react'
+import { ChevronRight, FastForward } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { circuits } from '@/data/game'
@@ -27,9 +27,9 @@ interface SeasonNextGpPanelProps {
   event: SeasonEventRecord
   totalRounds: number
   onSimulate: (ev: SeasonEventRecord) => void
-  onAdjust: () => void
+  onAdjust?: () => void
   /** Ação explícita de detalhes do circuito (painel lateral). */
-  onOpenCircuit: (ev: SeasonEventRecord) => void
+  onOpenCircuit?: (ev: SeasonEventRecord) => void
 }
 
 const SESSION_STATE_LABEL: Record<string, string> = {
@@ -79,7 +79,7 @@ export function SeasonNextGpPanel({
       <button
         type="button"
         className="stc-hero-media"
-        onClick={() => onOpenCircuit(event)}
+        onClick={() => onOpenCircuit?.(event)}
         aria-label={`Abrir detalhes do circuito ${circ?.nome || event.track_name}`}
       >
         <img
@@ -110,7 +110,7 @@ export function SeasonNextGpPanel({
           <button
             type="button"
             className="stc-hero-title-btn"
-            onClick={() => onOpenCircuit(event)}
+            onClick={() => onOpenCircuit?.(event)}
             aria-label={`Abrir detalhes do circuito ${circ?.nome || event.track_name}`}
           >
             <CountryFlag codigo={circ?.codigoPais || event.country_code} width={30} />
@@ -162,22 +162,8 @@ export function SeasonNextGpPanel({
               <FastForward className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
               {isPartial ? 'Simular restante' : 'Simular'}
             </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onAdjust}
-              className="stc-hero-secondary font-medium"
-            >
-              <Settings2 className="w-3.5 h-3.5 mr-1" aria-hidden="true" /> Ajustes
-            </Button>
           </div>
         )}
-      </div>
-
-      <div className="stc-hero-side">
-        <button type="button" className="stc-circuit-link" onClick={() => onOpenCircuit(event)}>
-          Detalhes do circuito
-        </button>
       </div>
     </section>
   )

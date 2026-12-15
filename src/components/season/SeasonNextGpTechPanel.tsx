@@ -80,7 +80,7 @@ export function SeasonNextGpTechPanel({
           </span>
         </div>
         <div className="stc-ov-gp-flag-row">
-          {circ && <CountryFlag code={circ.codigoPais} className="stc-ov-gp-flag" />}
+          {circ && <CountryFlag codigo={circ.codigoPais} className="stc-ov-gp-flag" />}
           <span className="stc-ov-format-tag" data-sprint={isSprint ? 'true' : 'false'}>
             {formatoLabel}
           </span>
