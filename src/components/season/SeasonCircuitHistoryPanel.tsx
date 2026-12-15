@@ -15,7 +15,7 @@
  */
 import { ImageOff, Landmark } from 'lucide-react'
 import { circuits } from '@/data/game'
-import { circuitHistory, circuitPhotoUrl } from '@/components/season/circuitCalendarData'
+import { circuitHistory, circuitPhotoUrl } from '@/data/circuitCalendarData'
 import type { SeasonEventRecord } from '@/services/teamManagement'
 
 interface SeasonCircuitHistoryPanelProps {
