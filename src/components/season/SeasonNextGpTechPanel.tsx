@@ -70,7 +70,7 @@ export function SeasonNextGpTechPanel({
   // país com bandeira. "Nome do GP" e "nome do circuito" são dados distintos;
   // quando idênticos, o circuito só aparece UMA vez (fim da duplicação
   // "Albert Park CircuitAlbert Park Circuit").
-  const nomeGp = event.gp_name || event.track_name || 'Grande Prêmio'
+  const nomeGp = event.track_name || 'Grande Prêmio'
   const nomeCircuito = circuit?.nome || event.track_name
   const mesmoNome = nomeGp === nomeCircuito
   const pais = circuit?.pais
@@ -160,5 +160,3 @@ export function SeasonNextGpTechPanel({
     </section>
   )
 }
-
-export { formatLapTime }
