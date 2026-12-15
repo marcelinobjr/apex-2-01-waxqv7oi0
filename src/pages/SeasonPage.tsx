@@ -29,7 +29,7 @@ import {
   SeasonEventRecord,
   CarComponentRecord,
 } from '@/services/teamManagement'
-import { circuits, teams, drivers, findCanonicalDriver } from '@/data/game'
+import { teams, drivers, findCanonicalDriver } from '@/data/game'
 import { readChallengerState } from '@/services/challengerService'
 import pb from '@/lib/pocketbase/client'
 import { assets } from '@/lib/assets'
@@ -80,9 +80,7 @@ export function SeasonPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const abaParam = searchParams.get('aba')
   const activeTab: SeasonTab =
-    abaParam === 'overview' ||
-    abaParam === 'drivers' ||
-    abaParam === 'constructors'
+    abaParam === 'overview' || abaParam === 'drivers' || abaParam === 'constructors'
       ? abaParam
       : abaParam === 'calendar'
         ? 'calendar'
@@ -900,22 +898,29 @@ export function SeasonPage() {
           onConfirmKeep={handleConfirmKeepTeam}
           onConfirmReplace={handleConfirmReplaceTeam}
         />
-     {/* UX-08A — VISÃO GERAL: GP protagonista + progresso de sessões + janela 6 etapas */}
-     {activeTab === 'overview' && (
-       <SeasonOverviewTab
-         season={season}
-         events={events}
-         currentEvent={currentEvent}
-         onOpenWeekend={(ev) => navigate(`/temporada/fim-de-semana/${ev.id}`)}
-         onOpenResult={(ev) => navigate(`/temporada/resultado/${ev.id}`)}
-         onSimulate={handleOpenSimulationModal}
-         onAdjust={handleOpenGrandPrixModal}
-         onOpenCircuit={handleOpenCircuitDetails}
-       />
-     )}
+      )}
 
-     {/* Modal do Resumo da Temporada (SEASON-RECAP-01) */}
-     {recapSnapshot && (
+      {/* UX-08A — VISÃO GERAL: GP protagonista + progresso de sessões + janela 6 etapas.
+          Bloco FORA do modal de substituição de equipe (correção de aninhamento). */}
+      {activeTab === 'overview' && (
+        <SeasonOverviewTab
+          season={season}
+          events={events}
+          currentEvent={currentEvent}
+          career={career}
+          careerState={state}
+          receipts={receipts}
+          onOpenWeekend={(ev) => navigate(`/temporada/fim-de-semana/${ev.id}`)}
+          onOpenResult={(ev) => navigate(`/temporada/resultado/${ev.id}`)}
+          onSimulate={handleOpenSimulationModal}
+          onAdjust={handleOpenGrandPrixModal}
+          onOpenCircuit={handleOpenCircuitDetails}
+          onStateRepaired={loadData}
+        />
+      )}
+
+      {/* Modal do Resumo da Temporada (SEASON-RECAP-01) */}
+      {recapSnapshot && (
         <SeasonRecapModal
           isOpen={recapModalOpen}
           onClose={() => setRecapModalOpen(false)}
@@ -958,6 +963,15 @@ export function SeasonPage() {
           }}
         />
       )}
+
+      {/* UX-08A — painel de detalhes do circuito: só abre por clique explícito
+          (Visão geral: traçado/cartão do GP ou ação de detalhes); nunca sozinho. */}
+      <CircuitDetailDialog
+        open={circuitDialogOpen}
+        onOpenChange={setCircuitDialogOpen}
+        circuit={circuits.find((c) => c.id === circuitDialogEvent?.circuit_id) ?? null}
+        event={circuitDialogEvent}
+      />
     </div>
   )
 }

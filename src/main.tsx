@@ -73,6 +73,10 @@ import './design-system/team-stock-05.css'
  * toca outra página e nenhum token --ds-* é redefinido. Importado por último
  * para não interferir no que já existe. */
 import './design-system/rd-module.css'
+/* UX-08A — Temporada/Calendário: classes .stc-* (cabeçalho, abas, GP em
+ * destaque, trilha, janela de 6 etapas, chips de sessão, painéis regulamentares
+ * compactos e painel de detalhes do circuito). Importado por último. */
+import './components/season/season-calendar.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador
