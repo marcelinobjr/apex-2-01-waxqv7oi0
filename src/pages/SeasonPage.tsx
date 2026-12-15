@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Calendar,
@@ -61,6 +62,7 @@ import { FastForward } from 'lucide-react'
 import { SeasonHeaderBand } from '@/components/season/SeasonHeaderBand'
 import { SeasonNextGpPanel } from '@/components/season/SeasonNextGpPanel'
 import { SeasonTabsNav, type SeasonTab } from '@/components/season/SeasonTabsNav'
+import { SeasonCalendarOverview } from '@/components/season/SeasonCalendarOverview'
 
 export function SeasonPage() {
   const navigate = useNavigate()
@@ -70,7 +72,15 @@ export function SeasonPage() {
   const [events, setEvents] = useState<SeasonEventRecord[]>([])
   const [components, setComponents] = useState<CarComponentRecord[]>([])
   const [receipts, setReceipts] = useState<CareerReceiptRecord[]>([])
-  const [activeTab, setActiveTab] = useState<SeasonTab>('calendar')
+  // UX-08A: a aba ativa vive na URL (?aba=drivers|constructors); sem parâmetro (ou valor
+  // desconhecido) abre o Calendário, mantendo os links antigos /temporada funcionando.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const abaParam = searchParams.get('aba')
+  const activeTab: SeasonTab =
+    abaParam === 'drivers' || abaParam === 'constructors' ? abaParam : 'calendar'
+  const setActiveTab = (tab: SeasonTab) => {
+    setSearchParams(tab === 'calendar' ? {} : { aba: tab })
+  }
   const [loading, setLoading] = useState(true)
   const [advancing, setAdvancing] = useState(false)
   const [transitioning, setTransitioning] = useState(false)
@@ -542,12 +552,14 @@ export function SeasonPage() {
       />
 
       {/* ROOKIE-FP-QUOTA-01A: Contador regulamentar de novatos em treinos livres */}
-      <RookieQuotaTrackerCard
-        career={career}
-        careerState={state}
-        events={events}
-        receipts={receipts}
-      />
+      <div id="cota-novatos-tl">
+        <RookieQuotaTrackerCard
+          career={career}
+          careerState={state}
+          events={events}
+          receipts={receipts}
+        />
+      </div>
 
       {/* SEASON-2027-REPAIR-01: recomposição controlada da temporada 2027 já criada */}
       {season.year === 2027 && (
@@ -599,6 +611,12 @@ export function SeasonPage() {
       {/* Visão de Calendário */}
       {activeTab === 'calendar' && (
         <div className="space-y-4">
+          <SeasonCalendarOverview
+            currentRound={season.current_round ?? 0}
+            totalRounds={season.total_rounds || events.length}
+            events={events}
+            currentEvent={currentEvent}
+          />
           {currentEvent.status !== 'COMPLETED' && season.status !== 'COMPLETED' && (
             <SeasonNextGpPanel
               season={season}
@@ -613,6 +631,7 @@ export function SeasonPage() {
               const circ = circuits.find((c) => c.id === ev.circuit_id)
               const isDone = ev.status === 'COMPLETED'
               const isCurrent = ev.round === season.current_round && !isDone
+              const isBlocked = !isDone && !isCurrent && ev.round > season.current_round
               const winnerDriver = isDone
                 ? drivers.find((d) => d.id === ev.results?.raceWinnerDriverId)
                 : null
@@ -620,10 +639,13 @@ export function SeasonPage() {
               return (
                 <div
                   key={ev.id}
+                  id={`etapa-${ev.round}`}
                   className={`rounded-xl border p-5 backdrop-blur transition-all flex flex-col justify-between space-y-4 ${
                     isCurrent
                       ? 'border-primary bg-primary/10 shadow-lg shadow-primary/10 ring-1 ring-primary/40'
-                      : 'border-border/50 bg-card/40'
+                      : isBlocked
+                        ? 'border-border/40 bg-card/20 opacity-80 season-cal-blocked'
+                        : 'border-border/50 bg-card/40'
                   }`}
                 >
                   <div>
@@ -632,6 +654,14 @@ export function SeasonPage() {
                         <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-secondary text-secondary-foreground">
                           ETAPA {String(ev.round).padStart(2, '0')}
                         </span>
+                        {isBlocked && (
+                          <Badge
+                            variant="outline"
+                            className="font-mono text-[10px] px-2 py-0 font-bold border-amber-500/40 text-amber-300"
+                          >
+                            AGUARDANDO ETAPA
+                          </Badge>
+                        )}
                         {/* Indicador visual específico de Sprint (Lote ADM-CALENDAR-01) */}
                         {ev.weekend_format === 'SPRINT' ? (
                           <Badge className="bg-purple-600/90 hover:bg-purple-600 text-white font-mono text-[10px] px-2 py-0 gap-1 font-bold">
