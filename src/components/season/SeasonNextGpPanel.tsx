@@ -1,11 +1,25 @@
-import { FastForward, Play, Settings2 } from 'lucide-react'
+/**
+ * UX-08A — hero do GP ativo/próximo, protagonista da Visão geral.
+ *
+ * Composição da prancha aprovada: banner de largura total com a fotografia do
+ * circuito como fundo dominante (aqui, o SVG canônico do traçado — não existe
+ * foto fotográfica de circuito no repositório de assets) com gradiente escuro
+ * à esquerda preservando a leitura; selo de estado (PRÓXIMO GP / EM ANDAMENTO
+ * / AGUARDANDO / CONCLUÍDA); bandeira + nome do GP em tipografia grande;
+ * circuito + etapa abaixo; trilha de sessões TL1 → … → CORRIDA com estado
+ * REAL do persistido (stagesHistory, via getWeekendSessionTrail — nunca
+ * inferido pela existência de sessão posterior); CTA principal ciano.
+ *
+ * Apresentação exclusiva: nenhum caminho novo para iniciar, avançar ou
+ * oficializar. APEX-CIRCUIT-CONTRAST-01: os SVGs canônicos não são alterados.
+ */
+import { ChevronRight, FastForward, Settings2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { circuits } from '@/data/game'
 import { assets } from '@/lib/assets'
-import { getWeekendSessions } from '@/services/calendarService'
-import { weekendSimulationService } from '@/services/weekendSimulationService'
+import { CountryFlag } from '@/components/career/CountryFlag'
+import { getWeekendSessionTrail } from './seasonCalendarModel'
 import type { SeasonEventRecord, SeasonRecord } from '@/services/teamManagement'
 
 interface SeasonNextGpPanelProps {
@@ -14,131 +28,147 @@ interface SeasonNextGpPanelProps {
   totalRounds: number
   onSimulate: (ev: SeasonEventRecord) => void
   onAdjust: () => void
+  /** Ação explícita de detalhes do circuito (painel lateral). */
+  onOpenCircuit: (ev: SeasonEventRecord) => void
 }
 
-/**
- * UX-08A item 3 — painel de destaque do próximo Grande Prêmio, protagonista da
- * página (logo abaixo das abas). Mantém nome, país, circuito, voltas,
- * comprimento, formato, condições disponíveis, estado do fim de semana e as
- * ações existentes (rota do fim de semana, simulação e modal de GP); nenhum
- * caminho novo para iniciar, avançar ou oficializar.
- *
- * APEX-CIRCUIT-CONTRAST-01: o traçado é apresentado sobre painel azul-petróleo
- * com moldura ciano (tratamento só na camada de apresentação); os SVGs
- * canônicos não são alterados.
- */
+const SESSION_STATE_LABEL: Record<string, string> = {
+  concluida: 'Concluída',
+  em_andamento: 'Em andamento',
+  pendente: 'Pendente',
+}
+
 export function SeasonNextGpPanel({
   season,
   event,
   totalRounds,
   onSimulate,
   onAdjust,
+  onOpenCircuit,
 }: SeasonNextGpPanelProps) {
   const navigate = useNavigate()
   const circ = circuits.find((c) => c.id === event.circuit_id)
   const isCurrent = event.round === season.current_round
   const isSprint = event.weekend_format === 'SPRINT'
+  const isCompleted = event.status === 'COMPLETED'
+  const aguardando = !isCurrent && !isCompleted
   const imagem = circ?.svgPath || circ?.imagem || assets.circuit(1)
-  const sessoes = (
-    event.sessions_planned && event.sessions_planned.length > 0
-      ? event.sessions_planned
-      : getWeekendSessions(event.weekend_format || 'CONVENTIONAL')
-  )
-    .map((s) => s.code)
-    .join(' · ')
+
+  // Estado das sessões: EXCLUSIVAMENTE do persistido; GP não iniciado = tudo pendente.
+  const sessionTrail = !isCompleted ? getWeekendSessionTrail(event) : null
+  const isPartial = weekendSimulationIsPartial(season, event)
+
+  const selo = isCompleted
+    ? 'ETAPA CONCLUÍDA'
+    : aguardando
+      ? 'AGUARDANDO ETAPA ANTERIOR'
+      : sessionTrail?.started
+        ? 'EM ANDAMENTO'
+        : 'PRÓXIMO GP'
+
+  const ctaLabel = sessionTrail?.started ? 'Continuar fim de semana' : 'Entrar no GP'
 
   return (
     <section
       aria-labelledby="season-next-gp-title"
-      className="stc-gp-panel rounded-2xl border border-primary/40 bg-card/60 p-4 md:p-6 grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-center"
+      className="stc-hero"
+      data-state={isCompleted ? 'concluida' : aguardando ? 'aguardando' : 'ativo'}
     >
-      <div className="space-y-3 min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge className="font-mono text-[10px] font-bold">
-            {isCurrent ? 'PRÓXIMO GP' : 'AGUARDANDO ETAPA ANTERIOR'}
-          </Badge>
-          <Badge
-            variant="outline"
-            className="font-mono text-[10px] text-muted-foreground border-border/40"
-          >
-            {isSprint ? 'SPRINT' : 'CONVENCIONAL'}
-          </Badge>
+      {/* Fundo dominante: traçado canônico ampliado + gradiente escuro à esquerda */}
+      <div className="stc-hero-media" aria-hidden="true">
+        <img src={imagem} alt="" width={1400} height={560} className="stc-hero-media-img" />
+        <div className="stc-hero-shade" />
+      </div>
+
+      <div className="stc-hero-body">
+        <div className="stc-hero-meta">
+          <span className="stc-hero-seal">{selo}</span>
+          <span className="stc-hero-format">
+            {isSprint ? 'Formato Sprint' : 'Formato convencional'}
+          </span>
+          {event.weather ? (
+            <span className="stc-hero-weather">
+              {event.weather.condition} · pista {event.weather.trackTempC} °C
+            </span>
+          ) : null}
         </div>
-        <div>
-          <p className="text-xs font-mono text-muted-foreground">
-            Etapa {event.round} de {totalRounds}
-            {circ?.pais || event.country_code ? ` · ${circ?.pais || event.country_code}` : ''}
-          </p>
-          <h2 id="season-next-gp-title" className="text-2xl font-extrabold tracking-tight">
-            {event.track_name}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Circuito de {circ?.nome || event.track_name} · {circ?.voltas ?? '—'} voltas ·{' '}
-            {circ?.extensaoKm ?? '—'} km
-          </p>
-        </div>
-        <p className="text-xs font-mono text-muted-foreground">
-          <span className="font-bold text-foreground">Sessões:</span> {sessoes}
-        </p>
-        <p className="text-xs font-mono text-muted-foreground">
-          {event.weather
-            ? `${event.weather.condition} · pista ${event.weather.trackTempC} °C`
-            : 'Condições ainda não definidas'}
+
+        <h2 id="season-next-gp-title" className="stc-hero-title">
+          <CountryFlag codigo={circ?.codigoPais || event.country_code} width={30} />
+          <span>{event.track_name}</span>
+        </h2>
+
+        <p className="stc-hero-sub">
+          {circ?.nome || event.track_name} · Etapa {event.round} de {totalRounds}
         </p>
 
-        {isCurrent ? (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+        {sessionTrail && sessionTrail.items.length > 0 && (
+          <ol className="stc-hero-trail" aria-label="Progresso das sessões do fim de semana">
+            {sessionTrail.items.map((s) => (
+              <li key={s.code} className="stc-hero-trail-step" data-state={s.state}>
+                <span className="stc-hero-trail-dot" aria-hidden="true">
+                  {s.state === 'concluida' ? '✓' : ''}
+                </span>
+                <span className="stc-hero-trail-code">{s.code}</span>
+                <span className="sr-only">{SESSION_STATE_LABEL[s.state] ?? s.state}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        {isCompleted ? null : aguardando ? (
+          <p className="stc-hero-note">Aguardando a etapa {event.round - 1} ser oficializada.</p>
+        ) : (
+          <div className="stc-hero-actions">
             <Button
-              size="sm"
+              size="lg"
+              className="stc-hero-cta font-bold"
               onClick={() => navigate(`/temporada/fim-de-semana/${event.id}`)}
-              className="font-bold bg-emerald-600 hover:bg-emerald-500 text-white"
             >
-              <Play className="w-3.5 h-3.5 mr-1" aria-hidden="true" /> Entrar no GP
+              {ctaLabel}
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </Button>
             <Button
               size="sm"
               variant="outline"
               onClick={() => onSimulate(event)}
-              className="font-bold border-amber-500/50 text-amber-400 hover:bg-amber-500/10"
+              className="stc-hero-secondary font-bold"
               title={
-                weekendSimulationService.canSimulateEvent(season, event).isPartial
+                isPartial
                   ? 'Simular as sessões restantes e avançar rodada'
                   : 'Simular todas as sessões e avançar rodada'
               }
             >
               <FastForward className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
-              {weekendSimulationService.canSimulateEvent(season, event).isPartial
-                ? 'Simular restante'
-                : 'Simular'}
+              {isPartial ? 'Simular restante' : 'Simular'}
             </Button>
             <Button
               size="sm"
               variant="outline"
               onClick={onAdjust}
-              className="font-medium border-slate-700 text-slate-300"
+              className="stc-hero-secondary font-medium"
             >
               <Settings2 className="w-3.5 h-3.5 mr-1" aria-hidden="true" /> Ajustes
             </Button>
           </div>
-        ) : (
-          <p className="text-sm text-muted-foreground pt-1">
-            Aguardando a etapa {event.round - 1} ser oficializada.
-          </p>
         )}
       </div>
 
-      <div className="stc-gp-trace rounded-xl border border-cyan-400/30 bg-background/60 p-3 flex items-center justify-center min-h-[180px]">
-        <img
-          src={imagem}
-          alt=""
-          width={480}
-          height={320}
-          className="max-h-[260px] w-full object-contain stc-gp-trace-img"
-          onError={(e) => {
-            e.currentTarget.src = assets.branding.cover
-          }}
-        />
+      <div className="stc-hero-side">
+        <button type="button" className="stc-circuit-link" onClick={() => onOpenCircuit(event)}>
+          Detalhes do circuito
+        </button>
       </div>
     </section>
   )
+}
+
+/** Envoltório simples para manter a importação do serviço única no arquivo. */
+import { weekendSimulationService } from '@/services/weekendSimulationService'
+function weekendSimulationIsPartial(season: SeasonRecord, event: SeasonEventRecord): boolean {
+  try {
+    return weekendSimulationService.canSimulateEvent(season, event).isPartial
+  } catch {
+    return false
+  }
 }
