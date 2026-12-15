@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
-import type { SeasonTab } from '@/components/season/seasonTabs'
+
+/** Abas da Temporada alternadas por estado da própria página ('radar' navega para rota própria). */
+export type SeasonTab = 'calendar' | 'drivers' | 'constructors' | 'radar'
 
 interface SeasonTabsNavProps {
   active: SeasonTab

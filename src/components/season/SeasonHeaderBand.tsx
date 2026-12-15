@@ -2,6 +2,7 @@ import { ArrowLeft, Flag } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { findCanonicalDriver } from '@/data/game'
 import type { CareerRecord } from '@/services/career'
 import type { SeasonEventRecord, SeasonRecord } from '@/services/teamManagement'
 

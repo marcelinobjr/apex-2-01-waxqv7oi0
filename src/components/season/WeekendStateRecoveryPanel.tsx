@@ -13,6 +13,7 @@ import {
 } from '@/services/seasonEventResultsService'
 import { weekendStateService } from '@/services/weekendStateService'
 import { RotateCcw, AlertTriangle, CheckCircle2, ShieldCheck, PlayCircle } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 interface WeekendStateRecoveryPanelProps {
   career: CareerRecord
@@ -28,6 +29,9 @@ export const WeekendStateRecoveryPanel: React.FC<WeekendStateRecoveryPanelProps>
   const [previewEvent, setPreviewEvent] = useState<SeasonEventRecord | null>(null)
   const [recoveryInfo, setRecoveryInfo] = useState<RecoverableSessionInfo | null>(null)
   const [repairSuccess, setRepairSuccess] = useState(false)
+
+  // Apresentação apenas: só há checkpoint pendente enquanto há sessão recuperável.
+  const hasPendingCheckpoint = Boolean(previewEvent && recoveryInfo && !repairSuccess)
 
   const handleGeneratePreview = async () => {
     setLoadingPreview(true)
@@ -200,11 +204,7 @@ export const WeekendStateRecoveryPanel: React.FC<WeekendStateRecoveryPanelProps>
             <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
               <span className="text-slate-400">Estado da etapa:</span>
               <Badge variant="outline" className="border-slate-700 text-slate-300">
-                {previewEvent.status === 'COMPLETED'
-                  ? 'Oficializada'
-                  : previewEvent.status === 'IN_PROGRESS'
-                    ? 'Em andamento'
-                    : 'Em disputa'}
+                {previewEvent.status === 'COMPLETED' ? 'Oficializada' : 'Em disputa'}
               </Badge>
             </div>
 

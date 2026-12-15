@@ -612,10 +612,10 @@ export function SeasonPage() {
       {activeTab === 'calendar' && (
         <div className="space-y-4">
           <SeasonCalendarOverview
-            currentRound={season.current_round ?? 0}
-            totalRounds={season.total_rounds || events.length}
+            season={season}
             events={events}
-            currentEvent={currentEvent}
+            onSimulate={handleOpenSimulationModal}
+            onAdjust={handleOpenGrandPrixModal}
           />
           {currentEvent.status !== 'COMPLETED' && season.status !== 'COMPLETED' && (
             <SeasonNextGpPanel
