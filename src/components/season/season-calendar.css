@@ -1127,3 +1127,416 @@ button.stc-gp-card:focus-visible {
       box-shadow 150ms ease;
   }
 }
+
+/* ==========================================================================
+   UX-08 — APÊNDICE: VISÃO GERAL (composição da prancha aprovada)
+   Grid de 2 colunas no desktop — ESQUERDA: fotografia + história do circuito
+   (SeasonCircuitHistoryPanel); DIREITA: painel técnico do próximo GP
+   (SeasonNextGpTechPanel) e histórico do GP na carreira
+   (SeasonGpCareerHistoryTable). Mobile empilha verticalmente.
+   Identidade APEX: fundo quase preto, painéis azul-petróleo, bordas ciano
+   discretas, ação principal ciano, Sprint com cor diferenciada (âmbar),
+   secundários em cinza. APEX-CIRCUIT-CONTRAST-01: traçado branco.
+   ========================================================================== */
+
+.stc-ov-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.stc-ov-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+/* --- Painel base (compartilhado pelos três blocos) --- */
+
+.stc-ov-panel {
+  border: 1px solid rgba(34, 211, 238, 0.14);
+  border-radius: 0.75rem;
+  background: linear-gradient(
+    180deg,
+    var(--ds-panel, hsl(205 40% 12% / 0.9)),
+    var(--ds-bg, hsl(215 45% 6%))
+  );
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+}
+
+.stc-ov-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem 1.125rem 0.625rem;
+  border-bottom: 1px solid rgba(34, 211, 238, 0.1);
+}
+
+.stc-ov-panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: hsl(var(--foreground));
+}
+
+.stc-ov-panel-sub {
+  font-family: ui-monospace, monospace;
+  font-size: 0.66rem;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}
+
+/* --- Esquerda: fotografia + história do circuito --- */
+
+.stc-ov-photo-frame {
+  position: relative;
+  background: hsl(215 45% 4%);
+}
+
+.stc-ov-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  background: hsl(215 45% 4%);
+}
+
+.stc-ov-photo-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  padding: 2rem 1.5rem;
+  min-height: 200px;
+}
+
+.stc-ov-photo-fallback-svg {
+  width: min(280px, 70%);
+  height: auto;
+  /* APEX-CIRCUIT-CONTRAST-01: traçado branco de alto contraste. */
+  filter: brightness(0) invert(1);
+  opacity: 0.9;
+}
+
+.stc-ov-photo-fallback-txt {
+  font-size: 0.78rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-ov-photo-fallback-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  border: 1px solid hsl(var(--border) / 0.6);
+  color: hsl(var(--muted-foreground));
+  font-size: 0.64rem;
+  font-family: ui-monospace, monospace;
+}
+
+.stc-ov-history {
+  padding: 0.875rem 1.125rem 1.125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.stc-ov-history-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: hsl(var(--foreground));
+}
+
+.stc-ov-history-text {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-ov-history-empty {
+  font-style: italic;
+  opacity: 0.75;
+}
+
+/* --- Direita: painel técnico do próximo GP --- */
+
+.stc-ov-gp-flag-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.stc-ov-gp-flag {
+  flex-shrink: 0;
+}
+
+.stc-ov-format-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 9999px;
+  border: 1px solid hsl(var(--border) / 0.7);
+  color: hsl(var(--muted-foreground));
+  font-family: ui-monospace, monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+/* Sprint com cor diferenciada (âmbar) — distinção imediata do formato. */
+.stc-ov-format-tag[data-sprint='true'] {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: rgba(251, 191, 36, 0.08);
+  color: #fbbf24;
+}
+
+.stc-ov-gp-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.875rem;
+  align-items: center;
+  padding: 0.875rem 1.125rem;
+}
+
+.stc-ov-gp-tracebox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.625rem;
+  border-radius: 0.5rem;
+  background: hsl(215 45% 5%);
+  border: 1px solid hsl(var(--border) / 0.4);
+  min-height: 130px;
+}
+
+.stc-ov-trace-img {
+  width: 100%;
+  max-width: 260px;
+  height: auto;
+  /* APEX-CIRCUIT-CONTRAST-01: traçado branco sobre fundo escuro. */
+  filter: brightness(0) invert(1);
+  opacity: 0.92;
+}
+
+.stc-ov-tech {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.875rem;
+  margin: 0;
+}
+
+.stc-ov-tech-item dt {
+  font-family: ui-monospace, monospace;
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-ov-tech-item dd {
+  margin: 0.1rem 0 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+/* --- Programação do fim de semana --- */
+
+.stc-ov-weekend {
+  padding: 0.625rem 1.125rem 1rem;
+  border-top: 1px solid rgba(34, 211, 238, 0.1);
+}
+
+.stc-ov-weekend-title {
+  margin: 0 0 0.55rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-ov-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.stc-ov-session {
+  display: grid;
+  grid-template-columns: 4.2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.32rem 0.6rem;
+  border-radius: 0.4rem;
+  border: 1px solid transparent;
+  font-size: 0.74rem;
+}
+
+.stc-ov-session-dia {
+  font-family: ui-monospace, monospace;
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-ov-session-nome {
+  color: hsl(var(--foreground));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stc-ov-session-estado {
+  font-family: ui-monospace, monospace;
+  font-size: 0.62rem;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}
+
+/* Estados — cor discreta + rótulo textual sempre presente. */
+.stc-ov-session--concluida {
+  border-color: rgba(45, 212, 191, 0.35);
+  background: rgba(20, 184, 166, 0.07);
+}
+
+.stc-ov-session--concluida .stc-ov-session-estado {
+  color: #5eead4;
+}
+
+.stc-ov-session--em-andamento {
+  border-color: rgba(34, 211, 238, 0.5);
+  background: rgba(34, 211, 238, 0.08);
+}
+
+.stc-ov-session--em-andamento .stc-ov-session-estado {
+  color: #22d3ee;
+}
+
+.stc-ov-session--disponivel .stc-ov-session-estado {
+  color: #22d3ee;
+}
+
+.stc-ov-session--pendente {
+  opacity: 0.65;
+}
+
+.stc-ov-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  background: rgba(34, 211, 238, 0.1);
+  color: #22d3ee;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stc-ov-link-btn:hover {
+  background: rgba(34, 211, 238, 0.2);
+}
+
+.stc-ov-link-btn:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+/* --- Histórico do GP na carreira --- */
+
+.stc-ov-histgp-empty {
+  margin: 0;
+  padding: 1rem 1.125rem 1.125rem;
+  font-size: 0.8rem;
+  font-style: italic;
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-ov-histgp-scroll {
+  max-height: 220px;
+  overflow: auto;
+}
+
+.stc-ov-histgp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.74rem;
+}
+
+.stc-ov-histgp-table th {
+  position: sticky;
+  top: 0;
+  background: hsl(205 40% 10%);
+  padding: 0.45rem 0.75rem;
+  text-align: left;
+  font-family: ui-monospace, monospace;
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: hsl(var(--muted-foreground));
+  border-bottom: 1px solid rgba(34, 211, 238, 0.18);
+}
+
+.stc-ov-histgp-table td {
+  padding: 0.45rem 0.75rem;
+  color: hsl(var(--foreground));
+  border-bottom: 1px solid hsl(var(--border) / 0.35);
+  white-space: nowrap;
+}
+
+.stc-ov-histgp-table tbody tr:nth-child(even) {
+  background: hsl(215 45% 7% / 0.6);
+}
+
+/* --- Responsivo: 2 colunas só a partir de lg; mobile empilha --- */
+
+@media (min-width: 1024px) {
+  .stc-ov-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1023px) {
+  .stc-ov-gp-body {
+    grid-template-columns: 1fr;
+  }
+
+  .stc-ov-tech {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stc-ov-panel,
+  .stc-ov-session,
+  .stc-ov-link-btn {
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      box-shadow 150ms ease;
+  }
+}

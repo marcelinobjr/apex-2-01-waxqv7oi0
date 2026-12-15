@@ -1,12 +1,19 @@
 /**
- * UX-08A — Visão geral da página Temporada.
+ * UX-08 — Visão geral da página Temporada (composição da prancha aprovada).
  *
  * Missão exclusivamente de apresentação: NADA aqui muda motor esportivo,
  * contratos, rotas, resultados, persistência ou gates. Tudo o que este
  * componente mostra é derivado dos dados persistidos (season/events +
  * weekendProgress), sem inventar informação:
- *  - GP ativo/próximo como protagonista (reuso do SeasonNextGpPanel);
- *  - progresso das sessões do fim de semana a partir de stagesHistory/currentStage;
+ *  - GP ativo/próximo como protagonista (reuso do SeasonNextGpPanel — sem
+ *    Ajustes/Detalhes; a abertura do circuito segue pelo onOpenCircuit);
+ *  - grid de 2 colunas: ESQUERDA fotografia + história do circuito
+ *    (SeasonCircuitHistoryPanel); DIREITA painel técnico do próximo GP
+ *    (SeasonNextGpTechPanel) e, abaixo dele, o histórico do GP na carreira
+ *    (SeasonGpCareerHistoryTable);
+ *  - programação do fim de semana montada do formato real da etapa
+ *    (getWeekendSessions) cruzada com o estado persistido
+ *    (getWeekendSessionTrail — stagesHistory/currentStage);
  *  - janela navegável de 6 etapas (getCalendarWindowStart/buildCalendarTrail);
  *  - cota de novatos compacta com os dados reais (RookieQuotaTrackerCard intacto);
  *  - recuperação de fim de semana (WeekendStateRecoveryPanel) preservada.
@@ -22,7 +29,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Flag,
   Info,
   Lock,
   PlayCircle,
@@ -32,7 +38,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { SeasonRecord, SeasonEventRecord } from '@/services/teamManagement'
 import type { CareerRecord, CareerReceiptRecord, CareerStateRecord } from '@/services/career'
+import { circuits } from '@/data/game'
+import { getWeekendSessions } from '@/services/calendarService'
 import { SeasonNextGpPanel } from './SeasonNextGpPanel'
+import { SeasonCircuitHistoryPanel } from './SeasonCircuitHistoryPanel'
+import { SeasonNextGpTechPanel, type WeekendSessionDisplayItem } from './SeasonNextGpTechPanel'
+import { SeasonGpCareerHistoryTable } from './SeasonGpCareerHistoryTable'
 import { WeekendStateRecoveryPanel } from './WeekendStateRecoveryPanel'
 import { RookieQuotaCompactCard } from './RookieQuotaCompactCard'
 import {
@@ -40,7 +51,6 @@ import {
   buildCalendarTrail,
   getCalendarSummary,
   getCalendarWindowStart,
-  getTrailState,
   getWeekendSessionTrail,
   type TrailState,
 } from './seasonCalendarModel'
@@ -60,7 +70,8 @@ export interface SeasonOverviewTabProps {
   onOpenWeekend: (ev: SeasonEvent) => void
   onOpenResult: (ev: SeasonEvent) => void
   onSimulate: (ev: SeasonEvent) => void
-  onAdjust: () => void
+  /** Navegação para a aba Calendário (CTA "Ver calendário completo"). */
+  onVerCalendario: () => void
   onOpenCircuit: (ev: SeasonEvent) => void
   /** Chamado quando a recuperação de fim de semana repara um estado. */
   onStateRepaired?: () => void
@@ -83,6 +94,32 @@ const SESSION_STATE_LABEL: Record<string, string> = {
   pendente: 'Pendente',
 }
 
+/**
+ * Dia canônico de cada sessão do contrato de formato (ordem canônica
+ * TL1→…→Corrida preservada): Sexta = treinos + qualificações de Sprint;
+ * Sábado = Sprint e/ou Q1–Q3; Domingo = Corrida.
+ */
+const SESSION_DAY_BY_CODE: Record<string, string> = {
+  TL1: 'Sexta',
+  TL2: 'Sexta',
+  TL3: 'Sexta',
+  SQ1: 'Sexta',
+  SQ2: 'Sexta',
+  SQ3: 'Sexta',
+  Sprint: 'Sábado',
+  Q1: 'Sábado',
+  Q2: 'Sábado',
+  Q3: 'Sábado',
+  Corrida: 'Domingo',
+}
+
+const WEATHER_CONDITION_LABEL: Record<string, string> = {
+  SECO: 'Seco',
+  CHUVA_LEVE: 'Chuva leve',
+  CHUVA_FORTE: 'Chuva forte',
+  NUBLADO: 'Nublado',
+}
+
 export function SeasonOverviewTab({
   season,
   events,
@@ -93,7 +130,7 @@ export function SeasonOverviewTab({
   onOpenWeekend,
   onOpenResult,
   onSimulate,
-  onAdjust,
+  onVerCalendario,
   onOpenCircuit,
   onStateRepaired,
 }: SeasonOverviewTabProps) {
@@ -129,12 +166,26 @@ export function SeasonOverviewTab({
     [events, season.current_round],
   )
 
-  // Progresso das sessões do fim de semana — EXCLUSIVAMENTE dos dados
-  // persistidos (stagesHistory / currentStage); GP não iniciado = tudo pendente.
-  const sessionTrail = useMemo(
-    () => (currentEvent ? getWeekendSessionTrail(currentEvent) : null),
-    [currentEvent],
-  )
+  /**
+   * Programação do fim de semana do painel técnico: contrato do FORMATO REAL
+   * da etapa (getWeekendSessions) cruzado com o estado PERSISTIDO
+   * (getWeekendSessionTrail). Nada fixo, nada inferido.
+   */
+  const weekendSessions = useMemo<WeekendSessionDisplayItem[]>(() => {
+    if (!currentEvent) return []
+    const formato = currentEvent.weekend_format || 'CONVENTIONAL'
+    const sessionTrail = getWeekendSessionTrail(currentEvent)
+    const stateByCode = new Map(sessionTrail.items.map((item) => [item.code, item.state]))
+    return getWeekendSessions(formato).map((s) => {
+      const estado = stateByCode.get(s.code) ?? 'pendente'
+      return {
+        dia: SESSION_DAY_BY_CODE[s.code] ?? 'Domingo',
+        sessao: s.name,
+        estado,
+        estadoLabel: SESSION_STATE_LABEL[estado] ?? estado,
+      }
+    })
+  }, [currentEvent])
 
   const eventByRound = useMemo(() => {
     const map = new Map<number, SeasonEvent>()
@@ -144,9 +195,9 @@ export function SeasonOverviewTab({
 
   return (
     <div className="stc-overview space-y-6">
-      {/* GP ativo/próximo como protagonista (reuso do painel existente).
-          O painel abre o CircuitDetailDialog do circuito em foco a partir do
-          próprio hero (foto, título ou ação lateral) — handler único da página. */}
+      {/* GP ativo/próximo como protagonista (reuso do painel existente, sem
+          Ajustes/Detalhes). O painel abre o CircuitDetailDialog do circuito em
+          foco a partir da mídia/título — handler único da página. */}
       {currentEvent && (
         <div className="stc-overview-hero">
           <SeasonNextGpPanel
@@ -154,7 +205,6 @@ export function SeasonOverviewTab({
             event={currentEvent}
             totalRounds={events.length}
             onSimulate={onSimulate}
-            onAdjust={onAdjust}
             onOpenCircuit={onOpenCircuit}
           />
         </div>
@@ -169,30 +219,46 @@ export function SeasonOverviewTab({
         {summary.sprintTotal > 0 ? ` · ${summary.sprintDone}/${summary.sprintTotal} Sprints` : ''}
       </p>
 
-      {/* Progresso das sessões do fim de semana (dados persistidos) */}
-      {currentEvent && currentEvent.status !== 'COMPLETED' && sessionTrail && (
-        <section className="stc-sessions" aria-label="Progresso das sessões do fim de semana">
-          <header className="stc-sessions-header">
-            <h3 className="stc-sessions-title">
-              <Flag className="w-4 h-4 text-cyan-300" aria-hidden="true" />
-              Sessões do fim de semana
-            </h3>
-            <span className="stc-sessions-sub">
-              Sequência efetiva do sistema
-              {currentEvent.weekend_format === 'SPRINT' ? ' · evento Sprint' : ''}
-              {!sessionTrail.started ? ' · fim de semana não iniciado' : ''}
-            </span>
-          </header>
-          <ol className="stc-session-row">
-            {sessionTrail.items.map((s) => (
-              <li key={s.code} className={cn('stc-session-chip', `stc-session-chip--${s.state}`)}>
-                <span className="stc-session-dot" aria-hidden="true" />
-                <span className="stc-session-label">{s.name}</span>
-                <span className="stc-session-state">{SESSION_STATE_LABEL[s.state] ?? s.state}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
+      {/* Composição da prancha: foto+história à esquerda; técnico do GP + histórico
+          do GP na carreira à direita. Mobile empilha verticalmente. */}
+      {currentEvent && (
+        <div className="stc-ov-grid">
+          <SeasonCircuitHistoryPanel event={currentEvent} />
+          <div className="stc-ov-col-right">
+            <SeasonNextGpTechPanel
+              event={currentEvent}
+              etapaAtual={currentEvent.round}
+              etapasTotais={events.length}
+              formatoLabel={currentEvent.weekend_format === 'SPRINT' ? 'Sprint' : 'Convencional'}
+              isSprint={currentEvent.weekend_format === 'SPRINT'}
+              sessions={weekendSessions}
+              temperaturaLabel={
+                currentEvent.weather?.trackTempC != null
+                  ? `Pista ${currentEvent.weather.trackTempC} °C`
+                  : null
+              }
+              chuvaProbLabel={
+                // Probabilidade canônica EXCLUSIVA do catálogo do circuito
+                // (Circuit.rain_probability) — nunca derivada de condition
+                // (SECO/CHUVA_LEVE não viram porcentagem).
+                (() => {
+                  const circ = circuits.find((c) => c.id === currentEvent.circuit_id)
+                  return typeof circ?.rain_probability === 'number'
+                    ? `${Math.round(circ.rain_probability)}% de chance de chuva`
+                    : null
+                })()
+              }
+              chuvaCondicaoLabel={
+                currentEvent.weather?.condition
+                  ? (WEATHER_CONDITION_LABEL[currentEvent.weather.condition] ??
+                    currentEvent.weather.condition)
+                  : null
+              }
+              onVerCalendario={onVerCalendario}
+            />
+            <SeasonGpCareerHistoryTable event={currentEvent} allEvents={events} />
+          </div>
+        </div>
       )}
 
       {/* Janela de seis etapas */}

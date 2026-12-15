@@ -914,7 +914,7 @@ export function SeasonPage() {
           onOpenWeekend={(ev) => navigate(`/temporada/fim-de-semana/${ev.id}`)}
           onOpenResult={(ev) => navigate(`/temporada/resultado/${ev.id}`)}
           onSimulate={handleOpenSimulationModal}
-          onAdjust={handleOpenGrandPrixModal}
+          onVerCalendario={() => setActiveTab('calendar')}
           onOpenCircuit={handleOpenCircuitDetails}
           onStateRepaired={loadData}
         />
