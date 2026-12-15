@@ -1,90 +1,88 @@
-/**
- * UX-08 — HISTÓRICO DO GP DENTRO DA CARREIRA (quadro inferior da Visão geral).
- * Fonte EXCLUSIVA: resultados oficiais homologados persistidos
- * (SeasonEventRecord.results.homologatedResult — OfficialHomologatedResult do
- * resultAuthorityService). Uma entrada por temporada, ordem cronológica
- * decrescente; vencedor e melhor volta identificados separadamente; nada de
- * histórico real do CSV aqui e nada de resultado provisório.
- */
-import { Trophy } from 'lucide-react'
-import type { OfficialHomologatedResult } from '@/services/resultAuthorityService'
-import type { SeasonEventRecord } from '@/services/teamManagement'
+import { useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+
+interface SeasonGpCareerHistoryRow {
+  temporada: number
+  vencedor: string
+  equipeVencedora: string
+  autorMelhorVolta: string
+  tempoMelhorVolta: string
+}
 
 interface SeasonGpCareerHistoryTableProps {
-  event: SeasonEventRecord
-  /** Todas as etapas da carreira (para varrer edições anteriores do mesmo circuito). */
-  allEvents: SeasonEventRecord[]
+  rows: SeasonGpCareerHistoryRow[]
+  className?: string
 }
 
-const EMPTY_MESSAGE = 'Nenhuma edição deste GP foi disputada nesta carreira.'
+const LIMITE_INICIAL = 3
 
-function formatTempo(timeS: number): string {
-  const min = Math.floor(timeS / 60)
-  const seg = timeS - min * 60
-  return `${min}:${seg.toFixed(3).padStart(6, '0')}`
-}
+/**
+ * UX-08 — histórico esportivo do GP na carreira (resultados oficiais
+ * homologados APENAS — nada é inventado). Ordenação decrescente por temporada
+ * (mais recente primeiro), com até 3 edições visíveis e botão "Expandir" para
+ * revelar todas quando houver mais. Estado vazio preservado para 0 edições.
+ */
+export function SeasonGpCareerHistoryTable({ rows, className }: SeasonGpCareerHistoryTableProps) {
+  const [expanded, setExpanded] = useState(false)
 
-export function SeasonGpCareerHistoryTable({ event, allEvents }: SeasonGpCareerHistoryTableProps) {
-  // Edições oficiais do MESMO circuito (vínculo por ID estável CIR-XXXX),
-  // somente etapas concluídas com resultado oficial homologado.
-  const edicoes = allEvents
-    .filter(
-      (ev) =>
-        ev.circuit_id === event.circuit_id &&
-        ev.status === 'COMPLETED' &&
-        !!ev.results?.homologatedResult,
+  if (rows.length === 0) {
+    return (
+      <p className={cn('stc-ov-histgp-empty', className)}>
+        Este GP ainda não tem edições oficializadas nesta carreira.
+      </p>
     )
-    .map((ev) => ev.results!.homologatedResult as OfficialHomologatedResult)
-    .sort((a, b) => a.round - b.round)
-    // No máximo uma entrada por temporada.
-    .filter((rec, idx, arr) => arr.findIndex((o) => o.seasonId === rec.seasonId) === idx)
+  }
+
+  const ordenadas = [...rows].sort((a, b) => b.temporada - a.temporada)
+  const visiveis = expanded ? ordenadas : ordenadas.slice(0, LIMITE_INICIAL)
+  const temMais = ordenadas.length > LIMITE_INICIAL
 
   return (
-    <section className="stc-ov-panel stc-ov-historygp" aria-labelledby="stc-ov-histgp-title">
-      <header className="stc-ov-panel-head">
-        <h2 id="stc-ov-histgp-title" className="stc-ov-panel-title">
-          <Trophy className="w-4 h-4 text-cyan-300" aria-hidden="true" />
-          Histórico do GP nesta carreira
-        </h2>
-        <span className="stc-ov-panel-sub">Resultados oficiais homologados</span>
-      </header>
-
-      {edicoes.length === 0 ? (
-        <p className="stc-ov-histgp-empty">{EMPTY_MESSAGE}</p>
-      ) : (
-        <div className="stc-ov-histgp-scroll">
-          <table className="stc-ov-histgp-table">
-            <caption className="sr-only">
-              Edições oficiais do {event.track_name} nesta carreira
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Temporada</th>
-                <th scope="col">Etapa</th>
-                <th scope="col">Vencedor</th>
-                <th scope="col">Equipe</th>
-                <th scope="col">Melhor volta</th>
-                <th scope="col">Tempo</th>
+    <div className={className}>
+      <div className="stc-ov-histgp-scroll">
+        <table className="stc-ov-histgp-table">
+          <thead>
+            <tr>
+              <th scope="col">Temporada</th>
+              <th scope="col">Vencedor</th>
+              <th scope="col">Equipe vencedora</th>
+              <th scope="col">Autor da melhor volta</th>
+              <th scope="col">Tempo da melhor volta</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visiveis.map((row) => (
+              <tr key={row.temporada}>
+                <td className="font-mono font-bold">{row.temporada}</td>
+                <td>{row.vencedor}</td>
+                <td>{row.equipeVencedora}</td>
+                <td>{row.autorMelhorVolta}</td>
+                <td className="font-mono">{row.tempoMelhorVolta}</td>
               </tr>
-            </thead>
-            <tbody>
-              {edicoes.map((ed) => {
-                const vencedor = ed.classification.find((c) => c.driverId === ed.winnerDriverId)
-                return (
-                  <tr key={ed.officialResultId}>
-                    <td>{ed.seasonId ?? '—'}</td>
-                    <td>E{String(ed.round).padStart(2, '0')}</td>
-                    <td>{vencedor?.driverName ?? '—'}</td>
-                    <td>{vencedor?.teamName ?? '—'}</td>
-                    <td>{ed.fastestLap?.driverName ?? '—'}</td>
-                    <td>{ed.fastestLap ? formatTempo(ed.fastestLap.timeS) : '—'}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {temMais && (
+        <div className="px-4 pb-3 pt-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            className="h-7 text-xs gap-1 text-primary hover:text-primary/80"
+          >
+            {expanded ? 'Recolher' : `Expandir (${ordenadas.length} edições)`}
+            <ChevronDown
+              className={cn('w-3.5 h-3.5 transition-transform', expanded && 'rotate-180')}
+              aria-hidden="true"
+            />
+          </Button>
         </div>
       )}
-    </section>
+    </div>
   )
 }

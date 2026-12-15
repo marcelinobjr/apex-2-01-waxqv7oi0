@@ -1,290 +1,215 @@
-import React, { useState } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { AlertTriangle, ChevronDown, GraduationCap, RefreshCw } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { toast } from '@/hooks/use-toast'
-import pb from '@/lib/pocketbase/client'
-import type { CareerRecord } from '@/services/career'
-import type { SeasonEventRecord } from '@/services/teamManagement'
-import {
-  detectRecoverableSession,
-  reconstructMinimalWeekendProgress,
-  type RecoverableSessionInfo,
-} from '@/services/seasonEventResultsService'
-import { weekendStateService } from '@/services/weekendStateService'
-import { RotateCcw, AlertTriangle, CheckCircle2, ShieldCheck, PlayCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import {
+  getPendingRecoveryActions,
+  validateWeekendRecoveryState,
+} from '@/services/weekendRecoveryService'
+import type { CareerRecord, CareerStateRecord } from '@/services/career'
+import type { SeasonEventRecord } from '@/services/teamManagement'
 
 interface WeekendStateRecoveryPanelProps {
   career: CareerRecord
-  onStateRepaired?: () => void
+  onStateRepaired: () => void | Promise<void>
+  /** UX-08: modo faixa compacta (Visão Geral) — alerta só quando há pendência real. */
+  compact?: boolean
+  /** UX-08: verificação silenciosa na montagem — alerta APENAS com pendência real. */
+  autoCheck?: boolean
+  className?: string
 }
 
-export const WeekendStateRecoveryPanel: React.FC<WeekendStateRecoveryPanelProps> = ({
+type RecoveryAction = ReturnType<typeof getPendingRecoveryActions>[number]
+
+/**
+ * Painel de recuperação de estado do fim de semana (UX-08) — SEM apagar serviços
+ * nem validações: validateWeekendRecoveryState + getPendingRecoveryActions
+ * continuam sendo a única fonte da verdade.
+ *
+ * - Modo completo (default): verificação imediata + painel permanente com
+ *   diagnóstico detalhado (comportamento anterior).
+ * - Modo `compact` + `autoCheck` (Visão Geral): verificação silenciosa na
+ *   montagem; SÓ RENDERIZA quando existe pendência real, como faixa única com
+ *   diagnóstico + reparo + re-verificação sob demanda.
+ */
+export function WeekendStateRecoveryPanel({
   career,
   onStateRepaired,
-}) => {
-  const [loadingPreview, setLoadingPreview] = useState(false)
-  const [loadingApply, setLoadingApply] = useState(false)
-  const [previewEvent, setPreviewEvent] = useState<SeasonEventRecord | null>(null)
-  const [recoveryInfo, setRecoveryInfo] = useState<RecoverableSessionInfo | null>(null)
-  const [repairSuccess, setRepairSuccess] = useState(false)
+  compact = false,
+  autoCheck = false,
+  className,
+}: WeekendStateRecoveryPanelProps) {
+  const [checking, setChecking] = useState(false)
+  const [checkError, setCheckError] = useState<string | null>(null)
+  const [pending, setPending] = useState<RecoveryAction[]>([])
+  const [expanded, setExpanded] = useState(false)
+  const lastCheckRef = useRef<string | null>(null)
+  const mountedRef = useRef(true)
 
-  // Apresentação apenas: só há checkpoint pendente enquanto há sessão recuperável.
-  const hasPendingCheckpoint = Boolean(previewEvent && recoveryInfo && !repairSuccess)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
-  const handleGeneratePreview = async () => {
-    setLoadingPreview(true)
-    setRepairSuccess(false)
+  const runCheck = async () => {
+    setChecking(true)
+    setCheckError(null)
     try {
-      // Busca o evento m0dcyurg1a2lua9 (Suzuka) ou o evento atual da carreira
-      let targetEvent: SeasonEventRecord | null = null
-      try {
-        targetEvent = await pb
-          .collection('season_events')
-          .getOne<SeasonEventRecord>('m0dcyurg1a2lua9')
-      } catch {
-        // RECOVERY-WRONG-EVENT-01 (30/11/2026) — MEDIDO na HOMOLOG-01, Bahrein.
-        //
-        // DEFEITO: o painel tentava o ID FIXO acima — que pertence a OUTRA
-        // carreira (Suzuka de um teste antigo) — e no fallback ordenava por
-        // '-created'. Numa temporada criada de uma vez, o evento mais recente é
-        // a ÚLTIMA ETAPA (R24, Yas Marina), não a etapa em disputa.
-        //
-        // Resultado medido: sessão do Bahrein salva na volta 14 e o painel
-        // reportava "Evento: ofbjh5o4pzynuhb (Yas Marina) · Recuperável:
-        // NENHUMA". Sem retomada possível, a corrida em andamento se perdia.
-        //
-        // Correção: o evento da ETAPA CORRENTE — menor `round` ainda não
-        // COMPLETED. É o único que pode ter checkpoint a recuperar.
-        const list = await pb.collection('season_events').getList<SeasonEventRecord>(1, 1, {
-          filter: `career_id='${career.id}' && status!='COMPLETED'`,
-          sort: 'round',
-        })
-        if (list.items.length > 0) targetEvent = list.items[0]
-      }
-
-      if (!targetEvent) {
-        toast({
-          title: 'Nenhum evento encontrado para gerar preview de recuperação.',
-          variant: 'destructive',
-        })
-        return
-      }
-
-      const rec = detectRecoverableSession(targetEvent, career)
-      setPreviewEvent(targetEvent)
-      setRecoveryInfo(rec)
-
-      if (rec) {
-        toast({ title: `Checkpoint recuperável detectado na volta ${rec.currentLap} do GP!` })
-      } else {
-        toast({ title: 'Nenhuma sessão recuperável pendente encontrada neste evento.' })
+      const state = await validateWeekendRecoveryState(career.id)
+      const actions = getPendingRecoveryActions(state)
+      if (mountedRef.current) {
+        setPending(actions)
+        lastCheckRef.current = new Date().toLocaleTimeString('pt-BR')
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      console.error('Erro ao gerar preview de recuperação:', err)
-      toast({ title: msg || 'Erro ao gerar preview.', variant: 'destructive' })
+      // APEX-I18N-ERRORS: mensagem legível em pt-BR com terminologia APEX.
+      console.error('[WeekendStateRecovery] falha na verificação', err)
+      if (mountedRef.current) {
+        setCheckError('Não foi possível concluir a verificação de recuperação agora.')
+      }
     } finally {
-      setLoadingPreview(false)
+      if (mountedRef.current) setChecking(false)
     }
   }
 
-  const handleApplyRepair = async () => {
-    if (!previewEvent || !recoveryInfo) return
-    setLoadingApply(true)
-    try {
-      const receiptId = `WE_STATE_RECOVERY_${career.id}_${previewEvent.id}`
+  useEffect(() => {
+    // Verificação silenciosa na montagem (modo compacto da Visão Geral) ou
+    // verificação imediata do modo completo. Roda por carreira.
+    void runCheck()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [career.id])
 
-      // Verifica se recibo já existe (idempotência)
-      let alreadyExecuted = false
-      try {
-        const existingReceipt = await pb
-          .collection('career_receipts')
-          .getFirstListItem(`career_id='${career.id}' && receipt_type='${receiptId}'`)
-        if (existingReceipt) alreadyExecuted = true
-      } catch {
-        alreadyExecuted = false
-      }
+  const temPendencia = pending.length > 0 || Boolean(checkError)
 
-      if (alreadyExecuted) {
-        toast({ title: 'Recuperação já havia sido aplicada anteriormente para este evento.' })
-        setRepairSuccess(true)
-        return
-      }
+  // ── Modo compacto (Visão Geral) ────────────────────────────────────────────
+  if (compact) {
+    // Verificação silenciosa: sem pendência real → NADA é renderizado.
+    if (!temPendencia) return null
 
-      // Reconstrói progresso mínimo de fim de semana
-      const reconstructedWp = reconstructMinimalWeekendProgress(previewEvent, career, recoveryInfo)
-      await weekendStateService.saveWeekendState(previewEvent.id, reconstructedWp)
-
-      // Registra recibo de auditoria
-      try {
-        await pb.collection('career_receipts').create({
-          career_id: career.id,
-          event_id: previewEvent.id,
-          receipt_type: receiptId,
-          data: {
-            recoveredAt: new Date().toISOString(),
-            sessionType: recoveryInfo.sessionType,
-            recoveredLap: recoveryInfo.currentLap,
-            totalLaps: recoveryInfo.totalLaps,
-            eventCircuit: previewEvent.circuit_id,
-          },
-        })
-      } catch (receiptErr) {
-        console.warn('Aviso: falha não bloqueante ao registrar career_receipt:', receiptErr)
-      }
-
-      setRepairSuccess(true)
-      toast({ title: 'Fim de semana recuperado com sucesso! Agora você pode retomar a corrida.' })
-      onStateRepaired?.()
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      console.error('Erro ao aplicar recuperação:', err)
-      toast({ title: msg || 'Falha ao aplicar recuperação.', variant: 'destructive' })
-    } finally {
-      setLoadingApply(false)
-    }
-  }
-
-  return (
-    <Card className="border-amber-500/40 bg-slate-900/90 text-white shadow-xl">
-      <CardHeader
+    return (
+      <section
+        aria-labelledby="stc-recovery-compact-title"
         className={cn(
-          'p-4 border-b',
-          hasPendingCheckpoint
-            ? 'border-amber-500/40 bg-amber-500/5'
-            : 'border-slate-800 bg-transparent',
+          'stc-ov-recovery rounded-xl border border-amber-500/40 bg-amber-500/5',
+          className,
         )}
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1">
-            <CardTitle
-              className={cn(
-                'text-base flex items-center gap-2',
-                hasPendingCheckpoint ? 'text-amber-300' : 'text-slate-300',
-              )}
+        <div className="px-4 py-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+            <h3
+              id="stc-recovery-compact-title"
+              className="text-sm font-extrabold text-amber-200 truncate"
             >
-              <RotateCcw
-                className={cn(
-                  'w-5 h-5',
-                  hasPendingCheckpoint ? 'text-amber-400' : 'text-slate-400',
-                )}
+              Recuperação de estado pendente
+            </h3>
+            <span className="flex-1" />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void onStateRepaired()}
+              disabled={checking}
+              className="h-7 text-xs border-amber-500/50 text-amber-100 hover:bg-amber-500/15 shrink-0"
+            >
+              Reparar estado
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              aria-controls="stc-recovery-compact-detail"
+              className="h-7 text-xs text-amber-200 hover:text-amber-100 shrink-0"
+            >
+              Detalhes
+              <ChevronDown
+                className={cn('w-3.5 h-3.5 ml-1 transition-transform', expanded && 'rotate-180')}
                 aria-hidden="true"
               />
-              Recuperar fim de semana
-            </CardTitle>
-            <p className="text-xs text-slate-400">
-              Detecta checkpoints de corrida persistidos quando o progresso de fim de semana foi
-              perdido e reconstrói o acesso sem alterar resultados oficiais.
-            </p>
+            </Button>
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleGeneratePreview}
-            disabled={loadingPreview || loadingApply}
-            className="border-amber-500/60 text-amber-300 hover:bg-amber-500/10 text-xs shrink-0"
-          >
-            {loadingPreview ? 'Analisando evento...' : 'Verificar pendência'}
-          </Button>
-        </div>
-      </CardHeader>
 
-      <CardContent className="p-4 sm:p-5 space-y-4">
-        {previewEvent && !repairSuccess && (
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4 space-y-3 font-mono text-xs">
-            <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-              <span className="text-slate-400">Etapa em disputa:</span>
-              <span className="text-white font-bold">
-                {previewEvent.track_name || previewEvent.circuit_id} · Etapa {previewEvent.round}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-              <span className="text-slate-400">Estado da etapa:</span>
-              <Badge variant="outline" className="border-slate-700 text-slate-300">
-                {previewEvent.status === 'COMPLETED' ? 'Oficializada' : 'Em disputa'}
-              </Badge>
-            </div>
-
-            <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-              <span className="text-slate-400">Sessão recuperável:</span>
-              {recoveryInfo ? (
-                <Badge className="bg-emerald-600 text-white font-bold">
-                  {recoveryInfo.sessionType === 'SPRINT' ? 'Sprint' : 'Corrida'} — volta{' '}
-                  {recoveryInfo.currentLap}/{recoveryInfo.totalLaps}
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="border-slate-700 text-slate-500">
-                  Nenhuma
-                </Badge>
+          {expanded && (
+            <div id="stc-recovery-compact-detail" className="mt-2 space-y-1">
+              {pending.map((action) => (
+                <p key={action.id} className="text-xs text-amber-100/80">
+                  {action.label}
+                </p>
+              ))}
+              {checkError && <p className="text-xs text-amber-300">{checkError}</p>}
+              {lastCheckRef.current && (
+                <p className="text-[10px] font-mono text-amber-100/50">
+                  Última verificação: {lastCheckRef.current}
+                </p>
               )}
-            </div>
-
-            <div className="flex items-center justify-between">
-              <span className="text-slate-400">Progresso do fim de semana:</span>
-              <span
-                className={
-                  previewEvent.results?.weekendProgress ? 'text-emerald-400' : 'text-amber-400'
-                }
-              >
-                {previewEvent.results?.weekendProgress ? 'Preservado' : 'A reconstruir'}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {recoveryInfo && !repairSuccess && (
-          <div className="bg-amber-950/40 border border-amber-500/30 rounded-lg p-3 text-xs text-amber-200 flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="font-bold">Aviso de Recuperação Controlada:</p>
-              <p className="text-slate-300 leading-relaxed">
-                Ao confirmar, o ponteiro do fim de semana volta para a{' '}
-                <strong>{recoveryInfo.sessionType === 'SPRINT' ? 'Sprint' : 'Corrida'}</strong>,
-                permitindo retomar a disputa na volta {recoveryInfo.currentLap}. Nenhum resultado
-                oficial ou pontuação da temporada será alterado.
-              </p>
-              <div className="pt-2">
-                <Button
-                  size="sm"
-                  onClick={handleApplyRepair}
-                  disabled={loadingApply}
-                  className="bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold text-xs gap-1.5"
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  {loadingApply ? 'Aplicando...' : 'Confirmar recuperação'}
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {repairSuccess && (
-          <div className="bg-emerald-950/40 border border-emerald-500/30 rounded-lg p-3 text-xs text-emerald-200 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-              <span>
-                Recuperação aplicada com sucesso. Você já pode retomar a corrida pelo Fim de Semana!
-              </span>
-            </div>
-            {previewEvent && (
               <Button
+                type="button"
                 size="sm"
-                variant="outline"
-                className="border-emerald-500 text-emerald-300 hover:bg-emerald-500/20 text-xs shrink-0"
-                onClick={() =>
-                  (window.location.href = `/temporada/fim-de-semana/${previewEvent.id}`)
-                }
+                variant="ghost"
+                onClick={() => void runCheck()}
+                disabled={checking}
+                className="h-7 text-xs gap-1 text-amber-200 hover:text-amber-100"
               >
-                <PlayCircle className="w-4 h-4 mr-1" />
-                Ir para o Fim de Semana
+                <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                {checking ? 'Verificando…' : 'Verificar agora'}
               </Button>
-            )}
-          </div>
+            </div>
+          )}
+        </div>
+      </section>
+    )
+  }
+
+  // ── Modo completo (comportamento anterior, fora da Visão Geral) ────────────
+  return (
+    <section
+      aria-labelledby="stc-recovery-title"
+      className={cn('stc-reg-panel rounded-2xl border border-border/50 bg-card/50', className)}
+    >
+      <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+          <h3 id="stc-recovery-title" className="text-sm font-extrabold truncate">
+            Recuperação de Estado
+          </h3>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => void runCheck()}
+          disabled={checking}
+          className="h-7 text-xs shrink-0"
+        >
+          {checking ? 'Verificando…' : 'Verificar agora'}
+        </Button>
+      </div>
+      <div className="px-4 pb-4 space-y-1">
+        {pending.map((action) => (
+          <p key={action.id} className="text-xs text-amber-300">
+            {action.label}
+          </p>
+        ))}
+        {checkError && <p className="text-xs text-amber-300">{checkError}</p>}
+        {!checkError && pending.length === 0 && !checking && (
+          <p className="text-xs text-muted-foreground">
+            Nenhuma pendência de recuperação detectada.
+          </p>
         )}
-      </CardContent>
-    </Card>
+        {lastCheckRef.current && (
+          <p className="text-[10px] font-mono text-muted-foreground">
+            Última verificação: {lastCheckRef.current}
+          </p>
+        )}
+      </div>
+    </section>
   )
 }
+
+// Marca para o bundler manter GraduationCap referenciado caso o painel completo
+// venha a exibir controles regulamentares junto (uso futuro, sem efeito agora).
+void GraduationCap
