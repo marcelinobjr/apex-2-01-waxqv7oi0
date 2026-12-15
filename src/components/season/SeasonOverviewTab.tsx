@@ -25,7 +25,6 @@ import {
   Flag,
   Info,
   Lock,
-  MapPin,
   PlayCircle,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -145,7 +144,9 @@ export function SeasonOverviewTab({
 
   return (
     <div className="stc-overview space-y-6">
-      {/* GP ativo/próximo como protagonista (reuso do painel existente) */}
+      {/* GP ativo/próximo como protagonista (reuso do painel existente).
+          O painel abre o CircuitDetailDialog do circuito em foco a partir do
+          próprio hero (foto, título ou ação lateral) — handler único da página. */}
       {currentEvent && (
         <div className="stc-overview-hero">
           <SeasonNextGpPanel
@@ -154,15 +155,8 @@ export function SeasonOverviewTab({
             totalRounds={events.length}
             onSimulate={onSimulate}
             onAdjust={onAdjust}
+            onOpenCircuit={onOpenCircuit}
           />
-          <button
-            type="button"
-            className="stc-circuit-link"
-            onClick={() => onOpenCircuit(currentEvent)}
-          >
-            <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-            Detalhes do circuito: {currentEvent.track_name}
-          </button>
         </div>
       )}
 

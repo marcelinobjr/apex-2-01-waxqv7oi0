@@ -74,11 +74,24 @@ export function SeasonNextGpPanel({
       className="stc-hero"
       data-state={isCompleted ? 'concluida' : aguardando ? 'aguardando' : 'ativo'}
     >
-      {/* Fundo dominante: traçado canônico ampliado + gradiente escuro à esquerda */}
-      <div className="stc-hero-media" aria-hidden="true">
-        <img src={imagem} alt="" width={1400} height={560} className="stc-hero-media-img" />
-        <div className="stc-hero-shade" />
-      </div>
+      {/* Fundo dominante: traçado canônico ampliado + gradiente escuro à esquerda.
+          A mídia é botão: clicar na foto abre o painel do circuito clicado. */}
+      <button
+        type="button"
+        className="stc-hero-media"
+        onClick={() => onOpenCircuit(event)}
+        aria-label={`Abrir detalhes do circuito ${circ?.nome || event.track_name}`}
+      >
+        <img
+          src={imagem}
+          alt=""
+          width={1400}
+          height={560}
+          loading="lazy"
+          className="stc-hero-media-img"
+        />
+        <span className="stc-hero-shade" aria-hidden="true" />
+      </button>
 
       <div className="stc-hero-body">
         <div className="stc-hero-meta">
@@ -94,8 +107,15 @@ export function SeasonNextGpPanel({
         </div>
 
         <h2 id="season-next-gp-title" className="stc-hero-title">
-          <CountryFlag codigo={circ?.codigoPais || event.country_code} width={30} />
-          <span>{event.track_name}</span>
+          <button
+            type="button"
+            className="stc-hero-title-btn"
+            onClick={() => onOpenCircuit(event)}
+            aria-label={`Abrir detalhes do circuito ${circ?.nome || event.track_name}`}
+          >
+            <CountryFlag codigo={circ?.codigoPais || event.country_code} width={30} />
+            <span>{event.track_name}</span>
+          </button>
         </h2>
 
         <p className="stc-hero-sub">
