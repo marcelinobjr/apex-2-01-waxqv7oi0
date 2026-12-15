@@ -1146,6 +1146,102 @@ button.stc-gp-card:focus-visible {
   align-items: start;
 }
 
+@media (min-width: 1024px) {
+  /* Composição da prancha: ~40% esquerda (foto + história), ~60% direita
+     (técnico + histórico). Reduz a altura imposta pela fotografia. */
+  .stc-ov-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+
+/* --- Item B: cabeçalho técnico do GP (hierarquia única) --- */
+
+.stc-ov-tech-head {
+  padding: 0.875rem 1.125rem 0.75rem;
+  border-bottom: 1px solid rgba(34, 211, 238, 0.1);
+}
+
+.stc-ov-tech-kicker {
+  display: block;
+  font-family: ui-monospace, monospace;
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: hsl(var(--muted-foreground));
+  margin-bottom: 0.3rem;
+}
+
+.stc-ov-tech-title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  color: hsl(var(--foreground));
+}
+
+.stc-ov-tech-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+  min-width: 0;
+}
+
+.stc-ov-tech-circuit {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stc-ov-tech-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.55rem 1.125rem;
+  border-bottom: 1px solid rgba(34, 211, 238, 0.08);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-ov-tech-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.stc-ov-tech-foot {
+  padding: 0.55rem 1.125rem 0.75rem;
+  border-top: 1px solid rgba(34, 211, 238, 0.08);
+}
+
+.stc-ov-trace-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.1rem;
+  border: none;
+  background: none;
+  color: #22d3ee;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stc-ov-trace-btn:hover {
+  text-decoration: underline;
+}
+
+.stc-ov-trace-btn:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
 .stc-ov-col-right {
   display: flex;
   flex-direction: column;
@@ -1201,10 +1297,14 @@ button.stc-gp-card:focus-visible {
   background: hsl(215 45% 4%);
 }
 
+/* Item A — fotografia contida, altura MÁXIMA limitada: preserva a proporção
+   original (contain, sem distorção/recorte arbitrário) e impede que a imagem
+   determine uma altura excessiva para a página inteira. */
 .stc-ov-photo {
   display: block;
   width: 100%;
   height: auto;
+  max-height: 240px;
   object-fit: contain;
   background: hsl(215 45% 4%);
 }

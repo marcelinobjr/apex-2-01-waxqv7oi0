@@ -96,6 +96,10 @@ const SESSION_DAY_BY_CODE: Record<string, string> = {
   Corrida: 'Domingo',
 }
 
+/** Ordem fixa das três colunas da programação (item C). */
+const WEEKEND_DAYS = ['Sexta', 'Sábado', 'Domingo'] as const
+type WeekendDay = (typeof WEEKEND_DAYS)[number]
+
 /** Tempo de volta em formato legível (mm:ss.mmm / ss.mmm) — nada inventado. */
 function formatLapTime(timeS: number): string {
   const m = Math.floor(timeS / 60)
@@ -137,6 +141,21 @@ export function SeasonOverviewTab({
       state: stateByCode.get(s.code) ?? 'pendente',
     }))
   }, [currentEvent])
+
+  /**
+   * Item C — programação do fim de semana em TRÊS COLUNAS (Sexta/Sábado/
+   * Domingo), a partir do mesmo array derivado do contrato real do formato
+   * (sessions_planned/getWeekendSessions) e dos estados persistidos. O dia
+   * canônico de cada código continua em SESSION_DAY_BY_CODE.
+   */
+  const weekendColumns = useMemo<Array<{ day: WeekendDay; sessions: TechSessionDisplayItem[] }>>(
+    () =>
+      WEEKEND_DAYS.map((day) => ({
+        day,
+        sessions: weekendSessions.filter((s) => s.day === day),
+      })),
+    [weekendSessions],
+  )
 
   /**
    * Histórico do GP na carreira: adapta os resultados OFICIAIS homologados
@@ -191,7 +210,7 @@ export function SeasonOverviewTab({
             <SeasonNextGpTechPanel
               event={currentEvent}
               circuit={circuits.find((c) => c.id === currentEvent.circuit_id) ?? null}
-              sessions={weekendSessions}
+              weekendColumns={weekendColumns}
               onOpenCircuit={() => onOpenCircuit(currentEvent)}
             />
             <SeasonGpCareerHistoryTable rows={gpHistoryRows} />
