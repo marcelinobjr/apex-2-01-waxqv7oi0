@@ -151,7 +151,7 @@ export const CAR_AREAS: SponsorAreaRow[] = [
     category: 'PRINCIPAL',
     positions: {
       'side-right': { xPct: 46, yPct: 58 },
-      top: { xPct: 52, yPct: 51 },
+      top: { xPct: 52, yPct: 58 },
     },
   },
   {
@@ -162,7 +162,7 @@ export const CAR_AREAS: SponsorAreaRow[] = [
     category: 'PRINCIPAL',
     positions: {
       'side-left': { xPct: 46, yPct: 58 },
-      top: { xPct: 60, yPct: 51 },
+      top: { xPct: 60, yPct: 58 },
     },
   },
   {
