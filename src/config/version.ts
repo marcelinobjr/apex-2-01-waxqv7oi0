@@ -1,4 +1,4 @@
-export const APP_CANONICAL_VERSION = '0.0.635'
-export const APP_ENGINE_VERSION = '0.0.925'
+export const APP_CANONICAL_VERSION = '0.0.636'
+export const APP_ENGINE_VERSION = '0.0.926'
 export const APP_VERSION = APP_ENGINE_VERSION
 export const APP_NAME = 'APEX 2.01'

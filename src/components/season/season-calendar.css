@@ -1585,3 +1585,272 @@ button.stc-gp-card:focus-visible {
     height: 62px;
   }
 }
+
+/* ==========================================================================
+   UX-08 — APÊNDICE stc-cal2-*: CARTÕES COMPLETOS DA ABA CALENDÁRIO
+   (SeasonCalendarOverview — grade ÚNICA da aba, seis cartões por janela).
+   Painéis escuros, etapa selecionada com borda ciano, bloqueada secundária,
+   badge Sprint âmbar, traçado branco (APEX-CIRCUIT-CONTRAST-01: contraste
+   APENAS nesta camada de apresentação — o SVG canônico fica intacto).
+   ========================================================================== */
+
+.stc-cal2-card {
+  border: 1px solid rgba(34, 211, 238, 0.14);
+  background: linear-gradient(
+    180deg,
+    var(--ds-panel, hsl(205 40% 12% / 0.9)),
+    var(--ds-bg, hsl(215 45% 6%))
+  );
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  color: hsl(var(--foreground));
+  min-width: 0;
+}
+
+.stc-cal2-card--done {
+  border-color: rgba(45, 212, 191, 0.4);
+}
+
+.stc-cal2-card--running {
+  border-color: rgba(34, 211, 238, 0.6);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.3),
+    0 0 0 1px rgba(34, 211, 238, 0.25);
+}
+
+.stc-cal2-card--locked {
+  border-style: dashed;
+  opacity: 0.72;
+}
+
+.stc-cal2-card--selected {
+  border-color: #22d3ee;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.3),
+    0 0 0 2px rgba(34, 211, 238, 0.35);
+}
+
+.stc-cal2-round {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.2rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: hsl(var(--muted-foreground));
+}
+
+/* Badge Sprint — âmbar, identidade diferenciada do formato. */
+.stc-badge-sprint {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.05rem 0.4rem;
+  border-radius: 9999px;
+  background: rgba(251, 191, 36, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fbbf24;
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.stc-cal2-name {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: hsl(var(--foreground));
+}
+
+.stc-cal2-country {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0;
+  font-family: ui-monospace, monospace;
+  font-size: 0.68rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-cal2-flag {
+  flex-shrink: 0;
+}
+
+.stc-cal2-techrow {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.stc-cal2-trace-box {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  height: 84px;
+  padding: 0.4rem;
+  border-radius: 0.5rem;
+  border: 1px solid hsl(var(--border) / 0.35);
+  background: hsl(215 45% 4%);
+}
+
+.stc-cal2-trace-img {
+  /* APEX-CIRCUIT-CONTRAST-01: traçado branco de alto contraste sobre fundo
+     escuro — tratamento APENAS na camada de apresentação; o SVG canônico do
+     catálogo não é alterado. Proporções preservadas (contain). */
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+  opacity: 0.92;
+}
+
+.stc-cal2-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  min-width: 0;
+}
+
+.stc-cal2-fact {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.68rem;
+}
+
+.stc-cal2-fact dt {
+  color: hsl(var(--muted-foreground));
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.58rem;
+}
+
+.stc-cal2-fact dd {
+  margin: 0;
+  font-weight: 700;
+  color: hsl(var(--foreground));
+  white-space: nowrap;
+}
+
+.stc-cal2-sessions-title {
+  margin: 0 0 0.35rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.58rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: hsl(var(--muted-foreground));
+}
+
+/* Estados do chip de sessão — sobrepõem o tom base quando há progresso
+   persistido no evento (weekendProgress); pendente mantém o neutro. */
+.stc-session-chip--done {
+  border-color: rgba(45, 212, 191, 0.55) !important;
+  background: rgba(20, 184, 166, 0.16) !important;
+  color: #5eead4 !important;
+}
+
+.stc-session-chip--running {
+  border-color: #22d3ee !important;
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.35);
+  color: #22d3ee !important;
+}
+
+.stc-cal2-weather {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid hsl(var(--border) / 0.25);
+  font-family: ui-monospace, monospace;
+  font-size: 0.66rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-cal2-weather strong {
+  color: hsl(var(--foreground));
+}
+
+.stc-cal2-weather-cond {
+  color: #5eead4;
+}
+
+.stc-cal2-weather-note {
+  font-style: italic;
+  opacity: 0.75;
+}
+
+.stc-cal2-winner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.68rem;
+  color: #5eead4;
+}
+
+.stc-cal2-winner strong {
+  color: hsl(var(--foreground));
+}
+
+.stc-cal2-fl {
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-cal2-note {
+  margin: 0;
+  font-family: ui-monospace, monospace;
+  font-size: 0.64rem;
+  color: #22d3ee;
+}
+
+.stc-cal2-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.stc-cal2-locked-note {
+  font-family: ui-monospace, monospace;
+  font-size: 0.62rem;
+  font-style: italic;
+  color: hsl(var(--muted-foreground));
+  opacity: 0.8;
+}
+
+/* Estados de seleção da trilha — apenas os modificadores faltavam; a base
+   .stc-trail-dot e --done/--current/--future/--locked já existiam. */
+.stc-trail-dot--selected {
+  border-color: #22d3ee;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.35);
+}
+
+.stc-trail-dot--future {
+  color: hsl(var(--foreground));
+}
+
+@media (max-width: 480px) {
+  .stc-cal2-trace-box {
+    width: 96px;
+    height: 62px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stc-cal2-card {
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      box-shadow 150ms ease;
+  }
+}

@@ -1,22 +1,6 @@
-import React, { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { Link, useNavigate } from 'react-router-dom'
-import {
-  Calendar,
-  Trophy,
-  ArrowRight,
-  RefreshCw,
-  Flag,
-  RotateCw,
-  History,
-  CheckCircle2,
-  Clock,
-  Play,
-  Zap,
-  Layers,
-} from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
-import { getWeekendSessions } from '@/services/calendarService'
+import { useEffect, useState } from 'react'
+import { useSearchParams, useNavigate } from 'react-router-dom'
+import { Trophy, RefreshCw, History } from 'lucide-react'
 import {
   careerService,
   CareerRecord,
@@ -32,7 +16,6 @@ import {
 import { teams, drivers, findCanonicalDriver } from '@/data/game'
 import { readChallengerState } from '@/services/challengerService'
 import pb from '@/lib/pocketbase/client'
-import { assets } from '@/lib/assets'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { GrandPrixModal } from '@/components/GrandPrixModal'
@@ -57,7 +40,6 @@ import {
   type WeekendSimulationProgress,
   type WeekendSimulationSummary,
 } from '@/services/weekendSimulationService'
-import { FastForward } from 'lucide-react'
 import { SeasonHeaderBand } from '@/components/season/SeasonHeaderBand'
 import { SeasonTabsNav, type SeasonTab } from '@/components/season/SeasonTabsNav'
 import { SeasonCalendarOverview } from '@/components/season/SeasonCalendarOverview'
@@ -562,211 +544,12 @@ export function SeasonPage() {
           <SeasonCalendarOverview
             season={season}
             events={events}
+            circuits={circuits}
             onSimulate={handleOpenSimulationModal}
             onAdjust={handleOpenGrandPrixModal}
+            onOpenWeekend={(ev) => navigate(`/temporada/fim-de-semana/${ev.id}`)}
+            onOpenResult={(ev) => navigate(`/temporada/resultado/${ev.id}`)}
           />
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {events.map((ev) => {
-              const circ = circuits.find((c) => c.id === ev.circuit_id)
-              const isDone = ev.status === 'COMPLETED'
-              const isCurrent = ev.round === season.current_round && !isDone
-              const isBlocked = !isDone && !isCurrent && ev.round > season.current_round
-              const winnerDriver = isDone
-                ? drivers.find((d) => d.id === ev.results?.raceWinnerDriverId)
-                : null
-
-              return (
-                <div
-                  key={ev.id}
-                  id={`etapa-${ev.round}`}
-                  className={`rounded-xl border p-5 backdrop-blur transition-all flex flex-col justify-between space-y-4 ${
-                    isCurrent
-                      ? 'border-primary bg-primary/10 shadow-lg shadow-primary/10 ring-1 ring-primary/40'
-                      : isBlocked
-                        ? 'border-border/40 bg-card/20 opacity-80 season-cal-blocked'
-                        : 'border-border/50 bg-card/40'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-secondary text-secondary-foreground">
-                          ETAPA {String(ev.round).padStart(2, '0')}
-                        </span>
-                        {isBlocked && (
-                          <Badge
-                            variant="outline"
-                            className="font-mono text-[10px] px-2 py-0 font-bold border-amber-500/40 text-amber-300"
-                          >
-                            AGUARDANDO ETAPA
-                          </Badge>
-                        )}
-                        {/* Indicador visual específico de Sprint (Lote ADM-CALENDAR-01) */}
-                        {ev.weekend_format === 'SPRINT' ? (
-                          <Badge className="bg-purple-600/90 hover:bg-purple-600 text-white font-mono text-[10px] px-2 py-0 gap-1 font-bold">
-                            <Zap className="w-2.5 h-2.5 fill-white" /> SPRINT
-                          </Badge>
-                        ) : (
-                          <Badge
-                            variant="outline"
-                            className="font-mono text-[10px] px-1.5 py-0 text-muted-foreground border-border/40"
-                          >
-                            CONVENCIONAL
-                          </Badge>
-                        )}
-                      </div>
-
-                      {isDone ? (
-                        <span className="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Concluída
-                        </span>
-                      ) : isCurrent ? (
-                        <span className="text-xs font-mono px-2 py-0.5 rounded bg-primary text-primary-foreground font-bold animate-pulse">
-                          Próxima
-                        </span>
-                      ) : (
-                        <span className="text-xs font-mono text-muted-foreground flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5" /> Agendada
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="mt-4 flex items-center gap-4">
-                      <div className="w-16 h-12 rounded-lg bg-white border border-border/40 overflow-hidden flex items-center justify-center p-1 shrink-0">
-                        <img
-                          src={circ?.svgPath || circ?.imagem || assets.circuit(1)}
-                          alt=""
-                          className="max-h-full max-w-full object-contain"
-                          onError={(e) => {
-                            e.currentTarget.src = assets.branding.cover
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <h3 className="font-bold text-base leading-snug">{ev.track_name}</h3>
-                        <p className="text-xs font-mono text-muted-foreground">
-                          {circ?.pais || ev.country_code} · {circ?.voltas || 55} voltas ·{' '}
-                          {circ?.extensaoKm || 5.0} km
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Sessões Previstas do Fim de Semana (Contrato do Formato) */}
-                    <div className="mt-3 pt-2.5 border-t border-border/20">
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-[10px] font-mono text-muted-foreground uppercase flex items-center gap-1">
-                          <Layers className="w-3 h-3 text-red-500" /> Sessões Previstas:
-                        </span>
-                        <span className="text-[10px] font-mono text-muted-foreground">
-                          {ev.weekend_format === 'SPRINT' ? '9 sessões' : '7 sessões'}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {(ev.sessions_planned && ev.sessions_planned.length > 0
-                          ? ev.sessions_planned
-                          : getWeekendSessions(ev.weekend_format || 'CONVENTIONAL')
-                        ).map((s, sIdx) => (
-                          <span
-                            key={sIdx}
-                            title={s.name}
-                            className={`text-[9px] font-mono px-1.5 py-0.2 rounded font-bold ${
-                              s.sessionType === 'SPRINT'
-                                ? 'bg-purple-600/30 text-purple-300 border border-purple-500/50'
-                                : s.sessionType === 'RACE'
-                                  ? 'bg-red-600/30 text-red-300 border border-red-500/50'
-                                  : s.sessionType === 'QUALIFYING'
-                                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                                    : 'bg-neutral-800 text-neutral-300'
-                            }`}
-                          >
-                            {s.code}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-border/30 text-xs font-mono">
-                    {isDone ? (
-                      <div className="space-y-2">
-                        <div>
-                          <div className="text-emerald-400">
-                            Vencedor: <strong>{winnerDriver?.nome || 'Piloto Vencedor'}</strong>
-                          </div>
-                          {ev.results?.fastestLapDetails && (
-                            <div className="text-[11px] text-purple-400">
-                              Volta mais rápida:{' '}
-                              <strong>{ev.results.fastestLapDetails.driverName}</strong> (
-                              {ev.results.fastestLapDetails.timeS.toFixed(3)}s)
-                            </div>
-                          )}
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => navigate(`/temporada/resultado/${ev.id}`)}
-                          className="w-full h-7 text-xs font-bold border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10"
-                        >
-                          <Trophy className="w-3 h-3 mr-1" /> Ver Resultado Oficial
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground">
-                          Clima: {ev.weather?.condition} · {ev.weather?.trackTempC}°C pista
-                        </span>
-                        {isCurrent && (
-                          <div className="flex items-center gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleOpenSimulationModal(ev)}
-                              className="h-7 text-xs font-bold border-amber-500/50 text-amber-400 hover:bg-amber-500/10 shadow"
-                              title="Simular todas as sessões restantes e avançar rodada"
-                            >
-                              <FastForward className="w-3 h-3 mr-1" />
-                              {weekendSimulationService.canSimulateEvent(season, ev).isPartial
-                                ? 'Simular restante'
-                                : 'Simular'}
-                            </Button>
-                            <Button
-                              size="sm"
-                              onClick={() => navigate(`/temporada/fim-de-semana/${ev.id}`)}
-                              className="h-7 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow"
-                            >
-                              <Play className="w-3 h-3 mr-1" /> Iniciar
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={handleOpenGrandPrixModal}
-                              className="h-7 text-xs font-medium border-slate-700 text-slate-400"
-                              title="Configurações rápidas de engenharia"
-                            >
-                              Ajustes
-                            </Button>
-                          </div>
-                        )}
-                        {!isCurrent && !isDone && ev.round > season.current_round && (
-                          <div>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled
-                              className="h-7 text-xs font-medium opacity-50 border-slate-800 text-slate-500 cursor-not-allowed"
-                              title="Simulação permitida apenas para a etapa atual"
-                            >
-                              <FastForward className="w-3 h-3 mr-1" /> Simular
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
         </div>
       )}
 

@@ -43,9 +43,9 @@ import {
   getCalendarWindowStart,
   getTrailState,
   getWeekendSessionTrail,
-  getWeekendSessions,
   type TrailState,
 } from '@/components/season/seasonCalendarModel'
+import { getWeekendSessions } from '@/services/calendarService'
 
 interface SeasonCalendarOverviewProps {
   season: SeasonRecord
