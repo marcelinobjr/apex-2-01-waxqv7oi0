@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
-import { Trophy, RefreshCw, History } from 'lucide-react'
+import { RefreshCw, History } from 'lucide-react'
 import {
   careerService,
   CareerRecord,
@@ -13,7 +13,7 @@ import {
   SeasonEventRecord,
   CarComponentRecord,
 } from '@/services/teamManagement'
-import { teams, drivers, findCanonicalDriver } from '@/data/game'
+import { teams } from '@/data/game'
 import { readChallengerState } from '@/services/challengerService'
 import pb from '@/lib/pocketbase/client'
 import { Button } from '@/components/ui/button'
@@ -44,6 +44,10 @@ import { SeasonHeaderBand } from '@/components/season/SeasonHeaderBand'
 import { SeasonTabsNav, type SeasonTab } from '@/components/season/SeasonTabsNav'
 import { SeasonCalendarOverview } from '@/components/season/SeasonCalendarOverview'
 import { SeasonOverviewTab } from '@/components/season/SeasonOverviewTab'
+import {
+  SeasonConstructorsStandings,
+  SeasonDriversStandings,
+} from '@/components/season/SeasonStandingsPanels'
 import { circuits } from '@/data/game'
 
 export function SeasonPage() {
@@ -68,6 +72,9 @@ export function SeasonPage() {
   const setActiveTab = (tab: SeasonTab) => {
     setSearchParams(tab === 'overview' ? {} : { aba: tab })
   }
+  // UX-08B: GPs oficializados da temporada exibida — condição canônica do
+  // estado "Classificação inicial · nenhuma etapa oficializada".
+  const oficializadosCount = events.filter((ev) => ev.status === 'COMPLETED').length
   const [loading, setLoading] = useState(true)
   const [advancing, setAdvancing] = useState(false)
   const [transitioning, setTransitioning] = useState(false)
@@ -553,114 +560,29 @@ export function SeasonPage() {
         </div>
       )}
 
-      {/* Visão de Classificação (Pontuação FIA Canônica INV-01) */}
+      {/* UX-08B — Classificações (Pontuação FIA Canônica INV-01). Painel amplo
+          centralizado; dados 100% da fonte canônica, sem recálculo visual. */}
       {activeTab === 'constructors' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Construtores */}
-          <div className="rounded-2xl border border-border/50 bg-card/40 p-6 backdrop-blur space-y-4">
-            <h3 className="font-bold text-lg flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-amber-400" /> Mundial de Construtores
-            </h3>
-            <div className="space-y-2">
-              {season.constructors_standings?.map((cs, idx) => {
-                const isManaged = cs.teamId === career.managed_team_id
-                return (
-                  <div
-                    key={cs.teamId}
-                    className={`p-3 rounded-xl border flex items-center justify-between text-xs font-mono ${
-                      isManaged
-                        ? 'border-primary bg-primary/20 font-bold'
-                        : 'border-border/30 bg-black/40'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="w-6 text-center text-muted-foreground font-black">
-                        {idx + 1}º
-                      </span>
-                      <div>
-                        <p className="text-sm text-foreground">{cs.teamName}</p>
-                        <span className="text-[11px] text-muted-foreground">{cs.teamCode}</span>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-base font-extrabold text-foreground">
-                        {cs.points} pts
-                      </span>
-                      <span className="text-[10px] text-muted-foreground block">
-                        {cs.wins} vitórias
-                      </span>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </div>
+        <SeasonConstructorsStandings
+          season={season}
+          career={career}
+          oficializados={oficializadosCount}
+        />
       )}
 
       {activeTab === 'drivers' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Pilotos */}
-          <div className="rounded-2xl border border-border/50 bg-card/40 p-6 backdrop-blur space-y-4">
-            <h3 className="font-bold text-lg flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-primary" /> Mundial de Pilotos
-            </h3>
-            <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
-              {season.drivers_standings?.map((ds, idx) => (
-                <div
-                  key={ds.driverId}
-                  className="p-3 rounded-xl border border-border/30 bg-black/40 flex items-center justify-between text-xs font-mono"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="w-6 text-center text-muted-foreground font-black">
-                      {idx + 1}º
-                    </span>
-                    <div>
-                      {/* NAME-RESOLVE-01 (19/11/2026): a classificação mostrava o id
-                          cru do piloto — "gen_86d890_2026_0001", "gen_38d97d_2027_0001"
-                          — porque o registro de standings guarda o id quando o piloto
-                          foi gerado proceduralmente e não está no catálogo fixo.
-                          Ordem de resolução: catálogo -> nome do novato gerado
-                          (career_state.contracts_ledger.generatedRookies) -> rótulo
-                          legível derivado do próprio id (nunca o id cru na tela). */}
-                      <p className="text-sm font-bold text-foreground">
-                        {(() => {
-                          const canon = findCanonicalDriver(ds.driverId)
-                          if (canon?.nome) return canon.nome
-                          const rookies =
-                            (
-                              state?.contracts_ledger as unknown as
-                                | {
-                                    generatedRookies?: Array<{ id?: string; nome?: string }>
-                                  }
-                                | undefined
-                            )?.generatedRookies || []
-                          const gen = rookies.find((r) => r?.id === ds.driverId)
-                          if (gen?.nome) return gen.nome
-                          const bruto = String(ds.driverName || ds.driverId || '')
-                          if (bruto.startsWith('gen_')) {
-                            const ano = bruto.match(/(\d{4})/)?.[1]
-                            return `Novato ${ano || 'da base'} · ${bruto.slice(-4)}`
-                          }
-                          return bruto
-                        })()}
-                      </p>
-                      <span className="text-[11px] text-muted-foreground">{ds.teamName}</span>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-base font-extrabold text-foreground">
-                      {ds.points} pts
-                    </span>
-                    <span className="text-[10px] text-muted-foreground block">
-                      {ds.wins} vitórias
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        <SeasonDriversStandings
+          season={season}
+          career={career}
+          oficializados={oficializadosCount}
+          generatedRookies={
+            (
+              state?.contracts_ledger as unknown as
+                | { generatedRookies?: Array<{ id?: string; nome?: string }> }
+                | undefined
+            )?.generatedRookies
+          }
+        />
       )}
       {/* Modal de Mudança na Grade — Substituição de Equipe (SEASON-TEAM-REPLACEMENT-01) */}
       {eligibleTeam && (
