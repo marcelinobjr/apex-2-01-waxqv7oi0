@@ -1828,6 +1828,110 @@ button.stc-gp-card:focus-visible {
   opacity: 0.8;
 }
 
+/* UX-08 (v0.0.637) — Botão "Detalhes" nos cartões: secundário, ciano,
+   legível; coexiste com Simular/Iniciar/Ajustes/Ver Resultado. Em telas
+   estreitas a linha de ações quebra (wrap) sem cortes ou sobreposição. */
+.stc-cal2-actions--with-details {
+  row-gap: 0.35rem;
+}
+
+.stc-cal2-details-btn {
+  border-color: rgba(34, 211, 238, 0.45);
+  color: #67e8f9;
+  background: rgba(34, 211, 238, 0.06);
+}
+
+.stc-cal2-details-btn:hover {
+  background: rgba(34, 211, 238, 0.14);
+  color: #a5f3fc;
+}
+
+.stc-cal2-details-btn:disabled {
+  opacity: 0.5;
+}
+
+/* UX-08 (v0.0.637) — Box "Detalhes do circuito" (CircuitPhotoHistoryDialog):
+   painel azul-petróleo, textos claros, detalhes em ciano — identidade atual
+   do APEX. Consulta simples: foto + história, nada mais. */
+.stc-cdet-panel {
+  background: linear-gradient(180deg, hsl(205 40% 11%), hsl(215 45% 6%));
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  color: hsl(var(--foreground));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.stc-cdet-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: hsl(var(--foreground));
+}
+
+.stc-cdet-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #67e8f9;
+}
+
+.stc-cdet-photo-frame {
+  border-radius: 0.75rem;
+  border: 1px solid rgba(34, 211, 238, 0.2);
+  background: hsl(215 45% 4%);
+  padding: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stc-cdet-photo {
+  /* Proporção original preservada, imagem completa — nunca cover/corte. */
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  border-radius: 0.5rem;
+}
+
+.stc-cdet-photo-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 120px;
+  padding: 1rem;
+  border-radius: 0.5rem;
+  border: 1px dashed hsl(var(--border) / 0.5);
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.stc-cdet-history-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.35rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #22d3ee;
+}
+
+.stc-cdet-history-text {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.65;
+  color: hsl(var(--foreground) / 0.92);
+}
+
+.stc-cdet-history-empty {
+  color: hsl(var(--muted-foreground));
+  font-style: italic;
+}
+
 /* Estados de seleção da trilha — apenas os modificadores faltavam; a base
    .stc-trail-dot e --done/--current/--future/--locked já existiam. */
 .stc-trail-dot--selected {

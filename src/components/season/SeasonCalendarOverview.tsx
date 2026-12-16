@@ -21,16 +21,22 @@
  * registro persistido (status + weekendProgress); nenhuma regra de progressão
  * do Race Engine é alterada.
  *
+ * Botão "Detalhes" (v0.0.637): em TODOS os cartões, ao lado das ações
+ * esportivas — abre o CircuitPhotoHistoryDialog com foto + história do
+ * circuito DO CARTÃO. A consulta funciona mesmo em etapa bloqueada: o
+ * bloqueio esportivo não impede consulta ao catálogo.
+ *
  * Meteorologia: enquanto o fim de semana não começou, só o risco de chuva
  * canônico do catálogo (circuit.rain_probability) é divulgado; condição e
  * temperaturas definitivas só com estado persistido no evento. CHUVA nunca é
  * derivada de SECO/CHUVA_LEVE.
  */
 import { ChevronLeft, ChevronRight, Flag, Trophy } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CountryFlag } from '@/components/career/CountryFlag'
+import { CircuitPhotoHistoryDialog } from '@/components/season/CircuitPhotoHistoryDialog'
 import { cn } from '@/lib/utils'
 import { drivers } from '@/data/game'
 import type { Circuit } from '@/data/game'
@@ -130,6 +136,18 @@ export function SeasonCalendarOverview({
     getCalendarWindowStart(trail.length, summary.currentRound, null),
   )
   const [selectedRound, setSelectedRound] = useState<number | null>(summary.currentRound)
+
+  // UX-08 (v0.0.637) — Detalhes: circuito do CARTÃO clicado, nunca a etapa
+  // atual da carreira. O acionador é devolvido ao foco no fechamento.
+  const [detailCircuit, setDetailCircuit] = useState<Circuit | null>(null)
+  const [detailOpen, setDetailOpen] = useState(false)
+  const detailTriggerRef = useRef<HTMLButtonElement | null>(null)
+
+  const openCircuitDetails = (circ: Circuit, trigger: HTMLButtonElement | null) => {
+    detailTriggerRef.current = trigger
+    setDetailCircuit(circ)
+    setDetailOpen(true)
+  }
 
   const windowEvents = events
     .filter((ev) => ev.round >= windowStart && ev.round < windowStart + CALENDAR_WINDOW_SIZE)
@@ -377,8 +395,10 @@ export function SeasonCalendarOverview({
                 <p className="stc-cal2-note">Fim de semana em andamento — retome pelo Iniciar.</p>
               )}
 
-              {/* Ações — handlers originais recebidos da SeasonPage */}
-              <div className="stc-cal2-actions mt-auto">
+              {/* Ações — handlers originais recebidos da SeasonPage.
+                  "Detalhes" (v0.0.637) coexiste com TODAS: consulta de foto +
+                  história do circuito do cartão, mesmo em etapa bloqueada. */}
+              <div className="stc-cal2-actions stc-cal2-actions--with-details mt-auto">
                 {actionable && (
                   <>
                     <Button
@@ -422,11 +442,36 @@ export function SeasonCalendarOverview({
                     Aguardando oficialização da etapa anterior
                   </span>
                 )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="stc-cal2-details-btn h-7 text-xs font-medium"
+                  onClick={(e) => openCircuitDetails(circ as Circuit, e.currentTarget)}
+                  disabled={!circ}
+                  aria-label={`Detalhes do circuito ${circ?.nome || ev.track_name}`}
+                  title="Foto e história do circuito"
+                >
+                  Detalhes
+                </Button>
               </div>
             </article>
           )
         })}
       </div>
+
+      {/* UX-08 (v0.0.637) — Box Detalhes do circuito: consulta simples, sem
+          efeito na carreira. Conteúdo resolvido pelo circuito do cartão. */}
+      <CircuitPhotoHistoryDialog
+        open={detailOpen}
+        onOpenChange={(o) => {
+          setDetailOpen(o)
+          if (!o) {
+            // Devolve o foco ao botão "Detalhes" que abriu o box.
+            window.setTimeout(() => detailTriggerRef.current?.focus(), 0)
+          }
+        }}
+        circuit={detailCircuit}
+      />
 
       {/* Controles Anterior / Próximo — só grupos existentes */}
       <div className="flex flex-wrap items-center justify-between gap-2">
