@@ -66,7 +66,15 @@ function resolveDriverDisplayName(
 }
 
 /** Logo reduzido real da equipe; falha de imagem → fallback discreto com a sigla. */
-function TeamLogo({ teamId, teamCode, teamName }: { teamId: string; teamCode?: string; teamName: string }) {
+function TeamLogo({
+  teamId,
+  teamCode,
+  teamName,
+}: {
+  teamId: string
+  teamCode?: string
+  teamName: string
+}) {
   const [falhou, setFalhou] = useState(false)
   const src = resolveTeamSmallLogo(teamId)
   const temAsset = Boolean(src) && src !== TEAM_PLACEHOLDER
@@ -98,23 +106,26 @@ function StandingsShell({
   corIcone,
   subtitulo,
   vazio,
+  painelClasse,
   children,
 }: {
   titulo: string
   corIcone: 'ciano' | 'ouro'
   subtitulo: string | null
   vazio: boolean
+  /** Variante do painel (ex.: "stc-std2-panel--constructors" ajusta a grade). */
+  painelClasse?: string
   children: ReactNode
 }) {
   return (
     <div className="stc-std2-shell">
-      <section
-        aria-label={titulo}
-        className="stc-std2-panel"
-      >
+      <section aria-label={titulo} className={cn('stc-std2-panel', painelClasse)}>
         <header className="stc-std2-headline">
           <Trophy
-            className={cn('w-7 h-7 shrink-0', corIcone === 'ouro' ? 'text-amber-400' : 'text-cyan-400')}
+            className={cn(
+              'w-7 h-7 shrink-0',
+              corIcone === 'ouro' ? 'text-amber-400' : 'text-cyan-400',
+            )}
             aria-hidden="true"
           />
           <div className="min-w-0">
@@ -137,7 +148,8 @@ function StandingsShell({
  */
 export function SeasonConstructorsStandings({ season, career, oficializados }: StandingsProps) {
   const rows = season.constructors_standings ?? []
-  const subtitulo = oficializados === 0 ? 'Classificação inicial · nenhuma etapa oficializada' : null
+  const subtitulo =
+    oficializados === 0 ? 'Classificação inicial · nenhuma etapa oficializada' : null
 
   return (
     <StandingsShell
@@ -145,6 +157,7 @@ export function SeasonConstructorsStandings({ season, career, oficializados }: S
       corIcone="ouro"
       subtitulo={subtitulo}
       vazio={rows.length === 0}
+      painelClasse="stc-std2-panel--constructors"
     >
       <div className="stc-std2-grid stc-std2-head" aria-hidden="true">
         <span>Pos.</span>
@@ -169,6 +182,9 @@ export function SeasonConstructorsStandings({ season, career, oficializados }: S
                 <TeamLogo teamId={cs.teamId} teamCode={cs.teamCode} teamName={cs.teamName} />
                 <span className="stc-std2-name">{cs.teamName}</span>
                 {isManaged && <span className="stc-std2-badge">Sua equipe</span>}
+                <span className="stc-std2-mobile-sub" aria-hidden="true">
+                  {cs.wins} vit.
+                </span>
               </span>
               <span className="stc-std2-wins">
                 <span className="sr-only">Vitórias: </span>
@@ -200,7 +216,8 @@ export function SeasonDriversStandings({
   generatedRookies,
 }: DriversStandingsProps) {
   const rows = season.drivers_standings ?? []
-  const subtitulo = oficializados === 0 ? 'Classificação inicial · nenhuma etapa oficializada' : null
+  const subtitulo =
+    oficializados === 0 ? 'Classificação inicial · nenhuma etapa oficializada' : null
 
   const managedTeamName = career.teams_config_frozen?.find(
     (t) => t.teamId === career.managed_team_id,
