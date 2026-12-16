@@ -24,7 +24,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowDown,
-  ArrowRight,
   ArrowUp,
   Database,
   LogIn,
@@ -74,6 +73,12 @@ import {
   type RadarPageState,
 } from '@/services/seasonRadarPageState'
 import ProtectedRoute from '@/components/ProtectedRoute'
+import {
+  RadarEquipesTab,
+  RadarPilotosTab,
+  RadarResumoTab,
+} from '@/components/season/radar/RadarTabPanels'
+import '@/components/season/radar/radar-tab-panels.css'
 
 /* ------------------------------------------------------------------ */
 /* Semáforo — cor + ícone + texto (acessibilidade)                     */
@@ -243,183 +248,8 @@ function LoadingState({ message }: { message: string }) {
   )
 }
 
-/* ------------------------------------------------------------------ */
-/* Área A — Preview da temporada                                       */
-/* ------------------------------------------------------------------ */
-
-function PreviewSection({
-  view,
-  nome,
-}: {
-  view: RadarSeasonView
-  nome: (valor: string | undefined | null) => string
-}) {
-  const p = view.preview
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Card className="bg-zinc-900/60 border-zinc-800">
-          <CardHeader className="pb-1 pt-4">
-            <CardTitle className="text-xs uppercase text-zinc-400">Temporada</CardTitle>
-          </CardHeader>
-          <CardContent className="pb-4">
-            <p className="text-2xl font-black text-white">{p.seasonYear}</p>
-          </CardContent>
-        </Card>
-        <Card className="bg-zinc-900/60 border-zinc-800">
-          <CardHeader className="pb-1 pt-4">
-            <CardTitle className="text-xs uppercase text-zinc-400">GPs</CardTitle>
-          </CardHeader>
-          <CardContent className="pb-4">
-            <p className="text-2xl font-black text-white">{p.totalRounds}</p>
-          </CardContent>
-        </Card>
-        <Card className="bg-zinc-900/60 border-zinc-800">
-          <CardHeader className="pb-1 pt-4">
-            <CardTitle className="text-xs uppercase text-zinc-400">Eventos Sprint</CardTitle>
-          </CardHeader>
-          <CardContent className="pb-4">
-            <p className="text-2xl font-black text-white">{p.sprintEventCount}</p>
-          </CardContent>
-        </Card>
-        <Card className="bg-zinc-900/60 border-zinc-800">
-          <CardHeader className="pb-1 pt-4">
-            <CardTitle className="text-xs uppercase text-zinc-400">Etapa atual</CardTitle>
-          </CardHeader>
-          <CardContent className="pb-4">
-            <p className="text-2xl font-black text-white">
-              {view.meta.currentRound}
-              <span className="text-base text-zinc-500">/{view.meta.totalRounds}</span>
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card className="bg-zinc-900/60 border-zinc-800">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-bold uppercase tracking-wide text-zinc-200">
-              🏆 Campeões anteriores
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1.5">
-            {p.previousChampions.length === 0 && <p className="text-sm text-zinc-500">—</p>}
-            {p.previousChampions.map((c, i) => (
-              <div key={i} className="flex items-center justify-between text-sm">
-                <span className="text-zinc-400">
-                  {c.title === 'PILOTOS' ? 'Pilotos' : 'Construtores'} · {c.year}
-                </span>
-                <span className="font-semibold text-zinc-200">{nome(c.subject)}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        <Card className="bg-zinc-900/60 border-zinc-800">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-bold uppercase tracking-wide text-zinc-200">
-              ⭐ Favoritos ao título
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1.5">
-            {p.titleFavorites.length === 0 && <p className="text-sm text-zinc-500">—</p>}
-            {p.titleFavorites.map((f, i) => (
-              <div key={i} className="text-sm">
-                <span className="font-semibold text-white">{nome(f.name)}</span>
-                <span className="text-zinc-500"> — {f.rationale}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        <Card className="bg-zinc-900/60 border-zinc-800">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-bold uppercase tracking-wide text-zinc-200">
-              🎯 Surpresas / Outsiders
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1.5">
-            {p.outsiders.length === 0 && <p className="text-sm text-zinc-500">—</p>}
-            {p.outsiders.map((o, i) => (
-              <div key={i} className="text-sm">
-                <span className="font-semibold text-white">{nome(o.name)}</span>
-                <span className="text-zinc-500"> — {o.rationale}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        <Card className="bg-zinc-900/60 border-zinc-800">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-bold uppercase tracking-wide text-zinc-200">
-              🔁 Principais transferências
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1.5">
-            {p.transfers.length === 0 && <p className="text-sm text-zinc-500">—</p>}
-            {p.transfers.map((t, i) => (
-              <div key={i} className="flex items-center gap-2 text-sm">
-                <span className="font-semibold text-white">{nome(t.driver)}</span>
-                <span className="text-zinc-500">{t.fromTeam}</span>
-                <ArrowRight className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />
-                <span className="text-zinc-300">{t.toTeam}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        <Card className="bg-zinc-900/60 border-zinc-800">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-bold uppercase tracking-wide text-zinc-200">
-              🆕 Estreantes e retornos
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <div>
-              <span className="text-zinc-500">Estreantes: </span>
-              <span className="text-zinc-200">
-                {p.rookies.length ? p.rookies.map((r) => nome(r)).join(', ') : '—'}
-              </span>
-            </div>
-            <div>
-              <span className="text-zinc-500">Retornos: </span>
-              <span className="text-zinc-200">
-                {p.returningDrivers.length
-                  ? p.returningDrivers.map((r) => nome(r)).join(', ')
-                  : '—'}
-              </span>
-            </div>
-            {p.newOrReplacedTeams.length > 0 && (
-              <div>
-                <span className="text-zinc-500">Equipes novas/substituídas: </span>
-                <span className="text-zinc-200">
-                  {p.newOrReplacedTeams.map((t) => t.name).join(', ')}
-                </span>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="bg-zinc-900/60 border-zinc-800">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-bold uppercase tracking-wide text-zinc-200">
-              ⚔️ Rivalidades (histórico)
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1.5">
-            {p.rivalries.length === 0 && <p className="text-sm text-zinc-500">—</p>}
-            {p.rivalries.map((r, i) => (
-              <div key={i} className="text-sm">
-                <span className="font-semibold text-white">{nome(r.subjects)}</span>
-                <span className="text-zinc-500"> — {r.rationale}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  )
-}
+/* UX-08C.1: o antigo PreviewSection foi substituído pelo RadarResumoTab
+   (radar/RadarTabPanels.tsx, aba Resumo com classes rdx-*). */
 
 /* ------------------------------------------------------------------ */
 /* Área D — Evolução (curvas projeção vs real)                         */
@@ -777,6 +607,11 @@ export function SeasonRadarPage() {
   const effectiveState = showFixture ? deriveRadarPageStateFixture(fixtureView) : state
   const view = effectiveState.view
   const usingFixture = effectiveState.status === 'FIXTURE_FALLBACK'
+  // etapasOficiais = rodadas oficiais pontuáveis (ledger real), não o total do
+  // calendário — controla a comparação expectativa vs resultado nas tabelas rdx.
+  const etapasOficiais =
+    effectiveState.officialRoundsScored ??
+    (effectiveState.status === 'FIXTURE_FALLBACK' ? (view?.meta.officialRoundsScored ?? 0) : 0)
   // NÃO AVALIÁVEL: logado com temporada, mas nenhuma rodada oficial pontuável
   // (semáforo CINZA) — estado distinto visível, contrato RadarSeasonView intacto.
   const notAssessable =
@@ -886,27 +721,29 @@ export function SeasonRadarPage() {
                 </p>
               )}
 
-              {/* Painel da equipe do jogador */}
+              {/* UX-08C.1 — painéis rebranding (RadarTabPanels, classes rdx-*).
+                  etapasOficiais vem do ledger de resultados oficiais (rodadas
+                  pontuáveis), NÃO do total de etapas do calendário. */}
               <PlayerTeamPanel view={view} nome={nome} />
 
-              <Tabs defaultValue="preview" className="space-y-4">
+              <Tabs defaultValue="resumo" className="space-y-4">
                 <TabsList className="bg-zinc-900 border border-zinc-800 flex-wrap h-auto">
-                  <TabsTrigger value="preview">Preview</TabsTrigger>
-                  <TabsTrigger value="equipes">Radar de Equipes</TabsTrigger>
-                  <TabsTrigger value="pilotos">Radar de Pilotos</TabsTrigger>
+                  <TabsTrigger value="resumo">Resumo</TabsTrigger>
+                  <TabsTrigger value="equipes">Equipes</TabsTrigger>
+                  <TabsTrigger value="pilotos">Pilotos</TabsTrigger>
                   <TabsTrigger value="evolucao">Evolução</TabsTrigger>
                 </TabsList>
 
-                <TabsContent value="preview" className="mt-4">
-                  <PreviewSection view={view} nome={nome} />
+                <TabsContent value="resumo" className="mt-4">
+                  <RadarResumoTab view={view} nome={nome} />
                 </TabsContent>
 
                 <TabsContent value="equipes" className="mt-4">
-                  <TeamRadarTable view={view} nome={nome} />
+                  <RadarEquipesTab view={view} etapasOficiais={etapasOficiais} />
                 </TabsContent>
 
                 <TabsContent value="pilotos" className="mt-4">
-                  <DriverRadarTable view={view} nome={nome} />
+                  <RadarPilotosTab view={view} nome={nome} etapasOficiais={etapasOficiais} />
                 </TabsContent>
 
                 <TabsContent value="evolucao" className="mt-4">
@@ -955,197 +792,6 @@ export function SeasonRadarPage() {
   )
 }
 
-/* ------------------------------------------------------------------ */
-/* Área B — Radar de Equipes                                           */
-/* ------------------------------------------------------------------ */
-
-function TeamRadarTable({
-  view,
-  nome: _nome,
-}: {
-  view: RadarSeasonView
-  /** Só para nomes de pilotos; equipes já exibem `name` real — prop uniforme na Fase C. */
-  nome: (valor: string | undefined | null) => string
-}) {
-  return (
-    <Card className="bg-zinc-900/60 border-zinc-800">
-      <CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-sm">
-            <thead>
-              <tr className="border-b border-zinc-800 text-left text-[11px] uppercase tracking-wide text-zinc-500">
-                <th className="px-3 py-2">Pos.</th>
-                <th className="px-3 py-2">Equipe</th>
-                <th className="px-3 py-2">Expectativa</th>
-                <th className="px-3 py-2">Proj.</th>
-                <th className="px-3 py-2">Real</th>
-                <th className="px-3 py-2">Pts esperados*</th>
-                <th className="px-3 py-2">Pts reais</th>
-                <th className="px-3 py-2">Desvio</th>
-                <th className="px-3 py-2">Tendência</th>
-                <th className="px-3 py-2">Semáforo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.teams.map((row) => {
-                const dev = row.actualPoints - row.expectedPointsToScoredRounds
-                return (
-                  <tr
-                    key={row.team.id}
-                    className={cn(
-                      'border-b border-zinc-800/60',
-                      row.team.isPlayerTeam && 'bg-red-950/20',
-                    )}
-                  >
-                    <td className="px-3 py-2 font-mono text-zinc-400">{row.actualPosition}º</td>
-                    <td className="px-3 py-2">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="inline-block h-4 w-1 rounded"
-                          style={{ backgroundColor: row.team.color }}
-                          aria-hidden="true"
-                        />
-                        <span className="font-semibold text-zinc-100">{row.team.name}</span>
-                        {row.team.isPlayerTeam && (
-                          <Badge className="bg-red-600 text-white text-[10px] px-1 py-0">
-                            VOCÊ
-                          </Badge>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2 text-zinc-400">
-                      {row.team.projectedPosition <= 3
-                        ? 'Título'
-                        : row.team.projectedPosition <= 6
-                          ? 'Alta'
-                          : row.team.projectedPosition <= 9
-                            ? 'Média'
-                            : 'Baixa'}
-                    </td>
-                    <td className="px-3 py-2 font-mono text-zinc-400">
-                      {row.team.projectedPosition}º
-                    </td>
-                    <td className="px-3 py-2 font-mono text-zinc-200">{row.actualPosition}º</td>
-                    <td className="px-3 py-2 font-mono text-zinc-400">
-                      {row.expectedPointsToScoredRounds}
-                    </td>
-                    <td className="px-3 py-2 font-mono font-semibold text-zinc-100">
-                      {row.actualPoints}
-                    </td>
-                    <td
-                      className={cn(
-                        'px-3 py-2 font-mono',
-                        dev >= 0 ? 'text-emerald-400' : 'text-red-400',
-                      )}
-                    >
-                      {dev >= 0 ? '+' : ''}
-                      {dev}
-                    </td>
-                    <td className="px-3 py-2">
-                      <TrendBadge trend={row.trend} />
-                    </td>
-                    <td className="px-3 py-2">
-                      <TrafficLightPill a={row.assessment} compact />
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </CardContent>
-    </Card>
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/* Área C — Radar de Pilotos                                           */
-/* ------------------------------------------------------------------ */
-
-function DriverRadarTable({
-  view,
-  nome,
-}: {
-  view: RadarSeasonView
-  nome: (valor: string | undefined | null) => string
-}) {
-  return (
-    <Card className="bg-zinc-900/60 border-zinc-800">
-      <CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] text-sm">
-            <thead>
-              <tr className="border-b border-zinc-800 text-left text-[11px] uppercase tracking-wide text-zinc-500">
-                <th className="px-3 py-2">Pos.</th>
-                <th className="px-3 py-2">Piloto</th>
-                <th className="px-3 py-2">Equipe</th>
-                <th className="px-3 py-2">Proj.</th>
-                <th className="px-3 py-2">Real</th>
-                <th className="px-3 py-2">Pts previstos*</th>
-                <th className="px-3 py-2">Pts reais</th>
-                <th className="px-3 py-2">Evolução</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2">Semáforo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.drivers.map((row) => {
-                const dev = row.actualPoints - row.expectedPointsToScoredRounds
-                return (
-                  <tr key={row.driver.id} className="border-b border-zinc-800/60">
-                    <td className="px-3 py-2 font-mono text-zinc-400">{row.actualPosition}º</td>
-                    <td className="px-3 py-2">
-                      <span className="font-semibold text-zinc-100">{nome(row.driver.name)}</span>
-                      <span className="ml-2 font-mono text-[10px] text-zinc-600">
-                        {row.driver.short}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 text-zinc-400">{row.driver.initialTeamName}</td>
-                    <td className="px-3 py-2 font-mono text-zinc-400">
-                      {row.driver.projectedPosition}º
-                    </td>
-                    <td className="px-3 py-2 font-mono text-zinc-200">{row.actualPosition}º</td>
-                    <td className="px-3 py-2 font-mono text-zinc-400">
-                      {row.expectedPointsToScoredRounds}
-                    </td>
-                    <td className="px-3 py-2 font-mono font-semibold text-zinc-100">
-                      {row.actualPoints}
-                    </td>
-                    <td
-                      className={cn(
-                        'px-3 py-2 font-mono',
-                        dev >= 0 ? 'text-emerald-400' : 'text-red-400',
-                      )}
-                    >
-                      {dev >= 0 ? '+' : ''}
-                      {dev}
-                    </td>
-                    <td className="px-3 py-2">
-                      <Badge
-                        variant="outline"
-                        className={cn(
-                          'text-[10px] px-1.5 py-0',
-                          row.driver.status === 'ROOKIE' && 'border-sky-500/50 text-sky-400',
-                          row.driver.status === 'RETURNING' &&
-                            'border-violet-500/50 text-violet-400',
-                          row.driver.status === 'TRANSFERRED' &&
-                            'border-orange-500/50 text-orange-400',
-                          row.driver.status === 'RETAINED' && 'border-zinc-700 text-zinc-500',
-                        )}
-                      >
-                        {RADAR_STATUS_LABEL[row.driver.status]}
-                      </Badge>
-                    </td>
-                    <td className="px-3 py-2">
-                      <TrafficLightPill a={row.assessment} compact />
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </CardContent>
-    </Card>
-  )
-}
+/* UX-08C.1: as antigas TeamRadarTable/DriverRadarTable/PreviewSection foram
+   substituídas pelos painéis de rebranding em radar/RadarTabPanels.tsx
+   (Resumo/Equipes/Pilotos, classes rdx-*). Evolução segue inline aqui. */

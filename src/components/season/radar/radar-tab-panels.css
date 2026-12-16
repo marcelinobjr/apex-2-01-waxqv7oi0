@@ -1,0 +1,508 @@
+/**
+ * UX-08C.1 — CSS dos painéis Resumo / Equipes / Pilotos do Radar da
+ * Temporada (classes rdx-* usadas por RadarTabPanels.tsx).
+ *
+ * APRESENTAÇÃO APENAS — sem regra de cálculo ou comportamento aqui.
+ * Identidade das pranchas aprovadas: painéis azul-petróleo opacos, ciano
+ * (#22d3ee) para destaque "Sua equipe" e navegação ativa, tabela contínua
+ * e ampla (sem rolagem vertical interna), zebra sutil, estados de ausência
+ * em cinza ("—" / "Aguardando resultados" nunca viram zero).
+ *
+ * Apêndice standalone (não toca stc-* de season-calendar.css).
+ */
+
+/* ------------------------------------------------------------------ */
+/* Estrutura geral                                                      */
+/* ------------------------------------------------------------------ */
+
+.rdx-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rdx-panel {
+  background: linear-gradient(180deg, rgba(15, 35, 45, 0.96), rgba(10, 25, 34, 0.96));
+  border: 1px solid rgba(34, 211, 238, 0.18);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  padding: 18px;
+}
+
+.rdx-empty-panel {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-height: 160px;
+  text-align: center;
+}
+
+.rdx-empty-text {
+  color: rgba(226, 232, 240, 0.7);
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+  max-width: 480px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Hero do Resumo (equipe do jogador)                                   */
+/* ------------------------------------------------------------------ */
+
+.rdx-hero-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.rdx-hero-name {
+  color: #f8fafc;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.rdx-badge {
+  background: rgba(34, 211, 238, 0.12);
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  border-radius: 999px;
+  color: #67e8f9;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  padding: 2px 10px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.rdx-hero-sit {
+  margin-left: auto;
+}
+
+.rdx-hero-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 768px) {
+  .rdx-hero-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.rdx-metric {
+  background: rgba(8, 20, 27, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.rdx-metric-label {
+  color: rgba(148, 163, 184, 0.85);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  margin: 0 0 6px;
+  text-transform: uppercase;
+}
+
+.rdx-metric-value {
+  color: #f8fafc;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.1;
+  margin: 0;
+}
+
+.rdx-metric-value--cyan {
+  color: #22d3ee;
+}
+
+.rdx-metric-sub {
+  color: rgba(148, 163, 184, 0.65);
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 6px 0 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Duas colunas do Resumo (acompanhamento + histórico)                  */
+/* ------------------------------------------------------------------ */
+
+.rdx-duo {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 900px) {
+  .rdx-duo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.rdx-compact-head {
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+}
+
+.rdx-compact-head h3 {
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.rdx-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+.rdx-facts div {
+  display: grid;
+  gap: 2px;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 640px) {
+  .rdx-facts div {
+    grid-template-columns: 170px 1fr;
+  }
+}
+
+.rdx-facts dt {
+  color: rgba(148, 163, 184, 0.8);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.rdx-facts dd {
+  color: #e2e8f0;
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.rdx-champs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rdx-champs li {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.rdx-champs-year {
+  color: #22d3ee;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  min-width: 44px;
+}
+
+.rdx-champs-title {
+  color: rgba(148, 163, 184, 0.85);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  min-width: 96px;
+  text-transform: uppercase;
+}
+
+.rdx-champs-name {
+  color: #f1f5f9;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rdx-note {
+  color: rgba(148, 163, 184, 0.6);
+  font-size: 11px;
+  margin: 0;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------------ */
+/* Strip de destaque (topo das tabelas)                                 */
+/* ------------------------------------------------------------------ */
+
+.rdx-strip {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.rdx-strip-id {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 200px;
+}
+
+.rdx-strip-name {
+  color: #f8fafc;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.rdx-strip-fact {
+  border-left: 1px solid rgba(148, 163, 184, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 14px;
+}
+
+.rdx-strip-fact strong {
+  color: #f8fafc;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.rdx-strip-fact span {
+  color: rgba(148, 163, 184, 0.7);
+  font-size: 11px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tabelas contínuas (Equipes / Pilotos)                                */
+/* ------------------------------------------------------------------ */
+
+.rdx-tablepanel {
+  padding: 0;
+  overflow: hidden;
+}
+
+.rdx-tablepanel-head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 14px 18px 10px;
+}
+
+.rdx-tablepanel-head h3 {
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.rdx-tablepanel-count {
+  color: rgba(148, 163, 184, 0.7);
+  font-size: 11px;
+}
+
+.rdx-tablewrap {
+  overflow-x: auto;
+}
+
+.rdx-table {
+  border-collapse: collapse;
+  min-width: 820px;
+  width: 100%;
+}
+
+.rdx-table th {
+  background: rgba(8, 20, 27, 0.6);
+  border-bottom: 1px solid rgba(34, 211, 238, 0.25);
+  color: rgba(203, 213, 225, 0.85);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  padding: 10px 14px;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.rdx-table td {
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+  color: #e2e8f0;
+  font-size: 13px;
+  padding: 10px 14px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.rdx-table tbody tr:nth-child(even) {
+  background: rgba(8, 20, 27, 0.28);
+}
+
+.rdx-row--managed {
+  background: rgba(34, 211, 238, 0.08) !important;
+  box-shadow: inset 3px 0 0 #22d3ee;
+}
+
+.rdx-th--wide {
+  min-width: 230px;
+}
+
+.rdx-td--strong {
+  color: #f8fafc;
+  font-weight: 800;
+}
+
+.rdx-teamcell {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.rdx-driver-id {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
+.rdx-flag {
+  border-radius: 2px;
+  display: block;
+}
+
+.rdx-sigla {
+  color: rgba(148, 163, 184, 0.9);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.rdx-name {
+  color: #f1f5f9;
+  font-weight: 700;
+}
+
+.rdx-dif--pos {
+  color: #34d399;
+  font-weight: 800;
+}
+
+.rdx-dif--neg {
+  color: #f87171;
+  font-weight: 800;
+}
+
+.rdx-foot {
+  border-top: 1px solid rgba(148, 163, 184, 0.1);
+  color: rgba(148, 163, 184, 0.6);
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0;
+  padding: 10px 18px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Logos reduzidos                                                      */
+/* ------------------------------------------------------------------ */
+
+.rdx-logo {
+  border-radius: 4px;
+  display: block;
+  flex-shrink: 0;
+  height: 30px;
+  object-fit: contain;
+  width: 44px;
+}
+
+.rdx-logo--fallback {
+  align-items: center;
+  background: rgba(34, 211, 238, 0.1);
+  border: 1px solid rgba(34, 211, 238, 0.3);
+  color: #67e8f9;
+  display: flex;
+  font-size: 10px;
+  font-weight: 800;
+  justify-content: center;
+  letter-spacing: 0.06em;
+}
+
+/* ------------------------------------------------------------------ */
+/* Situação (semaforização já calculada pelo Radar)                     */
+/* ------------------------------------------------------------------ */
+
+.rdx-sit {
+  border: 1px solid;
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 3px 10px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.rdx-sit--acima {
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+}
+
+.rdx-sit--linha {
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fcd34d;
+}
+
+.rdx-sit--abaixo {
+  background: rgba(248, 113, 113, 0.12);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+.rdx-sit--aguardando {
+  background: rgba(148, 163, 184, 0.1);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: rgba(203, 213, 225, 0.75);
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile                                                               */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 640px) {
+  .rdx-panel {
+    padding: 14px;
+  }
+
+  .rdx-metric-value {
+    font-size: 18px;
+  }
+
+  .rdx-hero-sit {
+    margin-left: 0;
+  }
+
+  .rdx-strip-fact {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rdx-panel {
+    transition: border-color 160ms ease;
+  }
+}
