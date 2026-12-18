@@ -483,7 +483,7 @@
   .apx2ce-shell > .apx2ce-cockpits {
     grid-area: cockpits;
   }
-  .apx2ce-shell > .apx2ce-champs {
+  .apx2ce-shell > .apx2ce-champs-stack {
     grid-area: champs;
   }
   .apx2ce-shell > .apx2ce-alerts {
@@ -698,6 +698,25 @@
   font-size: 0.62rem;
   color: var(--apx2ce-muted);
   font-weight: 600;
+}
+
+/* Campeonatos e acesso à Academia */
+.apx2ce-champs-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.apx2ce-champs-stack > .apx2ce-academy-link {
+  align-self: flex-start;
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.apx2ce-champs-stack > .apx2ce-academy-link:focus-visible {
+  outline: 2px solid var(--apx2ce-cyan);
+  outline-offset: 3px;
 }
 
 /* Campeonatos (resumo v0.0.132) */
@@ -1024,7 +1043,7 @@
     order: 4;
     grid-area: auto;
   }
-  .apx2ce-shell > .apx2ce-champs {
+  .apx2ce-shell > .apx2ce-champs-stack {
     order: 5;
     grid-area: auto;
   }

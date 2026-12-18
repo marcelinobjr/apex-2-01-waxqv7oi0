@@ -939,63 +939,70 @@ export function TeamHubPage() {
         </section>
 
         {/* ============ (C) Campeonatos ============ */}
-        <section className="apx2ce-panel apx2ce-champs" aria-labelledby="apx2ce-champs-title">
-          <div className="apx2ce-panel-head">
-            <h2 id="apx2ce-champs-title" className="apx2ce-panel-title">
-              Campeonatos
-            </h2>
-            <Link className="apx2ce-btn apx2ce-btn--ghost" to="/temporada">
-              Ver classificação completa
-            </Link>
-          </div>
+        <div className="apx2ce-champs-stack">
+          <section className="apx2ce-panel apx2ce-champs" aria-labelledby="apx2ce-champs-title">
+            <div className="apx2ce-panel-head">
+              <h2 id="apx2ce-champs-title" className="apx2ce-panel-title">
+                Campeonatos
+              </h2>
+              <Link className="apx2ce-btn apx2ce-btn--ghost" to="/temporada">
+                Ver classificação completa
+              </Link>
+            </div>
 
-          {/* Resumo — nunca a tabela integral: classificação completa fica na
-           * Central da Temporada (/temporada). Leitura direta das standings
-           * oficiais da temporada, sem recálculo. */}
-          {!temporadaComResultados ? (
-            <p className="apx2ce-empty">
-              Temporada ainda sem resultados homologados — a classificação oficial aparece após a
-              primeira corrida oficializada.
-            </p>
-          ) : (
-            <>
-              {/* Equipe gerenciada — posição oficial e pontos lidos direto da
-               * classificação de construtores da temporada (sem recálculo). */}
-              <div className="apx2ce-champ-block">
-                <dl className="apx2ce-champ-summary">
-                  <div className="apx2ce-champ-destaque">
-                    <dt>Equipe</dt>
-                    <dd>{managedTeam?.nome || 'Minha Equipe'}</dd>
-                  </div>
-                  <div>
-                    <dt>Construtores</dt>
-                    <dd>
-                      {teamPosition > 0
-                        ? `${teamPosition}º · ${teamStanding?.points ?? 0} pts`
-                        : '—'}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
+            {/* Resumo — nunca a tabela integral: classificação completa fica na
+             * Central da Temporada (/temporada). Leitura direta das standings
+             * oficiais da temporada, sem recálculo. */}
+            {!temporadaComResultados ? (
+              <p className="apx2ce-empty">
+                Temporada ainda sem resultados homologados — a classificação oficial aparece após a
+                primeira corrida oficializada.
+              </p>
+            ) : (
+              <>
+                {/* Equipe gerenciada — posição oficial e pontos lidos direto da
+                 * classificação de construtores da temporada (sem recálculo). */}
+                <div className="apx2ce-champ-block">
+                  <dl className="apx2ce-champ-summary">
+                    <div className="apx2ce-champ-destaque">
+                      <dt>Equipe</dt>
+                      <dd>{managedTeam?.nome || 'Minha Equipe'}</dd>
+                    </div>
+                    <div>
+                      <dt>Construtores</dt>
+                      <dd>
+                        {teamPosition > 0
+                          ? `${teamPosition}º · ${teamStanding?.points ?? 0} pts`
+                          : '—'}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
 
-              <h3 className="apx2ce-champ-heading">Pilotos da equipe</h3>
-              <div className="apx2ce-champ-block">
-                <dl className="apx2ce-champ-summary">
-                  {[d1, d2].map((drv, idx) => {
-                    if (!drv) return null
-                    const cls = classificacaoPiloto(drv.id)
-                    return (
-                      <div className="apx2ce-champ-destaque" key={drv.id}>
-                        <dt>{`Carro ${idx + 1} — ${drv.nome}`}</dt>
-                        <dd>{cls ? `${cls.posicao}º · ${cls.pontos} pts` : '—'}</dd>
-                      </div>
-                    )
-                  })}
-                </dl>
-              </div>
-            </>
-          )}
-        </section>
+                <h3 className="apx2ce-champ-heading">Pilotos da equipe</h3>
+                <div className="apx2ce-champ-block">
+                  <dl className="apx2ce-champ-summary">
+                    {[d1, d2].map((drv, idx) => {
+                      if (!drv) return null
+                      const cls = classificacaoPiloto(drv.id)
+                      return (
+                        <div className="apx2ce-champ-destaque" key={drv.id}>
+                          <dt>{`Carro ${idx + 1} — ${drv.nome}`}</dt>
+                          <dd>{cls ? `${cls.posicao}º · ${cls.pontos} pts` : '—'}</dd>
+                        </div>
+                      )
+                    })}
+                  </dl>
+                </div>
+              </>
+            )}
+          </section>
+
+          <Link className="apx2ce-btn apx2ce-btn--ghost apx2ce-academy-link" to="/equipe/academia">
+            Minha Academia de Pilotos
+            <span aria-hidden="true">→</span>
+          </Link>
+        </div>
 
         {/* ============ (D) Alertas da Equipe ============ */}
         <section className="apx2ce-panel apx2ce-alerts" aria-labelledby="apx2ce-alerts-title">
