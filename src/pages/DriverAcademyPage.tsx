@@ -430,7 +430,7 @@ export function DriverAcademyPage() {
             </div>
             <div>
               <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
-                Academia de Pilotos
+                Academia da Equipe
               </h1>
               <p className="text-xs md:text-sm text-muted-foreground">
                 Programa de Desenvolvimento e Formação de Jovens Talentos · {overview.teamName}
@@ -457,29 +457,6 @@ export function DriverAcademyPage() {
               Melhorar Instalação
             </Link>
           </Button>
-
-          {/* ROOKIE-V0-01: Ação da Turma Inicial de 6 Pilotos */}
-          {isV0Completed ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setShowV0AlreadyCompletedDialog(true)}
-              className="border-purple-500/40 bg-purple-950/20 hover:bg-purple-950/40 text-purple-300 font-mono text-xs"
-            >
-              <Users className="w-3.5 h-3.5 mr-1 text-purple-400" />
-              Turma inicial já incorporada ({v0Drivers.length})
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              onClick={() => setConfirmV0ModalOpen(true)}
-              disabled={generatingV0}
-              className="bg-red-600 hover:bg-red-700 text-white font-mono text-xs shadow-md"
-            >
-              <Sparkles className="w-3.5 h-3.5 mr-1 text-amber-300" />
-              Gerar turma inicial — 6 pilotos
-            </Button>
-          )}
         </div>
       </div>
 
@@ -709,6 +686,43 @@ export function DriverAcademyPage() {
             ABA 2: RADAR DE TALENTOS
         ======================================================== */}
         <TabsContent value="radar" className="space-y-6 animate-in fade-in">
+          {/* ROOKIE-V0-01 (UX-ACA-01A): ação da Turma Inicial movida do cabeçalho global
+              para dentro do Radar de Talentos. Geração única por carreira; não constitui
+              contratação automática — apenas incorpora a safra V0 ao universo da carreira. */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-neutral-800 bg-neutral-950">
+            <div className="space-y-1">
+              <h2 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-amber-300" />
+                Turma Inicial de Jovens Pilotos
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Incorpora a safra inicial V0 ao universo da carreira (Radar e Mercado de Pilotos).
+                Ação única por carreira; não constitui contratação automática pela equipe.
+              </p>
+            </div>
+            {isV0Completed ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setShowV0AlreadyCompletedDialog(true)}
+                className="border-purple-500/40 bg-purple-950/20 hover:bg-purple-950/40 text-purple-300 font-mono text-xs shrink-0"
+              >
+                <Users className="w-3.5 h-3.5 mr-1 text-purple-400" />
+                Turma inicial já incorporada ({v0Drivers.length})
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                onClick={() => setConfirmV0ModalOpen(true)}
+                disabled={generatingV0}
+                className="bg-red-600 hover:bg-red-700 text-white font-mono text-xs shadow-md shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5 mr-1 text-amber-300" />
+                Gerar turma inicial — 6 pilotos
+              </Button>
+            )}
+          </div>
+
           {/* Barra de Filtros */}
           <div className="p-4 rounded-xl border border-neutral-800 bg-neutral-950 space-y-3">
             <div className="flex flex-col md:flex-row gap-3">
