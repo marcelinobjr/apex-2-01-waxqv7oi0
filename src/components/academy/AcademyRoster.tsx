@@ -1,10 +1,12 @@
 // UX-ACA-01B — Elenco (cards) e painel "Piloto selecionado" da aba Minha Academia.
 // Apresentação apenas: nenhuma regra econômica, avaliador ou gate é alterada aqui —
 // os cálculos reutilizam os serviços canônicos já usados pela página.
-import { ChevronDown, ClipboardList, FolderOpen } from 'lucide-react'
+import { useState } from 'react'
+import { Check, ChevronDown, ClipboardList, FolderOpen, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { CountryFlag, nomeDoPais } from '@/components/career/CountryFlag'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,16 +21,21 @@ import { ACADEMY_MAX_AGE_INCLUSIVE } from '@/services/academyContractService'
 import { calculateAcademyContractCost } from '@/config/academyContractEconomyConfig'
 import { ACADEMY_TRAINING_PROGRAMS } from '@/services/academyTrainingService'
 import type { AcademyDriverItem } from '@/services/academyService'
-import type { AcademyTrainingSession, TrainingProgramId } from '@/services/academyTrainingService'
+import type { AcademyTrainingSession } from '@/services/academyTrainingService'
 import type { CareerRecord, CareerStateRecord } from '@/services/career'
+import './academy-roster.css'
 
-// Snapshot estrutural do resultado do avaliador de superlicença (somente os campos
-// usados na apresentação; o avaliador canônico não é modificado).
-interface SuperlicenceEvalSnapshot {
-  currentStatus: string
-  age: number | null
-  canObtainFpAuthorization: boolean
-}
+// Os rótulos acompanham o contrato do avaliador canônico, sem repetir limites
+// regulamentares ou confundir elegibilidade com uma licença já emitida.
+type SuperlicenceEvalSnapshot = Pick<
+  ReturnType<typeof evaluateDriverSuperlicenceEligibility>,
+  | 'currentStatus'
+  | 'age'
+  | 'meetsAgeForFp'
+  | 'canObtainFpAuthorization'
+  | 'canRequestSuperlicenceIssuance'
+  | 'allowedSessions'
+>
 
 export interface AcademyLicensingState {
   key: string
@@ -43,11 +50,14 @@ export interface AcademyLicensingState {
 export function getAcademyLicensingState(
   evalFia: SuperlicenceEvalSnapshot | null,
 ): AcademyLicensingState {
-  if (!evalFia) {
+  if (
+    !evalFia ||
+    !['NONE', 'PROVISIONAL_FP_AUTHORIZED', 'SUPERLICENCE_ISSUED'].includes(evalFia.currentStatus)
+  ) {
     return {
       key: 'unavailable',
       text: 'Situação de licenciamento indisponível',
-      className: 'text-neutral-400',
+      className: 'aca-roster-license--unavailable',
       isSuperlicenceIssued: false,
     }
   }
@@ -55,23 +65,46 @@ export function getAcademyLicensingState(
     return {
       key: 'superlicence',
       text: 'Superlicença emitida',
-      className: 'text-emerald-400 font-semibold',
+      className: 'aca-roster-license--issued',
       isSuperlicenceIssued: true,
+    }
+  }
+  if (evalFia.canRequestSuperlicenceIssuance) {
+    return {
+      key: 'superlicence-eligible',
+      text: 'Elegível a solicitar superlicença',
+      className: 'aca-roster-license--eligible',
+      isSuperlicenceIssued: false,
     }
   }
   if (evalFia.currentStatus === 'PROVISIONAL_FP_AUTHORIZED') {
     return {
       key: 'tl1-authorized',
       text: 'Autorização TL1 emitida',
-      className: 'text-emerald-400',
+      className: 'aca-roster-license--issued',
       isSuperlicenceIssued: false,
     }
   }
-  if (evalFia.age !== null && evalFia.age < 17) {
+  if (
+    evalFia.age === null ||
+    !Number.isFinite(evalFia.age) ||
+    typeof evalFia.meetsAgeForFp !== 'boolean' ||
+    typeof evalFia.canObtainFpAuthorization !== 'boolean' ||
+    typeof evalFia.canRequestSuperlicenceIssuance !== 'boolean' ||
+    typeof evalFia.allowedSessions?.freePractice1 !== 'boolean'
+  ) {
+    return {
+      key: 'unavailable',
+      text: 'Situação de licenciamento indisponível',
+      className: 'aca-roster-license--unavailable',
+      isSuperlicenceIssued: false,
+    }
+  }
+  if (!evalFia.meetsAgeForFp) {
     return {
       key: 'age-blocked',
-      text: 'Idade insuficiente p/ TL1',
-      className: 'text-neutral-400',
+      text: 'Idade insuficiente para TL1',
+      className: 'aca-roster-license--blocked',
       isSuperlicenceIssued: false,
     }
   }
@@ -79,15 +112,23 @@ export function getAcademyLicensingState(
     return {
       key: 'eligible',
       text: 'Elegível a solicitar TL1',
-      className: 'text-cyan-400',
+      className: 'aca-roster-license--eligible',
       isSuperlicenceIssued: false,
     }
   }
-  // 17+ anos, sem autorização emitida e ainda sem km mínimos: em formação.
+  // O avaliador também distingue participação em TL1 de autorização formal.
+  if (evalFia.allowedSessions.freePractice1) {
+    return {
+      key: 'fp-eligible',
+      text: 'Em formação · elegível para TL1',
+      className: 'aca-roster-license--eligible',
+      isSuperlicenceIssued: false,
+    }
+  }
   return {
-    key: 'in-training',
-    text: 'Em formação (TL1 não emitida)',
-    className: 'text-amber-400',
+    key: 'not-authorized',
+    text: 'Sem autorização para TL1',
+    className: 'aca-roster-license--blocked',
     isSuperlicenceIssued: false,
   }
 }
@@ -198,8 +239,28 @@ export function buildAcademyRosterEntry({
     (s) => s.driverId === driver.id && s.status === 'ACTIVE',
   )
 
+  // Enriquecimento de apresentação: a lista da Academia não preenche a categoria.
+  // A precedência é a mesma do Radar, consultando somente o estado já existente.
+  const feederState = careerState?.contracts_ledger?.feederState
+  let feederTier: AcademyDriverItem['feederTier'] = 'NONE'
+  if (feederState) {
+    if (feederState.tiers?.F2?.standings?.some((standing) => standing.driverId === driver.id)) {
+      feederTier = 'F2'
+    } else if (
+      feederState.tiers?.F3?.standings?.some((standing) => standing.driverId === driver.id)
+    ) {
+      feederTier = 'F3'
+    } else if (feederState.graduatedDriverIds?.includes(driver.id)) {
+      feederTier = 'GRADUATED'
+    } else if (feederState.tiers?.F2?.gridDriverIds?.includes(driver.id)) {
+      feederTier = 'F2'
+    } else if (feederState.tiers?.F3?.gridDriverIds?.includes(driver.id)) {
+      feederTier = 'F3'
+    }
+  }
+
   return {
-    driver,
+    driver: { ...driver, feederTier },
     record,
     endSeason,
     annualCostUsd,
@@ -215,6 +276,118 @@ export function buildAcademyRosterEntry({
   }
 }
 
+// A identidade pendente usa valores provisórios no serviço. Eles não são tratados
+// como atributos, nacionalidade ou custos confirmados na apresentação do elenco.
+function getRosterDriverName(driver: AcademyDriverItem): string {
+  return driver.isPendingResolution
+    ? 'Piloto em regularização'
+    : driver.name.trim() || 'Nome não informado'
+}
+
+function getRosterContractLabel(driver: AcademyDriverItem): string {
+  if (driver.isPendingResolution) return 'Em regularização'
+  const label = driver.contractStatus.replace(/\s*\(Snapshot\)\s*$/i, '').trim()
+  return label === 'Contrato de Formação Ativo' ? 'Ativo' : label || 'Não informado'
+}
+
+function getRosterContractDisplay(entry: AcademyRosterEntry) {
+  const pending = entry.driver.isPendingResolution
+  const hasRecordedEnd =
+    Number.isFinite(entry.record?.endSeason) || Number.isFinite(entry.record?.durationSeasons)
+  const hasRecordedCost = Number.isFinite(entry.record?.periodicCost)
+
+  return {
+    endSeason:
+      Number.isFinite(entry.endSeason) && (!pending || hasRecordedEnd)
+        ? String(entry.endSeason)
+        : 'Não informado',
+    annualCost:
+      Number.isFinite(entry.annualCostUsd) && (!pending || hasRecordedCost)
+        ? 'US$ ' + entry.annualCostUsd.toLocaleString('pt-BR')
+        : 'Não informado',
+  }
+}
+
+function AcademyDriverMeta({ driver }: { driver: AcademyDriverItem }) {
+  const rawCode = (driver.countryCode || '').trim().toUpperCase()
+  const countryCode =
+    !driver.isPendingResolution && /^[A-Z]{2}$/.test(rawCode) ? rawCode : undefined
+  const rawNationality = (driver.nationality || '').trim()
+  const nationality =
+    driver.isPendingResolution || !rawNationality || rawNationality === 'Internacional'
+      ? countryCode
+        ? nomeDoPais(countryCode)
+        : 'País não informado'
+      : rawNationality
+  const age =
+    !driver.isPendingResolution && typeof driver.age === 'number' && Number.isFinite(driver.age)
+      ? driver.age + ' anos'
+      : 'Idade não informada'
+  const category = driver.isPendingResolution
+    ? null
+    : driver.feederTier === 'GRADUATED'
+      ? 'Graduado'
+      : driver.feederTier === 'F2' || driver.feederTier === 'F3'
+        ? driver.feederTier
+        : null
+
+  return (
+    <p className="aca-roster-meta">
+      <span className="aca-roster-country">
+        {countryCode && (
+          <span aria-hidden="true">
+            <CountryFlag key={countryCode} codigo={countryCode} width={22} />
+          </span>
+        )}
+        <span>{nationality}</span>
+      </span>
+      <span aria-hidden="true">·</span>
+      <span>{age}</span>
+      {category && (
+        <>
+          <span aria-hidden="true">·</span>
+          <span>{category}</span>
+        </>
+      )}
+    </p>
+  )
+}
+
+// Uma imagem quebrada tenta o placeholder uma única vez; se ele também falhar,
+// um ícone local encerra o fallback sem novas requisições ou loops de onError.
+function AcademyDriverPortrait({ driver }: { driver: AcademyDriverItem }) {
+  const [portraitFailed, setPortraitFailed] = useState(false)
+  const [placeholderFailed, setPlaceholderFailed] = useState(false)
+  const portrait = driver.isPendingResolution ? '' : (driver.portraitUrl || '').trim()
+  const source = portrait && !portraitFailed ? portrait : DRIVER_PORTRAIT_PLACEHOLDER
+  const isPlaceholder = source === DRIVER_PORTRAIT_PLACEHOLDER
+
+  return (
+    <div className="aca-roster-portrait-wrap">
+      {placeholderFailed ? (
+        <div className="aca-roster-portrait-empty">
+          <UserRound aria-hidden="true" />
+          <span>Retrato indisponível</span>
+        </div>
+      ) : (
+        <img
+          src={source}
+          alt={isPlaceholder ? 'Retrato indisponível' : 'Retrato de ' + getRosterDriverName(driver)}
+          width={480}
+          height={320}
+          loading="lazy"
+          decoding="async"
+          className="aca-roster-portrait"
+          onError={() => {
+            if (isPlaceholder) setPlaceholderFailed(true)
+            else setPortraitFailed(true)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
 export interface AcademyDriverCardProps {
   entry: AcademyRosterEntry
   selected: boolean
@@ -222,119 +395,113 @@ export interface AcademyDriverCardProps {
   onOpenProfile: () => void
 }
 
-// Card do elenco. A seleção usa um botão esticado cobrindo o card (sem onClick em div,
-// sem botão dentro de botão): o conteúdo não interativo fica pointer-events-none e o
-// botão "Ver perfil" permanece clicável acima dele.
+// A seleção e o perfil são botões irmãos: teclado e toque alcançam os dois,
+// sem controles aninhados e sem transformar uma div em botão.
 export function AcademyDriverCard({
   entry,
   selected,
   onSelect,
   onOpenProfile,
 }: AcademyDriverCardProps) {
-  const { driver, endSeason, annualCostUsd, licensing } = entry
-  const category =
-    driver.feederTier === 'F2' || driver.feederTier === 'F3' ? driver.feederTier : null
+  const { driver, licensing } = entry
+  const name = getRosterDriverName(driver)
+  const contractLabel = getRosterContractLabel(driver)
+  const contract = getRosterContractDisplay(entry)
+  const hasOverall =
+    !driver.isPendingResolution && Number.isFinite(driver.overall) && driver.overall > 0
+  const hasDevelopment =
+    !driver.isPendingResolution && Number.isFinite(driver.accumulatedDevelopment)
+  const development = hasDevelopment
+    ? (driver.accumulatedDevelopment >= 0 ? '+' : '') + driver.accumulatedDevelopment + ' pts'
+    : 'Não informado'
 
   return (
     <div
-      className={cn(
-        'aca-roster-card relative rounded-xl border flex flex-col bg-neutral-950',
-        selected ? 'aca-roster-card--selected' : 'border-neutral-800',
-      )}
+      className={cn('aca-roster-card', selected && 'aca-roster-card--selected')}
       data-selected={selected ? 'true' : 'false'}
     >
       <button
         type="button"
         onClick={onSelect}
         aria-pressed={selected}
-        aria-label={`Selecionar ${driver.name} no painel de detalhes`}
-        className="aca-roster-select-hit absolute inset-0 z-0 rounded-xl"
+        aria-label={'Selecionar ' + name + ' no painel de detalhes'}
+        className="aca-roster-select-hit"
       />
-      <div className="relative z-10 pointer-events-none p-4 flex flex-col gap-3 h-full">
-        <div className="aca-roster-portrait-wrap overflow-hidden rounded-lg border border-neutral-800 bg-neutral-900">
-          <img
-            src={driver.portraitUrl}
-            alt={driver.name}
-            width={320}
-            height={240}
-            loading="lazy"
-            className="aca-roster-portrait"
-            onError={(e) => {
-              e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
-            }}
+      <div className="aca-roster-card-content">
+        <div className="aca-roster-portrait-container">
+          <AcademyDriverPortrait
+            key={driver.id + ':' + driver.portraitUrl + ':' + Boolean(driver.isPendingResolution)}
+            driver={driver}
           />
-        </div>
-
-        <div className="space-y-1 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <span className="text-sm font-bold text-neutral-100 leading-tight break-words">
-              {driver.name}
+          {selected && (
+            <span className="aca-roster-selection-label">
+              <Check aria-hidden="true" />
+              Selecionado
             </span>
-            <Badge
-              variant="outline"
-              className={cn(
-                'text-[10px] font-mono shrink-0',
-                driver.isPendingResolution
-                  ? 'border-amber-500/40 text-amber-400 bg-amber-500/10'
-                  : 'border-emerald-500/40 text-emerald-400',
-              )}
-            >
-              {driver.contractStatus}
-            </Badge>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {driver.nationality} · {driver.age !== null ? `${driver.age} anos` : 'Idade N/D'}
-            {category ? ` · ${category}` : ''}
-          </p>
-          {driver.isPendingResolution && (
-            <p className="text-[11px] text-amber-400/90 font-mono">
-              Identificação parcial: {driver.resolutionDiagnostic || 'aguardando resolução'}
-            </p>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-lg bg-neutral-900/70 border border-neutral-800/70 p-2">
-            <span className="block text-[10px] uppercase tracking-wide text-muted-foreground font-mono">
-              OVR
-            </span>
-            <span className="text-base font-bold text-neutral-100">{driver.overall}</span>
+        <div className="aca-roster-card-body">
+          <div className="aca-roster-identity">
+            <h4 className="aca-roster-name">{name}</h4>
+            <AcademyDriverMeta driver={driver} />
+            <Badge
+              variant="outline"
+              className={cn(
+                'aca-roster-contract-status',
+                driver.isPendingResolution
+                  ? 'aca-roster-contract-status--pending'
+                  : contractLabel === 'Ativo' && 'aca-roster-contract-status--active',
+              )}
+            >
+              {contractLabel}
+            </Badge>
           </div>
-          <div className="rounded-lg bg-neutral-900/70 border border-neutral-800/70 p-2">
-            <span className="block text-[10px] uppercase tracking-wide text-muted-foreground font-mono">
-              Desenvolvimento
-            </span>
-            <span className="text-base font-bold text-cyan-300">
-              {typeof driver.accumulatedDevelopment === 'number'
-                ? `+${driver.accumulatedDevelopment} pts`
-                : 'N/D'}
-            </span>
-          </div>
-        </div>
 
-        <div className="text-[11px] font-mono text-muted-foreground space-y-1">
-          <div className="flex justify-between gap-2">
-            <span>Vínculo até</span>
-            <span className="text-neutral-200">{endSeason}</span>
-          </div>
-          <div className="flex justify-between gap-2">
-            <span>Custo anual</span>
-            <span className="text-emerald-400">US$ {annualCostUsd.toLocaleString('pt-BR')}</span>
-          </div>
-          <div className="flex justify-between gap-2">
-            <span>Licenciamento</span>
-            <span className={licensing.className}>{licensing.text}</span>
-          </div>
-        </div>
+          <dl className="aca-roster-metrics">
+            <div>
+              <dt>OVR</dt>
+              <dd className={cn(!hasOverall && 'aca-roster-metric-unavailable')}>
+                {hasOverall ? driver.overall : 'Não informado'}
+              </dd>
+            </div>
+            <div>
+              <dt>Desenvolvimento</dt>
+              <dd
+                className={cn(
+                  'aca-roster-development',
+                  !hasDevelopment && 'aca-roster-metric-unavailable',
+                )}
+              >
+                {development}
+              </dd>
+            </div>
+          </dl>
 
-        <Button
-          size="sm"
-          variant="outline"
-          className="pointer-events-auto w-full text-xs font-mono border-neutral-800 hover:border-cyan-500/50 hover:text-cyan-300 mt-auto"
-          onClick={onOpenProfile}
-        >
-          Ver perfil
-        </Button>
+          <dl className="aca-roster-facts">
+            <div>
+              <dt>Vínculo até</dt>
+              <dd>{contract.endSeason}</dd>
+            </div>
+            <div>
+              <dt>Custo anual</dt>
+              <dd>{contract.annualCost}</dd>
+            </div>
+            <div>
+              <dt>Licenciamento</dt>
+              <dd className={licensing.className}>{licensing.text}</dd>
+            </div>
+          </dl>
+
+          <Button
+            size="sm"
+            variant="outline"
+            className="aca-roster-button aca-roster-card-profile"
+            onClick={onOpenProfile}
+          >
+            Ver perfil
+          </Button>
+        </div>
       </div>
     </div>
   )
@@ -355,8 +522,8 @@ export interface SelectedAcademyDriverPanelProps {
   onOpenDossier: (driverId: string) => void
 }
 
-// Painel "Piloto selecionado" (~30% da largura em desktop). Abrir o menu
-// "Gerenciar vínculo" não executa operação — cada item apenas abre o modal existente.
+// Abrir o menu não executa operação; cada ação preserva o callback e o gate
+// existente. O motivo de cada bloqueio aparece junto ao item correspondente.
 export function SelectedAcademyDriverPanel({
   entry,
   onOpenProfile,
@@ -371,218 +538,195 @@ export function SelectedAcademyDriverPanel({
   onGoToRadar,
   onOpenDossier,
 }: SelectedAcademyDriverPanelProps) {
-  return (
-    <aside
-      className="aca-roster-panel rounded-xl border p-5 space-y-4"
-      aria-label="Piloto selecionado"
-    >
-      <h3 className="text-sm font-bold text-neutral-100">Piloto selecionado</h3>
+  const driver = entry?.driver
+  const activeSessions = entry?.activeSessions ?? []
+  const tpcSessions = activeSessions.filter((session) => session.programId === 'TPC')
+  const regularSessions = activeSessions.filter((session) => session.programId !== 'TPC')
+  const activePrograms = new Map<string, number>()
+  for (const session of activeSessions) {
+    const name = ACADEMY_TRAINING_PROGRAMS[session.programId]?.name || 'Programa não informado'
+    activePrograms.set(name, (activePrograms.get(name) ?? 0) + 1)
+  }
+  const contract = entry ? getRosterContractDisplay(entry) : null
 
-      {!entry ? (
-        <div className="space-y-3">
-          <p className="text-xs text-muted-foreground">
-            Nenhum piloto do elenco selecionado. Escolha um card para ver os detalhes aqui.
-          </p>
-          <Button
-            size="sm"
-            variant="outline"
-            className="w-full text-xs font-mono border-cyan-500/40 text-cyan-300 hover:bg-cyan-950/30"
-            onClick={onGoToRadar}
-          >
+  return (
+    <aside className="aca-roster-panel" aria-label="Piloto selecionado">
+      <h3 className="aca-roster-panel-heading">Piloto selecionado</h3>
+
+      {!entry || !driver || !contract ? (
+        <div className="aca-roster-panel-body aca-roster-panel-empty">
+          <UserRound aria-hidden="true" />
+          <p>Escolha um piloto do elenco para acompanhar sua formação e gerenciar o vínculo.</p>
+          <Button size="sm" variant="outline" className="aca-roster-button" onClick={onGoToRadar}>
             Abrir Radar de Talentos
           </Button>
         </div>
       ) : (
-        (() => {
-          const { driver, endSeason, annualCostUsd, licensing, activeSessions } = entry
-          const category =
-            driver.feederTier === 'F2' || driver.feederTier === 'F3' ? driver.feederTier : null
-          const tpcSessions = activeSessions.filter((s) => s.programId === 'TPC')
-          const regularSessions = activeSessions.filter((s) => s.programId !== 'TPC')
+        <div className="aca-roster-panel-body">
+          <div className="aca-roster-panel-identity" aria-live="polite" aria-atomic="true">
+            <h4 className="aca-roster-panel-name">{getRosterDriverName(driver)}</h4>
+            <AcademyDriverMeta driver={driver} />
+            {driver.isPendingResolution && (
+              <p className="aca-roster-pending-note">Identificação pendente</p>
+            )}
+          </div>
 
-          return (
-            <div className="space-y-4">
-              <div className="space-y-1 min-w-0">
-                <p className="text-base font-bold text-neutral-100 break-words leading-tight">
-                  {driver.name}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {driver.nationality} · {driver.age !== null ? `${driver.age} anos` : 'Idade N/D'}
-                  {category ? ` · ${category}` : ''}
-                </p>
-                {driver.isPendingResolution && (
-                  <p className="text-[11px] text-amber-400/90 font-mono">
-                    Identificação parcial: {driver.resolutionDiagnostic || 'aguardando resolução'}
-                  </p>
-                )}
-              </div>
-
-              <div className="text-xs space-y-1.5 font-mono text-muted-foreground border-t border-neutral-800 pt-3">
-                <div className="flex justify-between gap-2">
-                  <span>Vínculo</span>
-                  <span className="text-neutral-200">{driver.contractStatus}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span>Término</span>
-                  <span className="text-neutral-200">{endSeason}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span>Custo anual</span>
-                  <span className="text-emerald-400">
-                    US$ {annualCostUsd.toLocaleString('pt-BR')}
-                  </span>
-                </div>
-                <div className="flex justify-between gap-2 items-center">
-                  <span>Treino atual</span>
-                  {activeSessions.length > 0 ? (
-                    <span className="flex items-center gap-1.5 text-neutral-200">
-                      {activeSessions.length} ativa(s)
-                      <Badge
-                        variant="outline"
-                        className="text-[9px] border-cyan-500/40 text-cyan-300 py-0"
-                      >
-                        Em andamento
-                      </Badge>
-                    </span>
-                  ) : (
-                    <span className="text-neutral-500">Nenhum treino em andamento</span>
-                  )}
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span>Licenciamento</span>
-                  <span className={licensing.className}>{licensing.text}</span>
-                </div>
-              </div>
-
-              {activeSessions.length > 1 && (
-                <p className="text-[11px] text-muted-foreground font-mono">
-                  {activeSessions.length} sessões em andamento — consulte todas em Formação &
-                  Treinos.
-                </p>
-              )}
-
-              <div className="space-y-2">
-                {regularSessions.length > 0 && (
-                  <Button
-                    size="sm"
-                    className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-mono text-xs font-bold"
-                    onClick={() => onAccompanyTraining(driver.id)}
-                  >
-                    Acompanhar treino
-                  </Button>
-                )}
-                {tpcSessions.map((session, idx) => (
-                  <Button
-                    key={session.id}
-                    size="sm"
-                    variant="outline"
-                    className="w-full text-xs font-mono border-cyan-500/40 text-cyan-300 hover:bg-cyan-950/30"
-                    onClick={() => onOpenTpcSession(session.id, session.driverId)}
-                  >
-                    {tpcSessions.length > 1 ? `Operar TPC · Sessão ${idx + 1} →` : 'Operar TPC →'}
-                  </Button>
-                ))}
-                {activeSessions.length === 0 && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="w-full text-xs font-mono border-neutral-800 hover:border-neutral-700"
-                    onClick={onGoToFormacao}
-                  >
-                    Ver programas de formação
-                  </Button>
-                )}
-              </div>
-
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="w-full justify-between text-xs font-mono border-neutral-800 hover:border-cyan-500/50"
-                  >
-                    Gerenciar vínculo
-                    <ChevronDown className="w-3.5 h-3.5 opacity-70" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuItem
-                    disabled={!entry.canRenewAge}
-                    onSelect={() => onOpenRenew(entry)}
-                  >
-                    Renovar vínculo
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => onOpenRelease(entry)}>
-                    Liberar piloto
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={!entry.hasReserveSlot}
-                    onSelect={() => onOpenPromoteReserve(entry)}
-                  >
-                    Promover para reserva
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={!entry.hasSuperlicence || !entry.hasRaceSlot}
-                    onSelect={() => onOpenPromoteSeat(entry)}
-                  >
-                    Promover para titular
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-
-              {(entry.renewBlockReason || entry.reserveBlockReason || entry.raceBlockReason) && (
-                <div className="text-[10px] text-amber-400/90 font-mono bg-amber-950/20 border border-amber-900/30 rounded p-2 leading-tight space-y-0.5">
-                  {entry.raceBlockReason === 'Superlicença necessária para promoção' && (
-                    <div>⚠ Titular: superlicença pendente</div>
-                  )}
-                  {entry.renewBlockReason && <div>• Renovação: {entry.renewBlockReason}</div>}
-                  {entry.reserveBlockReason && <div>• Reserva: {entry.reserveBlockReason}</div>}
-                  {entry.raceBlockReason && <div>• Titular: {entry.raceBlockReason}</div>}
-                </div>
-              )}
-
-              <div className="border-t border-neutral-800 pt-3 space-y-1.5">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-full text-xs font-mono border-neutral-800 hover:border-cyan-500/50 hover:text-cyan-300"
-                  onClick={onOpenProfile}
-                >
-                  Ver perfil
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="w-full text-[11px] font-mono text-muted-foreground hover:text-neutral-200"
-                  onClick={() => onOpenHistory(entry)}
-                >
-                  <ClipboardList className="w-3.5 h-3.5 mr-1" />
-                  Ver histórico →
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="w-full text-[11px] font-mono text-cyan-400 hover:text-cyan-300"
-                  onClick={() => onOpenDossier(driver.id)}
-                >
-                  <FolderOpen className="w-3.5 h-3.5 mr-1" />
-                  Abrir dossiê FIA →
-                </Button>
-              </div>
-
-              {activeSessions.length > 0 && (
-                <p className="text-[10px] text-muted-foreground font-mono border-t border-neutral-800 pt-2">
-                  {regularSessions.length > 0 && regularSessions[0].programId
-                    ? `Programa: ${
-                        ACADEMY_TRAINING_PROGRAMS[regularSessions[0].programId as TrainingProgramId]
-                          ?.name || regularSessions[0].programId
-                      }`
-                    : 'Programa: TPC (teste privado em pista)'}
-                </p>
-              )}
+          <dl className="aca-roster-facts aca-roster-panel-facts">
+            <div>
+              <dt>Vínculo</dt>
+              <dd>{getRosterContractLabel(driver)}</dd>
             </div>
-          )
-        })()
+            <div>
+              <dt>Término</dt>
+              <dd>{contract.endSeason}</dd>
+            </div>
+            <div>
+              <dt>Custo anual</dt>
+              <dd>{contract.annualCost}</dd>
+            </div>
+            <div>
+              <dt>Treino atual</dt>
+              <dd>
+                {activeSessions.length > 0 ? (
+                  <>
+                    <ul className="aca-roster-program-list">
+                      {Array.from(activePrograms, ([name, count]) => (
+                        <li key={name}>
+                          {name}
+                          {count > 1 && <span> · {count} sessões</span>}
+                        </li>
+                      ))}
+                    </ul>
+                    <Badge variant="outline" className="aca-roster-training-status">
+                      Em andamento
+                    </Badge>
+                  </>
+                ) : (
+                  'Nenhum treino em andamento'
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Licenciamento</dt>
+              <dd className={entry.licensing.className}>{entry.licensing.text}</dd>
+            </div>
+          </dl>
+
+          <div className="aca-roster-panel-actions">
+            {regularSessions.length > 0 && (
+              <Button
+                size="sm"
+                className="aca-roster-button aca-roster-button--primary"
+                onClick={
+                  regularSessions.length === 1
+                    ? () => onAccompanyTraining(driver.id)
+                    : onGoToFormacao
+                }
+              >
+                {regularSessions.length === 1
+                  ? 'Acompanhar treino'
+                  : 'Ver ' + regularSessions.length + ' treinos em andamento'}
+              </Button>
+            )}
+            {tpcSessions.map((session, index) => (
+              <Button
+                key={session.id}
+                size="sm"
+                variant="outline"
+                className="aca-roster-button"
+                onClick={() => onOpenTpcSession(session.id, session.driverId)}
+              >
+                {tpcSessions.length > 1 ? 'Operar TPC · Sessão ' + (index + 1) : 'Operar TPC'}
+              </Button>
+            ))}
+            {activeSessions.length === 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="aca-roster-button"
+                onClick={onGoToFormacao}
+              >
+                Ver programas de formação
+              </Button>
+            )}
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline" className="aca-roster-button aca-roster-manage">
+                  Gerenciar vínculo
+                  <ChevronDown aria-hidden="true" className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="aca-roster-menu">
+                <DropdownMenuItem
+                  disabled={!entry.canRenewAge}
+                  onSelect={() => onOpenRenew(entry)}
+                  className="aca-roster-menu-item"
+                >
+                  <span>Renovar vínculo</span>
+                  {entry.renewBlockReason && (
+                    <span className="aca-roster-block-reason">{entry.renewBlockReason}</span>
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => onOpenRelease(entry)}
+                  className="aca-roster-menu-item"
+                >
+                  <span>Liberar piloto</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!entry.hasReserveSlot}
+                  onSelect={() => onOpenPromoteReserve(entry)}
+                  className="aca-roster-menu-item"
+                >
+                  <span>Promover para reserva</span>
+                  {entry.reserveBlockReason && (
+                    <span className="aca-roster-block-reason">{entry.reserveBlockReason}</span>
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!entry.hasSuperlicence || !entry.hasRaceSlot}
+                  onSelect={() => onOpenPromoteSeat(entry)}
+                  className="aca-roster-menu-item"
+                >
+                  <span>Promover para titular</span>
+                  {entry.raceBlockReason && (
+                    <span className="aca-roster-block-reason">{entry.raceBlockReason}</span>
+                  )}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+
+          <div className="aca-roster-panel-links">
+            <Button
+              size="sm"
+              variant="outline"
+              className="aca-roster-button"
+              onClick={onOpenProfile}
+            >
+              Ver perfil
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="aca-roster-button aca-roster-button--link"
+              onClick={() => onOpenHistory(entry)}
+            >
+              <ClipboardList aria-hidden="true" className="h-4 w-4" />
+              Ver histórico
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="aca-roster-button aca-roster-button--link"
+              onClick={() => onOpenDossier(driver.id)}
+            >
+              <FolderOpen aria-hidden="true" className="h-4 w-4" />
+              Abrir dossiê FIA
+            </Button>
+          </div>
+        </div>
       )}
     </aside>
   )

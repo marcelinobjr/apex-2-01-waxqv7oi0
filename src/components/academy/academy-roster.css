@@ -1,0 +1,738 @@
+/* Elenco e painel da Academia. Todos os seletores permanecem neste módulo. */
+.aca-page {
+  min-width: 0;
+}
+
+.aca-page .aca-tabs {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  gap: 0.25rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid hsl(var(--border));
+  border-radius: 0;
+  background: transparent;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--border-strong)) hsl(var(--panel));
+}
+
+.aca-page .aca-tabs [role='tab'] {
+  flex: 1 0 auto;
+  min-height: 2.75rem;
+  padding: 0.7rem 1rem;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: hsl(var(--foreground));
+  font-family: var(--ds-font-display, 'Rajdhani', sans-serif);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.aca-page .aca-tabs [role='tab'][data-state='active'] {
+  border-bottom-color: hsl(var(--primary));
+  background: hsl(var(--row) / 0.55);
+  color: hsl(var(--primary));
+  box-shadow: none;
+  font-weight: 700;
+}
+
+.aca-page .aca-tabs [role='tab']:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -3px;
+}
+
+.aca-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.875rem;
+}
+
+.aca-summary-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 1rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.65rem;
+  background: linear-gradient(135deg, hsl(var(--card)), hsl(var(--panel)));
+  color: hsl(var(--foreground));
+}
+
+.aca-summary-card > span {
+  color: hsl(var(--foreground));
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+
+.aca-summary-card > strong {
+  font-family: var(--ds-font-numeric, 'Rajdhani', sans-serif);
+  font-size: clamp(1.125rem, 1.45vw, 1.625rem);
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.aca-summary-card > small {
+  margin-top: auto;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.aca-page .aca-primary-action,
+.aca-roster-empty > button {
+  min-height: 2.5rem;
+  border: 1px solid hsl(var(--primary));
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-weight: 700;
+}
+
+.aca-page .aca-primary-action:hover,
+.aca-roster-empty > button:hover {
+  border-color: hsl(var(--primary) / 0.88);
+  background: hsl(var(--primary) / 0.88);
+  color: hsl(var(--primary-foreground));
+}
+
+.aca-structure-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.65rem 0.875rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.65rem;
+  background: hsl(var(--panel));
+  color: hsl(var(--foreground));
+}
+
+.aca-structure-summary .aca-structure-toggle {
+  min-height: 2.75rem;
+  height: auto;
+  gap: 0.5rem;
+  color: hsl(var(--foreground));
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: normal;
+}
+
+.aca-structure-summary .aca-structure-toggle:hover {
+  background: hsl(var(--row));
+  color: hsl(var(--primary));
+}
+
+.aca-structure-summary > p {
+  flex: 1 1 15rem;
+  margin: 0;
+  color: hsl(var(--foreground));
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.aca-structure-summary > div {
+  margin-left: auto;
+}
+
+.aca-roster-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(280px, 3fr);
+  align-items: start;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.aca-roster-layout > * {
+  min-width: 0;
+}
+
+.aca-roster-layout--empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.aca-roster-list {
+  min-width: 0;
+  padding: 0 1rem 1rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.75rem;
+  background: hsl(var(--panel) / 0.7);
+}
+
+.aca-roster-title {
+  margin: 0 -1rem 1rem;
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid hsl(var(--border));
+  color: hsl(var(--foreground));
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.aca-roster-empty {
+  display: flex;
+  min-height: 14rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.875rem;
+  padding: 1.5rem;
+  color: hsl(var(--foreground));
+  line-height: 1.5;
+  text-align: center;
+}
+
+.aca-roster-empty > p {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+}
+
+.aca-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.aca-roster-card,
+.aca-roster-panel,
+.aca-roster-menu[data-state] {
+  --aca-roster-ink: hsl(var(--foreground));
+  --aca-roster-muted: hsl(var(--muted-foreground));
+  --aca-roster-line: hsl(var(--border));
+  --aca-roster-cyan: hsl(var(--primary));
+  min-width: 0;
+  color: var(--aca-roster-ink);
+  border: 1px solid var(--aca-roster-line);
+  border-radius: 0.75rem;
+  background: linear-gradient(150deg, hsl(var(--card)), hsl(var(--panel)) 72%);
+}
+
+.aca-roster-card {
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.aca-roster-card:hover {
+  border-color: hsl(var(--border-strong));
+}
+
+.aca-roster-card--selected {
+  border-color: var(--aca-roster-cyan);
+  box-shadow:
+    0 0 0 2px var(--aca-roster-cyan),
+    0 0 18px hsl(var(--primary) / 0.08);
+}
+
+.aca-roster-card--selected:hover {
+  border-color: var(--aca-roster-cyan);
+}
+
+.aca-roster-select-hit {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.aca-roster-select-hit:focus-visible,
+:is(.aca-roster-card, .aca-roster-panel) .aca-roster-button:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 4px;
+  box-shadow: none;
+}
+
+.aca-roster-card-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.aca-roster-portrait-container {
+  position: relative;
+}
+
+.aca-roster-portrait-wrap {
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border-radius: 0.7rem 0.7rem 0 0;
+  border-bottom: 1px solid var(--aca-roster-line);
+  background: radial-gradient(ellipse at 50% 85%, hsl(var(--card)), hsl(var(--background)) 72%);
+}
+
+.aca-roster-portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.aca-roster-portrait-empty {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  color: var(--aca-roster-muted);
+  font-size: 0.75rem;
+}
+
+.aca-roster-portrait-empty svg {
+  width: 3rem;
+  height: 3rem;
+  stroke-width: 1.25;
+}
+
+.aca-roster-selection-label {
+  position: absolute;
+  top: 0.625rem;
+  left: 0.625rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid hsl(var(--primary) / 0.55);
+  border-radius: 0.3rem;
+  background: hsl(var(--panel) / 0.94);
+  color: hsl(var(--primary));
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.aca-roster-selection-label svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+
+.aca-roster-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 0.875rem;
+  min-width: 0;
+}
+
+.aca-roster-identity {
+  min-height: 5rem;
+}
+
+.aca-roster-name,
+.aca-roster-panel-name {
+  margin: 0 0 0.4rem;
+  color: var(--aca-roster-ink);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.aca-roster-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.375rem;
+  row-gap: 0.25rem;
+  margin: 0;
+  color: var(--aca-roster-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.aca-roster-country {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.aca-roster-card .aca-roster-contract-status {
+  max-width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-color: hsl(var(--border-strong));
+  color: hsl(var(--muted-foreground));
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.aca-roster-card .aca-roster-contract-status--active,
+.aca-roster-panel .aca-roster-training-status {
+  border-color: hsl(var(--primary) / 0.65);
+  background: hsl(var(--primary) / 0.06);
+  color: hsl(var(--primary));
+}
+
+.aca-roster-card .aca-roster-contract-status--pending,
+.aca-roster-pending-note {
+  color: hsl(var(--gold));
+  border-color: hsl(var(--gold) / 0.5);
+}
+
+.aca-roster-pending-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+}
+
+.aca-roster-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  margin: 0;
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--aca-roster-line);
+  border-bottom: 1px solid var(--aca-roster-line);
+}
+
+.aca-roster-metrics > div {
+  min-width: 0;
+  padding-right: 0.65rem;
+}
+
+.aca-roster-metrics > div + div {
+  padding-right: 0;
+  padding-left: 0.65rem;
+  border-left: 1px solid var(--aca-roster-line);
+}
+
+.aca-roster-metrics dt {
+  margin-bottom: 0.2rem;
+  color: var(--aca-roster-muted);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.aca-roster-metrics dd {
+  margin: 0;
+  color: var(--aca-roster-ink);
+  font-family: var(--ds-font-numeric, 'Rajdhani', sans-serif);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.aca-roster-metrics .aca-roster-development {
+  color: hsl(var(--primary));
+}
+
+.aca-roster-metrics .aca-roster-metric-unavailable {
+  color: var(--aca-roster-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.aca-roster-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.aca-roster-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.aca-roster-facts dt {
+  color: var(--aca-roster-muted);
+}
+
+.aca-roster-facts dd {
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.aca-roster-license--unavailable {
+  color: hsl(var(--muted-foreground));
+}
+
+.aca-roster-license--issued {
+  color: hsl(var(--success));
+  font-weight: 600;
+}
+
+.aca-roster-license--eligible {
+  color: hsl(var(--primary));
+}
+
+.aca-roster-license--blocked {
+  color: hsl(var(--gold));
+}
+
+.aca-roster-card .aca-roster-facts > div:last-child {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.1rem;
+}
+
+.aca-roster-card .aca-roster-facts > div:last-child dd {
+  text-align: left;
+}
+
+:is(.aca-roster-card, .aca-roster-panel) .aca-roster-button {
+  width: 100%;
+  min-height: 2.5rem;
+  height: auto;
+  gap: 0.4rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid hsl(var(--border-strong));
+  border-radius: 0.45rem;
+  background: hsl(var(--background) / 0.5);
+  color: hsl(var(--foreground));
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+}
+
+:is(.aca-roster-card, .aca-roster-panel) .aca-roster-button:hover {
+  border-color: hsl(var(--primary));
+  background: hsl(var(--row));
+  color: hsl(var(--primary));
+}
+
+.aca-roster-card-profile {
+  margin-top: auto;
+  pointer-events: auto;
+}
+
+:is(.aca-roster-card, .aca-roster-panel) .aca-roster-button--primary {
+  border-color: hsl(var(--primary));
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-weight: 700;
+}
+
+:is(.aca-roster-card, .aca-roster-panel) .aca-roster-button--primary:hover {
+  border-color: hsl(var(--primary) / 0.88);
+  background: hsl(var(--primary) / 0.88);
+  color: hsl(var(--primary-foreground));
+}
+
+.aca-roster-panel-heading {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid var(--aca-roster-line);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.aca-roster-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.aca-roster-panel-name {
+  font-size: 1.25rem;
+}
+
+.aca-roster-panel-empty {
+  align-items: center;
+  color: var(--aca-roster-muted);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.aca-roster-panel-empty > svg {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-top: 0.5rem;
+  color: hsl(var(--muted-foreground));
+  stroke-width: 1.25;
+}
+
+.aca-roster-panel-empty p {
+  margin: 0;
+}
+
+.aca-roster-panel-facts {
+  gap: 0;
+  border-top: 1px solid var(--aca-roster-line);
+}
+
+.aca-roster-panel-facts > div {
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--aca-roster-line);
+}
+
+.aca-roster-program-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aca-roster-panel .aca-roster-training-status {
+  margin-top: 0.4rem;
+  padding: 0.1rem 0.4rem;
+  font-size: 0.625rem;
+  font-weight: 500;
+  white-space: normal;
+}
+
+.aca-roster-panel-actions,
+.aca-roster-panel-links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.aca-roster-panel .aca-roster-manage {
+  justify-content: space-between;
+}
+
+.aca-roster-panel-links {
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--aca-roster-line);
+}
+
+:is(.aca-roster-card, .aca-roster-panel) .aca-roster-button--link {
+  border-color: transparent;
+  background: transparent;
+  color: hsl(var(--primary));
+}
+
+:is(.aca-roster-card, .aca-roster-panel) .aca-roster-button--link:hover {
+  border-color: hsl(var(--border));
+}
+
+.aca-roster-menu[data-state] {
+  width: min(19rem, calc(100vw - 2rem));
+  max-height: var(--radix-dropdown-menu-content-available-height, 28rem);
+  overflow-y: auto;
+  padding: 0.35rem;
+  background: hsl(var(--panel));
+}
+
+.aca-roster-menu .aca-roster-menu-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.35rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.aca-roster-menu .aca-roster-menu-item[data-highlighted] {
+  background: hsl(var(--row));
+  color: hsl(var(--foreground));
+}
+
+.aca-roster-menu .aca-roster-menu-item[data-disabled] {
+  color: hsl(var(--muted-foreground));
+  opacity: 1;
+}
+
+.aca-roster-block-reason {
+  color: hsl(var(--gold));
+  font-size: 0.6875rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 1279px) {
+  .aca-roster-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1023px) {
+  .aca-roster-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aca-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .aca-roster-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aca-roster-identity {
+    min-height: 0;
+  }
+
+  .aca-structure-summary > p {
+    flex-basis: 100%;
+    text-align: left;
+  }
+
+  .aca-structure-summary > div {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 479px) {
+  .aca-summary-grid {
+    gap: 0.625rem;
+  }
+
+  .aca-summary-card {
+    padding: 0.75rem;
+  }
+}
+
+@media (pointer: coarse) {
+  :is(.aca-roster-card, .aca-roster-panel) .aca-roster-button,
+  .aca-roster-menu .aca-roster-menu-item {
+    min-height: 2.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aca-roster-card {
+    transition: none;
+  }
+}

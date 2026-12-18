@@ -15,7 +15,6 @@ import {
   Search,
   ShieldAlert,
   Sparkles,
-  TrendingUp,
   UserCheck,
   Users,
 } from 'lucide-react'
@@ -94,6 +93,12 @@ import { resolveOperatingCostTier } from '@/config/operatingCostsConfig'
 import { getTpcSessions, type TpcSessionRecord } from '@/services/tpcService'
 import { reconcileAcademyLedger } from '@/services/academyLedgerReconciliationService'
 import { toast } from 'sonner'
+import {
+  AcademyDriverCard,
+  SelectedAcademyDriverPanel,
+  buildAcademyRosterEntry,
+} from '@/components/academy/AcademyRoster'
+import '@/components/academy/academy-roster.css'
 
 export function DriverAcademyPage() {
   const [career, setCareer] = useState<CareerRecord | null>(null)
@@ -171,6 +176,11 @@ export function DriverAcademyPage() {
 
   // Estado de Treinamentos
   const [selectedDriverId, setSelectedDriverId] = useState<string>('')
+  // A seleção do elenco é visual; não modifica formulários de treino por efeito colateral.
+  const [selectedAcademyDriverId, setSelectedAcademyDriverId] = useState('')
+  const [licensingRequest, setLicensingRequest] = useState({ driverId: '', serial: 0 })
+  const [trainingFocusRequest, setTrainingFocusRequest] = useState({ driverId: '', serial: 0 })
+  const handledTrainingFocusRef = useRef(0)
   const [selectedProgramId, setSelectedProgramId] = useState<TrainingProgramId>('SIMULATOR')
   const [processingTraining, setProcessingTraining] = useState(false)
   const [showConfirmModal, setShowConfirmModal] = useState(false)
@@ -284,8 +294,15 @@ export function DriverAcademyPage() {
   }, [teamId, career, careerState])
 
   const myDrivers: AcademyDriverItem[] = useMemo(() => {
-    return getMyAcademyDrivers(teamId, careerState, currentYear)
+   return getMyAcademyDrivers(teamId, careerState, currentYear)
   }, [teamId, careerState, currentYear])
+
+  useEffect(() => {
+    if (loading) return
+    setSelectedAcademyDriverId((current) =>
+      myDrivers.some((driver) => driver.id === current) ? current : (myDrivers[0]?.id ?? ''),
+    )
+  }, [myDrivers, loading])
 
   // Selecionar primeiro piloto automaticamente se disponível
   useEffect(() => {
@@ -307,6 +324,63 @@ export function DriverAcademyPage() {
   const trainingSessions: AcademyTrainingSession[] = useMemo(() => {
     return careerState?.contracts_ledger?.academyTrainings || []
   }, [careerState])
+
+  const academyEntries = useMemo(
+    () => myDrivers.map((driver) => buildAcademyRosterEntry({
+      driver, teamId, career, careerState, currentYear, trainingSessions,
+    })),
+    [myDrivers, teamId, career, careerState, currentYear, trainingSessions],
+  )
+  const selectedAcademyEntry =
+    academyEntries.find((entry) => entry.driver.id === selectedAcademyDriverId) ?? null
+  const academyAnnualSpend = useMemo(
+    () => academyContractService.calculateTeamAcademyAnnualSpend({
+      teamId, careerState, seasonYear: currentYear,
+    }),
+    [teamId, careerState, currentYear],
+  )
+
+  useEffect(() => {
+    if (activeTab !== 'treinamentos' || !trainingFocusRequest.driverId ||
+      handledTrainingFocusRef.current === trainingFocusRequest.serial) return
+    const session = trainingSessions.find((item) =>
+      item.driverId === trainingFocusRequest.driverId &&
+      item.status === 'ACTIVE' && item.programId !== 'TPC',
+    )
+    if (!session) return
+    const frame = requestAnimationFrame(() => {
+      const element = document.getElementById(`academy-training-${session.id}`)
+      if (!element) return
+      handledTrainingFocusRef.current = trainingFocusRequest.serial
+      element.focus({ preventScroll: true })
+      element.scrollIntoView({ block: 'nearest', behavior: 'auto' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [activeTab, trainingFocusRequest, trainingSessions])
+
+  const openAcademyDossier = (driverId: string) => {
+    setLicensingRequest((previous) => ({ driverId, serial: previous.serial + 1 }))
+    setActiveTab('licenciamento')
+  }
+
+  const accompanyAcademyTraining = (driverId: string) => {
+    setSelectedDriverId(driverId)
+    setTrainingFocusRequest((previous) => ({ driverId, serial: previous.serial + 1 }))
+    setActiveTab('treinamentos')
+  }
+
+  const openAcademyTpcSession = (sessionId: string, driverId: string) => {
+    const session = getTpcSessions(careerState).find((item) =>
+      item.id === sessionId && item.driverId === driverId && item.status === 'ACTIVE',
+    )
+    if (!session) {
+      toast.error('A sessão TPC selecionada não está disponível. Atualize os dados da Academia.')
+      return
+    }
+    setSelectedDriverId(driverId)
+    setTpcModalSessionId(sessionId)
+    setTpcModalOpen(true)
+  }
 
   const activeTrainingsCount = useMemo(() => {
     return getActiveTrainingSlotsOccupied(teamId, careerState)
@@ -425,7 +499,7 @@ export function DriverAcademyPage() {
             </Link>
           </div>
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-red-600/10 border border-red-500/30 flex items-center justify-center text-red-500">
+            <div className="w-10 h-10 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
               <GraduationCap className="w-6 h-6" />
             </div>
             <div>
@@ -433,36 +507,25 @@ export function DriverAcademyPage() {
                 Academia da Equipe
               </h1>
               <p className="text-xs md:text-sm text-muted-foreground">
-                Programa de Desenvolvimento e Formação de Jovens Talentos · {overview.teamName}
+                {overview.teamName} · Temporada {currentYear}
               </p>
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <Badge
-            variant="outline"
-            className="border-red-500/30 bg-red-950/20 text-red-300 font-mono px-3 py-1"
-          >
-            Nível {capabilities.level}/5 da Instalação
-          </Badge>
-          <Button
-            size="sm"
-            variant="outline"
-            className="border-neutral-800 hover:border-neutral-700 text-xs font-mono"
-            asChild
-          >
-            <Link to="/equipe/instalacoes">
-              <TrendingUp className="w-3.5 h-3.5 mr-1 text-emerald-400" />
-              Melhorar Instalação
-            </Link>
+          <Button className="aca-primary-action" onClick={() => setActiveTab('radar')}>
+            Buscar talentos
+          </Button>
+          <Button variant="outline" onClick={() => setActiveTab('treinamentos')}>
+            Treinos e TPC
           </Button>
         </div>
       </div>
 
       {/* Navegação por Abas */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="bg-neutral-900 border border-neutral-800 p-1 flex-wrap">
+        <TabsList className="aca-tabs border p-1">
           <TabsTrigger value="minha-academia" className="text-xs font-mono gap-1.5">
             <Users className="w-3.5 h-3.5" />
             Minha Academia ({myDrivers.length}/{overview.totalCapacity})
@@ -485,6 +548,102 @@ export function DriverAcademyPage() {
           </TabsTrigger>
         </TabsList>
 
+        <div className="aca-summary-grid" aria-label="Resumo da Academia">
+          <div className="aca-summary-card">
+            <span>Pilotos vinculados</span>
+            <strong>{overview.occupiedSlots} / {overview.totalCapacity}</strong>
+            <small>{overview.availableSlots} vaga(s) livre(s) na Academia</small>
+          </div>
+          <div className="aca-summary-card">
+            <span>Vagas de treino</span>
+            <strong>{activeTrainingsCount} / {capabilities.trainingSlots}</strong>
+            <small>{activeTrainingsCount} ocupada(s) · {Math.max(0, capabilities.trainingSlots - activeTrainingsCount)} livre(s)</small>
+          </div>
+          <div className="aca-summary-card">
+            <span>Estrutura</span>
+            <strong>Nível {capabilities.level} / 5</strong>
+            <small>Academia da equipe</small>
+          </div>
+          <div className="aca-summary-card">
+            <span>Contratos</span>
+            <strong>US$ {academyAnnualSpend.totalAnnualCostUsd.toLocaleString('pt-BR')} / ano</strong>
+            <small>Compromisso anual dos vínculos</small>
+          </div>
+        </div>
+
+        <TabsContent value="minha-academia" className="space-y-6 animate-in fade-in">
+          <div className={cn('aca-roster-layout', academyEntries.length === 0 && 'aca-roster-layout--empty')}>
+            <section className="aca-roster-list" aria-labelledby="academy-roster-title">
+              <h2 id="academy-roster-title" className="aca-roster-title">Pilotos da Academia</h2>
+              {academyEntries.length === 0 ? (
+                <div className="aca-roster-empty">
+                  <Users className="h-8 w-8 text-cyan-400" aria-hidden="true" />
+                  <p>Nenhum jovem piloto vinculado no momento.</p>
+                  <p className="text-sm text-muted-foreground">Explore o Radar para conhecer os talentos disponíveis.</p>
+                  <Button onClick={() => setActiveTab('radar')}>Buscar talentos</Button>
+                  <Link to="/equipe/pilotos" className="text-sm text-cyan-400">Consultar mercado de pilotos →</Link>
+                </div>
+              ) : (
+                <div className="aca-roster-grid">
+                  {academyEntries.map((entry) => (
+                    <AcademyDriverCard
+                      key={entry.driver.id}
+                      entry={entry}
+                      selected={entry.driver.id === selectedAcademyDriverId}
+                      onSelect={() => setSelectedAcademyDriverId(entry.driver.id)}
+                      onOpenProfile={() => setProfileDriverId(entry.driver.id)}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+            {academyEntries.length > 0 && (
+              <SelectedAcademyDriverPanel
+                entry={selectedAcademyEntry}
+                onOpenProfile={() => {
+                  if (selectedAcademyEntry) setProfileDriverId(selectedAcademyEntry.driver.id)
+                }}
+                onOpenHistory={(entry) => setTimelineTargetDriver(entry.driver)}
+                onOpenRenew={(entry) => {
+                  setRenewDuration(1)
+                  setRenewTargetDriver(entry.driver)
+                }}
+                onOpenRelease={(entry) => setReleaseTargetDriver(entry.driver)}
+                onOpenPromoteReserve={(entry) => setPromoteReserveTargetDriver(entry.driver)}
+                onOpenPromoteSeat={(entry) => {
+                  const occupant = careerState?.contracts_ledger?.driver1?.driverId
+                  setPromoteTargetSeat(!occupant || occupant === entry.driver.id ? 'driver1' : 'driver2')
+                  setPromoteSeatTargetDriver(entry.driver)
+                }}
+                onAccompanyTraining={accompanyAcademyTraining}
+                onOpenTpcSession={openAcademyTpcSession}
+                onGoToFormacao={() => {
+                  if (selectedAcademyEntry) setSelectedDriverId(selectedAcademyEntry.driver.id)
+                  setActiveTab('treinamentos')
+                }}
+                onGoToRadar={() => setActiveTab('radar')}
+                onOpenDossier={openAcademyDossier}
+              />
+            )}
+          </div>
+          <section className="aca-structure-summary">
+            <Button
+              variant="ghost"
+              onClick={() => setShowStructurePanel((value) => !value)}
+              aria-expanded={showStructurePanel}
+              aria-controls="academy-structure-details"
+              className="aca-structure-toggle"
+            >
+              <Building2 className="h-4 w-4" aria-hidden="true" />
+              Estrutura e benefícios {showStructurePanel ? '−' : '+'}
+            </Button>
+            <p>Eficiência +{Math.round((capabilities.trainingEfficiency - 1) * 100)}% · Desconto {Math.round((1 - capabilities.trainingCostModifier) * 100)}% · Scouting {Math.round(capabilities.scoutingAccuracy * 100)}%</p>
+            <div className="flex gap-3 flex-wrap items-center">
+              <Button variant="outline" asChild><Link to="/equipe/instalacoes">Gerenciar instalação</Link></Button>
+              <Link to="/estruturas" className="text-xs text-cyan-400">Catálogo de estruturas →</Link>
+            </div>
+          </section>
+          <div id="academy-structure-details">
         {/* ========================================================
             UX-ACA-01: PAINEL EXPANSÍVEL "ESTRUTURA E BENEFÍCIOS"
             (conteúdo da antiga aba Visão Geral, agora dentro de Minha Academia)
@@ -1402,220 +1561,19 @@ export function DriverAcademyPage() {
         </TabsContent>
 
         {/* ========================================================
-            ABA 3: MINHA ACADEMIA
+            ABA 5: LICENCIAMENTO FIA
         ======================================================== */}
-        <TabsContent value="minha-academia" className="space-y-6 animate-in fade-in">
-          {(() => {
-            const teamSpend = academyContractService.calculateTeamAcademyAnnualSpend({
-              teamId,
-              careerState,
-              seasonYear: currentYear,
-            })
-            return (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-neutral-800 bg-neutral-950">
-                <div>
-                  <h2 className="text-sm font-bold text-neutral-100">
-                    Talentos Vinculados à Equipe ({myDrivers.length}/{overview.totalCapacity})
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Pilotos que assinaram contrato de formação formal (Role: ACADEMIA).
-                  </p>
-                  <p className="text-xs font-mono text-emerald-400 font-semibold mt-1">
-                    Custo anual da Academy: US${' '}
-                    {teamSpend.totalAnnualCostUsd.toLocaleString('pt-BR')}{' '}
-                    <span className="text-[11px] text-muted-foreground font-normal">
-                      (~US$ {Math.round(teamSpend.totalAnnualCostUsd / 12).toLocaleString('pt-BR')}
-                      /mês)
-                    </span>
-                  </p>
-                </div>
-                <div className="flex flex-col items-start sm:items-end gap-2 self-start sm:self-auto">
-                  <div className="flex items-center gap-2 flex-wrap sm:justify-end">
-                    <Badge
-                      variant="outline"
-                      className="font-mono text-xs border-cyan-500/40 text-cyan-300"
-                    >
-                      {overview.availableSlots} vagas restantes
-                    </Badge>
-                    <Badge
-                      variant="outline"
-                      className="font-mono text-xs border-amber-500/40 text-amber-300"
-                    >
-                      Treinos ativos: {activeTrainingsCount}/{capabilities.trainingSlots}
-                    </Badge>
-                    <Badge
-                      variant="outline"
-                      className="font-mono text-xs border-emerald-500/40 text-emerald-300"
-                    >
-                      Estrutura: Nível {capabilities.level}/5
-                    </Badge>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="text-xs font-mono border-neutral-800 hover:border-neutral-700"
-                    onClick={() => setShowStructurePanel((v) => !v)}
-                  >
-                    <Building2 className="w-3.5 h-3.5 mr-1" />
-                    {showStructurePanel
-                      ? 'Ocultar estrutura e benefícios'
-                      : 'Estrutura e benefícios'}
-                  </Button>
-                </div>
-              </div>
-            )
-          })()}
-
-          {myDrivers.length === 0 ? (
-            <div className="text-center py-16 border border-neutral-800/80 rounded-xl bg-neutral-950 space-y-4">
-              <div className="w-12 h-12 rounded-full bg-neutral-900 border border-neutral-800 mx-auto flex items-center justify-center text-muted-foreground">
-                <Users className="w-6 h-6" />
-              </div>
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-neutral-200">
-                  Nenhum jovem piloto vinculado no momento
-                </p>
-                <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                  A equipe ainda não contratou pilotos sob o contrato oficial de Academia (Role:
-                  ACADEMIA). Explore o Radar de Talentos para monitorar promessas ou consulte o
-                  mercado de pilotos.
-                </p>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                className="text-xs font-mono border-neutral-800"
-                asChild
-              >
-                <Link to="/equipe/pilotos">Consultar Mercado de Pilotos</Link>
-              </Button>
-            </div>
+        <TabsContent value="licenciamento" className="space-y-6 animate-in fade-in">
+          {career && careerState ? (
+            <FiaDriverLicensingDossier
+              key={`${career.id}-${licensingRequest.serial}`}
+              career={career}
+              careerState={careerState}
+              onCareerStateUpdated={(newState) => setCareerState(newState)}
+              initialSelectedDriverId={licensingRequest.driverId || selectedDriverId}
+            />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {myDrivers.map((driver) => {
-                // Obter metadados do vínculo no ledger
-                const rawAcademy = (
-                  careerState?.contracts_ledger as unknown as Record<string, unknown> | undefined
-                )?.academyDrivers
-                const academyList = (Array.isArray(rawAcademy) ? rawAcademy : []) as Array<{
-                  driverId?: string
-                  id?: string
-                  teamId?: string
-                  status?: string
-                  endSeason?: number
-                  durationSeasons?: number
-                }>
-                const driverRecord = academyList.find(
-                  (d) => (d.driverId || d.id) === driver.id && (d.teamId || teamId) === teamId,
-                )
-                const currentEndSeason =
-                  driverRecord?.endSeason ?? currentYear + (driverRecord?.durationSeasons ?? 1) - 1
-
-                // Avaliações de Elegibilidade para Promoção
-                const evalFia =
-                  career && careerState
-                    ? evaluateDriverSuperlicenceEligibility({
-                        driverId: driver.id,
-                        career,
-                        careerState,
-                        referenceDate: `${currentYear}-06-01`,
-                      })
-                    : null
-
-                const hasSuperlicence = evalFia?.currentStatus === 'SUPERLICENCE_ISSUED'
-                const reserveOccupant = careerState?.contracts_ledger?.reserveDriver?.driverId
-                const hasReserveSlot = !reserveOccupant || reserveOccupant === driver.id
-
-                const d1Occupant = careerState?.contracts_ledger?.driver1?.driverId
-                const d2Occupant = careerState?.contracts_ledger?.driver2?.driverId
-                const hasRaceSlot =
-                  !d1Occupant || d1Occupant === driver.id || !d2Occupant || d2Occupant === driver.id
-
-                // Motivos de bloqueio específicos
-                const reserveBlockReason = !hasReserveSlot ? 'Sem vaga de piloto reserva' : null
-                const raceBlockReason = !hasSuperlicence
-                  ? 'Superlicença necessária para promoção'
-                  : !hasRaceSlot
-                    ? 'Sem vaga de titular'
-                    : null
-
-                // Renovação: verificar limite de idade
-                const nextEndYear = currentEndSeason + 1
-                const ageAtNextEnd = calculateDriverAgeAtDate(
-                  findCanonicalDriver(driver.id)?.dataNascimento,
-                  `${nextEndYear}-06-01`,
-                )
-                const canRenewAge =
-                  ageAtNextEnd === null || ageAtNextEnd <= ACADEMY_MAX_AGE_INCLUSIVE
-                const renewBlockReason = !canRenewAge
-                  ? `Idade em ${nextEndYear} (${ageAtNextEnd} anos) ultrapassará o limite de ${ACADEMY_MAX_AGE_INCLUSIVE} anos`
-                  : null
-
-                return (
-                  <Card
-                    key={driver.id}
-                    className="bg-neutral-950 border-neutral-800 flex flex-col justify-between"
-                  >
-                    <div>
-                      <CardHeader className="p-4 pb-2">
-                        <div className="flex items-start gap-3">
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => setProfileDriverId(driver.id)}
-                            className="w-12 h-12 rounded-lg overflow-hidden bg-neutral-900 border border-neutral-800 shrink-0 cursor-pointer hover:ring-2 hover:ring-red-500 transition-all"
-                            title="Ver Ficha Técnica"
-                          >
-                            <img
-                              src={driver.portraitUrl}
-                              alt={driver.name}
-                              className="w-full h-full object-cover"
-                              onError={(e) => {
-                                e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
-                              }}
-                            />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <CardTitle className="text-sm font-bold truncate">
-                              {driver.name}
-                            </CardTitle>
-                            <CardDescription className="text-xs">
-                              {driver.nationality} · {driver.age} anos
-                            </CardDescription>
-                            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                              <Badge
-                                variant="outline"
-                                className={`text-[10px] font-mono ${
-                                  driver.isPendingResolution
-                                    ? 'border-amber-500/40 text-amber-400 bg-amber-500/10'
-                                    : 'border-emerald-500/40 text-emerald-400'
-                                }`}
-                              >
-                                {driver.contractStatus}
-                              </Badge>
-                              <Badge
-                                variant="outline"
-                                className="text-[10px] border-cyan-500/30 text-cyan-300 font-mono"
-                              >
-                                Fim: {currentEndSeason}
-                              </Badge>
-                              {driver.resolutionDiagnostic && (
-                                <Badge
-                                  variant="outline"
-                                  className="text-[9px] border-red-500/40 text-red-400 font-mono"
-                                  title={driver.resolutionDiagnostic}
-                                >
-                                  Diagnóstico Ativo
-                                </Badge>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </CardHeader>
-                      <CardContent className="p-4 pt-2 space-y-2 text-xs font-mono text-muted-foreground">
-                        <div className="flex justify-between">
-                          <span>Overall:</span>
-                          <span className="text-neutral-200 font-bold">{driver.overall}</span>
+            <Card className="bg-neutral-950 border-neutral-800">
                         </div>
                         <div className="flex justify-between">
                           <span>Desenvolvimento acumulado:</span>
@@ -1743,8 +1701,8 @@ export function DriverAcademyPage() {
                         onClick={() => setTimelineTargetDriver(driver)}
                         className="w-full text-[11px] font-mono text-muted-foreground hover:text-neutral-200 h-7"
                       >
-                        Linha Temporal & Histórico →
-                      </Button>
+                       Linha Temporal & Histórico →
+                     </Button>
                     </div>
                   </Card>
                 )
@@ -1752,49 +1710,6 @@ export function DriverAcademyPage() {
             </div>
           )}
         </TabsContent>
-
-        {/* ========================================================
-            ABA 4: FORMAÇÃO & TREINAMENTOS (ACADEMY-01B1)
-        ======================================================== */}
-        <TabsContent value="treinamentos" className="space-y-6 animate-in fade-in">
-          {/* Barra de Status e Vagas */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-xl border border-neutral-800 bg-neutral-950">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-neutral-100">
-                  Centro de Treinamento da Academia
-                </h2>
-                <Badge
-                  variant="outline"
-                  className="text-xs font-mono border-emerald-500/40 text-emerald-400"
-                >
-                  Nível {capabilities.level} Ativo
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Vagas simultâneas ocupadas: {activeTrainingsCount} / {capabilities.trainingSlots} ·
-                Eficiência técnica: +{Math.round((capabilities.trainingEfficiency - 1.0) * 100)}% ·
-                Desconto em cursos:{' '}
-                {capabilities.trainingCostModifier < 1.0
-                  ? `-${Math.round((1 - capabilities.trainingCostModifier) * 100)}%`
-                  : '0%'}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge
-                variant="outline"
-                className={`text-xs font-mono ${
-                  activeTrainingsCount >= capabilities.trainingSlots
-                    ? 'border-red-500/40 text-red-400 bg-red-950/20'
-                    : 'border-cyan-500/40 text-cyan-300 bg-cyan-950/20'
-                }`}
-              >
-                {Math.max(0, capabilities.trainingSlots - activeTrainingsCount)} vaga(s) livre(s)
-              </Badge>
-            </div>
-          </div>
-
-          {/* Seção 1: Configuração e Início de Novo Treino */}
           <Card className="bg-neutral-950 border-neutral-800">
             <CardHeader className="pb-3">
               <div className="flex items-center gap-2 text-red-500">
