@@ -294,7 +294,7 @@ export function DriverAcademyPage() {
   }, [teamId, career, careerState])
 
   const myDrivers: AcademyDriverItem[] = useMemo(() => {
-   return getMyAcademyDrivers(teamId, careerState, currentYear)
+    return getMyAcademyDrivers(teamId, careerState, currentYear)
   }, [teamId, careerState, currentYear])
 
   useEffect(() => {
@@ -326,26 +326,43 @@ export function DriverAcademyPage() {
   }, [careerState])
 
   const academyEntries = useMemo(
-    () => myDrivers.map((driver) => buildAcademyRosterEntry({
-      driver, teamId, career, careerState, currentYear, trainingSessions,
-    })),
+    () =>
+      myDrivers.map((driver) =>
+        buildAcademyRosterEntry({
+          driver,
+          teamId,
+          career,
+          careerState,
+          currentYear,
+          trainingSessions,
+        }),
+      ),
     [myDrivers, teamId, career, careerState, currentYear, trainingSessions],
   )
   const selectedAcademyEntry =
     academyEntries.find((entry) => entry.driver.id === selectedAcademyDriverId) ?? null
   const academyAnnualSpend = useMemo(
-    () => academyContractService.calculateTeamAcademyAnnualSpend({
-      teamId, careerState, seasonYear: currentYear,
-    }),
+    () =>
+      academyContractService.calculateTeamAcademyAnnualSpend({
+        teamId,
+        careerState,
+        seasonYear: currentYear,
+      }),
     [teamId, careerState, currentYear],
   )
 
   useEffect(() => {
-    if (activeTab !== 'treinamentos' || !trainingFocusRequest.driverId ||
-      handledTrainingFocusRef.current === trainingFocusRequest.serial) return
-    const session = trainingSessions.find((item) =>
-      item.driverId === trainingFocusRequest.driverId &&
-      item.status === 'ACTIVE' && item.programId !== 'TPC',
+    if (
+      activeTab !== 'treinamentos' ||
+      !trainingFocusRequest.driverId ||
+      handledTrainingFocusRef.current === trainingFocusRequest.serial
+    )
+      return
+    const session = trainingSessions.find(
+      (item) =>
+        item.driverId === trainingFocusRequest.driverId &&
+        item.status === 'ACTIVE' &&
+        item.programId !== 'TPC',
     )
     if (!session) return
     const frame = requestAnimationFrame(() => {
@@ -370,8 +387,8 @@ export function DriverAcademyPage() {
   }
 
   const openAcademyTpcSession = (sessionId: string, driverId: string) => {
-    const session = getTpcSessions(careerState).find((item) =>
-      item.id === sessionId && item.driverId === driverId && item.status === 'ACTIVE',
+    const session = getTpcSessions(careerState).find(
+      (item) => item.id === sessionId && item.driverId === driverId && item.status === 'ACTIVE',
     )
     if (!session) {
       toast.error('A sessão TPC selecionada não está disponível. Atualize os dados da Academia.')
@@ -479,7 +496,7 @@ export function DriverAcademyPage() {
   const { capabilities } = overview
 
   return (
-    <div className="space-y-6 animate-in fade-in pb-12">
+    <div className="aca-page space-y-6 animate-in fade-in pb-12">
       {/* Header & Breadcrumb */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-border/50 pb-5">
         <div>
@@ -551,13 +568,20 @@ export function DriverAcademyPage() {
         <div className="aca-summary-grid" aria-label="Resumo da Academia">
           <div className="aca-summary-card">
             <span>Pilotos vinculados</span>
-            <strong>{overview.occupiedSlots} / {overview.totalCapacity}</strong>
+            <strong>
+              {overview.occupiedSlots} / {overview.totalCapacity}
+            </strong>
             <small>{overview.availableSlots} vaga(s) livre(s) na Academia</small>
           </div>
           <div className="aca-summary-card">
             <span>Vagas de treino</span>
-            <strong>{activeTrainingsCount} / {capabilities.trainingSlots}</strong>
-            <small>{activeTrainingsCount} ocupada(s) · {Math.max(0, capabilities.trainingSlots - activeTrainingsCount)} livre(s)</small>
+            <strong>
+              {activeTrainingsCount} / {capabilities.trainingSlots}
+            </strong>
+            <small>
+              {activeTrainingsCount} ocupada(s) ·{' '}
+              {Math.max(0, capabilities.trainingSlots - activeTrainingsCount)} livre(s)
+            </small>
           </div>
           <div className="aca-summary-card">
             <span>Estrutura</span>
@@ -566,22 +590,35 @@ export function DriverAcademyPage() {
           </div>
           <div className="aca-summary-card">
             <span>Contratos</span>
-            <strong>US$ {academyAnnualSpend.totalAnnualCostUsd.toLocaleString('pt-BR')} / ano</strong>
+            <strong>
+              US$ {academyAnnualSpend.totalAnnualCostUsd.toLocaleString('pt-BR')} / ano
+            </strong>
             <small>Compromisso anual dos vínculos</small>
           </div>
         </div>
 
         <TabsContent value="minha-academia" className="space-y-6 animate-in fade-in">
-          <div className={cn('aca-roster-layout', academyEntries.length === 0 && 'aca-roster-layout--empty')}>
+          <div
+            className={cn(
+              'aca-roster-layout',
+              academyEntries.length === 0 && 'aca-roster-layout--empty',
+            )}
+          >
             <section className="aca-roster-list" aria-labelledby="academy-roster-title">
-              <h2 id="academy-roster-title" className="aca-roster-title">Pilotos da Academia</h2>
+              <h2 id="academy-roster-title" className="aca-roster-title">
+                Pilotos da Academia
+              </h2>
               {academyEntries.length === 0 ? (
                 <div className="aca-roster-empty">
                   <Users className="h-8 w-8 text-cyan-400" aria-hidden="true" />
                   <p>Nenhum jovem piloto vinculado no momento.</p>
-                  <p className="text-sm text-muted-foreground">Explore o Radar para conhecer os talentos disponíveis.</p>
+                  <p className="text-sm text-muted-foreground">
+                    Explore o Radar para conhecer os talentos disponíveis.
+                  </p>
                   <Button onClick={() => setActiveTab('radar')}>Buscar talentos</Button>
-                  <Link to="/equipe/pilotos" className="text-sm text-cyan-400">Consultar mercado de pilotos →</Link>
+                  <Link to="/equipe/pilotos" className="text-sm text-cyan-400">
+                    Consultar mercado de pilotos →
+                  </Link>
                 </div>
               ) : (
                 <div className="aca-roster-grid">
@@ -612,7 +649,9 @@ export function DriverAcademyPage() {
                 onOpenPromoteReserve={(entry) => setPromoteReserveTargetDriver(entry.driver)}
                 onOpenPromoteSeat={(entry) => {
                   const occupant = careerState?.contracts_ledger?.driver1?.driverId
-                  setPromoteTargetSeat(!occupant || occupant === entry.driver.id ? 'driver1' : 'driver2')
+                  setPromoteTargetSeat(
+                    !occupant || occupant === entry.driver.id ? 'driver1' : 'driver2',
+                  )
                   setPromoteSeatTargetDriver(entry.driver)
                 }}
                 onAccompanyTraining={accompanyAcademyTraining}
@@ -637,209 +676,224 @@ export function DriverAcademyPage() {
               <Building2 className="h-4 w-4" aria-hidden="true" />
               Estrutura e benefícios {showStructurePanel ? '−' : '+'}
             </Button>
-            <p>Eficiência +{Math.round((capabilities.trainingEfficiency - 1) * 100)}% · Desconto {Math.round((1 - capabilities.trainingCostModifier) * 100)}% · Scouting {Math.round(capabilities.scoutingAccuracy * 100)}%</p>
+            <p>
+              Eficiência +{Math.round((capabilities.trainingEfficiency - 1) * 100)}% · Desconto{' '}
+              {Math.round((1 - capabilities.trainingCostModifier) * 100)}% · Scouting{' '}
+              {Math.round(capabilities.scoutingAccuracy * 100)}%
+            </p>
             <div className="flex gap-3 flex-wrap items-center">
-              <Button variant="outline" asChild><Link to="/equipe/instalacoes">Gerenciar instalação</Link></Button>
-              <Link to="/estruturas" className="text-xs text-cyan-400">Catálogo de estruturas →</Link>
+              <Button variant="outline" asChild>
+                <Link to="/equipe/instalacoes">Gerenciar instalação</Link>
+              </Button>
+              <Link to="/estruturas" className="text-xs text-cyan-400">
+                Catálogo de estruturas →
+              </Link>
             </div>
           </section>
           <div id="academy-structure-details">
-        {/* ========================================================
+            {/* ========================================================
             UX-ACA-01: PAINEL EXPANSÍVEL "ESTRUTURA E BENEFÍCIOS"
             (conteúdo da antiga aba Visão Geral, agora dentro de Minha Academia)
         ======================================================== */}
-        {activeTab === 'minha-academia' && showStructurePanel && (
-          <div className="space-y-6 animate-in fade-in">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {/* Card 1: Nível & Instalação */}
-              <Card className="bg-neutral-950 border-neutral-800">
-                <CardHeader className="pb-2">
-                  <CardDescription className="text-xs font-mono uppercase text-muted-foreground">
-                    Estrutura Física
-                  </CardDescription>
-                  <CardTitle className="text-2xl font-bold flex items-center justify-between">
-                    <span>Nível {capabilities.level}</span>
-                    <Badge
-                      variant="outline"
-                      className="text-xs font-mono text-emerald-400 border-emerald-500/30"
-                    >
-                      Operacional
-                    </Badge>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  <Progress value={(capabilities.level / 5) * 100} className="h-1.5" />
-                  <p className="text-xs text-muted-foreground">
-                    Efeito derivado da instalação STR-009 da equipe.
-                  </p>
-                </CardContent>
-              </Card>
+            {activeTab === 'minha-academia' && showStructurePanel && (
+              <div className="space-y-6 animate-in fade-in">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {/* Card 1: Nível & Instalação */}
+                  <Card className="bg-neutral-950 border-neutral-800">
+                    <CardHeader className="pb-2">
+                      <CardDescription className="text-xs font-mono uppercase text-muted-foreground">
+                        Estrutura Física
+                      </CardDescription>
+                      <CardTitle className="text-2xl font-bold flex items-center justify-between">
+                        <span>Nível {capabilities.level}</span>
+                        <Badge
+                          variant="outline"
+                          className="text-xs font-mono text-emerald-400 border-emerald-500/30"
+                        >
+                          Operacional
+                        </Badge>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      <Progress value={(capabilities.level / 5) * 100} className="h-1.5" />
+                      <p className="text-xs text-muted-foreground">
+                        Efeito derivado da instalação STR-009 da equipe.
+                      </p>
+                    </CardContent>
+                  </Card>
 
-              {/* Card 2: Vagas & Capacidade de Formação */}
-              <Card className="bg-neutral-950 border-neutral-800">
-                <CardHeader className="pb-2">
-                  <CardDescription className="text-xs font-mono uppercase text-muted-foreground">
-                    Capacidade de Vínculos
-                  </CardDescription>
-                  <CardTitle className="text-2xl font-bold flex items-center justify-between">
-                    <span>
-                      {overview.occupiedSlots} / {overview.totalCapacity}
-                    </span>
-                    <Badge
-                      variant="outline"
-                      className="text-xs font-mono text-cyan-400 border-cyan-500/30"
-                    >
-                      {overview.availableSlots} disponíveis
-                    </Badge>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  <Progress
-                    value={(overview.occupiedSlots / overview.totalCapacity) * 100}
-                    className="h-1.5"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {capabilities.trainingSlots} vaga(s) simultânea(s) de treino ativo.
-                  </p>
-                </CardContent>
-              </Card>
+                  {/* Card 2: Vagas & Capacidade de Formação */}
+                  <Card className="bg-neutral-950 border-neutral-800">
+                    <CardHeader className="pb-2">
+                      <CardDescription className="text-xs font-mono uppercase text-muted-foreground">
+                        Capacidade de Vínculos
+                      </CardDescription>
+                      <CardTitle className="text-2xl font-bold flex items-center justify-between">
+                        <span>
+                          {overview.occupiedSlots} / {overview.totalCapacity}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className="text-xs font-mono text-cyan-400 border-cyan-500/30"
+                        >
+                          {overview.availableSlots} disponíveis
+                        </Badge>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      <Progress
+                        value={(overview.occupiedSlots / overview.totalCapacity) * 100}
+                        className="h-1.5"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        {capabilities.trainingSlots} vaga(s) simultânea(s) de treino ativo.
+                      </p>
+                    </CardContent>
+                  </Card>
 
-              {/* Card 3: Eficiência e Scouting */}
-              <Card className="bg-neutral-950 border-neutral-800">
-                <CardHeader className="pb-2">
-                  <CardDescription className="text-xs font-mono uppercase text-muted-foreground">
-                    Índice de Scouting
-                  </CardDescription>
-                  <CardTitle className="text-2xl font-bold flex items-center justify-between">
-                    <span>{Math.round(capabilities.scoutingAccuracy * 100)}%</span>
-                    <Badge
-                      variant="outline"
-                      className="text-xs font-mono text-amber-400 border-amber-500/30"
-                    >
-                      +{Math.round((capabilities.trainingEfficiency - 1.0) * 100)}% Efic.
-                    </Badge>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  <Progress value={capabilities.scoutingAccuracy * 100} className="h-1.5" />
-                  <p className="text-xs text-muted-foreground">
-                    Precisão analítica no Radar de Jovens Talentos.
-                  </p>
-                </CardContent>
-              </Card>
+                  {/* Card 3: Eficiência e Scouting */}
+                  <Card className="bg-neutral-950 border-neutral-800">
+                    <CardHeader className="pb-2">
+                      <CardDescription className="text-xs font-mono uppercase text-muted-foreground">
+                        Índice de Scouting
+                      </CardDescription>
+                      <CardTitle className="text-2xl font-bold flex items-center justify-between">
+                        <span>{Math.round(capabilities.scoutingAccuracy * 100)}%</span>
+                        <Badge
+                          variant="outline"
+                          className="text-xs font-mono text-amber-400 border-amber-500/30"
+                        >
+                          +{Math.round((capabilities.trainingEfficiency - 1.0) * 100)}% Efic.
+                        </Badge>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      <Progress value={capabilities.scoutingAccuracy * 100} className="h-1.5" />
+                      <p className="text-xs text-muted-foreground">
+                        Precisão analítica no Radar de Jovens Talentos.
+                      </p>
+                    </CardContent>
+                  </Card>
 
-              {/* Card 4: Economia de Formação */}
-              <Card className="bg-neutral-950 border-neutral-800">
-                <CardHeader className="pb-2">
-                  <CardDescription className="text-xs font-mono uppercase text-muted-foreground">
-                    Modificador de Custos
-                  </CardDescription>
-                  <CardTitle className="text-2xl font-bold flex items-center justify-between">
-                    <span>
-                      {capabilities.trainingCostModifier < 1.0
-                        ? `-${Math.round((1 - capabilities.trainingCostModifier) * 100)}%`
-                        : '0%'}
-                    </span>
-                    <Badge
-                      variant="outline"
-                      className="text-xs font-mono text-purple-400 border-purple-500/30"
-                    >
-                      Economia
-                    </Badge>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  <p className="text-xs text-muted-foreground">
-                    Redução automática nas taxas de programas e cursos da academia.
-                  </p>
-                </CardContent>
-              </Card>
-            </div>
+                  {/* Card 4: Economia de Formação */}
+                  <Card className="bg-neutral-950 border-neutral-800">
+                    <CardHeader className="pb-2">
+                      <CardDescription className="text-xs font-mono uppercase text-muted-foreground">
+                        Modificador de Custos
+                      </CardDescription>
+                      <CardTitle className="text-2xl font-bold flex items-center justify-between">
+                        <span>
+                          {capabilities.trainingCostModifier < 1.0
+                            ? `-${Math.round((1 - capabilities.trainingCostModifier) * 100)}%`
+                            : '0%'}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className="text-xs font-mono text-purple-400 border-purple-500/30"
+                        >
+                          Economia
+                        </Badge>
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      <p className="text-xs text-muted-foreground">
+                        Redução automática nas taxas de programas e cursos da academia.
+                      </p>
+                    </CardContent>
+                  </Card>
+                </div>
 
-            {/* Painel Central: Benefícios Ativos & Atalho para Obras */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <Card className="lg:col-span-2 bg-neutral-950 border-neutral-800">
-                <CardHeader>
-                  <div className="flex items-center gap-2 text-red-500">
-                    <Sparkles className="w-5 h-5" />
-                    <CardTitle className="text-lg">
-                      Benefícios Ativos no Nível {capabilities.level}
-                    </CardTitle>
-                  </div>
-                  <CardDescription className="text-xs">
-                    Resumo das capacidades técnicas homologadas no simulador de acordo com a
-                    instalação.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {capabilities.benefitsDescription.map((b, idx) => (
-                      <div
-                        key={idx}
-                        className="p-3 rounded-lg border border-neutral-800/80 bg-neutral-900/40 flex items-start gap-2.5"
-                      >
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
-                        <span className="text-xs text-neutral-200">{b}</span>
+                {/* Painel Central: Benefícios Ativos & Atalho para Obras */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  <Card className="lg:col-span-2 bg-neutral-950 border-neutral-800">
+                    <CardHeader>
+                      <div className="flex items-center gap-2 text-red-500">
+                        <Sparkles className="w-5 h-5" />
+                        <CardTitle className="text-lg">
+                          Benefícios Ativos no Nível {capabilities.level}
+                        </CardTitle>
                       </div>
-                    ))}
-                  </div>
+                      <CardDescription className="text-xs">
+                        Resumo das capacidades técnicas homologadas no simulador de acordo com a
+                        instalação.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {capabilities.benefitsDescription.map((b, idx) => (
+                          <div
+                            key={idx}
+                            className="p-3 rounded-lg border border-neutral-800/80 bg-neutral-900/40 flex items-start gap-2.5"
+                          >
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
+                            <span className="text-xs text-neutral-200">{b}</span>
+                          </div>
+                        ))}
+                      </div>
 
-                  <div className="mt-4 p-3 rounded-lg bg-red-950/20 border border-red-500/20 flex items-start gap-3">
-                    <Info className="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
-                    <div className="text-xs text-neutral-300 space-y-1">
-                      <p className="font-semibold text-red-300">
-                        Regra de Proteção do Potencial e Atributos:
-                      </p>
-                      <p className="text-neutral-400">
-                        O potencial máximo (ceiling) e a taxa oculta de evolução dos pilotos
-                        permanecem estritamente protegidos. Nenhum nível de instalação revela
-                        valores internos nem garante superlicença ou aprovação automática na FIA.
-                      </p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+                      <div className="mt-4 p-3 rounded-lg bg-red-950/20 border border-red-500/20 flex items-start gap-3">
+                        <Info className="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
+                        <div className="text-xs text-neutral-300 space-y-1">
+                          <p className="font-semibold text-red-300">
+                            Regra de Proteção do Potencial e Atributos:
+                          </p>
+                          <p className="text-neutral-400">
+                            O potencial máximo (ceiling) e a taxa oculta de evolução dos pilotos
+                            permanecem estritamente protegidos. Nenhum nível de instalação revela
+                            valores internos nem garante superlicença ou aprovação automática na
+                            FIA.
+                          </p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
 
-              {/* Coluna Lateral: Status das Instalações & Acesso a Upgrades */}
-              <Card className="bg-neutral-950 border-neutral-800 flex flex-col justify-between">
-                <CardHeader>
-                  <div className="flex items-center gap-2 text-cyan-400">
-                    <Building2 className="w-5 h-5" />
-                    <CardTitle className="text-lg">Modernização da Sede</CardTitle>
-                  </div>
-                  <CardDescription className="text-xs">
-                    Melhorias de nível aumentam slots e eficiência de desenvolvimento.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="p-3 rounded-lg bg-neutral-900/60 border border-neutral-800 text-xs space-y-2">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Instalação:</span>
-                      <span className="font-semibold text-neutral-200">Academia de Pilotos</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Manutenção anual:</span>
-                      <span className="font-mono text-neutral-200">
-                        ${(capabilities.maintenanceAnnual / 1e6).toFixed(1)}M/ano
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Status Atual:</span>
-                      <span className="text-emerald-400 font-semibold">Operacional</span>
-                    </div>
-                  </div>
+                  {/* Coluna Lateral: Status das Instalações & Acesso a Upgrades */}
+                  <Card className="bg-neutral-950 border-neutral-800 flex flex-col justify-between">
+                    <CardHeader>
+                      <div className="flex items-center gap-2 text-cyan-400">
+                        <Building2 className="w-5 h-5" />
+                        <CardTitle className="text-lg">Modernização da Sede</CardTitle>
+                      </div>
+                      <CardDescription className="text-xs">
+                        Melhorias de nível aumentam slots e eficiência de desenvolvimento.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="p-3 rounded-lg bg-neutral-900/60 border border-neutral-800 text-xs space-y-2">
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">Instalação:</span>
+                          <span className="font-semibold text-neutral-200">
+                            Academia de Pilotos
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">Manutenção anual:</span>
+                          <span className="font-mono text-neutral-200">
+                            ${(capabilities.maintenanceAnnual / 1e6).toFixed(1)}M/ano
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">Status Atual:</span>
+                          <span className="text-emerald-400 font-semibold">Operacional</span>
+                        </div>
+                      </div>
 
-                  <Button
-                    className="w-full bg-red-600 hover:bg-red-700 text-white font-semibold text-xs font-mono"
-                    asChild
-                  >
-                    <Link to="/equipe/instalacoes">Gerenciar Obra na Central de Instalações →</Link>
-                  </Button>
-                </CardContent>
-              </Card>
-            </div>
+                      <Button
+                        className="w-full bg-red-600 hover:bg-red-700 text-white font-semibold text-xs font-mono"
+                        asChild
+                      >
+                        <Link to="/equipe/instalacoes">
+                          Gerenciar Obra na Central de Instalações →
+                        </Link>
+                      </Button>
+                    </CardContent>
+                  </Card>
+                </div>
+              </div>
+            )}
           </div>
-        )}
+        </TabsContent>
 
         {/* ========================================================
             ABA 2: RADAR DE TALENTOS
@@ -1561,155 +1615,47 @@ export function DriverAcademyPage() {
         </TabsContent>
 
         {/* ========================================================
-            ABA 5: LICENCIAMENTO FIA
+            ABA 4: FORMAÇÃO & TREINAMENTOS (ACADEMY-01B1)
         ======================================================== */}
-        <TabsContent value="licenciamento" className="space-y-6 animate-in fade-in">
-          {career && careerState ? (
-            <FiaDriverLicensingDossier
-              key={`${career.id}-${licensingRequest.serial}`}
-              career={career}
-              careerState={careerState}
-              onCareerStateUpdated={(newState) => setCareerState(newState)}
-              initialSelectedDriverId={licensingRequest.driverId || selectedDriverId}
-            />
-          ) : (
-            <Card className="bg-neutral-950 border-neutral-800">
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Desenvolvimento acumulado:</span>
-                          <span className="text-cyan-400">
-                            +{driver.accumulatedDevelopment} pts
-                          </span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span>Status FIA:</span>
-                          <span
-                            className={
-                              hasSuperlicence ? 'text-emerald-400 font-bold' : 'text-amber-400'
-                            }
-                          >
-                            {hasSuperlicence ? 'Superlicença Homologada' : 'Treinos Livres (TL1)'}
-                          </span>
-                        </div>
-                        {(() => {
-                          const costCalc = calculateAcademyContractCost({
-                            overall: driver.overall,
-                            age: driver.age,
-                            durationSeasons: driverRecord?.durationSeasons ?? 1,
-                          })
-                          const annualCost =
-                            (driverRecord as any)?.periodicCost ?? costCalc.annualCostUsd
-                          return (
-                            <div className="flex justify-between border-t border-neutral-900 pt-1 text-[11px]">
-                              <span>Custo Anual:</span>
-                              <span className="text-emerald-400 font-bold">
-                                US$ {annualCost.toLocaleString('pt-BR')}
-                              </span>
-                            </div>
-                          )
-                        })()}
-                      </CardContent>
-                    </div>
-
-                    {/* ACADEMY-CONTRACT-02: Ações de Ciclo de Vida */}
-                    <div className="p-4 pt-0 space-y-2 border-t border-neutral-900 mt-2">
-                      <div className="grid grid-cols-2 gap-1.5 pt-2">
-                        {/* 1. Renovar vínculo */}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={!canRenewAge}
-                          title={renewBlockReason || 'Estender permanência do piloto na Academia'}
-                          onClick={() => {
-                            setRenewDuration(1)
-                            setRenewTargetDriver(driver)
-                          }}
-                          className={`text-[11px] font-mono h-8 ${
-                            !canRenewAge
-                              ? 'opacity-50 cursor-not-allowed text-neutral-500 border-neutral-800'
-                              : 'border-neutral-800 hover:border-neutral-700 text-neutral-200'
-                          }`}
-                        >
-                          Renovar vínculo
-                        </Button>
-
-                        {/* 2. Liberar piloto */}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setReleaseTargetDriver(driver)}
-                          className="text-[11px] font-mono h-8 border-red-900/40 text-red-400 hover:bg-red-950/30"
-                        >
-                          Liberar piloto
-                        </Button>
-
-                        {/* 3. Promover para Reserva */}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={!hasReserveSlot}
-                          title={
-                            reserveBlockReason ||
-                            'Promover piloto da Academia para o assento Reserva da equipe'
-                          }
-                          onClick={() => setPromoteReserveTargetDriver(driver)}
-                          className={`text-[11px] font-mono h-8 ${
-                            !hasReserveSlot
-                              ? 'opacity-50 cursor-not-allowed text-neutral-500 border-neutral-800'
-                              : 'border-cyan-800/50 text-cyan-300 hover:bg-cyan-950/30'
-                          }`}
-                        >
-                          Promover Reserva
-                        </Button>
-
-                        {/* 4. Promover para Titular */}
-                        <Button
-                          size="sm"
-                          disabled={!hasSuperlicence || !hasRaceSlot}
-                          title={
-                            raceBlockReason ||
-                            'Promover piloto da Academia para assento Titular de F1'
-                          }
-                          onClick={() => {
-                            const defaultSeat = !d1Occupant ? 'driver1' : 'driver2'
-                            setPromoteTargetSeat(defaultSeat)
-                            setPromoteSeatTargetDriver(driver)
-                          }}
-                          className={`text-[11px] font-mono h-8 ${
-                            !hasSuperlicence || !hasRaceSlot
-                              ? 'opacity-50 cursor-not-allowed bg-neutral-900 text-neutral-500'
-                              : 'bg-emerald-600 hover:bg-emerald-700 text-white font-bold'
-                          }`}
-                        >
-                          Promover Titular
-                        </Button>
-                      </div>
-
-                      {/* Exibir motivo de bloqueio explícito se houver ação com restrição */}
-                      {(renewBlockReason || reserveBlockReason || raceBlockReason) && (
-                        <div className="text-[10px] text-amber-400/90 font-mono bg-amber-950/20 border border-amber-900/30 rounded p-1.5 leading-tight space-y-0.5">
-                          {renewBlockReason && <div>• Renovação: {renewBlockReason}</div>}
-                          {reserveBlockReason && <div>• Reserva: {reserveBlockReason}</div>}
-                          {raceBlockReason && <div>• Titular: {raceBlockReason}</div>}
-                        </div>
-                      )}
-
-                      {/* Botão de Histórico do Piloto */}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setTimelineTargetDriver(driver)}
-                        className="w-full text-[11px] font-mono text-muted-foreground hover:text-neutral-200 h-7"
-                      >
-                       Linha Temporal & Histórico →
-                     </Button>
-                    </div>
-                  </Card>
-                )
-              })}
+        <TabsContent value="treinamentos" className="space-y-6 animate-in fade-in">
+          {/* Barra de Status e Vagas */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-xl border border-neutral-800 bg-neutral-950">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-neutral-100">
+                  Centro de Treinamento da Academia
+                </h2>
+                <Badge
+                  variant="outline"
+                  className="text-xs font-mono border-emerald-500/40 text-emerald-400"
+                >
+                  Nível {capabilities.level} Ativo
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Vagas simultâneas ocupadas: {activeTrainingsCount} / {capabilities.trainingSlots} ·
+                Eficiência técnica: +{Math.round((capabilities.trainingEfficiency - 1.0) * 100)}% ·
+                Desconto em cursos:{' '}
+                {capabilities.trainingCostModifier < 1.0
+                  ? `-${Math.round((1 - capabilities.trainingCostModifier) * 100)}%`
+                  : '0%'}
+              </p>
             </div>
-          )}
-        </TabsContent>
+            <div className="flex items-center gap-2">
+              <Badge
+                variant="outline"
+                className={`text-xs font-mono ${
+                  activeTrainingsCount >= capabilities.trainingSlots
+                    ? 'border-red-500/40 text-red-400 bg-red-950/20'
+                    : 'border-cyan-500/40 text-cyan-300 bg-cyan-950/20'
+                }`}
+              >
+                {Math.max(0, capabilities.trainingSlots - activeTrainingsCount)} vaga(s) livre(s)
+              </Badge>
+            </div>
+          </div>
+
+          {/* Seção 1: Configuração e Início de Novo Treino */}
           <Card className="bg-neutral-950 border-neutral-800">
             <CardHeader className="pb-3">
               <div className="flex items-center gap-2 text-red-500">
@@ -2144,7 +2090,14 @@ export function DriverAcademyPage() {
                   return (
                     <Card
                       key={session.id}
-                      className="bg-neutral-950 border-neutral-800 space-y-3 p-4"
+                      id={`academy-training-${session.id}`}
+                      tabIndex={-1}
+                      className={cn(
+                        'bg-neutral-950 border-neutral-800 space-y-3 p-4',
+                        trainingFocusRequest.driverId === session.driverId &&
+                          session.status === 'ACTIVE' &&
+                          'ring-1 ring-cyan-400',
+                      )}
                     >
                       <div className="flex items-start justify-between">
                         <div>
@@ -2383,10 +2336,11 @@ export function DriverAcademyPage() {
         <TabsContent value="licenciamento" className="space-y-6 animate-in fade-in">
           {career && careerState ? (
             <FiaDriverLicensingDossier
+              key={`${career.id}-${licensingRequest.serial}`}
               career={career}
               careerState={careerState}
               onCareerStateUpdated={(newState) => setCareerState(newState)}
-              initialSelectedDriverId={selectedDriverId}
+              initialSelectedDriverId={licensingRequest.driverId || selectedDriverId}
             />
           ) : (
             <Card className="bg-neutral-950 border-neutral-800">
@@ -2444,7 +2398,7 @@ export function DriverAcademyPage() {
       </Tabs>
 
       {/* Modal Operacional Dedicado TPC (FIA Art. 10.8) */}
-      {career && careerState && (
+      {career && careerState && tpcModalOpen && (
         <TpcSessionModal
           open={tpcModalOpen}
           onOpenChange={setTpcModalOpen}
@@ -2453,10 +2407,7 @@ export function DriverAcademyPage() {
           onCareerStateUpdated={(newState) => setCareerState(newState)}
           initialDriverId={selectedDriverId}
           initialSessionId={tpcModalSessionId}
-          onNavigateToLicensing={(driverId) => {
-            setSelectedDriverId(driverId)
-            setActiveTab('licenciamento')
-          }}
+          onNavigateToLicensing={openAcademyDossier}
         />
       )}
 
