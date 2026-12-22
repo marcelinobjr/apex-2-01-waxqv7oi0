@@ -255,6 +255,15 @@ export function EvolutionSection({ view, nome }: { view: RadarSeasonView; nome: 
                     vectorEffect="non-scaling-stroke"
                   />
                 )}
+                {projPoints.length === 1 && (
+                  <circle
+                    cx={xFor(0)}
+                    cy={yFor(projPoints[0].expectedCum)}
+                    r={0.8}
+                    className="rdx-evolution-dot-proj"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )}
                 {/* Real: segmentos contíguos — lacuna null NÃO é atravessada */}
                 {realSegments
                   .filter((seg) => seg.length > 1)
