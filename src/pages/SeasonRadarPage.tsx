@@ -20,21 +20,10 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  AlertTriangle,
-  ArrowLeft,
-  ArrowDown,
-  ArrowUp,
-  Database,
-  LogIn,
-  Minus,
-  RefreshCw,
-  Trophy,
-  Users,
-} from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Database, LogIn, RefreshCw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import {
   Select,
   SelectContent,
