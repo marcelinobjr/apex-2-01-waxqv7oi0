@@ -479,6 +479,235 @@
 }
 
 /* ------------------------------------------------------------------ */
+/* Qualificações do desempenho já calculado                             */
+/* ------------------------------------------------------------------ */
+
+.rdx-assessment {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rdx-assessment-meta {
+  color: #cbd5e1;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 11px;
+  gap: 6px 12px;
+  line-height: 1.5;
+  margin-top: 8px;
+}
+
+.rdx-assessment-note {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.rdx-trend {
+  align-items: center;
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 600;
+  gap: 4px;
+}
+
+.rdx-trend--alta {
+  color: #6ee7b7;
+}
+
+.rdx-trend--queda {
+  color: #fca5a5;
+}
+
+.rdx-trend--neutra {
+  color: #cbd5e1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Evolução — estilos locais, sem modificar as outras páginas          */
+/* ------------------------------------------------------------------ */
+
+.rdx-evolution-head,
+.rdx-evolution-chartpanel {
+  min-width: 0;
+}
+
+.rdx-evolution-title {
+  color: #f1f5f9;
+  font-size: 16px;
+  font-weight: 800;
+  margin: 0 0 8px;
+}
+
+.rdx-evolution-scope {
+  color: #67e8f9;
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.rdx-evolution-axes {
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.rdx-evolution-axes--sub {
+  color: #94a3b8;
+  margin-top: 4px;
+}
+
+.rdx-evolution-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rdx-evolution-select {
+  background: #0a1922;
+  border-color: rgba(34, 211, 238, 0.3);
+  color: #e2e8f0;
+  max-width: 100%;
+  width: 190px;
+}
+
+.rdx-evolution-select--entity {
+  width: 280px;
+}
+
+.rdx-evolution-back {
+  color: #67e8f9;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rdx-evolution-back:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid #22d3ee;
+  outline-offset: 3px;
+}
+
+.rdx-evolution-svg {
+  aspect-ratio: 5 / 2;
+  display: block;
+  height: auto;
+  width: 100%;
+}
+
+.rdx-evolution-plot {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+
+.rdx-evolution-axis-y {
+  color: #94a3b8;
+  font-size: 11px;
+  line-height: 1.25;
+  position: relative;
+  text-align: right;
+}
+
+.rdx-evolution-axis-y > span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+
+.rdx-evolution-axis-y > span:nth-child(1) {
+  top: 6.25%;
+}
+
+.rdx-evolution-axis-y > span:nth-child(2) {
+  top: 50%;
+}
+
+.rdx-evolution-axis-y > span:nth-child(3) {
+  top: 93.75%;
+}
+
+.rdx-evolution-axis-x {
+  color: #94a3b8;
+  display: flex;
+  font-size: 11px;
+  gap: 8px;
+  justify-content: space-between;
+  line-height: 1.4;
+  margin-left: 60px;
+  margin-top: 6px;
+}
+
+.rdx-evolution-grid {
+  stroke: rgba(148, 163, 184, 0.24);
+  stroke-width: 0.15;
+}
+
+.rdx-evolution-line-proj {
+  fill: none;
+  stroke: #cbd5e1;
+  stroke-dasharray: 5 4;
+  stroke-width: 2;
+}
+
+.rdx-evolution-line-real {
+  fill: none;
+  stroke: #22d3ee;
+  stroke-width: 2.5;
+}
+
+.rdx-evolution-dot {
+  fill: #22d3ee;
+  stroke: #08202a;
+  stroke-width: 0.2;
+}
+
+.rdx-evolution-dot-proj {
+  fill: #cbd5e1;
+  stroke: #08202a;
+  stroke-width: 0.2;
+}
+
+.rdx-evolution-legend {
+  align-items: center;
+  color: #cbd5e1;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 10px 16px;
+  line-height: 1.5;
+  margin-top: 14px;
+}
+
+.rdx-evolution-legend-item {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.rdx-evolution-swatch {
+  flex-shrink: 0;
+  height: 6px;
+  overflow: visible;
+  width: 24px;
+}
+
+.rdx-evolution-swatch-line {
+  vector-effect: non-scaling-stroke;
+}
+
+.rdx-evolution-legend-last {
+  color: #e2e8f0;
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ */
 /* Mobile                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -498,6 +727,16 @@
   .rdx-strip-fact {
     border-left: 0;
     padding-left: 0;
+  }
+
+  .rdx-evolution-select,
+  .rdx-evolution-select--entity {
+    width: 100%;
+  }
+
+  .rdx-evolution-legend-last {
+    flex-basis: 100%;
+    margin-left: 0;
   }
 }
 

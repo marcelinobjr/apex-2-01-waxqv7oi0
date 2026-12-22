@@ -19,7 +19,13 @@
  * com texto E diferenciação de traço; estado vazio padrão dos painéis.
  */
 import { useMemo, useState } from 'react'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import {
   aggregateAccumulatedCurves,
   lastActualOf,
@@ -27,7 +33,6 @@ import {
   type EvolutionPt,
 } from '@/services/seasonRadarEvolution'
 import type { RadarSeasonView } from '@/services/seasonRadarProjection'
-import { cn } from '@/lib/utils'
 
 type NomeResolver = (valor: string | undefined | null) => string
 type Scope = 'TEMPORADA' | 'EQUIPE' | 'PILOTO'
@@ -48,13 +53,7 @@ export function lastActualLabel(lastActual: number | null): string {
   return `Real ${fmtPts(lastActual)}`
 }
 
-export function EvolutionSection({
-  view,
-  nome,
-}: {
-  view: RadarSeasonView
-  nome: NomeResolver
-}) {
+export function EvolutionSection({ view, nome }: { view: RadarSeasonView; nome: NomeResolver }) {
   const [scope, setScope] = useState<Scope>('TEMPORADA')
   const teamOptions = view.teams.map((t) => t.team)
   const driverOptions = view.drivers.map((d) => d.driver)
@@ -92,7 +91,7 @@ export function EvolutionSection({
   const realSegments = useMemo(() => splitRealSegments(chart), [chart])
   const projPoints = chart
   const lastActual = lastActualOf(chart)
-  const lastProj = chart[chart.length - 1]?.expectedCum ?? 0
+  const lastProj = chart[chart.length - 1]?.expectedCum ?? null
   const totalRounds = chart.length
 
   const projPath = useMemo(() => {
@@ -126,9 +125,11 @@ export function EvolutionSection({
           <p className="rdx-evolution-axes rdx-evolution-axes--sub">
             {lastActual === null
               ? 'Aguardando primeiro resultado oficial'
-              : `Último resultado oficial: ${fmtPts(lastActual)}`}
+              : `Pontos oficiais acumulados: ${fmtPts(lastActual)}`}
             {' · '}
-            {`Projeção para o fim da temporada: ${fmtPts(lastProj)}`}
+            {lastProj === null
+              ? 'Projeção indisponível'
+              : `Projeção para o fim da temporada: ${fmtPts(lastProj)}`}
           </p>
         </div>
       </section>
@@ -142,12 +143,15 @@ export function EvolutionSection({
           <SelectContent>
             <SelectItem value="TEMPORADA">Temporada inteira</SelectItem>
             <SelectItem value="EQUIPE">Por equipe</SelectItem>
-            <SelectItem value="PILOTO">Por piloto</Select>
+            <SelectItem value="PILOTO">Por piloto</SelectItem>
           </SelectContent>
         </Select>
         {scope === 'EQUIPE' && (
-          <Select value={teamId} onValueChange={setTeamId} aria-label="Equipe">
-            <SelectTrigger className="rdx-evolution-select rdx-evolution-select--entity">
+          <Select value={teamId} onValueChange={setTeamId}>
+            <SelectTrigger
+              className="rdx-evolution-select rdx-evolution-select--entity"
+              aria-label="Equipe"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -160,8 +164,11 @@ export function EvolutionSection({
           </Select>
         )}
         {scope === 'PILOTO' && (
-          <Select value={driverId} onValueChange={setDriverId} aria-label="Piloto">
-            <SelectTrigger className="rdx-evolution-select rdx-evolution Select--entity">
+          <Select value={driverId} onValueChange={setDriverId}>
+            <SelectTrigger
+              className="rdx-evolution-select rdx-evolution-select--entity"
+              aria-label="Piloto"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -180,17 +187,25 @@ export function EvolutionSection({
         <section className="rdx-panel rdx-empty-panel">
           <p className="rdx-empty-text">
             Nenhuma equipe disponível para esta temporada.{' '}
-            <button type="button" className="rdx-evolution-back" onClick={() => setScope('TEMPORADA')}>
+            <button
+              type="button"
+              className="rdx-evolution-back"
+              onClick={() => setScope('TEMPORADA')}
+            >
               Voltar para a temporada inteira
             </button>
           </p>
         </section>
       )}
       {scope === 'PILOTO' && driverOptions.length === 0 && (
-        <section className "rdx-panel rdx-empty-panel">
+        <section className="rdx-panel rdx-empty-panel">
           <p className="rdx-empty-text">
             Nenhum piloto disponível para esta temporada.{' '}
-            <button type="button" className="rdx-evolution-back" onClick={() => setScope('TEMPORADA')}>
+            <button
+              type="button"
+              className="rdx-evolution-back"
+              onClick={() => setScope('TEMPORADA')}
+            >
               Voltar para a temporada inteira
             </button>
           </p>
@@ -208,87 +223,107 @@ export function EvolutionSection({
           </div>
         ) : (
           <>
-            <svg
-              viewBox={`0 0 ${W} ${H}`}
-              className="rdx-evolution-svg"
-              preserveAspectRatio="none"
-              role="img"
-              aria-label={`Curva de projeção acumulada vs pontos oficiais acumulados — ${SCOPE_LABELS[scope]}${scope !== 'TEMPORADA' ? `: ${selectedName}` : ''}`}
-            >
-              {[0.25, 0.5, 0.75].map((f) => (
-                <line
-                  key={f}
-                  x1={PAD_X}
-                  x2={W - PAD_X}
-                  y1={yFor(maxVal * f)}
-                  y2={yFor(maxVal * f)}
-                  className="rdx-evolution-grid"
-                />
+            <div className="rdx-evolution-plot">
+              <div className="rdx-evolution-axis-y" aria-label="Escala de pontos acumulados">
+                <span>{fmtPts(maxVal)}</span>
+                <span>{fmtPts(maxVal / 2)}</span>
+                <span>0 pts</span>
+              </div>
+              <svg
+                viewBox={`0 0 ${W} ${H}`}
+                className="rdx-evolution-svg"
+                preserveAspectRatio="xMidYMid meet"
+                role="img"
+                aria-label={`Curva de projeção acumulada vs pontos oficiais acumulados — ${SCOPE_LABELS[scope]}${scope !== 'TEMPORADA' ? `: ${selectedName}` : ''}`}
+              >
+                {[0.25, 0.5, 0.75].map((f) => (
+                  <line
+                    key={f}
+                    x1={PAD_X}
+                    x2={W - PAD_X}
+                    y1={yFor(maxVal * f)}
+                    y2={yFor(maxVal * f)}
+                    className="rdx-evolution-grid"
+                  />
                 ))}
-              {/* Projeção: clara e tracejada (diferenciação de traço + cor) */}
-              {projPath && (
-                <path
-                  d={projPath}
-                  fill="none"
-                  className="rdx-evolution-line-proj"
-                  vectorEffect="non-scaling-stroke"
-                />
-              )}
-              {/* Real: segmentos contíguos — lacuna null NÃO é atravessada */}
-              {realSegments.map((seg, si) =>
-                seg.length > 1 ? (
+                {/* Projeção: clara e tracejada (diferenciação de traço + cor) */}
+                {projPath && (
                   <path
-                    key={`seg-${si}`}
-                    d={`M${seg
-                      .map((p) => `${xFor(p.index).toFixed(2)},${yFor(p.value).toFixed(2)}`)
-                      .join(' L')}`}
+                    d={projPath}
                     fill="none"
-                    className="rdx-evolution-line-real"
-                    vectorEffect="segmentos"
-                    strokeWidth={2.5}
+                    className="rdx-evolution-line-proj"
+                    vectorEffect="non-scaling-stroke"
                   />
-                ) : (
+                )}
+                {/* Real: segmentos contíguos — lacuna null NÃO é atravessada */}
+                {realSegments
+                  .filter((seg) => seg.length > 1)
+                  .map((seg, si) => (
+                    <path
+                      key={`seg-${si}`}
+                      d={`M${seg
+                        .map((p) => `${xFor(p.index).toFixed(2)},${yFor(p.value).toFixed(2)}`)
+                        .join(' L')}`}
+                      fill="none"
+                      className="rdx-evolution-line-real"
+                      vectorEffect="non-scaling-stroke"
+                      strokeWidth={2.5}
+                    />
+                  ))}
+                {/* Marcadores em TODOS os pontos reais (inclusive zero; associação à rodada original) */}
+                {realSegments.flat().map((p) => (
                   <circle
-                    key={`seg-${si}`}
-                    cx={xFor(seg[0].index)}
-                    cy={yFor(seg[0].value)}
+                    key={`dot-${p.round}`}
+                    data-round={p.round}
+                    cx={xFor(p.index)}
+                    cy={yFor(p.value)}
                     className="rdx-evolution-dot"
-                    r={2.2}
+                    r={0.6}
                   />
-                  ),
-              )}
-              {/* Marcadores em TODOS os pontos reais (inclusive zero; associação à rodada original) */}
-              {realSegments.flat().map((p) => (
-                <circle
-                  key={`dot-${p.round}`}
-                  data-round={p.round}
-                  cx={xFor(p.index)}
-                  cy={yFor(p.value)}
-                  className="rdx-evolution-dot"
-                  r={1.8}
-                />
                 ))}
-            </svg>
+              </svg>
+            </div>
+            <div className="rdx-evolution-axis-x" aria-label="Referências de rodada">
+              <span>Etapa {chart[0].round}</span>
+              <span className="rdx-evolution-axis-label" aria-hidden="true">
+                Rodadas
+              </span>
+              {chart.length > 1 && <span>Etapa {chart[chart.length - 1].round}</span>}
+            </div>
 
             {/* Legenda: texto E diferenciação de traço (não só cor) */}
             <div className="rdx-evolution-legend">
               <span className="rdx-evolution-legend-item">
                 <svg viewBox="0 0 24 6" aria-hidden="true" className="rdx-evolution-swatch">
-                  <line x1="0" y1="3" x2="24" y2="3" className="rdx-evolution-line-real rdx-evolution-swatch-line" />
+                  <line
+                    x1="0"
+                    y1="3"
+                    x2="24"
+                    y2="3"
+                    className="rdx-evolution-line-real rdx-evolution-swatch-line"
+                  />
                 </svg>
                 Pontos oficiais acumulados (real)
               </span>
               <span className="rdx-evolution-legend-item">
                 <svg viewBox="0 0 24 6" aria-hidden="true" className="rdx-evolution-swatch">
-                  <line x1="0" y1="3" x2="24" y2="3" className="rdx-evolution-line-proj rdx-evolution-swatch-line" />
+                  <line
+                    x1="0"
+                    y1="3"
+                    x2="24"
+                    y2="3"
+                    className="rdx-evolution-line-proj rdx-evolution-swatch-line"
+                  />
                 </svg>
                 Projeção acumulada
               </span>
               <span className="rdx-evolution-legend-last">
-                {lastActualLabel(lastActual)} · Projeção {fmtPts(lastProj)}
-                {lastActual !== null && totalRounds > 0 &&
-                  realSegments.length > 0 &&
-                  realSegments[realSegments.length - 1].at(-1)!.index < totalRounds - 1
+                {lastActualLabel(lastActual)} · Projeção{' '}
+                {lastProj === null ? '—' : fmtPts(lastProj)}
+                {lastActual !== null &&
+                totalRounds > 0 &&
+                realSegments.length > 0 &&
+                realSegments[realSegments.length - 1].at(-1)!.index < totalRounds - 1
                   ? ' (até a última etapa com resultado oficial)'
                   : ''}
               </span>

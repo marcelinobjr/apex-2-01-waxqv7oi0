@@ -1,0 +1,144 @@
+MISSÃO UX-08C-FECHAMENTO-R — RECUPERAR E CONCLUIR O RADAR
+
+Execute a aplicação do patch anexo e conclua a verificação no ambiente do projeto. Esta ordem parte da v0.0.655 interrompida e contém a continuação da missão anterior. O objetivo é restaurar o app e entregar os quatro pontos do Radar integrados.
+
+ANEXO DE IMPLEMENTAÇÃO
+APEX_12A_Radar_v655.patch.txt
+
+O anexo é um diff unificado de quatro arquivos, não um arquivo para adicionar ao src.
+
+1. BASE CONFIRMADA E DEFEITOS ENCONTRADOS
+
+O patch foi produzido a partir dos arquivos reais do GitHub no commit:
+5c3b76a45c410ad2263c38ef0a8afc0581aa45d5 — v0.0.655
+Repositório: marcelinobjr/apex-2-01-waxqv7oi0.
+
+A inspeção encontrou mais defeitos do que o primeiro erro mostrado pela QA:
+- SelectItem PILOTO fechado com </Select>.
+- section com className sem "=".
+- Classe "rdx-evolution Select--entity" escrita incorretamente.
+- vectorEffect="segmentos", valor incorreto no traçado.
+- Marcadores reais duplicados para segmentos com um único ponto.
+- Classes rdx-evolution-* sem definição no CSS.
+- A página ainda monta a EvolutionSection antiga; o componente novo não foi integrado.
+- ArrowUp, ArrowDown, Minus, Users, CardHeader e CardTitle ainda são referenciados na página, apesar dos imports removidos.
+- A chamada de RadarResumoTab ainda omite etapasOficiais.
+- O painel legado ainda está montado.
+
+O helper src/services/seasonRadarEvolution.ts já está correto para ausência, zero e segmentos. O patch o preserva integralmente, assim como seasonRadarProjection.ts.
+
+2. APLICAÇÃO, COM VERIFICAÇÃO ANTES DA ESCRITA
+
+Confirme o estado atual e compare apenas os arquivos do patch. Não reinicie um diagnóstico do projeto inteiro.
+
+Na raiz do projeto, se houver terminal com Git disponível:
+
+    git apply --check <caminho-do-anexo>
+    git apply <caminho-do-anexo>
+
+Execute a segunda linha apenas se a primeira passar. Isso aplica todos os hunks juntos e reduz o risco de outra integração interrompida.
+
+Se a ferramenta de edição não aceitar diff, aplique os mesmos hunks por substituições literais, conferindo cada trecho no arquivo atual. A ordem do anexo é:
+1. SeasonRadarEvolution.tsx.
+2. RadarTabPanels.tsx.
+3. radar-tab-panels.css.
+4. SeasonRadarPage.tsx.
+
+Nesse modo, confirme a sintaxe após reparar o componente e termine a integração da página antes de declarar a recuperação. Não basta corrigir o primeiro fechamento: há outro erro de sintaxe e referências inválidas no estado original.
+
+Se o código tiver avançado, compare os hunks com o conteúdo atual e preserve alterações legítimas. Não usar reset, checkout global, restauração integral da 654 ou aplicação forçada. Se já houver uma correção equivalente, não duplicá-la. Não criar outro componente ou outro helper de Evolução.
+
+3. RESULTADO QUE O PATCH ENTREGA
+
+Resumo:
+- Repassa etapasOficiais a partir da variável já existente na página.
+- Mantém espera com zero etapas oficiais e apresenta os valores reais quando existem resultados.
+
+Consolidação:
+- Remove PlayerTeamPanel e seus helpers sem uso.
+- Preserva tendência da equipe e dos pilotos, realização percentual disponível e indicação preliminar nos painéis novos.
+- Elimina a frase indevida de "fator comprovado" e a duplicação do painel principal.
+
+Evolução:
+- Integra a EvolutionSection externa, usando o helper já gravado.
+- Remove a implementação antiga inline, evitando colisão de nome e dois gráficos concorrentes.
+- Preserva null como ausência e zero como resultado válido.
+- Mostra um único marcador por ponto real, inclusive na primeira corrida.
+- Interrompe os caminhos nas lacunas, sem ligar resultados através de uma rodada ausente.
+- Mostra marcador de projeção quando existe uma única rodada projetada.
+- Mantém controles no estado vazio e não anuncia projeção de 0 pts quando ela está ausente.
+- Corrige nomes acessíveis dos seletores e o rótulo de pontos oficiais acumulados.
+
+Visual:
+- Adiciona CSS local rdx-evolution-*.
+- Painéis azul-petróleo, curva real ciano, projeção tracejada, legenda e referências de rodada/pontuação.
+- SVG com proporção preservada, margens para os pontos e filtros que se acomodam no celular.
+
+4. VALIDAÇÃO JÁ FEITA NO CANDIDATO
+
+Houve 19 verificações locais aprovadas, incluindo:
+- Parser Babel para TypeScript/JSX nos três arquivos TSX.
+- Reprodução dos dois erros sintáticos originais.
+- Execução dos módulos reais do helper e do renderer em ambiente isolado.
+- Casos de ausência, zero, primeiro resultado, soma de equipes, duas rodadas concluídas e lacuna interior.
+- Verificação estrutural dos seletores, dos marcadores e do estado do Resumo.
+- Integração da chamada externa e preservação byte a byte dos dois serviços.
+
+Também foram aprovados:
+- Checagem de referências da página: os seis nomes sem importação desapareceram no candidato.
+- git apply --check e aplicação do patch em uma cópia exata da base.
+- Comparação byte a byte dos quatro arquivos resultantes com o candidato.
+
+LIMITES: o ambiente isolado substituiu os componentes básicos de React/Select por objetos de teste. Não foi navegador nem aplicação real. Não foi executado TypeScript global, Vite ou acesso à prévia do Skip. Esses itens continuam obrigatórios no ambiente da entrega; não apresentar a validação local como QA global verde.
+
+5. VERIFICAÇÃO NO SKIP APÓS A ÚLTIMA GRAVAÇÃO
+
+A. TypeScript com saída integral e código de saída.
+B. Build pelo script existente, com resultado próprio.
+C. Confirmar a revisão efetivamente servida pela prévia.
+D. Abrir Resumo, Equipes, Pilotos e Evolução, se houver navegador disponível.
+
+A base 655 quebrada não é suficiente para estabelecer um baseline de tipos: o erro de parser pode ocultar outros diagnósticos. Compare também com a referência válida da 654.
+
+Referência histórica fora do Radar:
+- RdFabricationTab.tsx: duas ocorrências, próximas de 110/113.
+- RdNextSeasonTab.tsx: duas ocorrências, próximas de 263/265.
+- TeamProjectsPage.tsx: uma ocorrência, próxima de 257.
+- raceEngine.ts: uma ocorrência, próxima de 493.
+
+O erro de etapasOficiais e os erros novos do Radar devem desaparecer. "Restar seis" é uma expectativa condicionada à mesma base, não um critério suficiente: compare arquivo, mensagem e origem. Não chamar o TypeScript global de verde se houver erros remanescentes.
+
+Se a pipeline parar antes de Vite, registrar esse fato. Execute o build separadamente pelo fluxo normal, quando permitido. Não afirmar build aprovado somente porque o parser passou.
+
+Casos de aceite funcional:
+- Sem resultados: espera; nenhum ponto real inventado.
+- [7, null] por rodada: acumulado [7, null], último real 7.
+- [0, null]: acumulado [0, null], último real 0, marcador presente.
+- Duas equipes com [7, null] e [10, null]: agregado [17, null].
+- [7, 10]: acumulado [7, 17].
+- [7, null, 3]: acumulado [7, null, 10], sem linha atravessando a lacuna.
+- Uma única rodada projetada: projeção visível.
+- Série vazia: mensagem clara e seletores acessíveis.
+- Troca de equipe e de piloto: nome e série correspondentes.
+- Resumo: etapasOficiais=0 mostra espera; etapasOficiais>0 mostra resultado, inclusive zero.
+- Um painel principal da equipe, com tendências/qualificações preservadas.
+- Desktop 1440×900 e celular 390×844: verificar corte de marcadores, filtros, legenda e referências dos eixos.
+
+Use dados isolados para os cenários. Não avançar ou simular a carreira real para testar. Se não houver navegador, registrar exatamente os casos visuais/interativos não executados.
+
+6. ESCOPO PRESERVADO E ENTREGA
+
+Não alterar regras esportivas, projeções congeladas, fontes de resultados, backend, banco ou rotas. Preservar autenticação, carregamento, erro/retry, nomes e a escolha explícita de fixture.
+
+Minha Equipe, Academia, Visão Geral, Calendário, Mundiais, Ajustes e Detalhes ficam preservados. Não criar Grid da Temporada ou Universo APEX nesta missão.
+
+O patch não fixa um próximo número de versão: seguir o fluxo normal do projeto e informar os valores reais de package.json, versão canônica, engine e commit. Sem produção ou force-push.
+
+Relatório final:
+- Quatro arquivos aplicados, ou divergências reconciliadas.
+- Resultado de TypeScript e build após a última edição.
+- Erros preexistentes discriminados e confirmação de ausência de erro novo no Radar.
+- Estado observado da prévia e versão realmente servida.
+- Casos funcionais/visuais executados e pendentes.
+
+Conclua os quatro pontos. Se o ambiente interromper novamente, registre o último checkpoint verificável e o erro restante, sem converter uma gravação parcial em declaração de missão concluída.

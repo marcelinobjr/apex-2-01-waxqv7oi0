@@ -51,6 +51,48 @@ function SituacaoPill({ a }: { a: RadarLightAssessment }) {
   )
 }
 
+type RadarTrend = RadarSeasonView['teams'][number]['trend']
+
+const TREND_META = {
+  SUBINDO: { icon: '↑', word: 'Em alta', cls: 'rdx-trend--alta' },
+  CAINDO: { icon: '↓', word: 'Em queda', cls: 'rdx-trend--queda' },
+  ESTAVEL: { icon: '→', word: 'Estável', cls: 'rdx-trend--neutra' },
+  SEM_DADOS: { icon: '—', word: 'Sem dados', cls: 'rdx-trend--neutra' },
+} as const
+
+function Tendencia({ trend }: { trend: RadarTrend }) {
+  const m = TREND_META[trend]
+  return (
+    <span className={cn('rdx-trend', m.cls)} aria-label={`Tendência: ${m.word}`}>
+      <span aria-hidden="true">{m.icon}</span>
+      {m.word}
+    </span>
+  )
+}
+
+function SituacaoComTendencia({
+  a,
+  trend,
+  temResultados,
+}: {
+  a: RadarLightAssessment
+  trend: RadarTrend
+  temResultados: boolean
+}) {
+  if (!temResultados) {
+    return <span className="rdx-sit rdx-sit--aguardando">Aguardando resultados</span>
+  }
+  return (
+    <div className="rdx-assessment">
+      <SituacaoPill a={a} />
+      <Tendencia trend={trend} />
+      {a.preliminary === 'PRELIMINAR' && (
+        <span className="rdx-assessment-note">Avaliação preliminar</span>
+      )}
+    </div>
+  )
+}
+
 function difFmt(d: number): string {
   return d > 0 ? `+${d}` : `${d}`
 }
@@ -164,6 +206,15 @@ export function RadarResumoTab({
             <p className="rdx-metric-sub">
               {temResultados ? 'Baseado em resultados oficiais' : 'Após a primeira etapa oficial'}
             </p>
+            {temResultados && (
+              <div className="rdx-assessment-meta">
+                <Tendencia trend={row.trend} />
+                {row.assessment.realizationPct !== null && (
+                  <span>Realização: {Math.round(row.assessment.realizationPct)}%</span>
+                )}
+                {row.assessment.preliminary === 'PRELIMINAR' && <span>Avaliação preliminar</span>}
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -356,7 +407,11 @@ export function RadarEquipesTab({
                       {temResultados ? difFmt(dif) : '—'}
                     </td>
                     <td>
-                      <SituacaoPill a={row.assessment} />
+                      <SituacaoComTendencia
+                        a={row.assessment}
+                        trend={row.trend}
+                        temResultados={temResultados}
+                      />
                     </td>
                   </tr>
                 )
@@ -503,7 +558,11 @@ export function RadarPilotosTab({
                           {temResultados ? difFmt(dif) : '—'}
                         </td>
                         <td>
-                          <SituacaoPill a={row.assessment} />
+                          <SituacaoComTendencia
+                            a={row.assessment}
+                            trend={row.trend}
+                            temResultados={temResultados}
+                          />
                         </td>
                       </tr>
                     )

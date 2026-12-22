@@ -6,7 +6,7 @@
  *   B. Radar de Equipes
  *   C. Radar de Pilotos
  *   D. Evolução da Temporada (curvas projeção vs real)
- * + painel exclusivo da equipe do jogador no topo.
+ * + painel exclusivo da equipe do jogador na aba Resumo.
  *
  * FASE FA: a página é ASSÍNCRONA — consome seasonRadarRealDataService
  * (somente leitura; fonte canônica rebuildSeasonStandingsFromOfficialResults /
@@ -24,13 +24,6 @@ import { AlertTriangle, ArrowLeft, Database, LogIn, RefreshCw } from 'lucide-rea
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
@@ -42,13 +35,8 @@ import {
   parseJsonPossivelmenteBytes,
   type CareerLedgerLike,
 } from '@/lib/paddockNewsView'
-import {
-  buildAccumulatedCurves,
-  RADAR_METHODOLOGY_VERSION,
-  type RadarLightAssessment,
-  type RadarSeasonView,
-} from '@/services/seasonRadarProjection'
-import { buildSeasonRadarFixture2028, RADAR_STATUS_LABEL } from '@/services/seasonRadarFixtures2028'
+import { RADAR_METHODOLOGY_VERSION } from '@/services/seasonRadarProjection'
+import { buildSeasonRadarFixture2028 } from '@/services/seasonRadarFixtures2028'
 import {
   loadRealSeasonRadarView,
   type RealRadarLoadResult,
@@ -67,77 +55,8 @@ import {
   RadarPilotosTab,
   RadarResumoTab,
 } from '@/components/season/radar/RadarTabPanels'
+import { EvolutionSection } from '@/components/season/radar/SeasonRadarEvolution'
 import '@/components/season/radar/radar-tab-panels.css'
-
-/* ------------------------------------------------------------------ */
-/* Semáforo — cor + ícone + texto (acessibilidade)                     */
-/* ------------------------------------------------------------------ */
-
-const LIGHT_STYLES: Record<
-  RadarLightAssessment['light'],
-  { cls: string; icon: React.ReactNode; word: string }
-> = {
-  VERDE: {
-    cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40',
-    icon: '●',
-    word: 'Verde',
-  },
-  AMARELO: {
-    cls: 'bg-amber-500/15 text-amber-400 border-amber-500/40',
-    icon: '▲',
-    word: 'Amarelo',
-  },
-  VERMELHO: {
-    cls: 'bg-red-500/15 text-red-400 border-red-500/40',
-    icon: '■',
-    word: 'Vermelho',
-  },
-  CINZA: { cls: 'bg-zinc-500/15 text-zinc-400 border-zinc-500/40', icon: '○', word: 'Cinza' },
-}
-
-function TrafficLightPill({ a, compact = false }: { a: RadarLightAssessment; compact?: boolean }) {
-  const s = LIGHT_STYLES[a.light]
-  return (
-    <span
-      role="status"
-      aria-label={a.label}
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap',
-        s.cls,
-      )}
-    >
-      <span aria-hidden="true">{s.icon}</span>
-      <span>{s.word}</span>
-      {!compact && a.realizationPct !== null && (
-        <span className="font-mono opacity-80">{Math.round(a.realizationPct)}%</span>
-      )}
-      {!compact && a.preliminary === 'PRELIMINAR' && (
-        <span className="opacity-60 normal-case">(preliminar)</span>
-      )}
-    </span>
-  )
-}
-
-const TREND_META = {
-  SUBINDO: { icon: ArrowUp, cls: 'text-emerald-400', word: 'Em alta' },
-  CAINDO: { icon: ArrowDown, cls: 'text-red-400', word: 'Em queda' },
-  ESTAVEL: { icon: Minus, cls: 'text-zinc-400', word: 'Estável' },
-  SEM_DADOS: { icon: Minus, cls: 'text-zinc-600', word: 'Sem dados' },
-} as const
-
-function TrendBadge({ trend }: { trend: 'SUBINDO' | 'ESTAVEL' | 'CAINDO' | 'SEM_DADOS' }) {
-  const m = TREND_META[trend]
-  const Icon = m.icon
-  return (
-    <span
-      className={cn('inline-flex items-center gap-1 text-xs font-medium', m.cls)}
-      title={`Tendência últimas 5 etapas: ${m.word}`}
-    >
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-      {m.word}
-    </span>
-  )
-}
 
 /* ------------------------------------------------------------------ */
 /* Estados da página (loading / login / sem dados / erro)              */
@@ -239,264 +158,6 @@ function LoadingState({ message }: { message: string }) {
 
 /* UX-08C.1: o antigo PreviewSection foi substituído pelo RadarResumoTab
    (radar/RadarTabPanels.tsx, aba Resumo com classes rdx-*). */
-
-/* ------------------------------------------------------------------ */
-/* Área D — Evolução (curvas projeção vs real)                         */
-/* ------------------------------------------------------------------ */
-
-function EvolutionSection({
-  view,
-  nome,
-}: {
-  view: RadarSeasonView
-  nome: (valor: string | undefined | null) => string
-}) {
-  const [scope, setScope] = useState<'TEMPORADA' | 'EQUIPE' | 'PILOTO'>('TEMPORADA')
-  const teamOptions = view.teams.map((t) => t.team)
-  const driverOptions = view.drivers.map((d) => d.driver)
-
-  const [teamId, setTeamId] = useState(view.playerTeamId)
-  const [driverId, setDriverId] = useState(
-    driverOptions.find((d) => d.initialTeamId === view.playerTeamId)?.id ??
-      driverOptions[0]?.id ??
-      '',
-  )
-
-  const chart = useMemo(() => {
-    type Pt = { round: number; expectedCum: number; actualCum: number | null }
-    const roundMap = new Map<number, Pt>()
-    if (scope === 'TEMPORADA') {
-      for (const t of view.teams) {
-        for (const c of buildAccumulatedCurves(t.series)) {
-          const cur = roundMap.get(c.round) ?? { round: c.round, expectedCum: 0, actualCum: 0 }
-          cur.expectedCum += c.expectedCum
-          if (c.actualCum !== null) cur.actualCum = (cur.actualCum ?? 0) + c.actualCum
-          roundMap.set(c.round, cur)
-        }
-      }
-    } else {
-      const series =
-        scope === 'EQUIPE'
-          ? (view.teams.find((t) => t.team.id === teamId)?.series ?? [])
-          : (view.drivers.find((d) => d.driver.id === driverId)?.series ?? [])
-      for (const c of buildAccumulatedCurves(series)) {
-        roundMap.set(c.round, {
-          round: c.round,
-          expectedCum: c.expectedCum,
-          actualCum: c.actualCum,
-        })
-      }
-    }
-    return [...roundMap.values()].sort((a, b) => a.round - b.round)
-  }, [scope, teamId, driverId, view])
-  if (chart.length === 0) {
-    return <p className="text-sm text-zinc-500">Sem rodadas com projeção para exibir.</p>
-  }
-
-  const maxVal = Math.max(...chart.map((c) => Math.max(c.expectedCum, c.actualCum ?? 0)), 1)
-  const W = 100
-  const H = 40
-
-  const pathFor = (
-    pick: (c: { round: number; expectedCum: number; actualCum: number | null }) => number | null,
-  ) => {
-    const pts = chart
-      .map((c, i) => {
-        const v = pick(c)
-        if (v === null) return null
-        const x = (i / Math.max(1, chart.length - 1)) * W
-        const y = H - (v / maxVal) * H
-        return `${x.toFixed(2)},${y.toFixed(2)}`
-      })
-      .filter(Boolean) as string[]
-    return pts.length > 1 ? `M${pts.join(' L')}` : null
-  }
-
-  const projPath = pathFor((c) => c.expectedCum)
-  const realPath = pathFor((c) => c.actualCum)
-  const lastActual = [...chart].reverse().find((c) => c.actualCum !== null)?.actualCum ?? 0
-  const lastProj = chart[chart.length - 1]?.expectedCum ?? 0
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        <Select value={scope} onValueChange={(v) => setScope(v as typeof scope)}>
-          <SelectTrigger className="w-[170px] bg-zinc-900 border-zinc-700">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="TEMPORADA">Temporada inteira</SelectItem>
-            <SelectItem value="EQUIPE">Por equipe</SelectItem>
-            <SelectItem value="PILOTO">Por piloto</SelectItem>
-          </SelectContent>
-        </Select>
-        {scope === 'EQUIPE' && (
-          <Select value={teamId} onValueChange={setTeamId}>
-            <SelectTrigger className="w-[210px] bg-zinc-900 border-zinc-700">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {teamOptions.map((t) => (
-                <SelectItem key={t.id} value={t.id}>
-                  {t.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {scope === 'PILOTO' && (
-          <Select value={driverId} onValueChange={setDriverId}>
-            <SelectTrigger className="w-[210px] bg-zinc-900 border-zinc-700">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {driverOptions.map((d) => (
-                <SelectItem key={d.id} value={d.id}>
-                  {nome(d.name)} · {d.initialTeamName}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-      </div>
-
-      <Card className="bg-zinc-900/60 border-zinc-800">
-        <CardContent className="pt-6">
-          <svg
-            viewBox={`0 0 ${W} ${H}`}
-            className="h-64 w-full"
-            preserveAspectRatio="none"
-            role="img"
-            aria-label="Curvas de projeção acumulada vs real acumulada"
-          >
-            {[0.25, 0.5, 0.75].map((f) => (
-              <line
-                key={f}
-                x1="0"
-                x2={W}
-                y1={H * f}
-                y2={H * f}
-                stroke="#3f3f46"
-                strokeWidth="0.15"
-              />
-            ))}
-            {projPath && (
-              <path
-                d={projPath}
-                fill="none"
-                stroke="#a1a1aa"
-                strokeDasharray="1.5,1"
-                vectorEffect="non-scaling-stroke"
-                strokeWidth={2}
-              />
-            )}
-            {realPath && (
-              <path
-                d={realPath}
-                fill="none"
-                stroke="#e11d48"
-                vectorEffect="non-scaling-stroke"
-                strokeWidth={2.5}
-              />
-            )}
-          </svg>
-          <div className="mt-3 flex flex-wrap items-center gap-4 text-xs">
-            <span className="flex items-center gap-1.5 text-zinc-400">
-              <span className="inline-block h-0.5 w-6 border-t-2 border-dashed border-zinc-400" />{' '}
-              Projeção acumulada
-            </span>
-            <span className="flex items-center gap-1.5 text-red-400">
-              <span className="inline-block h-0.5 w-6 bg-red-500" /> Real acumulado
-            </span>
-            <span className="ml-auto text-zinc-500">
-              Real {lastActual} pts · Projeção {Math.round(lastProj)} pts
-            </span>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/* Painel da equipe do jogador                                         */
-/* ------------------------------------------------------------------ */
-
-function PlayerTeamPanel({
-  view,
-  nome,
-}: {
-  view: RadarSeasonView
-  nome: (valor: string | undefined | null) => string
-}) {
-  const row = view.teams.find((t) => t.team.isPlayerTeam)
-  if (!row) return null
-  const drivers = view.drivers.filter((d) => d.driver.initialTeamId === row.team.id)
-  const deviation = row.actualPoints - row.expectedPointsToScoredRounds
-  const factor =
-    deviation >= 0
-      ? { text: 'Fator positivo comprovado: realização acima do previsto', cls: 'text-emerald-400' }
-      : { text: 'Fator negativo comprovado: realização abaixo do previsto', cls: 'text-red-400' }
-
-  return (
-    <Card className="border-red-900/50 bg-gradient-to-br from-zinc-900 via-zinc-900/80 to-red-950/30">
-      <CardHeader className="pb-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2 text-base font-black uppercase tracking-wide text-white">
-            <span
-              className="inline-block h-4 w-4 rounded-sm"
-              style={{ backgroundColor: row.team.color }}
-              aria-hidden="true"
-            />
-            Minha Equipe · {row.team.name}
-          </CardTitle>
-          <TrafficLightPill a={row.assessment} />
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div>
-            <p className="text-[11px] uppercase text-zinc-500">Projetada</p>
-            <p className="text-xl font-black text-white">{row.team.projectedPosition}º</p>
-          </div>
-          <div>
-            <p className="text-[11px] uppercase text-zinc-500">Atual</p>
-            <p className="text-xl font-black text-white">{row.actualPosition}º</p>
-          </div>
-          <div>
-            <p className="text-[11px] uppercase text-zinc-500">Pontos esperados</p>
-            <p className="text-xl font-black text-zinc-300">{row.expectedPointsToScoredRounds}</p>
-          </div>
-          <div>
-            <p className="text-[11px] uppercase text-zinc-500">Pontos reais</p>
-            <p className="text-xl font-black text-white">{row.actualPoints}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <TrendBadge trend={row.trend} />
-          <span className={cn('text-xs font-medium', factor.cls)}>{factor.text}</span>
-        </div>
-        {drivers.length > 0 && (
-          <div className="space-y-2 border-t border-zinc-800 pt-3">
-            <p className="text-[11px] uppercase text-zinc-500 flex items-center gap-1">
-              <Users className="h-3 w-3" /> Pilotos
-            </p>
-            {drivers.map((d) => (
-              <div key={d.driver.id} className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-semibold text-zinc-100">{nome(d.driver.name)}</span>
-                <span className="text-zinc-500">
-                  {d.actualPoints} pts (esp. {d.expectedPointsToScoredRounds})
-                </span>
-                <TrendBadge trend={d.trend} />
-                <TrafficLightPill a={d.assessment} compact />
-              </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
 
 /* ------------------------------------------------------------------ */
 /* Página                                                              */
@@ -713,8 +374,6 @@ export function SeasonRadarPage() {
               {/* UX-08C.1 — painéis rebranding (RadarTabPanels, classes rdx-*).
                   etapasOficiais vem do ledger de resultados oficiais (rodadas
                   pontuáveis), NÃO do total de etapas do calendário. */}
-              <PlayerTeamPanel view={view} nome={nome} />
-
               <Tabs defaultValue="resumo" className="space-y-4">
                 <TabsList className="bg-zinc-900 border border-zinc-800 flex-wrap h-auto">
                   <TabsTrigger value="resumo">Resumo</TabsTrigger>
@@ -724,7 +383,7 @@ export function SeasonRadarPage() {
                 </TabsList>
 
                 <TabsContent value="resumo" className="mt-4">
-                  <RadarResumoTab view={view} nome={nome} />
+                  <RadarResumoTab view={view} nome={nome} etapasOficiais={etapasOficiais} />
                 </TabsContent>
 
                 <TabsContent value="equipes" className="mt-4">
@@ -783,4 +442,4 @@ export function SeasonRadarPage() {
 
 /* UX-08C.1: as antigas TeamRadarTable/DriverRadarTable/PreviewSection foram
    substituídas pelos painéis de rebranding em radar/RadarTabPanels.tsx
-   (Resumo/Equipes/Pilotos, classes rdx-*). Evolução segue inline aqui. */
+   (Resumo/Equipes/Pilotos, classes rdx-*). Evolução usa SeasonRadarEvolution. */
