@@ -1,8 +1,14 @@
+// UX-UNI-01B.1 — Universo APEX / Catálogo de Equipes (/equipes).
+// Consulta somente-leitura: o contexto da carreira ativa vem de useUniverseData
+// (GETs diretos tipados — nunca getCareerState/listContracts, que inicializam
+// F2/F3 ou engolem erros). Participação apenas por teams_config_frozen (ID
+// estável); desconhecido nunca vira "fora". Nenhuma ação aqui grava dados.
+// CSS exclusivo: classes .unvc-* em src/design-system/universo-apex-catalog.css.
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { ChevronLeft, ChevronRight, RefreshCw, UserCheck, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, RefreshCw, UserCheck } from 'lucide-react'
 import { TeamTechnicalCard } from '@/components/career/TeamTechnicalCard'
 import { DriverTechnicalCard } from '@/components/career/DriverTechnicalCard'
 import { CountryFlag } from '@/components/career/CountryFlag'
@@ -10,7 +16,6 @@ import { UniverseApexSubnav } from './UniverseApexSubnav'
 import { useUniverseData } from './useUniverseData'
 import type { UniverseTeamRow } from './universeGridModel'
 import {
-  TEAMS_CATALOG_PAGE_SIZE,
   applyOutComplement,
   applyRegistryEngines,
   buildTeamsCatalog,
@@ -22,7 +27,8 @@ import {
 } from './teamsCatalogModel'
 import { engines, teams } from '@/data/game'
 import { assetsResolver } from '@/services/assetsResolver'
-import { pb } from '@/lib/pocketbase/client'
+import type { CareerRecord, CareerStateRecord } from '@/services/career'
+import type { DriverContractRecord } from '@/services/driverMarketService'
 
 const FILTER_OPTIONS: { value: TeamsCatalogFilter; label: string }[] = [
   { value: 'all', label: 'Todas' },
@@ -30,27 +36,25 @@ const FILTER_OPTIONS: { value: TeamsCatalogFilter; label: string }[] = [
   { value: 'out', label: 'Fora desta temporada' },
 ]
 
-interface DialogState {
-  entry: TeamsCatalogEntry
-}
-
 export function TeamsCatalogPage() {
-  const { status, data, rows, error, reload, contextKey } = useUniverseData()
+  const { status, data, rows, error, reload } = useUniverseData()
 
   const [filter, setFilter] = useState<TeamsCatalogFilter>('all')
   const [query, setQuery] = useState('')
   const [country, setCountry] = useState('')
   const [page, setPage] = useState(1)
-  const [dialog, setDialog] = useState<DialogState | null>(null)
+  const [dialog, setDialog] = useState<TeamsCatalogEntry | null>(null)
 
-  // Troca de carreira/temporada descarta o contexto anterior e fecha a ficha.
+  // E9: troca de carreira/temporada descarta o contexto anterior (fecha ficha e
+  // limpa filtros); fechar a ficha sozinha NÃO passa por aqui.
+  const careerKey = data?.career ? `${data.career.id}:${data.career.current_year}` : ''
   useEffect(() => {
     setDialog(null)
     setFilter('all')
     setQuery('')
     setCountry('')
     setPage(1)
-  }, [contextKey])
+  }, [careerKey])
 
   const entries = useMemo(() => {
     const base = buildTeamsCatalog({
@@ -83,28 +87,27 @@ export function TeamsCatalogPage() {
 
   const pagination = useMemo(() => paginateTeamsCatalog(filtered, page), [filtered, page])
 
-  const contextReady = status === 'ready' && !!data?.career
   const hasCareer = status === 'ready' && !!data?.career
 
   return (
-    <div className="unv-page unv-catalog">
+    <div className="unvc-page">
       <UniverseApexSubnav section="teams" />
 
-      <header className="unv-header">
-        <p className="unv-eyebrow">UNIVERSO APEX</p>
-        <h1 className="unv-title">Equipes</h1>
-        <p className="unv-description">
+      <header className="unvc-header">
+        <p className="unvc-eyebrow">UNIVERSO APEX</p>
+        <h1 className="unvc-title">Equipes</h1>
+        <p className="unvc-description">
           Catálogo completo das equipes do APEX — participantes da carreira ativa e demais
           construtores registrados na base oficial.
         </p>
       </header>
 
-      <section className="unv-context" aria-live="polite">
+      <section className="unvc-context" aria-live="polite">
         {status === 'loading' && (
-          <p className="unv-context-note">Carregando contexto da carreira…</p>
+          <p className="unvc-context-note">Carregando contexto da carreira…</p>
         )}
         {status === 'error' && (
-          <div className="unv-context-error">
+          <div className="unvc-context-error">
             <p>{error ?? 'Não foi possível carregar o contexto da carreira.'}</p>
             <Button type="button" variant="outline" size="sm" onClick={reload}>
               <RefreshCw className="mr-2 h-4 w-4" /> Tentar novamente
@@ -112,7 +115,7 @@ export function TeamsCatalogPage() {
           </div>
         )}
         {status === 'ready' && !data?.career && (
-          <div className="unv-context-note">
+          <div className="unvc-context-note">
             <p>Selecione uma carreira para consultar a participação na temporada.</p>
             <Button asChild variant="outline" size="sm">
               <Link to="/carreiras">Ir para Carreiras</Link>
@@ -120,16 +123,16 @@ export function TeamsCatalogPage() {
           </div>
         )}
         {hasCareer && data?.career && (
-          <p className="unv-context-note">
+          <p className="unvc-context-note">
             Carreira <strong>{data.career.name}</strong> · temporada {data.career.current_year}
           </p>
         )}
       </section>
 
-      <section className="unv-toolbar" aria-label="Filtros do catálogo de equipes">
-        <div className="unv-filters" role="group" aria-label="Participação na temporada">
+      <section className="unvc-toolbar" aria-label="Filtros do catálogo de equipes">
+        <div className="unvc-filters" role="group" aria-label="Participação na temporada">
           {FILTER_OPTIONS.map((option) => {
-            const disabled = option.value !== 'all' && !contextReady
+            const disabled = option.value !== 'all' && !hasCareer
             const count =
               option.value === 'all'
                 ? counts.all
@@ -140,7 +143,7 @@ export function TeamsCatalogPage() {
               <button
                 key={option.value}
                 type="button"
-                className={`unv-filter-chip${filter === option.value ? ' is-active' : ''}`}
+                className={`unvc-filter-chip${filter === option.value ? ' is-active' : ''}`}
                 disabled={disabled}
                 aria-pressed={filter === option.value}
                 onClick={() => {
@@ -149,14 +152,14 @@ export function TeamsCatalogPage() {
                 }}
               >
                 {option.label}
-                {count !== null && <span className="unv-filter-count">{count}</span>}
+                {count !== null && <span className="unvc-filter-count">{count}</span>}
               </button>
             )
           })}
         </div>
 
-        <div className="unv-search-row">
-          <label className="unv-search-field">
+        <div className="unvc-search-row">
+          <label className="unvc-search-field">
             <span className="sr-only">Buscar equipe</span>
             <input
               type="search"
@@ -169,7 +172,7 @@ export function TeamsCatalogPage() {
               aria-label="Buscar equipe por nome, código, país ou motor"
             />
           </label>
-          <label className="unv-country-field">
+          <label className="unvc-country-field">
             <span className="sr-only">Filtrar por país</span>
             <select
               value={country}
@@ -190,20 +193,20 @@ export function TeamsCatalogPage() {
         </div>
       </section>
 
-      <section aria-live="polite" className="unv-results-meta">
+      <section aria-live="polite" className="unvc-results-meta">
         <p>
           {filtered.length} {filtered.length === 1 ? 'resultado' : 'resultados'}
-          {filter !== 'all' && contextReady
+          {filter !== 'all' && hasCareer
             ? ` · ${filter === 'in' ? 'nesta temporada' : 'fora desta temporada'}`
             : ''}
         </p>
-        <p className="unv-page-info">
+        <p className="unvc-page-info">
           Página {pagination.page} de {pagination.totalPages}
         </p>
       </section>
 
       {filtered.length === 0 ? (
-        <div className="unv-empty">
+        <div className="unvc-empty">
           <p>Nenhuma equipe encontrada com estes filtros.</p>
           <Button
             type="button"
@@ -220,13 +223,13 @@ export function TeamsCatalogPage() {
           </Button>
         </div>
       ) : (
-        <ul className="unv-team-grid">
+        <ul className="unvc-team-grid">
           {pagination.items.map((entry) => (
             <li key={entry.id}>
               <TeamCatalogCard
                 entry={entry}
-                onOpen={() => setDialog({ entry })}
-                contextReady={contextReady}
+                onOpen={() => setDialog(entry)}
+                hasCareer={hasCareer}
               />
             </li>
           ))}
@@ -234,7 +237,7 @@ export function TeamsCatalogPage() {
       )}
 
       {pagination.totalPages > 1 && (
-        <nav className="unv-pagination" aria-label="Paginação do catálogo">
+        <nav className="unvc-pagination" aria-label="Paginação do catálogo">
           <Button
             type="button"
             variant="outline"
@@ -244,7 +247,7 @@ export function TeamsCatalogPage() {
           >
             <ChevronLeft className="h-4 w-4" /> Anterior
           </Button>
-          <span className="unv-pagination-status">
+          <span className="unvc-pagination-status">
             Página {pagination.page} de {pagination.totalPages}
           </span>
           <Button
@@ -261,8 +264,8 @@ export function TeamsCatalogPage() {
 
       {dialog && (
         <TeamCatalogDialog
-          key={`${contextKey}:${dialog.entry.id}`}
-          entry={dialog.entry}
+          key={`${careerKey}:${dialog.id}`}
+          entry={dialog}
           rows={rows}
           career={data?.career ?? null}
           state={data?.state ?? null}
@@ -277,79 +280,68 @@ export function TeamsCatalogPage() {
 function TeamCatalogCard({
   entry,
   onOpen,
-  contextReady,
+  hasCareer,
 }: {
   entry: TeamsCatalogEntry
   onOpen: () => void
-  contextReady: boolean
+  hasCareer: boolean
 }) {
   const participationLabel =
     entry.participation === 'in'
       ? 'Nesta temporada'
       : entry.participation === 'out'
         ? 'Fora desta temporada'
-        : contextReady
-          ? 'Participação a confirmar'
-          : null
+        : null // desconhecido nunca é rotulado como "fora"
 
   return (
-    <article className="unv-card">
-      <div className="unv-card-head">
+    <article className={`unvc-card${entry.managedByUser ? ' is-managed' : ''}`}>
+      <div className="unvc-card-head">
         <img
-          className="unv-card-logo"
+          className="unvc-card-logo"
           src={assetsResolver.teamSmallLogo(entry.id)}
           alt={`Logo reduzido de ${entry.nome}`}
-          width={48}
-          height={48}
+          width={44}
+          height={44}
           loading="lazy"
-          onError={(event) => {
-            event.currentTarget.src = assetsResolver.teamEmblem(entry.id)
-          }}
         />
-        <div className="unv-card-titlebox">
-          <h2 className="unv-card-name">{entry.nome}</h2>
-          <p className="unv-card-country">
+        <div className="unvc-card-titlebox">
+          <h2 className="unvc-card-name">{entry.nome}</h2>
+          <p className="unvc-card-country">
             <CountryFlag codigo={entry.codigoPais} /> {entry.pais}
           </p>
         </div>
         {entry.managedByUser && (
-          <span className="unv-card-managed">
+          <span className="unvc-card-managed">
             <UserCheck className="h-3 w-3" /> Sua equipe
           </span>
         )}
       </div>
 
-      <div className="unv-card-car">
+      <div className="unvc-card-car">
         <img
           src={assetsResolver.teamCar(entry.id)}
           alt={`Carro da equipe ${entry.nome}`}
           loading="lazy"
-          onError={(event) => {
-            event.currentTarget.src = assetsResolver.teamEmblem(entry.id)
-          }}
         />
       </div>
 
-      <div className="unv-card-meta">
-        <span className="unv-card-code">Código {entry.codigo}</span>
-        {participationLabel && (
-          <span className={`unv-card-participation is-${entry.participation}`}>
+      <div className="unvc-card-meta">
+        <span className="unvc-card-code">Código {entry.codigo}</span>
+        {participationLabel && hasCareer && (
+          <span className={`unvc-card-participation is-${entry.participation}`}>
             {participationLabel}
           </span>
         )}
         {entry.engineLabel && (
-          <span className="unv-card-engine">
-            Motor:{' '}
-            {entry.engineLabelSource === 'registry' ? (
-              <em>{entry.engineLabel} (cadastro)</em>
-            ) : (
-              entry.engineLabel
-            )}
+          <span className="unvc-card-engine">
+            {entry.engineLabelSource === 'registry'
+              ? `Motor (cadastro): ${entry.engineLabel}`
+              : `Motor: ${entry.engineLabel}`}
           </span>
         )}
       </div>
 
-      <Button type="button" className="unv-card-action" onClick={onOpen}>
+      <Button type="button" className="unvc-card-action" onClick={onOpen}>
         Ver equipe
       </Button>
     </article>
@@ -366,14 +358,14 @@ function TeamCatalogDialog({
 }: {
   entry: TeamsCatalogEntry
   rows: UniverseTeamRow[]
-  career: import('@/services/career').CareerRecord | null
-  state: import('@/services/career').CareerStateRecord | null
-  contracts: import('@/services/driverMarketService').DriverContractRecord[]
+  career: CareerRecord | null
+  state: CareerStateRecord | null
+  contracts: DriverContractRecord[]
   onClose: () => void
 }) {
   const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null)
   const row = rows.find((candidate) => candidate.id === entry.id) ?? null
-  const participating = entry.participation === 'in' && row !== null
+  const participating = entry.participation === 'in' && row !== null && career !== null
   const selectedSeat = row?.seats.find(
     (seat) => seat.status === 'confirmed' && seat.driver?.id === selectedDriverId,
   )
@@ -387,13 +379,21 @@ function TeamCatalogDialog({
     if (selectedDriverId && !selectedDriver) setSelectedDriverId(null)
   }, [selectedDriverId, selectedDriver])
 
+  // Participante: motor efetivo da temporada; não participante: rótulo
+  // explícito de cadastro — nunca motor de carreira emprestado.
   const engineLabel = participating
     ? row?.engineSupplier || 'Motor não informado'
     : entry.engineLabel
-      ? entry.engineLabelSource === 'registry'
-        ? `${entry.engineLabel} (cadastro)`
-        : entry.engineLabel
+      ? `Motor (cadastro): ${entry.engineLabel}`
       : 'Motor (cadastro) não informado'
+
+  const note = participating
+    ? null
+    : entry.participation === 'out'
+      ? 'Não participa desta temporada'
+      : career
+        ? 'Participação não confirmada — o snapshot da temporada está incompleto.'
+        : 'Modo catálogo: selecione uma carreira para consultar participação e escalação.'
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -403,35 +403,28 @@ function TeamCatalogDialog({
           {career
             ? participating
               ? `Participante da temporada ${career.current_year} da carreira ${career.name}.`
-              : 'Não participa desta temporada da carreira ativa — consulta de cadastro.'
+              : 'Consulta de cadastro — sem vínculo confirmado com esta temporada.'
             : 'Consulta de catálogo, sem carreira ativa.'}
         </DialogDescription>
 
-        {!participating && (
-          <p className="unv-dialog-note">
-            {career
-              ? 'Não participa desta temporada'
-              : 'Modo catálogo: selecione uma carreira para consultar participação e escalação.'}
-          </p>
-        )}
+        {note && <p className="unvc-dialog-note">{note}</p>}
 
         <TeamTechnicalCard
           team={entry.team}
-          career={participating ? career : null}
-          contracts={participating ? contracts : []}
-          careerState={participating ? state : null}
+          career={career}
+          contracts={career ? contracts : []}
+          careerState={career ? state : null}
           engineLabel={engineLabel}
           lineupOverride={participating ? row?.lineupOverride : undefined}
-          readOnly
-          disableAutoLoad={!participating}
+          disableAutoLoad
           onClose={onClose}
-          onSelectDriver={(driver) => setSelectedDriverId(driver.id)}
+          onSelectDriver={participating ? (driver) => setSelectedDriverId(driver.id) : undefined}
         />
 
         {participating && selectedDriver && row && (
-          <div className="space-y-4">
+          <div className="unvc-driver-section">
             <Button type="button" variant="outline" onClick={() => setSelectedDriverId(null)}>
-              <ArrowLeftIcon /> Voltar à equipe
+              <ChevronLeft className="mr-2 h-4 w-4" /> Voltar à equipe
             </Button>
             <DriverTechnicalCard
               key={selectedDriver.id}
@@ -472,8 +465,4 @@ function TeamCatalogDialog({
       </DialogContent>
     </Dialog>
   )
-}
-
-function ArrowLeftIcon() {
-  return <ChevronLeft className="mr-2 h-4 w-4" />
 }
