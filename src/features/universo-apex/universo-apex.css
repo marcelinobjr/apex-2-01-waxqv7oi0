@@ -1,0 +1,438 @@
+/* ==========================================================================
+   APEX 2.01 — Universo APEX / Grid da Temporada (UX-UNI-01A)
+   Estilos da página /universo-apex. Usa os tokens --ds-* do design system.
+   ========================================================================== */
+
+.uni-page {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 20px 64px;
+  color: hsl(var(--ds-text));
+}
+
+.uni-header {
+  margin-bottom: 20px;
+}
+
+.uni-header .uni-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: hsl(var(--ds-primary));
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+
+.uni-header h1 {
+  font-size: 30px;
+  font-weight: 800;
+  margin: 0 0 6px;
+  color: hsl(var(--ds-text));
+}
+
+.uni-header .uni-description {
+  font-size: 14px;
+  color: hsl(var(--ds-text-muted));
+  margin: 0;
+}
+
+/* --- Subnav de seções --------------------------------------------------- */
+.uni-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid hsl(var(--ds-border) / 0.5);
+  padding-bottom: 12px;
+  margin: 18px 0 24px;
+}
+
+.uni-subnav button {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  color: hsl(var(--ds-text-muted));
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.uni-subnav button:hover {
+  color: hsl(var(--ds-text));
+  background: hsl(var(--ds-row));
+}
+
+.uni-subnav button:focus-visible {
+  outline: 2px solid hsl(var(--ds-primary));
+  outline-offset: 2px;
+}
+
+.uni-subnav button[aria-current='true'] {
+  color: hsl(var(--ds-on-primary));
+  background: hsl(var(--ds-primary));
+  border-color: hsl(var(--ds-primary));
+}
+
+/* --- Barra de ferramentas (busca + contador) ----------------------------- */
+.uni-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.uni-search {
+  position: relative;
+  flex: 1 1 260px;
+  max-width: 380px;
+}
+
+.uni-search input {
+  width: 100%;
+  background: hsl(var(--ds-surface-raised));
+  border: 1px solid hsl(var(--ds-border));
+  border-radius: 8px;
+  color: hsl(var(--ds-text));
+  padding: 9px 36px 9px 34px;
+  font-size: 13px;
+}
+
+.uni-search input::placeholder {
+  color: hsl(var(--ds-text-disabled));
+}
+
+.uni-search input:focus {
+  outline: 2px solid hsl(var(--ds-primary) / 0.6);
+  outline-offset: 1px;
+  border-color: hsl(var(--ds-primary));
+}
+
+.uni-search .uni-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: hsl(var(--ds-text-disabled));
+  pointer-events: none;
+}
+
+.uni-search .uni-search-clear {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: hsl(var(--ds-text-muted));
+  cursor: pointer;
+  padding: 4px;
+  display: inline-flex;
+  border-radius: 6px;
+}
+
+.uni-search .uni-search-clear:hover {
+  color: hsl(var(--ds-text));
+}
+
+.uni-count {
+  font-size: 12px;
+  color: hsl(var(--ds-text-muted));
+  border: 1px solid hsl(var(--ds-border));
+  border-radius: 999px;
+  padding: 4px 12px;
+  background: hsl(var(--ds-surface));
+}
+
+/* --- Grid de equipes ----------------------------------------------------- */
+.uni-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .uni-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .uni-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* --- Cartão de equipe ---------------------------------------------------- */
+.uni-card {
+  background: hsl(var(--ds-surface-raised));
+  border: 1px solid hsl(var(--ds-border) / 0.7);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition:
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.uni-card:hover {
+  border-color: hsl(var(--ds-border-strong));
+  transform: translateY(-2px);
+}
+
+.uni-card-top {
+  position: relative;
+  padding: 14px 16px;
+  border-bottom: 1px solid hsl(var(--ds-border) / 0.4);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.uni-card-accent {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+}
+
+.uni-card-emblem {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: hsl(var(--ds-bg));
+  border: 1px solid hsl(var(--ds-border) / 0.5);
+  flex-shrink: 0;
+}
+
+.uni-card-names {
+  min-width: 0;
+}
+
+.uni-card-names .uni-card-code {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  font-weight: 700;
+  color: hsl(var(--ds-text-muted));
+}
+
+.uni-card-names h2 {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 2px 0 0;
+  color: hsl(var(--ds-text));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uni-card-badge {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  padding: 4px 10px;
+  flex-shrink: 0;
+}
+
+.uni-card-badge--ativa {
+  background: hsl(var(--ds-success) / 0.14);
+  color: hsl(var(--ds-success));
+  border: 1px solid hsl(var(--ds-success) / 0.4);
+}
+
+.uni-card-badge--fora {
+  background: hsl(var(--ds-text-disabled) / 0.12);
+  color: hsl(var(--ds-text-muted));
+  border: 1px solid hsl(var(--ds-border));
+}
+
+.uni-card-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.uni-driver-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.uni-driver-portrait {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: center top;
+  border: 1px solid hsl(var(--ds-border) / 0.5);
+  flex-shrink: 0;
+  background: hsl(var(--ds-bg));
+}
+
+.uni-driver-info {
+  min-width: 0;
+}
+
+.uni-driver-info .uni-driver-nome {
+  font-size: 13px;
+  font-weight: 600;
+  color: hsl(var(--ds-text));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uni-driver-info .uni-driver-meta {
+  font-size: 11px;
+  color: hsl(var(--ds-text-muted));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.uni-driver-empty {
+  font-size: 12px;
+  color: hsl(var(--ds-text-disabled));
+  font-style: italic;
+}
+
+.uni-engine-line {
+  margin-top: auto;
+  font-size: 12px;
+  color: hsl(var(--ds-text-muted));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-top: 1px solid hsl(var(--ds-border) / 0.35);
+  padding-top: 10px;
+}
+
+.uni-card-actions {
+  padding: 0 16px 16px;
+}
+
+.uni-card-actions button {
+  width: 100%;
+  background: hsl(var(--ds-primary));
+  color: hsl(var(--ds-on-primary));
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 9px 12px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.uni-card-actions button:hover {
+  background: hsl(var(--ds-primary-hover));
+}
+
+.uni-card-actions button:focus-visible {
+  outline: 2px solid hsl(var(--ds-text));
+  outline-offset: 2px;
+}
+
+/* --- Estados ------------------------------------------------------------- */
+.uni-empty {
+  border: 1px dashed hsl(var(--ds-border));
+  border-radius: 12px;
+  padding: 40px 20px;
+  text-align: center;
+  color: hsl(var(--ds-text-muted));
+  font-size: 14px;
+  background: hsl(var(--ds-surface));
+}
+
+.uni-error {
+  border: 1px solid hsl(var(--ds-error-border));
+  background: hsl(var(--ds-error-bg));
+  color: hsl(var(--ds-error-text));
+  border-radius: 12px;
+  padding: 24px 20px;
+  font-size: 14px;
+}
+
+/* --- Paginação ----------------------------------------------------------- */
+.uni-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.uni-pagination button {
+  background: hsl(var(--ds-surface-raised));
+  border: 1px solid hsl(var(--ds-border));
+  color: hsl(var(--ds-text));
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.uni-pagination button:hover:not(:disabled) {
+  border-color: hsl(var(--ds-primary));
+}
+
+.uni-pagination button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.uni-pagination button:focus-visible {
+  outline: 2px solid hsl(var(--ds-primary));
+  outline-offset: 2px;
+}
+
+.uni-pagination .uni-page-status {
+  font-size: 13px;
+  color: hsl(var(--ds-text-muted));
+  min-width: 90px;
+  text-align: center;
+}
+
+/* --- Seções placeholder -------------------------------------------------- */
+.uni-placeholder {
+  border: 1px dashed hsl(var(--ds-border));
+  border-radius: 12px;
+  padding: 60px 24px;
+  text-align: center;
+  color: hsl(var(--ds-text-muted));
+  background: hsl(var(--ds-surface));
+}
+
+.uni-placeholder h2 {
+  font-size: 18px;
+  font-weight: 700;
+  color: hsl(var(--ds-text));
+  margin: 0 0 8px;
+}
+
+.uni-placeholder p {
+  font-size: 13px;
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uni-card,
+  .uni-card:hover {
+    transition: none;
+    transform: none;
+  }
+}
