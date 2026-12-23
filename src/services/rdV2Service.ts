@@ -54,6 +54,7 @@ export interface RdV2AnnualStatus {
   active_project: RdV2AnnualProject | null
   projects_history: RdV2AnnualProject[]
   gates: { cycles: boolean; annual: boolean }
+  finance: { cash_free: number; cap_free: number }
 }
 
 export interface RdV2AnnualProject {
@@ -112,6 +113,7 @@ export interface RdV2Fabrication {
   orders: RdV2FabricationOrder[]
   can_authorize: boolean
   blocked_reason: string | null
+  data_warning: string | null
 }
 
 // ---- Projetos e Versões V2 ----

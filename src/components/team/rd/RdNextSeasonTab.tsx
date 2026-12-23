@@ -42,6 +42,12 @@ function pct(v: number): string {
   return (v * 100).toFixed(1) + '%'
 }
 
+// Saldo vem do servidor (finance.cash_free / finance.cap_free). Se não chegar
+// como número finito, exibe "Indisponível" — ausência nunca vira saldo zero.
+function formatAvailableBalance(value: unknown): string {
+  return typeof value === 'number' && Number.isFinite(value) ? brl(value) : 'Indisponível'
+}
+
 function NaturezaBadge({ natureza }: { natureza: RdV2Regulation['natureza'] }) {
   if (natureza === 'GRANDE_MUDANCA') {
     return <span className="apx2rdns-badge apx2rdns-badge--bad">Grande mudança</span>
@@ -260,9 +266,11 @@ export function RdNextSeasonTab({ careerId }: { careerId: string }) {
             </div>
             <div className="apx2rdns-metric">
               <span className="apx2rdns-metric__label">Caixa livre</span>
-              <span className="apx2rdns-metric__value">{brl(data.finance?.cash_free ?? 0)}</span>
+              <span className="apx2rdns-metric__value">
+                {formatAvailableBalance(data.finance?.cash_free)}
+              </span>
               <span className="apx2rdns-metric__hint">
-                teto livre {brl(data.finance?.cap_free ?? 0)}
+                teto livre {formatAvailableBalance(data.finance?.cap_free)}
               </span>
             </div>
           </div>

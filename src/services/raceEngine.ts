@@ -490,7 +490,7 @@ export function buildCompetitorsList(
         // MISSÃO 5: o assoalho vem do atributo EFETIVO do cockpit, não da baseline
         aeroDownforce: tecnicoDoCarro(dInfo.carIdx).aeroDownforce,
         // pacote técnico completo do cockpit (motor esportivo consome daqui)
-        cockpitTechnicals: tecnicoDoCarro(dInfo.carIdx).atributos,
+        cockpitTechnicals: { ...tecnicoDoCarro(dInfo.carIdx).atributos },
         installedFloorWearPct,
         installedDiffuserWearPct,
       })
