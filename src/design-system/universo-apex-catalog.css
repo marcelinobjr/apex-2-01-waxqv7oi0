@@ -1,0 +1,463 @@
+/* UX-UNI-01B.1 — Universo APEX / Catálogo de Equipes (/equipes).
+ * Namespace .unvc-*, ESCOPO EXCLUSIVO desta página: nenhum seletor toca outra
+ * página e nenhum token --ds-* é redefinido. Linguagem visual do Universo:
+ * fundo escuro, painéis azul-petróleo, destaque ciano. Importado por último
+ * (ESM no fim do main.tsx) para não interferir no que já existe. */
+
+.unvc-page {
+  min-height: 100dvh;
+  padding: 0 clamp(1rem, 4vw, 3rem) 4rem;
+  background:
+    radial-gradient(1100px 480px at 18% -8%, rgba(34, 211, 238, 0.07), transparent 62%),
+    linear-gradient(180deg, #04121c 0%, #061726 42%, #030b12 100%);
+  color: var(--ds-text-primary, #e2f3f7);
+}
+
+.unvc-header {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: clamp(1.4rem, 3vw, 2.6rem) 0 1.1rem;
+}
+
+.unvc-eyebrow {
+  margin: 0 0 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ds-cyan, #22d3ee);
+}
+
+.unvc-title {
+  margin: 0 0 0.5rem;
+  font-size: clamp(1.7rem, 3.4vw, 2.4rem);
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  color: var(--ds-text-strong, #f4fbfd);
+}
+
+.unvc-description {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: var(--ds-text-secondary, #9fc3cf);
+}
+
+/* ---------- Contexto da carreira ---------- */
+
+.unvc-context {
+  max-width: 1200px;
+  margin: 0 auto 1rem;
+}
+
+.unvc-context-note {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid rgba(34, 211, 238, 0.18);
+  border-radius: 0.75rem;
+  background: rgba(8, 32, 46, 0.72);
+  font-size: 0.85rem;
+  color: var(--ds-text-secondary, #b7d5de);
+}
+
+.unvc-context-error {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 0.75rem;
+  background: rgba(64, 12, 20, 0.55);
+  font-size: 0.85rem;
+  color: #fecaca;
+}
+
+.unvc-context-error p {
+  margin: 0;
+}
+
+/* ---------- Barra de filtros ---------- */
+
+.unvc-toolbar {
+  max-width: 1200px;
+  margin: 0 auto 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.unvc-filters {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.unvc-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 210, 224, 0.22);
+  background: rgba(8, 32, 46, 0.6);
+  color: var(--ds-text-secondary, #b7d5de);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.unvc-filter-chip:hover:not(:disabled) {
+  border-color: rgba(34, 211, 238, 0.55);
+  color: var(--ds-text-strong, #f4fbfd);
+}
+
+.unvc-filter-chip:focus-visible {
+  outline: 2px solid var(--ds-cyan, #22d3ee);
+  outline-offset: 2px;
+}
+
+.unvc-filter-chip.is-active {
+  border-color: var(--ds-cyan, #22d3ee);
+  background: rgba(34, 211, 238, 0.14);
+  color: var(--ds-text-strong, #f4fbfd);
+}
+
+.unvc-filter-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.unvc-filter-count {
+  display: inline-flex;
+  min-width: 1.35rem;
+  justify-content: center;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(4, 18, 28, 0.85);
+  border: 1px solid rgba(148, 210, 224, 0.25);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Busca e país ---------- */
+
+.unvc-search-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.unvc-search-field input,
+.unvc-country-field select {
+  min-height: 2.4rem;
+  padding: 0 0.8rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(148, 210, 224, 0.25);
+  background: rgba(4, 20, 32, 0.85);
+  color: var(--ds-text-strong, #eaf7fa);
+  font-size: 0.85rem;
+}
+
+.unvc-search-field input {
+  width: min(20rem, 72vw);
+}
+
+.unvc-country-field select {
+  cursor: pointer;
+}
+
+.unvc-search-field input::placeholder {
+  color: rgba(159, 195, 207, 0.6);
+}
+
+.unvc-search-field input:focus-visible,
+.unvc-country-field select:focus-visible {
+  outline: 2px solid var(--ds-cyan, #22d3ee);
+  outline-offset: 1px;
+  border-color: rgba(34, 211, 238, 0.6);
+}
+
+/* ---------- Meta de resultados ---------- */
+
+.unvc-results-meta {
+  max-width: 1200px;
+  margin: 0 auto 0.8rem;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+
+.unvc-results-meta p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ds-text-secondary, #9fc3cf);
+}
+
+.unvc-page-info {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Grade de equipes: 3 / 2 / 1 colunas ---------- */
+
+.unvc-team-grid {
+  list-style: none;
+  margin: 0 auto;
+  max-width: 1200px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 960px) {
+  .unvc-team-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .unvc-team-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Cartão compacto ---------- */
+
+.unvc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  height: 100%;
+  padding: 0.9rem 0.95rem 1rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(148, 210, 224, 0.16);
+  background: linear-gradient(160deg, rgba(9, 38, 54, 0.92), rgba(5, 22, 34, 0.95));
+  box-shadow: 0 12px 28px -18px rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.unvc-card.is-managed {
+  border-color: rgba(34, 211, 238, 0.5);
+  box-shadow: 0 12px 28px -16px rgba(34, 211, 238, 0.35);
+}
+
+.unvc-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.unvc-card-logo {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.unvc-card-titlebox {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.unvc-card-name {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--ds-text-strong, #f4fbfd);
+  overflow-wrap: anywhere;
+}
+
+.unvc-card-country {
+  margin: 0.15rem 0 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--ds-text-secondary, #9fc3cf);
+}
+
+.unvc-card-managed {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(34, 211, 238, 0.55);
+  background: rgba(34, 211, 238, 0.12);
+  color: #7ff0ff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.unvc-card-car {
+  aspect-ratio: 16 / 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(148, 210, 224, 0.1);
+  background:
+    radial-gradient(320px 140px at 50% 20%, rgba(34, 211, 238, 0.06), transparent 70%),
+    rgba(3, 14, 22, 0.8);
+  overflow: hidden;
+}
+
+.unvc-card-car img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.unvc-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  color: var(--ds-text-secondary, #9fc3cf);
+}
+
+.unvc-card-code {
+  padding: 0.18rem 0.5rem;
+  border-radius: 0.45rem;
+  background: rgba(8, 32, 46, 0.85);
+  border: 1px solid rgba(148, 210, 224, 0.2);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.unvc-card-participation {
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.unvc-card-participation.is-in {
+  border: 1px solid rgba(74, 222, 128, 0.5);
+  background: rgba(74, 222, 128, 0.1);
+  color: #9ff0b7;
+}
+
+.unvc-card-participation.is-out {
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(148, 163, 184, 0.1);
+  color: #c3cfdb;
+}
+
+.unvc-card-engine {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Ação do cartão ---------- */
+
+.unvc-card-action {
+  margin-top: auto;
+  width: 100%;
+  background: linear-gradient(120deg, rgba(34, 211, 238, 0.16), rgba(34, 211, 238, 0.08));
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  color: #9df1ff;
+  font-weight: 600;
+}
+
+.unvc-card-action:hover {
+  background: rgba(34, 211, 238, 0.2);
+  border-color: rgba(34, 211, 238, 0.7);
+  color: #d9fbff;
+}
+
+/* ---------- Paginação ---------- */
+
+.unvc-pagination {
+  max-width: 1200px;
+  margin: 1.2rem auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+
+.unvc-pagination-status {
+  font-size: 0.8rem;
+  color: var(--ds-text-secondary, #9fc3cf);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Ficha (diálogo) e seção de piloto ---------- */
+
+.unvc-dialog-note {
+  margin: 0 0 0.8rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgba(148, 210, 224, 0.22);
+  background: rgba(8, 32, 46, 0.72);
+  font-size: 0.82rem;
+  color: var(--ds-text-secondary, #b7d5de);
+}
+
+.unvc-driver-section {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.unvc-driver-section > button {
+  align-self: flex-start;
+}
+
+/* ---------- Estado vazio ---------- */
+
+.unvc-empty {
+  max-width: 1200px;
+  margin: 2.5rem auto;
+  padding: 2rem 1.4rem;
+  text-align: center;
+  border: 1px dashed rgba(148, 210, 224, 0.28);
+  border-radius: 1rem;
+  background: rgba(8, 32, 46, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.unvc-empty p {
+  margin: 0;
+  color: var(--ds-text-secondary, #b7d5de);
+  font-size: 0.9rem;
+}
+
+/* ---------- Movimento reduzido ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .unvc-filter-chip,
+  .unvc-card-action {
+    transition: none;
+  }
+}

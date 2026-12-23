@@ -61,6 +61,8 @@ export interface TeamTechnicalCardProps {
   engineLabel?: string
   lineupOverride?: TeamLineupStatus
   lineupStatusLabel?: string
+  /** UX-UNI-01B.1: catálogo do Universo — ficha sem autocarga (nunca grava/inicializa). */
+  disableAutoLoad?: boolean
   seatLabels?: { driver1?: string; driver2?: string; reserve?: string }
   onClose?: () => void
   onSelectDriver?: (driver: Driver) => void
@@ -100,6 +102,7 @@ export function TeamTechnicalCard({
   engineLabel: engineProp,
   lineupOverride,
   lineupStatusLabel,
+  disableAutoLoad,
   seatLabels,
   onClose,
   onSelectDriver,
@@ -125,7 +128,7 @@ export function TeamTechnicalCard({
   const [autoContracts, setAutoContracts] = useState<DriverContractRecord[] | null>(null)
 
   useEffect(() => {
-    if (career && contracts) return // props vieram: nada a buscar
+    if ((career && contracts) || disableAutoLoad) return // props vieram ou autocarga desativada
     let cancelado = false
     async function carregar() {
       try {
@@ -147,7 +150,7 @@ export function TeamTechnicalCard({
     return () => {
       cancelado = true
     }
-  }, [career, careerState, contracts, team.id])
+  }, [career, careerState, contracts, disableAutoLoad, team.id])
 
   const carreiraEfetiva = career ?? autoCareer
   const estadoEfetivo = careerState ?? autoState

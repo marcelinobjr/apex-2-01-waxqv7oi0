@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Building2, CarFront, CircuitBoard, Gauge, Trophy, Users } from 'lucide-react'
 import {
@@ -18,10 +18,13 @@ import {
   buildGeneratedDriverCatalogEntries,
   readGeneratedDriverCandidates,
 } from '@/services/generatedDriverView'
-import { resolveDriverTeamStatus, resolveTeamLineup } from '@/services/lineupResolver'
+import { resolveDriverTeamStatus } from '@/services/lineupResolver'
 import CatalogPage from '@/components/CatalogPage'
 import type { CatalogEntry } from '@/components/CatalogPage'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+// UX-UNI-01B.1: /equipes usa o catálogo dedicado do Universo APEX (filtros de
+// participação por teams_config_frozen, país canônico e paginação própria).
+import { TeamsCatalogPage } from '@/features/universo-apex/TeamsCatalogPage'
 // UX-UNI-01A-R1.1: subnav do Universo APEX montada nos quatro catálogos
 // (Estruturas não a recebe — usa CatalogPage para outro fim).
 import { UniverseApexSubnav } from '@/features/universo-apex/UniverseApexSubnav'
@@ -164,21 +167,6 @@ const circuitEntries: CatalogEntry[] = circuits.map((c) => ({
     { label: 'Status', value: c.active ? 'Ativo no Calendário' : 'Inativo (Histórico)' },
   ],
 }))
-const teamEntries: CatalogEntry[] = teams.map((t) => ({
-  id: t.id,
-  title: t.nome,
-  subtitle: t.pais,
-  image: assetsResolver.teamCar(t.id),
-  badge: t.codigo,
-  accent: t.corSecundaria,
-  entityType: 'team' as const,
-  stats: [
-    { label: 'Código FIA', value: t.codigo },
-    { label: 'País', value: t.pais },
-    { label: 'Cor oficial', value: t.corPrimaria },
-    { label: 'Carro', value: `AST-CAR (${t.codigo})` },
-  ],
-}))
 
 const engineEntries: CatalogEntry[] = engines.map((e) => ({
   id: e.id,
@@ -233,96 +221,10 @@ export const CircuitsPage = () => (
     />
   </>
 )
-export const TeamsPage = () => {
-  const [activeCareer, setActiveCareer] = useState<CareerRecord | null>(null)
-  const [careerState, setCareerState] = useState<CareerStateRecord | null>(null)
-  const [contracts, setContracts] = useState<DriverContractRecord[]>([])
-
-  useEffect(() => {
-    let isMounted = true
-    async function loadData() {
-      try {
-        const career = await careerService.getActiveCareer()
-        if (!isMounted) return
-        setActiveCareer(career)
-
-        if (career?.id) {
-          const [loadedContracts, state] = await Promise.all([
-            driverMarketService.listContracts(career.id),
-            careerService.getCareerState(career.id),
-          ])
-          if (!isMounted) return
-          setContracts(loadedContracts || [])
-          setCareerState(state || null)
-        } else {
-          setContracts([])
-          setCareerState(null)
-        }
-      } catch (err) {
-        console.warn('Erro ao carregar dados da carreira em TeamsPage:', err)
-      }
-    }
-    loadData()
-    return () => {
-      isMounted = false
-    }
-  }, [])
-
-  const dynamicTeamEntries: CatalogEntry[] = useMemo(() => {
-    return teams.map((t) => {
-      const lineup = resolveTeamLineup(t.id, activeCareer, contracts, careerState)
-
-      const d1Name = lineup.driver1?.nome
-      const d2Name = lineup.driver2?.nome
-      const driversLabel =
-        lineup.isParticipatingInCareer && (d1Name || d2Name)
-          ? [d1Name, d2Name].filter(Boolean).join(' • ')
-          : activeCareer && !lineup.isParticipatingInCareer
-            ? 'Fora da grade atual'
-            : activeCareer
-              ? 'Sem pilotos definidos'
-              : 'Catálogo de equipes'
-
-      const statusValue =
-        activeCareer && !lineup.isParticipatingInCareer
-          ? 'Fora da grade atual'
-          : activeCareer
-            ? 'Ativa na temporada'
-            : 'Fórmula 1 Oficial'
-
-      const stats: CatalogEntry['stats'] = [
-        { label: 'Pilotos', value: driversLabel },
-        { label: 'Código FIA', value: t.codigo },
-        { label: 'Status', value: statusValue },
-        { label: 'País', value: t.pais },
-      ]
-
-      return {
-        id: t.id,
-        title: t.nome,
-        subtitle: driversLabel,
-        image: assetsResolver.teamCar(t.id),
-        badge: t.codigo,
-        accent: t.corSecundaria,
-        entityType: 'team' as const,
-        stats,
-      }
-    })
-  }, [activeCareer, contracts, careerState])
-
-  return (
-    <>
-      <UniverseApexSubnav section="teams" />
-      <CatalogPage
-        eyebrow="CONSTRUTORES"
-        title="Equipes"
-        description="Tradição, tecnologia e ambição em cada garagem."
-        entries={dynamicTeamEntries}
-        filters={[...new Set(teams.map((t) => t.pais))]}
-      />
-    </>
-  )
-}
+// UX-UNI-01B.1: o corpo de /equipes é o catálogo dedicado do Universo APEX —
+// a subnav e os filtros de participação ficam no TeamsCatalogPage; o
+// CatalogPage genérico permanece para Pilotos/Circuitos/Motores/Estruturas.
+export const TeamsPage = () => <TeamsCatalogPage />
 export const DriversPage = () => {
   const [activeCareer, setActiveCareer] = useState<CareerRecord | null>(null)
   const [careerState, setCareerState] = useState<CareerStateRecord | null>(null)

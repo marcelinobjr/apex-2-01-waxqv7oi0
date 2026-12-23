@@ -81,6 +81,9 @@ import './components/season/season-calendar.css'
  * exclusivo da página /universo-apex. Importado por último para não
  * interferir no que já existe. */
 import './design-system/universo-apex.css'
+/* UX-UNI-01B.1 — Universo APEX / Catálogo de Equipes (/equipes): namespace
+ * .unvc-*, escopo exclusivo da página. Importado por último. */
+import './design-system/universo-apex-catalog.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador
