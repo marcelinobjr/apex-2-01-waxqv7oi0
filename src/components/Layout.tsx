@@ -27,22 +27,27 @@ import { toast } from 'sonner'
 import { usePwa } from '@/hooks/use-pwa'
 import { PwaInstallPrompt } from '@/components/pwa/PwaInstallPrompt'
 
+// UX-UNI-01A-R1.1: ordem aprovada do menu desktop —
+// Painel · Minha Equipe · Temporada · Universo APEX · Mais.
+// Os demais destinos ficam acessíveis via "Mais"/mobile, e os
+// catálogos (Equipes/Pilotos/Motores/Circuitos) recebem a subnav
+// do Universo nas próprias páginas (GamePages.tsx).
 const baseNavItems = [
   ['/painel', 'Painel'],
-  ['/carreiras', 'Carreiras'],
   ['/equipe', 'Minha Equipe'],
   ['/temporada', 'Temporada'],
+  ['/universo-apex', 'Universo APEX'],
+  ['/carreiras', 'Carreiras'],
   ['/challenger', 'Challenger'],
   ['/radar-temporada', 'Radar da Temporada'],
   ['/noticias', 'Notícias'],
   ['/categorias-base', 'Categorias de Base'],
+  ['/transfers', 'Transferências'],
+  ['/estruturas', 'Estruturas'],
   ['/circuitos', 'Circuitos'],
   ['/equipes', 'Equipes'],
-  ['/transfers', 'Transferências'],
   ['/pilotos', 'Pilotos'],
   ['/motores', 'Motores'],
-  ['/estruturas', 'Estruturas'],
-  ['/universo-apex', 'Universo APEX'],
 ]
 const authPaths = [
   '/login',
@@ -138,7 +143,7 @@ export default function Layout() {
       observer.disconnect()
       window.removeEventListener('resize', calcular)
     }
-  }, [navItems, user])
+  }, [navItems, user, location.pathname])
 
   // Enquanto não medido, mostra tudo (comportamento anterior); depois de
   // medir, os excedentes migram para o menu "Mais".
@@ -225,7 +230,20 @@ export default function Layout() {
           (lnd-header em Index.tsx) — a navbar do jogo fica oculta lá para não
           duplicar cabeçalho/logotipo. O footer/background já eram ocultos. */}
       {!isLanding && (
-        <header className="navbar navbar-solid">
+        <header
+          className="navbar navbar-solid"
+          /* UX-UNI-01A-R1.1: Universo APEX marca ativo nos cinco caminhos da
+             subnav (/universo-apex, /equipes, /pilotos, /motores, /circuitos)
+             sem confundir /equipes com /equipe nem /pilotos com /equipe/pilotos
+             (fronteira de segmento de rota). Apenas a seção corrente fica marcada. */
+          data-universo-active={
+            ['/universo-apex', '/equipes', '/pilotos', '/motores', '/circuitos'].some(
+              (p) => location.pathname === p || location.pathname.startsWith(p + '/'),
+            )
+              ? 'true'
+              : undefined
+          }
+        >
           <div className="nav-inner">
             <Brand />
             <nav className="desktop-nav" aria-label="Navegação principal" ref={desktopNavRef}>

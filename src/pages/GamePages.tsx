@@ -22,6 +22,9 @@ import { resolveDriverTeamStatus, resolveTeamLineup } from '@/services/lineupRes
 import CatalogPage from '@/components/CatalogPage'
 import type { CatalogEntry } from '@/components/CatalogPage'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+// UX-UNI-01A-R1.1: subnav do Universo APEX montada nos quatro catálogos
+// (Estruturas não a recebe — usa CatalogPage para outro fim).
+import { UniverseApexSubnav } from '@/features/universo-apex/UniverseApexSubnav'
 
 export function Dashboard() {
   const { user } = useAuth()
@@ -215,14 +218,20 @@ const structureEntries: CatalogEntry[] = structures.map((s) => {
   }
 })
 
+// UX-UNI-01A-R1.1: subnav do Universo APEX nos quatro catálogos (apenas
+// navegação — os carregadores, buscas e filtros existentes ficam intactos
+// abaixo dela). Estruturas, que também usa CatalogPage, NÃO recebe a barra.
 export const CircuitsPage = () => (
-  <CatalogPage
-    eyebrow="CALENDÁRIO MUNDIAL"
-    title="Circuitos"
-    description={`Catálogo histórico oficial com 43 traçados (${activeCircuits.length} ativos para campeonatos e 2 históricos preservados).`}
-    entries={circuitEntries}
-    filters={[...new Set(circuits.map((c) => c.pais))]}
-  />
+  <>
+    <UniverseApexSubnav section="circuits" />
+    <CatalogPage
+      eyebrow="CALENDÁRIO MUNDIAL"
+      title="Circuitos"
+      description={`Catálogo histórico oficial com 43 traçados (${activeCircuits.length} ativos para campeonatos e 2 históricos preservados).`}
+      entries={circuitEntries}
+      filters={[...new Set(circuits.map((c) => c.pais))]}
+    />
+  </>
 )
 export const TeamsPage = () => {
   const [activeCareer, setActiveCareer] = useState<CareerRecord | null>(null)
@@ -302,13 +311,16 @@ export const TeamsPage = () => {
   }, [activeCareer, contracts, careerState])
 
   return (
-    <CatalogPage
-      eyebrow="CONSTRUTORES"
-      title="Equipes"
-      description="Tradição, tecnologia e ambição em cada garagem."
-      entries={dynamicTeamEntries}
-      filters={[...new Set(teams.map((t) => t.pais))]}
-    />
+    <>
+      <UniverseApexSubnav section="teams" />
+      <CatalogPage
+        eyebrow="CONSTRUTORES"
+        title="Equipes"
+        description="Tradição, tecnologia e ambição em cada garagem."
+        entries={dynamicTeamEntries}
+        filters={[...new Set(teams.map((t) => t.pais))]}
+      />
+    </>
   )
 }
 export const DriversPage = () => {
@@ -388,23 +400,29 @@ export const DriversPage = () => {
   }, [driverEntries])
 
   return (
-    <CatalogPage
-      eyebrow="MERCADO DE TALENTOS"
-      title="Pilotos"
-      description="Compare atributos e encontre a dupla ideal."
-      entries={driverEntries}
-      filters={dynamicFilters}
-    />
+    <>
+      <UniverseApexSubnav section="drivers" />
+      <CatalogPage
+        eyebrow="MERCADO DE TALENTOS"
+        title="Pilotos"
+        description="Compare atributos e encontre a dupla ideal."
+        entries={driverEntries}
+        filters={dynamicFilters}
+      />
+    </>
   )
 }
 export const EnginesPage = () => (
-  <CatalogPage
-    eyebrow="UNIDADES DE POTÊNCIA"
-    title="Motores"
-    description="Potência e confiabilidade para cada filosofia de projeto."
-    entries={engineEntries}
-    filters={[...new Set(engines.map((e) => e.pais))]}
-  />
+  <>
+    <UniverseApexSubnav section="engines" />
+    <CatalogPage
+      eyebrow="UNIDADES DE POTÊNCIA"
+      title="Motores"
+      description="Potência e confiabilidade para cada filosofia de projeto."
+      entries={engineEntries}
+      filters={[...new Set(engines.map((e) => e.pais))]}
+    />
+  </>
 )
 export const StructuresPage = () => (
   <CatalogPage
