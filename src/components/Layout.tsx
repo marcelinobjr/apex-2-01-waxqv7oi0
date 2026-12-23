@@ -42,6 +42,7 @@ const baseNavItems = [
   ['/pilotos', 'Pilotos'],
   ['/motores', 'Motores'],
   ['/estruturas', 'Estruturas'],
+  ['/universo-apex', 'Universo APEX'],
 ]
 const authPaths = [
   '/login',

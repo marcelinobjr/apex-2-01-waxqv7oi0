@@ -77,6 +77,10 @@ import './design-system/rd-module.css'
  * destaque, trilha, janela de 6 etapas, chips de sessão, painéis regulamentares
  * compactos e painel de detalhes do circuito). Importado por último. */
 import './components/season/season-calendar.css'
+/* UX-UNI-01A — Universo APEX / Grid da Temporada: namespace .unv-*, escopo
+ * exclusivo da página /universo-apex. Importado por último para não
+ * interferir no que já existe. */
+import './design-system/universo-apex.css'
 import { installAlwaysVisibleScrollbar } from './lib/alwaysVisibleScrollbar'
 
 // SCROLLBAR-ALWAYS-01: barra de rolagem sempre visível — instala o indicador

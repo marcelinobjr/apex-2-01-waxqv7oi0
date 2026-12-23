@@ -55,6 +55,9 @@ import { QaRoster4bPage } from '@/pages/QaRoster4bPage'
 import DsGalleryPage from '@/pages/qa/DsDemoPanelPage'
 import { Roster2028PreviewPage } from '@/pages/Roster2028PreviewPage'
 import { SeasonRadarPage } from '@/pages/SeasonRadarPage'
+/* UX-UNI-01A — Universo APEX / Grid da Temporada: leitura somenta-leitura dos
+ * dados da carreira ativa (grid, busca, paginação, ficha da equipe). */
+import { UniverseApexPage } from '@/features/universo-apex/UniverseApexPage'
 
 const Protected = ({ children }: { children: React.ReactNode }) => (
   <ProtectedRoute>{children}</ProtectedRoute>
@@ -432,6 +435,18 @@ export default function App() {
                 element={
                   <Protected>
                     <DriverAcademyPage />
+                  </Protected>
+                }
+              />
+              {/* UX-UNI-01A — Universo APEX / Grid da Temporada: mesmo padrão da
+                 rota /pilotos (Protected + PageErrorBoundary), dentro do Layout. */}
+              <Route
+                path="/universo-apex"
+                element={
+                  <Protected>
+                    <PageErrorBoundary label="Universo APEX">
+                      <UniverseApexPage />
+                    </PageErrorBoundary>
                   </Protected>
                 }
               />

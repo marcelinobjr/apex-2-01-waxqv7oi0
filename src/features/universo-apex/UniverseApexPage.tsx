@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useUniverseData } from './useUniverseData'
 import { UniverseApexSubnav, type UniverseApexSection } from './UniverseApexSubnav'
 import { UniverseTeamCard } from './UniverseTeamCard'
@@ -87,7 +87,7 @@ export function UniverseApexPage({ initialSection = 'grid' }: UniverseApexPagePr
             />
             <span className="unv-count" aria-live="polite">
               {filtered.length} {filtered.length === 1 ? 'equipe' : 'equipes'}
-              {data?.career ? ` · ${data.career.career_name ?? 'Carreira ativa'}` : ''}
+              {data?.career ? ` · ${data.career.name ?? 'Carreira ativa'}` : ''}
             </span>
           </div>
 
@@ -169,7 +169,7 @@ function sectionDesc(
 ): string {
   if (section === 'grid') {
     return data?.career
-      ? `As equipes do grid da carreira ${data.career.career_name ?? 'ativa'}.`
+      ? `As equipes do grid da carreira ${data.career.name ?? 'ativa'}.`
       : 'As equipes do grid desta temporada. Inicie ou selecione uma carreira para ver os dados da sua sessão.'
   }
   return 'Seção em preparação para as próximas rodadas do Universo APEX.'

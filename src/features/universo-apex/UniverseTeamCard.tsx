@@ -41,7 +41,7 @@ export function UniverseTeamCard({ row, managedTeamId, onViewTeam }: UniverseTea
           </p>
           <h3 className="unv-card__name">{row.nome}</h3>
           <p className="unv-card__country">
-            <CountryFlag countryCode={row.codigoPais} />
+            <CountryFlag codigo={row.codigoPais} />
             <span>{row.pais}</span>
           </p>
         </div>

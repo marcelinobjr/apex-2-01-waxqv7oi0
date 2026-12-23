@@ -26,7 +26,7 @@ export interface UniverseTeamRow {
   isParticipating: boolean
   lineupState: string
   lineupDescription: string
-  drivers: { id: string; nome: string; overall: number; pais: string }[]
+  drivers: { id: string; nome: string; overall: number; pais: string; imagem: string }[]
   engineSupplier: string
 }
 
@@ -86,6 +86,7 @@ export function useUniverseData(): {
           nome: d.nome,
           overall: Number(d.overall ?? 0),
           pais: d.codigoPais,
+          imagem: d.imagem,
         }))
       return {
         id: t.id,
@@ -120,6 +121,7 @@ export function useUniverseData(): {
           nome: d.nome,
           overall: Number(d.overall ?? 0),
           pais: d.codigoPais,
+          imagem: d.imagem,
         })),
       }
     })
