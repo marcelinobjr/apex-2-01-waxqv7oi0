@@ -59,6 +59,9 @@ export interface TeamTechnicalCardProps {
   careerState?: CareerStateRecord | null
   standing?: ConstructorStanding | null
   engineLabel?: string
+  lineupOverride?: TeamLineupStatus
+  lineupStatusLabel?: string
+  seatLabels?: { driver1?: string; driver2?: string; reserve?: string }
   onClose?: () => void
   onSelectDriver?: (driver: Driver) => void
 }
@@ -95,6 +98,9 @@ export function TeamTechnicalCard({
   careerState,
   standing: standingProp,
   engineLabel: engineProp,
+  lineupOverride,
+  lineupStatusLabel,
+  seatLabels,
   onClose,
   onSelectDriver,
 }: TeamTechnicalCardProps) {
@@ -149,8 +155,22 @@ export function TeamTechnicalCard({
 
   // Resolução canônica da escalação
   const lineupStatus: TeamLineupStatus = useMemo(() => {
-    return resolveTeamLineup(team.id, carreiraEfetiva, contratosEfetivos, estadoEfetivo)
-  }, [team.id, carreiraEfetiva, contratosEfetivos, estadoEfetivo])
+    return (
+      lineupOverride ??
+      resolveTeamLineup(team.id, carreiraEfetiva, contratosEfetivos, estadoEfetivo)
+    )
+  }, [lineupOverride, team.id, carreiraEfetiva, contratosEfetivos, estadoEfetivo])
+
+  function getLineupPortrait(driver: Driver): string {
+    // A projeção de uma carreira já resolve seus gerados pelo ledger local.
+    // O cache global por gen_* não distingue carreiras.
+    if (lineupOverride && driver.id.startsWith('gen_')) {
+      return driver.imagem && !driver.imagem.includes('equipes/')
+        ? driver.imagem
+        : DRIVER_PORTRAIT_PLACEHOLDER
+    }
+    return assetsResolver.driver(driver.id)
+  }
 
   // Se houver carreira mas standing não foi passado, tenta carregar da season ativa
   useEffect(() => {
@@ -457,7 +477,7 @@ export function TeamTechnicalCard({
                     : 'border-neutral-700 text-neutral-400',
               )}
             >
-              {lineupStatus.lineupState}
+              {lineupStatusLabel ?? lineupStatus.lineupState}
             </Badge>
           </div>
 
@@ -476,7 +496,7 @@ export function TeamTechnicalCard({
                 <div className="flex items-center gap-3">
                   <div className="w-16 h-20 rounded-lg overflow-hidden border border-neutral-800 bg-neutral-950 shrink-0">
                     <img
-                      src={assetsResolver.driver(lineupStatus.driver1.id)}
+                      src={getLineupPortrait(lineupStatus.driver1)}
                       alt={lineupStatus.driver1.nome}
                       className="w-full h-full object-cover"
                       onError={(e) => {
@@ -513,15 +533,18 @@ export function TeamTechnicalCard({
               ) : (
                 <div className="py-6 text-center text-xs text-neutral-400 space-y-1">
                   <p className="font-semibold text-neutral-300">
-                    {lineupStatus.lineupState === 'OFF_GRID'
-                      ? 'Fora do grid desta carreira'
-                      : 'Vaga em aberto no cockpit 1'}
+                    {seatLabels?.driver1 ??
+                      (lineupStatus.lineupState === 'OFF_GRID'
+                        ? 'Fora do grid desta carreira'
+                        : 'Vaga em aberto no cockpit 1')}
                   </p>
-                  <p className="text-[11px] text-neutral-500">
-                    {lineupStatus.lineupState === 'CATALOG_BASELINE'
-                      ? 'Inicie uma carreira para vincular e gerenciar pilotos.'
-                      : 'Nenhum piloto contratado para este assento.'}
-                  </p>
+                  {!seatLabels?.driver1 && (
+                    <p className="text-[11px] text-neutral-500">
+                      {lineupStatus.lineupState === 'CATALOG_BASELINE'
+                        ? 'Inicie uma carreira para vincular e gerenciar pilotos.'
+                        : 'Nenhum piloto contratado para este assento.'}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -539,7 +562,7 @@ export function TeamTechnicalCard({
                 <div className="flex items-center gap-3">
                   <div className="w-16 h-20 rounded-lg overflow-hidden border border-neutral-800 bg-neutral-950 shrink-0">
                     <img
-                      src={assetsResolver.driver(lineupStatus.driver2.id)}
+                      src={getLineupPortrait(lineupStatus.driver2)}
                       alt={lineupStatus.driver2.nome}
                       className="w-full h-full object-cover"
                       onError={(e) => {
@@ -576,15 +599,18 @@ export function TeamTechnicalCard({
               ) : (
                 <div className="py-6 text-center text-xs text-neutral-400 space-y-1">
                   <p className="font-semibold text-neutral-300">
-                    {lineupStatus.lineupState === 'OFF_GRID'
-                      ? 'Fora do grid desta carreira'
-                      : 'Vaga em aberto no cockpit 2'}
+                    {seatLabels?.driver2 ??
+                      (lineupStatus.lineupState === 'OFF_GRID'
+                        ? 'Fora do grid desta carreira'
+                        : 'Vaga em aberto no cockpit 2')}
                   </p>
-                  <p className="text-[11px] text-neutral-500">
-                    {lineupStatus.lineupState === 'CATALOG_BASELINE'
-                      ? 'Inicie uma carreira para vincular e gerenciar pilotos.'
-                      : 'Nenhum piloto contratado para este assento.'}
-                  </p>
+                  {!seatLabels?.driver2 && (
+                    <p className="text-[11px] text-neutral-500">
+                      {lineupStatus.lineupState === 'CATALOG_BASELINE'
+                        ? 'Inicie uma carreira para vincular e gerenciar pilotos.'
+                        : 'Nenhum piloto contratado para este assento.'}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -602,7 +628,7 @@ export function TeamTechnicalCard({
                 <div className="flex items-center gap-3">
                   <div className="w-16 h-20 rounded-lg overflow-hidden border border-neutral-800 bg-neutral-950 shrink-0">
                     <img
-                      src={assetsResolver.driver(lineupStatus.reserveDriver.id)}
+                      src={getLineupPortrait(lineupStatus.reserveDriver)}
                       alt={lineupStatus.reserveDriver.nome}
                       className="w-full h-full object-cover"
                       onError={(e) => {
@@ -641,12 +667,16 @@ export function TeamTechnicalCard({
                 </div>
               ) : (
                 <div className="py-6 text-center text-xs text-neutral-400 space-y-1">
-                  <p className="font-semibold text-neutral-300">Sem piloto reserva vinculado</p>
-                  <p className="text-[11px] text-neutral-500">
-                    {lineupStatus.lineupState === 'CATALOG_BASELINE'
-                      ? 'Inicie uma carreira para vincular pilotos.'
-                      : 'Equipe sem piloto reserva contratado no momento.'}
+                  <p className="font-semibold text-neutral-300">
+                    {seatLabels?.reserve ?? 'Sem piloto reserva vinculado'}
                   </p>
+                  {!seatLabels?.reserve && (
+                    <p className="text-[11px] text-neutral-500">
+                      {lineupStatus.lineupState === 'CATALOG_BASELINE'
+                        ? 'Inicie uma carreira para vincular pilotos.'
+                        : 'Equipe sem piloto reserva contratado no momento.'}
+                    </p>
+                  )}
                 </div>
               )}
             </div>

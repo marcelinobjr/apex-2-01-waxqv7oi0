@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown, Download, Menu, X, Sparkles, Layers } from 'lucide-react'
 import { assets } from '@/lib/assets'
 import { useAuth } from '@/contexts/AuthContext'
@@ -49,6 +49,14 @@ const baseNavItems = [
   ['/pilotos', 'Pilotos'],
   ['/motores', 'Motores'],
 ]
+const PRIMARY_DESKTOP_ITEMS = 4
+const universeNavPaths = ['/universo-apex', '/equipes', '/pilotos', '/motores', '/circuitos']
+
+function isNavigationItemActive(pathname: string, destination: string): boolean {
+  const matches = (route: string) => pathname === route || pathname.startsWith(route + '/')
+  return destination === '/universo-apex' ? universeNavPaths.some(matches) : matches(destination)
+}
+
 const authPaths = [
   '/login',
   '/signup',
@@ -115,15 +123,17 @@ export default function Layout() {
     const calcular = () => {
       const itens = Array.from(nav.querySelectorAll<HTMLAnchorElement>('.desktop-nav-item'))
       const cache = itemWidthsRef.current
-      // Fase de medida: menu inteiro visível, nenhum item cortado.
+      // Em mobile o menu desktop está oculto; preserve a primeira medição
+      // para quando voltar a ter largura, sem guardar medidas iguais a zero.
+      const disponivel = nav.clientWidth
+      if (disponivel <= 0) return
       itens.forEach((item, i) => {
         if (i < navItems.length) cache.set(navItems[i][0], item.offsetWidth)
       })
-
-      const disponivel = nav.clientWidth
+      // Os itens visíveis são sempre o prefixo dos quatro destinos primários.
       let acumulado = 0
       let cabem = 0
-      for (const [to] of navItems) {
+      for (const [to] of navItems.slice(0, PRIMARY_DESKTOP_ITEMS)) {
         const largura = cache.get(to) ?? 0
         if (largura <= 0) break // largura ainda desconhecida: não chuta
         if (acumulado + largura + GAP_PX > disponivel - RESERVA_MAIS_PX) break
@@ -131,7 +141,7 @@ export default function Layout() {
         cabem += 1
       }
       // Sempre cabe pelo menos 1 item; o resto vai para "Mais".
-      const proximo = Math.max(1, Math.min(cabem, navItems.length))
+      const proximo = Math.max(1, Math.min(cabem, PRIMARY_DESKTOP_ITEMS, navItems.length))
       setFitCount((atual) => (atual === proximo ? atual : proximo))
     }
 
@@ -145,12 +155,15 @@ export default function Layout() {
     }
   }, [navItems, user, location.pathname])
 
-  // Enquanto não medido, mostra tudo (comportamento anterior); depois de
-  // medir, os excedentes migram para o menu "Mais".
-  const medido = fitCount !== null
-  const desktopItems = medido ? navItems.slice(0, fitCount) : navItems
-  const overflowItems = medido ? navItems.slice(fitCount) : []
-  const maisAtivo = overflowItems.some(([to]) => location.pathname.startsWith(to))
+  // Mantém a ordem aprovada; destinos primários que não couberem também vão a "Mais".
+  const desktopCount = Math.min(fitCount ?? PRIMARY_DESKTOP_ITEMS, PRIMARY_DESKTOP_ITEMS)
+  const desktopItems = navItems.slice(0, desktopCount)
+  const overflowItems = navItems.slice(desktopCount)
+  const isNavActive = (to: string) => isNavigationItemActive(location.pathname, to)
+  const navAriaCurrent = (to: string) =>
+    isNavActive(to) ? (location.pathname === to ? 'page' : 'location') : undefined
+  const maisAtivo =
+    !desktopItems.some(([to]) => isNavActive(to)) && overflowItems.some(([to]) => isNavActive(to))
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24)
@@ -248,10 +261,11 @@ export default function Layout() {
             <Brand />
             <nav className="desktop-nav" aria-label="Navegação principal" ref={desktopNavRef}>
               {desktopItems.map(([to, label]) => (
-                <NavLink
+                <Link
                   key={to}
                   to={to}
-                  className={({ isActive }) => 'desktop-nav-item' + (isActive ? ' active' : '')}
+                  aria-current={navAriaCurrent(to)}
+                  className={'desktop-nav-item' + (isNavActive(to) ? ' active' : '')}
                 >
                   {label}
                   {to === '/noticias' && unreadNews > 0 && (
@@ -263,7 +277,7 @@ export default function Layout() {
                       {unreadNews > 99 ? '99+' : unreadNews}
                     </span>
                   )}
-                </NavLink>
+                </Link>
               ))}
               {overflowItems.length > 0 && (
                 <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
@@ -289,11 +303,10 @@ export default function Layout() {
                   <DropdownMenuContent align="end" className="dark-menu nav-more-menu">
                     {overflowItems.map(([to, label]) => (
                       <DropdownMenuItem key={to} asChild onSelect={() => setMoreOpen(false)}>
-                        <NavLink
+                        <Link
                           to={to}
-                          className={({ isActive }) =>
-                            'nav-more-item' + (isActive ? ' active' : '')
-                          }
+                          aria-current={navAriaCurrent(to)}
+                          className={'nav-more-item' + (isNavActive(to) ? ' active' : '')}
                         >
                           {label}
                           {to === '/noticias' && unreadNews > 0 && (
@@ -304,7 +317,7 @@ export default function Layout() {
                               {unreadNews > 99 ? '99+' : unreadNews}
                             </span>
                           )}
-                        </NavLink>
+                        </Link>
                       </DropdownMenuItem>
                     ))}
                   </DropdownMenuContent>
@@ -405,11 +418,17 @@ export default function Layout() {
               indicador mobile em src/lib/alwaysVisibleScrollbar.ts). */}
           <nav className="mobile-drawer-scroll" aria-label="Menu">
             {navItems.map(([to, label], index) => (
-              <NavLink
+              <Link
                 key={to}
                 to={to}
                 style={{ animationDelay: `${index * 60}ms` }}
-                className="flex items-center gap-2"
+                aria-current={navAriaCurrent(to)}
+                className={
+                  'flex items-center gap-2' +
+                  (isNavActive(to)
+                    ? ' active font-semibold underline decoration-primary underline-offset-4'
+                    : '')
+                }
               >
                 {label}
                 {to === '/noticias' && unreadNews > 0 && (
@@ -417,7 +436,7 @@ export default function Layout() {
                     {unreadNews > 99 ? '99+' : unreadNews}
                   </span>
                 )}
-              </NavLink>
+              </Link>
             ))}
             {!isInstalled && (isInstallable || isIOS) && (
               <button

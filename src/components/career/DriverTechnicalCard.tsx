@@ -45,6 +45,8 @@ export interface DriverTechnicalCardProps {
   career?: CareerRecord | null
   contracts?: DriverContractRecord[] | null
   careerState?: CareerStateRecord | null
+  lineupOverride?: DriverLineupStatus
+  readOnly?: boolean
   onClose?: () => void
   showComparison?: boolean
   onContractSigned?: (updatedState: CareerStateRecord) => void
@@ -141,6 +143,8 @@ export function DriverTechnicalCard({
   career,
   contracts,
   careerState,
+  lineupOverride,
+  readOnly = false,
   onClose,
   showComparison = true,
   onContractSigned,
@@ -159,8 +163,8 @@ export function DriverTechnicalCard({
 
   // Resolução canônica de vínculo
   const lineupStatus: DriverLineupStatus = useMemo(() => {
-    return resolveDriverTeamStatus(driver.id, career, contracts, careerState)
-  }, [driver.id, career, contracts, careerState])
+    return lineupOverride ?? resolveDriverTeamStatus(driver.id, career, contracts, careerState)
+  }, [lineupOverride, driver.id, career, contracts, careerState])
 
   const compareDriver = useMemo(() => {
     if (!compareDriverId) return null
@@ -176,7 +180,12 @@ export function DriverTechnicalCard({
       }
     : null
 
-  const portraitUrl = assetsResolver.driver(driver.id)
+  const portraitUrl =
+    lineupOverride && driver.id.startsWith('gen_')
+      ? driver.imagem && !driver.imagem.includes('equipes/')
+        ? driver.imagem
+        : DRIVER_PORTRAIT_PLACEHOLDER
+      : assetsResolver.driver(driver.id)
 
   return (
     <div className="space-y-5 text-white">
@@ -321,7 +330,8 @@ export function DriverTechnicalCard({
             </div>
 
             {/* Ação de Contratação para Academia (ACADEMY-CONTRACT-01) */}
-            {career &&
+            {!readOnly &&
+              career &&
               careerState &&
               (() => {
                 const managedTeamId = career.managed_team_id || 'team_0001'
@@ -563,6 +573,10 @@ export function DriverTechnicalCard({
                       </div>
                     )}
                   </div>
+                ) : lineupOverride && lineupStatus.isContracted ? (
+                  <p className="text-xs text-neutral-400">
+                    Vínculo confirmado nesta carreira. Detalhes contratuais indisponíveis.
+                  </p>
                 ) : (
                   <p className="text-xs text-neutral-400">
                     O piloto está atualmente como <strong>{lineupStatus.statusLabel}</strong> nesta
@@ -773,18 +787,20 @@ export function DriverTechnicalCard({
       )}
 
       {/* Modal de Contratação de Academia */}
-      <AcademyContractModal
-        open={academyModalOpen}
-        onOpenChange={setAcademyModalOpen}
-        driverId={driver.id}
-        career={career || null}
-        careerState={careerState || null}
-        onContractSigned={(updatedState) => {
-          if (onContractSigned) {
-            onContractSigned(updatedState)
-          }
-        }}
-      />
+      {!readOnly && (
+        <AcademyContractModal
+          open={academyModalOpen}
+          onOpenChange={setAcademyModalOpen}
+          driverId={driver.id}
+          career={career || null}
+          careerState={careerState || null}
+          onContractSigned={(updatedState) => {
+            if (onContractSigned) {
+              onContractSigned(updatedState)
+            }
+          }}
+        />
+      )}
     </div>
   )
 }

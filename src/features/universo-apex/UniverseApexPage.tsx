@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useUniverseData } from './useUniverseData'
+import { filterUniverseRows } from './universeGridModel'
+import { paginateUniverseRows, universeContextLabel } from './universeGridView'
 import { UniverseApexSubnav } from './UniverseApexSubnav'
 import { UniverseTeamCard } from './UniverseTeamCard'
 import { TeamDialogById } from './TeamDialogById'
@@ -7,130 +10,211 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 
-const PAGE_SIZE = 6
-
 export function UniverseApexPage() {
-  const { status, data, rows, error } = useUniverseData()
+  const { status, data, rows, error, reload, summary, contextKey } = useUniverseData()
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [dialogTeamId, setDialogTeamId] = useState<string | null>(null)
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    if (!q) return rows
-    return rows.filter((r) => r.nome.toLowerCase().includes(q))
-  }, [rows, search])
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const safePage = Math.min(page, totalPages)
-  const pageRows = useMemo(
-    () => filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
-    [filtered, safePage],
-  )
+  const filtered = useMemo(() => filterUniverseRows(rows, search), [rows, search])
+  const pagination = useMemo(() => paginateUniverseRows(filtered, page), [filtered, page])
+  const selectedRow = rows.find((row) => row.id === dialogTeamId)
+  const career = data?.career
+  const hasGrid = status === 'ready' && !!career && !summary.gridUnavailable
 
   useEffect(() => {
+    setSearch('')
     setPage(1)
-  }, [search])
-
-  if (status === 'loading') {
-    return (
-      <div className="unv-shell motion-safe:animate-in fade-in" aria-busy="true" aria-live="polite">
-        <div className="unv-loadingwrap">
-          <Skeleton className="unv-skel" />
-          <Skeleton className="unv-skel" />
-          <Skeleton className="unv-skel" />
-        </div>
-        <p className="sr-only">Carregando Universo APEX…</p>
-      </div>
-    )
-  }
-
-  if (status === 'error') {
-    return (
-      <div className="unv-shell" role="alert">
-        <div className="unv-errorwrap">
-          <h2 className="unv-errorwrap__title">Falha ao carregar o Universo APEX</h2>
-          <p className="unv-errorwrap__desc">{error}</p>
-        </div>
-      </div>
-    )
-  }
+    setDialogTeamId(null)
+  }, [contextKey])
 
   return (
     <div className="unv-shell">
       <header className="unv-head">
-        <p className="unv-head__eyebrow">Universo APEX</p>
-        <h1 className="unv-head__title">Grid da Temporada</h1>
-        <p className="unv-head__desc">
-          {data?.career
-            ? `As equipes do grid da carreira ${data.career.name ?? 'ativa'}.`
-            : 'As equipes do grid desta temporada. Inicie ou selecione uma carreira para ver os dados da sua sessão.'}
-        </p>
+        <div>
+          <p className="unv-head__eyebrow">Explore o mundo do automobilismo</p>
+          <h1 className="unv-head__title">Universo APEX</h1>
+          <p className="unv-head__desc">Equipes, pilotos, motores e circuitos do seu universo.</p>
+        </div>
+        {career && <span className="unv-context">{universeContextLabel(career)}</span>}
       </header>
 
       <UniverseApexSubnav section="grid" />
 
-      <section aria-label="Grid da Temporada" className="unv-gridsec">
+      <section
+        aria-labelledby="unv-grid-title"
+        className="unv-gridsec"
+        aria-busy={status === 'loading'}
+      >
         <div className="unv-toolbar">
-          <Input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar equipe pelo nome…"
-            aria-label="Buscar equipe pelo nome"
-            className="unv-search"
-          />
-          <span className="unv-count" aria-live="polite">
-            {filtered.length} {filtered.length === 1 ? 'equipe' : 'equipes'}
-            {data?.career ? ` · ${data.career.name ?? 'Carreira ativa'}` : ''}
-          </span>
+          <div className="unv-grid-heading">
+            <h2 id="unv-grid-title">Grid da Temporada</h2>
+            {hasGrid && (
+              <p className="unv-summary" aria-live="polite">
+                {summary.teamCount} equipes · {summary.driverCount} pilotos titulares
+                {summary.isPartial ? ' identificados' : ''} · {summary.supplierCount} fornecedores
+                de motor
+                {summary.isPartial ? ' identificados' : ''}
+              </p>
+            )}
+          </div>
+          {hasGrid && (
+            <div className="unv-searchwrap">
+              <Input
+                type="search"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value)
+                  setPage(1)
+                }}
+                placeholder="Buscar equipe, piloto ou motor…"
+                aria-label="Buscar por equipe, código, país, piloto, sigla ou motor"
+                className="unv-search"
+              />
+              {search && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSearch('')
+                    setPage(1)
+                  }}
+                >
+                  Limpar
+                </Button>
+              )}
+            </div>
+          )}
         </div>
 
-        {filtered.length === 0 ? (
-          <div className="unv-empty">
-            <p className="unv-empty__title">Nenhuma equipe encontrada</p>
-            <p className="unv-empty__desc">Ajuste a busca ou verifique se há uma carreira ativa.</p>
-          </div>
-        ) : (
-          <ul className="unv-grid">
-            {pageRows.map((row) => (
-              <UniverseTeamCard
-                key={row.id}
-                row={row}
-                managedTeamId={data?.career?.managed_team_id ?? null}
-                onViewTeam={() => setDialogTeamId(row.id)}
-              />
+        {status === 'loading' && (
+          <div className="unv-loadingwrap" role="status">
+            <p className="sr-only">Carregando o grid da carreira…</p>
+            {Array.from({ length: 6 }, (_, index) => (
+              <Skeleton key={index} className="unv-skel" />
             ))}
-          </ul>
+          </div>
         )}
 
-        {totalPages > 1 && (
-          <nav className="unv-pager" aria-label="Paginação de equipes">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={safePage === 1}
-            >
-              Anterior
+        {status === 'error' && (
+          <div className="unv-errorwrap" role="alert">
+            <h3 className="unv-errorwrap__title">Não foi possível carregar o Grid</h3>
+            <p className="unv-errorwrap__desc">{error}</p>
+            <Button type="button" variant="outline" onClick={reload}>
+              Tentar novamente
             </Button>
-            <span className="unv-pager__label">
-              Página {safePage} de {totalPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={safePage === totalPages}
-            >
-              Próxima
+          </div>
+        )}
+
+        {status === 'ready' && !career && (
+          <div className="unv-empty">
+            <h3 className="unv-empty__title">Selecione uma carreira para ver o Grid</h3>
+            <p className="unv-empty__desc">
+              Os catálogos acima continuam disponíveis para consulta.
+            </p>
+            <Button asChild variant="outline">
+              <Link to="/carreiras">Abrir Carreiras</Link>
             </Button>
-          </nav>
+          </div>
+        )}
+
+        {status === 'ready' && career && summary.gridUnavailable && (
+          <div className="unv-empty" role="status">
+            <h3 className="unv-empty__title">Grid da temporada indisponível</h3>
+            <p className="unv-empty__desc">
+              Não foi possível identificar a lista de participantes desta carreira.
+            </p>
+            <Button type="button" variant="outline" onClick={reload}>
+              Tentar novamente
+            </Button>
+          </div>
+        )}
+
+        {hasGrid && (
+          <>
+            {summary.isPartial && (
+              <p className="unv-notice" role="status">
+                Alguns dados da carreira estão incompletos. Pilotos e motores pendentes estão
+                identificados nos cartões.
+              </p>
+            )}
+            {search.trim() && (
+              <p className="unv-count" aria-live="polite">
+                {filtered.length}{' '}
+                {filtered.length === 1 ? 'equipe encontrada' : 'equipes encontradas'} para esta
+                busca.
+              </p>
+            )}
+            {filtered.length === 0 ? (
+              <div className="unv-empty">
+                <h3 className="unv-empty__title">Nenhuma equipe encontrada</h3>
+                <p className="unv-empty__desc">
+                  Tente outro nome, sigla, país ou fornecedor de motor.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setSearch('')
+                    setPage(1)
+                  }}
+                >
+                  Limpar busca
+                </Button>
+              </div>
+            ) : (
+              <>
+                <ul className="unv-grid">
+                  {pagination.rows.map((row) => (
+                    <UniverseTeamCard
+                      key={`${contextKey}:${row.id}`}
+                      row={row}
+                      managedTeamId={career?.managed_team_id ?? null}
+                      onViewTeam={() => setDialogTeamId(row.id)}
+                    />
+                  ))}
+                </ul>
+                <nav className="unv-pager" aria-label="Paginação de equipes">
+                  <span className="unv-pager__range" aria-live="polite">
+                    Equipes {pagination.first}–{pagination.last} de {pagination.total}
+                  </span>
+                  <div className="unv-pager__controls">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPage(pagination.page - 1)}
+                      disabled={pagination.page === 1}
+                    >
+                      Anterior
+                    </Button>
+                    <span className="unv-pager__label">
+                      Página {pagination.page} de {pagination.totalPages}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPage(pagination.page + 1)}
+                      disabled={pagination.page === pagination.totalPages}
+                    >
+                      Próxima
+                    </Button>
+                  </div>
+                </nav>
+              </>
+            )}
+          </>
         )}
       </section>
 
-      {dialogTeamId && (
-        <TeamDialogById teamId={dialogTeamId} onClose={() => setDialogTeamId(null)} />
+      {status === 'ready' && data && career && selectedRow?.team && (
+        <TeamDialogById
+          key={`${contextKey}:${selectedRow.id}`}
+          row={selectedRow}
+          data={data}
+          onClose={() => setDialogTeamId(null)}
+        />
       )}
     </div>
   )
