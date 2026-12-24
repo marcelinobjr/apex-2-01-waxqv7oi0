@@ -371,14 +371,21 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
     }
   }
 
-  // Ação: concluir a sessão e avançar
+  // Ação: concluir a sessão e avançar. `completePracticeSession` EXISTE e é
+  // async (event, career, sessionCode, state) → estado final; ela marca a
+  // sessão como concluída e devolve o estado para o hub avançar de etapa.
   const handleCompleteSession = async () => {
     if (isCompleting) return
     setIsCompleting(true)
     setCompleteError(null)
     try {
-      await weekendStateService.saveWeekendState(event.id, weekendState)
-      onComplete()
+      const finalState = await weekendStateService.completePracticeSession(
+        event,
+        career,
+        sessionCode,
+        weekendState,
+      )
+      onCompleteSession(finalState)
     } catch (err: unknown) {
       console.error('Erro ao concluir sessão:', err)
       setCompleteError(err instanceof Error ? err.message : 'Falha ao concluir a sessão.')
