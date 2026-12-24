@@ -280,13 +280,21 @@ export function lifeTone(set: PhysicalTyreSet): 'ok' | 'warn' | 'bad' {
 }
 
 /**
- * Imagem oficial do composto. Os arquivos vivem em `public/pneus/` com nomes
- * acentuados — por isso o encodeURIComponent no nome do arquivo.
+ * Imagem oficial do composto, do repositório canônico do 2.01
+ * (APEX-ASSET-CANON-01). As outras imagens do jogo são servidas de
+ * raw.githubusercontent.com por `src/lib/assets.ts`; os pneus seguem a mesma
+ * origem — `public/` não é servido pelo preview. Os nomes têm acento, por isso
+ * o encodeURIComponent por segmento.
  */
 export function compoundImageUrl(compound: string): string {
-  const base = import.meta.env.BASE_URL || '/'
-  const prefix = base.endsWith('/') ? base : `${base}/`
-  return `${prefix}pneus/${encodeURIComponent(compoundFile(compound))}`
+  const caminho = `pneus/${compoundFile(compound)}`
+  return (
+    'https://raw.githubusercontent.com/marcelinobjr/apex-2-01-waxqv7oi0/main/' +
+    caminho
+      .split('/')
+      .map((p) => encodeURIComponent(p))
+      .join('/')
+  )
 }
 
 function compoundFile(compound: string): string {
