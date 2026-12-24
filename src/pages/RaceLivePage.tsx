@@ -4895,9 +4895,19 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                     <div className="flex items-center gap-1.5 font-mono text-[10px]">
                       <span className="uppercase text-muted-foreground">Janela</span>
                       <span className="px-2 py-1 rounded border border-border/50 bg-black/30 font-bold">
-                        {liveStrategyPlan.stints && liveStrategyPlan.stints.length > 1
-                          ? `V${liveStrategyPlan.stints[1]?.plannedStartLap ?? '—'}`
-                          : '—'}
+                        {(() => {
+                          const planoDrivers = Array.isArray(
+                            (liveStrategyPlan as { drivers?: unknown }).drivers,
+                          )
+                            ? ((liveStrategyPlan as { drivers?: Array<{ stints?: unknown }> })
+                                .drivers ?? [])
+                            : []
+                          const primeiroComStints = planoDrivers.find(
+                            (d) => Array.isArray(d.stints) && d.stints.length > 1,
+                          )
+                          const janela = primeiroComStints?.stints?.[1]?.plannedStartLap
+                          return janela ? `V${janela}` : '—'
+                        })()}
                       </span>
                     </div>
                   )}

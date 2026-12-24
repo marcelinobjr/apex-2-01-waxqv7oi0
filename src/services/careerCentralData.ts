@@ -11,6 +11,7 @@
 import pb from '@/lib/pocketbase/client'
 import type { CareerStateRecord, CareerRecord } from '@/services/career'
 import type { SeasonRecord } from '@/services/teamManagement'
+import type { AgendaItem } from '@/services/careerCentralService'
 import { getCircuitById, findCanonicalDriver } from '@/data/game'
 import { circuitPhotoUrl } from '@/data/circuitCalendarData'
 

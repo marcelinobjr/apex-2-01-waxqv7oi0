@@ -138,6 +138,14 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
 
   // Inventário de pneus persistido do piloto ativo
   const driverInventory = weekendState.tyreInventory[activeDriverId] || []
+  // Inventário persistido de cada carro (para o envio conjunto dos dois carros)
+  const driverInventoryOfCar1 = weekendState.tyreInventory[d1Id] || []
+  const driverInventoryOfCar2 = weekendState.tyreInventory[d2Id] || []
+  // Cada carro tem jogo de pneu físico selecionável (jogo ativo, se do carro, ou qualquer jogo)
+  const hasTyreSetCar1 = driverInventoryOfCar1.length > 0
+  const hasTyreSetCar2 = driverInventoryOfCar2.length > 0
+  const outroCarValue: 1 | 2 = activeCar === 1 ? 2 : 1
+  const outroInventory = outroCarValue === 1 ? driverInventoryOfCar1 : driverInventoryOfCar2
 
   // Auto-selecionar primeiro jogo com boa condição (preferência por SOFT se disponível)
   useEffect(() => {
@@ -195,7 +203,17 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
       // dois; do Q2 em diante, só quem avançou.
       const outroCar: 1 | 2 = activeCar === 1 ? 2 : 1
       const outroElegivel = outroCar === 1 ? isCar1Eligible : isCar2Eligible
-      const outroSetId = outroCar === 1 ? car1TyreSetId : car2TyreSetId
+      // Jogo de pneu do carro que não está ativo no box: reusa a seleção do
+      // inventário unificado quando ela pertence ao outro piloto; caso
+      // contrário, auto-seleciona o melhor jogo disponível do próprio carro.
+      const outroSetId = (() => {
+        if (selectedTyreSetId && outroInventory.some((s) => s.id === selectedTyreSetId)) {
+          return selectedTyreSetId
+        }
+        const soft = outroInventory.find((s) => s.compound === 'SOFT' && s.lifePct > 50)
+        const any = outroInventory.find((s) => s.lifePct > 40)
+        return (soft || any)?.id || ''
+      })()
       const outrosetup = outroCar === 1 ? car1Setup : car2Setup
       const ids: Array<{ car: 1 | 2; setId: string; setup: CarMechanicalSetup }> = [
         { car: activeCar, setId: selectedTyreSetId, setup: activeSetup },
@@ -914,7 +932,7 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
                         <>
                           <Play className="h-5 w-5 mr-2 fill-current" />
                           {(activeCar === 2 ? isCar1Eligible : isCar2Eligible) &&
-                          (activeCar === 2 ? car1TyreSetId : car2TyreSetId)
+                          (activeCar === 2 ? hasTyreSetCar1 : hasTyreSetCar2)
                             ? 'Enviar os dois carros para a Pista'
                             : `Enviar Carro #${activeCar} para a Pista`}
                         </>

@@ -51,15 +51,14 @@ import { camberLevelToDegrees } from '@/services/camberPhysicalModel'
 import { weekendStateService } from '@/services/weekendStateService'
 import type {
   WeekendProgressState,
-  PracticeSessionData,
+  FreePracticeSessionData,
   PracticeStint,
   DriverPracticeFeedback,
   CarMechanicalSetup,
-  PracticeProgram,
   WeekendStageCode,
-  SeasonEventRecord,
 } from '@/services/weekendModel'
 import type { CareerRecord } from '@/services/career'
+import type { SeasonEventRecord } from '@/services/teamManagement'
 import type { Circuit } from '@/data/game'
 import { findCanonicalDriver } from '@/data/game'
 import type { PhysicalTyreSet, TyreCompoundExtended } from '@/services/raceInteractiveModel'
@@ -93,12 +92,13 @@ const COMPOUND_LABEL: Record<TyreCompoundExtended, string> = {
   WET: 'Wet',
 }
 
-const PROGRAM_LABEL: Record<PracticeProgram, string> = {
+const PROGRAM_LABEL = {
   AERODYNAMICS: 'Avaliação aerodinâmica',
   RACE_PACE: 'Ritmo de corrida',
   QUALIFYING_SIM: 'Simulação de classificação',
   TYRE_TEST: 'Teste de degradação dos pneus',
-}
+} as const
+type PracticeProgram = keyof typeof PROGRAM_LABEL
 
 // Cores oficiais dos compostos (padrão Pirelli) — a prancha usa o círculo colorido
 const COMPOUND_STYLE: Record<TyreCompoundExtended, { dot: string; ring: string; text: string }> = {
@@ -155,7 +155,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
   // — NÃO existe getPracticeSessionData. `ensurePracticeSession` garante a sessão
   // (idempotente) e devolve o estado novo; sessionData pode ser undefined na
   // primeira renderização, e a tela tem fallback para esse caso.
-  const [sessionData, setSessionData] = useState<PracticeSessionData | undefined>(() => {
+  const [sessionData, setSessionData] = useState<FreePracticeSessionData | undefined>(() => {
     try {
       const ensured = weekendStateService.ensurePracticeSession(
         event,
@@ -295,7 +295,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
     if (!proposal || !sessionData) return
     setActiveSetup({ ...proposal.setup })
     const carKey = activeCar === 1 ? 'car1' : 'car2'
-    const updatedSession: PracticeSessionData = {
+    const updatedSession: FreePracticeSessionData = {
       ...sessionData,
       carSetups: { ...sessionData.carSetups, [carKey]: { ...proposal.setup } },
     }
@@ -471,9 +471,9 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
     setCompleteError(null)
     try {
       let state = { ...weekendState }
-      const data = weekendStateService.getPracticeSessionData(state, sessionCode)
+      const data = state.freePracticeData[sessionCode]
 
-      for (const carNum of [1, 2] as const) {
+      for (const carNum of data ? ([1, 2] as const) : []) {
         const stints = carNum === 1 ? data.stintsHistory.car1 : data.stintsHistory.car2
         if (stints.length === 0) {
           const driverId = carNum === 1 ? d1Id : d2Id
