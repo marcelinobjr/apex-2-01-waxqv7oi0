@@ -47,6 +47,7 @@ import {
 } from 'lucide-react'
 import { StintEngineeringAnalysisPanel } from '@/components/weekend/StintEngineeringAnalysisPanel'
 import { assetsResolver } from '@/services/assetsResolver'
+import { camberLevelToDegrees } from '@/services/camberPhysicalModel'
 import { weekendStateService } from '@/services/weekendStateService'
 import type {
   WeekendProgressState,
@@ -235,6 +236,45 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
   // Feedback do piloto ativo
   const activeCarStints: PracticeStint[] =
     sessionData?.stintsHistory?.[activeCar === 1 ? 'car1' : 'car2'] || []
+  // APEX-UX-TL-01: proposta de acerto do piloto (aplicar/dispensar), como no original.
+  const [dismissedProposalTimes, setDismissedProposalTimes] = useState<Record<string, string>>({})
+  const currentFeedback =
+    activeCar === 1 ? sessionData?.feedback?.car1 : sessionData?.feedback?.car2
+
+  const handleApplyDriverProposal = () => {
+    const proposal = currentFeedback?.driverSetupProposal
+    if (!proposal || !sessionData) return
+    setActiveSetup({ ...proposal.setup })
+    const carKey = activeCar === 1 ? 'car1' : 'car2'
+    const updatedSession: PracticeSessionData = {
+      ...sessionData,
+      carSetups: { ...sessionData.carSetups, [carKey]: { ...proposal.setup } },
+    }
+    const updatedState: WeekendProgressState = {
+      ...weekendState,
+      freePracticeData: { ...weekendState.freePracticeData, [sessionCode]: updatedSession },
+    }
+    setSessionData(updatedSession)
+    setWeekendState(updatedState)
+    weekendStateService.saveWeekendState(event.id, updatedState).catch((e) => {
+      console.warn('Erro ao salvar acerto sugerido pelo piloto:', e)
+    })
+    toast.success('Sugestão aplicada', {
+      description: `O acerto do Carro #${activeCar} foi atualizado conforme a proposta do piloto.`,
+    })
+  }
+
+  const handleDismissDriverProposal = () => {
+    const proposal = currentFeedback?.driverSetupProposal
+    if (!proposal) return
+    setDismissedProposalTimes((prev) => ({
+      ...prev,
+      [`${activeCar}_${proposal.proposedAt}`]: proposal.proposedAt,
+    }))
+    toast.info('Acerto mantido', {
+      description: `O Carro #${activeCar} continua com o acerto atual.`,
+    })
+  }
 
   const sessionWeather = event.weather || null
   const weatherCond: 'SECO' | 'CHUVA_LEVE' | 'CHUVA_FORTE' | 'NUBLADO' =
@@ -773,18 +813,36 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5">
                   {(
                     [
-                      { key: 'frontWing', label: 'Aerodinâmica (asas)', min: 1, max: 10, step: 1 },
+                      {
+                        key: 'aeroWingAngle',
+                        label: 'Aerodinâmica (asas)',
+                        min: 1,
+                        max: 10,
+                        step: 1,
+                      },
                       { key: 'rideHeight', label: 'Altura do solo', min: 1, max: 10, step: 1 },
-                      { key: 'antiRollBar', label: 'Rigidez antitorção', min: 1, max: 10, step: 1 },
-                      { key: 'gears', label: 'Relação de marchas', min: 1, max: 10, step: 1 },
+                      {
+                        key: 'antiRollStiffness',
+                        label: 'Rigidez antitorção',
+                        min: 1,
+                        max: 10,
+                        step: 1,
+                      },
+                      {
+                        key: 'gearRatioBias',
+                        label: 'Relação de marchas',
+                        min: 1,
+                        max: 10,
+                        step: 1,
+                      },
                       {
                         key: 'brakeBias',
                         label: 'Distribuição de freios',
-                        min: 40,
-                        max: 70,
+                        min: 50,
+                        max: 65,
                         step: 1,
                       },
-                      { key: 'camber', label: 'Cambagem', min: 1, max: 10, step: 1 },
+                      { key: 'camberAngle', label: 'Cambagem', min: 1, max: 10, step: 1 },
                     ] as const
                   ).map((param) => {
                     const valor = Number(
@@ -795,7 +853,11 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                         <div className="flex items-center justify-between text-[10px] font-mono">
                           <span className="text-slate-400">{param.label}</span>
                           <span className="text-cyan-300 font-bold">
-                            {param.key === 'brakeBias' ? `${valor}%` : `${valor}/10`}
+                            {param.key === 'brakeBias'
+                              ? `${valor}%`
+                              : param.key === 'camberAngle'
+                                ? `${camberLevelToDegrees(valor).toFixed(2)}°`
+                                : `${valor}/10`}
                           </span>
                         </div>
                         <Slider
@@ -806,12 +868,50 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                           onValueChange={([v]) =>
                             setActiveSetup({ ...activeSetup, [param.key]: v })
                           }
+                          disabled={isRunningStint}
                           className="py-0"
                         />
                       </div>
                     )
                   })}
                 </div>
+
+                {/* Sugestão concreta de acerto do piloto — aplicar ou dispensar */}
+                {currentFeedback?.driverSetupProposal &&
+                  !dismissedProposalTimes[
+                    `${activeCar}_${currentFeedback.driverSetupProposal.proposedAt}`
+                  ] && (
+                    <div className="rounded-lg border border-amber-500/50 bg-amber-950/25 p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                          <Sparkles className="h-3.5 w-3.5" /> Sugestão do piloto
+                          <span className="text-slate-500 normal-case">
+                            confiança {currentFeedback.driverSetupProposal.confidencePct}%
+                          </span>
+                        </span>
+                      </div>
+                      <p className="text-[10px] font-mono text-slate-300 italic leading-snug">
+                        “{currentFeedback.driverSetupProposal.driverComments}”
+                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          size="sm"
+                          className="h-7 text-[10px] bg-amber-600 hover:bg-amber-500 text-white font-bold"
+                          onClick={handleApplyDriverProposal}
+                        >
+                          <CheckCircle2 className="h-3 w-3 mr-1" /> Aplicar sugestão
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-[10px] border-slate-700 text-slate-300"
+                          onClick={handleDismissDriverProposal}
+                        >
+                          Manter meu acerto
+                        </Button>
+                      </div>
+                    </div>
+                  )}
 
                 {/* Orientação do piloto: sweet spot, confiança, feedback */}
                 <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 space-y-2">
