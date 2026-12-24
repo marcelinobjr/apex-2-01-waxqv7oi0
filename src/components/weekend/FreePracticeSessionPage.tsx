@@ -114,11 +114,14 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
     career.teams_config_frozen?.find((tc) => tc.teamId === career.managed_team_id) ||
     career.teams_config_frozen?.[0]
 
-  const d1Id = managedConfig?.driver1Id || ''
-  const d2Id = managedConfig?.driver2Id || ''
+  // APEX-UX-TL-01: MESMO fallback do weekendStateService.getWeekendState —
+  // a config congelada pode não trazer os ids, e o inventário de pneus é
+  // gerado sobre driver_0001/driver_0002. Usar '' aqui procurava o estoque
+  // numa chave vazia e a tela dizia "sem conjunto" com o estoque cheio.
+  const d1Id = managedConfig?.driver1Id || 'driver_0001'
+  const d2Id = managedConfig?.driver2Id || 'driver_0002'
   const d1Obj = findCanonicalDriver(d1Id)
   const d2Obj = findCanonicalDriver(d2Id)
-
   const isReserveAssigned = Boolean(weekendState?.tl1ReserveAssignment)
   const reserveCar = weekendState?.tl1ReserveAssignment?.assignedCar || 1
 
