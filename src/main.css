@@ -1691,8 +1691,17 @@ html {
   bottom: 0;
   background: linear-gradient(to top, rgba(0, 0, 0, 0.55), transparent);
 }
-/* O contêiner rolável precisa de contexto para o indicador absoluto.   */
-.apx-scroll-host {
+/* O contêiner rolável precisa de contexto para o indicador absoluto.
+ * BUGFIX DIALOG-TRAP-01: antes esta regra era `position: relative` para TODO
+ * .apx-scroll-host. O observador de scrollbar (src/lib/alwaysVisibleScrollbar.ts)
+ * adiciona a classe em qualquer elemento com overflow-y, INCLUSIVE o
+ * DialogContent do shadcn — que já é `fixed`. A regra vencia `.fixed`
+ * (mesma especificidade, declarada depois) e o diálogo passava a ser
+ * posicionado no fluxo: overlay preto cobrindo a tela e ficha jogada para
+ * baixo da dobra. Era o "tudo preto" ao abrir equipe/piloto.
+ * Agora o contexto só é criado onde ele é de fato necessário (contêiner
+ * rolável em fluxo), e nunca em elemento fixo. */
+.apx-scroll-host:not([class*='fixed']) {
   position: relative;
 }
 @media (min-width: 768px) {
