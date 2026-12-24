@@ -1058,9 +1058,14 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                             } ${!jogo.isAvailable ? 'opacity-40 cursor-not-allowed' : ''}`}
                           >
                             <span className={ativo ? 'text-cyan-300 font-bold' : 'text-slate-300'}>
-                              {jogo.id.slice(-4).toUpperCase()}
+                              {selectedCompound.charAt(0)}-
+                              {String(
+                                jogo.setNumber ?? jogo.id.replace(/\D/g, '').slice(-2),
+                              ).padStart(2, '0')}
                             </span>
-                            <span className="text-slate-500">{jogo.lapsUsed} voltas</span>
+                            <span className="text-slate-500">
+                              {jogo.lapsUsed === 0 ? 'Novo' : `${jogo.lapsUsed} voltas`}
+                            </span>
                             <span
                               className={
                                 (jogo.lifePct ?? 100) > 60
