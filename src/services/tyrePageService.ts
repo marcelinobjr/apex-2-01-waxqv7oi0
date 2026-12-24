@@ -280,36 +280,33 @@ export function lifeTone(set: PhysicalTyreSet): 'ok' | 'warn' | 'bad' {
 }
 
 /**
- * Imagem oficial do composto, do repositório canônico do 2.01
- * (APEX-ASSET-CANON-01). As outras imagens do jogo são servidas de
- * raw.githubusercontent.com por `src/lib/assets.ts`; os pneus seguem a mesma
- * origem — `public/` não é servido pelo preview. Os nomes têm acento, por isso
- * o encodeURIComponent por segmento.
+ * Imagem oficial do composto do repositório canônico do 2.01.
+ *
+ * Os binários vivem em `src/assets/pneus/` e entram pelo pipeline do Vite: o
+ * `public/` não é servido pelo preview e o hotlink do raw.githubusercontent é
+ * bloqueado no navegador (naturalWidth 0), então a imagem tem de ser IMPORTADA.
+ * Uso a família `tyre-*.jpg` (sem acento no nome, mesmo binário dos arquivos
+ * acentuados do repositório).
  */
-export function compoundImageUrl(compound: string): string {
-  const caminho = `pneus/${compoundFile(compound)}`
-  return (
-    'https://raw.githubusercontent.com/marcelinobjr/apex-2-01-waxqv7oi0/main/' +
-    caminho
-      .split('/')
-      .map((p) => encodeURIComponent(p))
-      .join('/')
-  )
-}
+import tyreSoftImg from '@/assets/pneus/tyre-soft.jpg'
+import tyreMediumImg from '@/assets/pneus/tyre-medium.jpg'
+import tyreHardImg from '@/assets/pneus/tyre-hard.jpg'
+import tyreIntermediateImg from '@/assets/pneus/tyre-intermediate.jpg'
+import tyreWetImg from '@/assets/pneus/tyre-wet.jpg'
 
-function compoundFile(compound: string): string {
+export function compoundImageUrl(compound: string): string {
   switch (compound) {
     case 'SOFT':
-      return 'Macios.jpg'
+      return tyreSoftImg
     case 'MEDIUM':
-      return 'Médios.jpg'
+      return tyreMediumImg
     case 'HARD':
-      return 'Duros.jpg'
+      return tyreHardImg
     case 'INTERMEDIATE':
-      return 'Intermediário.jpg'
+      return tyreIntermediateImg
     case 'WET':
-      return 'Chuva.jpg'
+      return tyreWetImg
     default:
-      return 'Médios.jpg'
+      return tyreMediumImg
   }
 }
