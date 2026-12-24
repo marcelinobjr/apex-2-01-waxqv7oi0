@@ -2,21 +2,23 @@
 // APEX GP MANAGER 2.01 — APEX_21 / R03 — AVANÇO DO RELÓGIO DO JOGO
 //
 // Par do apex21_game_clock.js (que serve GET /clock). Separado porque o JSVM do
-// PocketBase executa cada callback em um pool de VM separado: helpers de topo
-// não existem dentro do callback, então cada handler carrega a própria lógica.
+// PocketBase roda cada callback num pool de VM separado: helpers de topo não
+// existem dentro do handler, então cada um carrega a própria lógica.
 //
-// O QUE ELE FAZ
-// Move a DATA do jogo em career_state.game_date, com recibo idempotente em
-// career_receipts. Não processa esporte: pontos, dinheiro, peças, contratos e
-// homologação continuam pertencendo aos serviços canônicos.
+// O QUE FAZ
+// Move career_state.game_date, com recibo idempotente em career_receipts.
+// NÃO processa esporte: pontos, dinheiro, peças, contratos e homologação
+// continuam pertencendo aos serviços canônicos.
 //
 // REGRAS
 // - Monotônico: nunca volta no tempo (nem com duplo clique, retry ou fuso).
-// - Idempotente: a chave é (carreira, origem, destino, tipo); repetir devolve
+// - Idempotente: chave (carreira, origem, destino, tipo); repetir devolve
 //   alreadyApplied = true sem mover de novo.
 // - Bloqueio legítimo: fim de semana em andamento recusa o avanço com motivo e
 //   rota. Nunca "simula sucesso" pulando etapa obrigatória.
 // - SESSION e SEASON não movem data: pertencem ao fluxo esportivo canônico.
+// - Fonte das rodadas: season_events da temporada (as rodadas realmente
+//   criadas). Sem eventos, não há agenda — e não inventamos GP.
 
 routerAdd('POST', '/backend/v1/career/advance', (c) => {
   const ADVANCE_KINDS = ['DAY', 'EVENT', 'SESSION', 'GP', 'SEASON']
@@ -83,36 +85,9 @@ routerAdd('POST', '/backend/v1/career/advance', (c) => {
     /* segue sem temporada */
   }
 
-  const frozen = readJson(career, 'calendar_frozen', null)
-  const calendar =
-    frozen && Array.isArray(frozen.rounds) && frozen.rounds.length > 0
-      ? {
-          year: frozen.year || career.getInt('current_year') || 2026,
-          rounds: frozen.rounds,
-          roundsCount: frozen.roundsCount || frozen.rounds.length,
-        }
-      : null
-
-  if (!calendar) {
-    return c.json(200, {
-      ok: false,
-      reason: 'NO_CALENDAR',
-      message: 'Esta carreira não tem calendário congelado. A agenda não pode ser projetada.',
-    })
-  }
-
-  const currentRound = season ? season.getInt('current_round') || 1 : 1
-  const seasonYear = season ? season.getInt('year') : career.getInt('current_year') || 2026
-  const totalRounds = (season ? season.getInt('total_rounds') || 0 : 0) || calendar.roundsCount
-
-  // ---- contexto esportivo: fase e bloqueio
-  let blocked = false
-  let blockedReason = ''
-  let blockedRoute = ''
-  let phase = 'PRE_SEASON'
-
+  // ---- rodadas REAIS da carreira
+  let events = []
   if (season) {
-    let events = []
     try {
       events = $app.findRecordsByFilter(
         'season_events',
@@ -124,30 +99,49 @@ routerAdd('POST', '/backend/v1/career/advance', (c) => {
     } catch (_) {
       events = []
     }
-    let current = null
-    for (let i = 0; i < events.length; i++) {
-      if (events[i].getInt('round') === currentRound) current = events[i]
-    }
-    if (current) {
-      const res = readJson(current, 'results', {}) || {}
-      const progress = res.weekendProgress || null
-      if (res.homologatedResult) {
-        phase = 'POST_GP'
-      } else if (progress && progress.currentStage) {
-        phase = progress.currentStage === 'BRIEFING' ? 'GP_PREP' : 'WEEKEND'
-        if (progress.currentStage !== 'BRIEFING' && progress.currentStage !== 'Podium') {
-          blocked = true
-          blockedReason =
-            'O fim de semana da rodada ' +
-            currentRound +
-            ' está em andamento (etapa ' +
-            progress.currentStage +
-            '). Conclua a sessão antes de avançar a data.'
-          blockedRoute = '/temporada/fim-de-semana/' + current.id
-        }
+  }
+
+  if (events.length === 0) {
+    return c.json(200, {
+      ok: false,
+      reason: 'NO_CALENDAR',
+      message: 'Esta carreira não tem rodadas criadas. A agenda não pode ser projetada.',
+    })
+  }
+
+  const currentRound = season ? season.getInt('current_round') || 1 : 1
+  const seasonYear = season ? season.getInt('year') : career.getInt('current_year') || 2026
+  const totalRounds = events.length
+
+  // ---- fase e bloqueio (do progresso canônico do fim de semana)
+  let blocked = false
+  let blockedReason = ''
+  let blockedRoute = ''
+  let phase = 'PRE_SEASON'
+
+  for (let i = 0; i < events.length; i++) {
+    if (events[i].getInt('round') !== currentRound) continue
+    const res = readJson(events[i], 'results', {}) || {}
+    const progress = res.weekendProgress || null
+
+    if (res.homologatedResult) {
+      phase = 'POST_GP'
+    } else if (progress && progress.currentStage) {
+      if (progress.currentStage === 'BRIEFING' || progress.currentStage === 'Podium') {
+        phase = progress.currentStage === 'BRIEFING' ? 'GP_PREP' : 'POST_GP'
       } else {
-        phase = 'GP_PREP'
+        phase = 'WEEKEND'
+        blocked = true
+        blockedReason =
+          'O fim de semana da rodada ' +
+          currentRound +
+          ' está em andamento (etapa ' +
+          progress.currentStage +
+          '). Conclua a sessão antes de avançar a data.'
+        blockedRoute = '/temporada/fim-de-semana/' + events[i].id
       }
+    } else {
+      phase = 'GP_PREP'
     }
   }
 
@@ -160,16 +154,19 @@ routerAdd('POST', '/backend/v1/career/advance', (c) => {
     })
   }
 
-  // ---- agenda (para achar o próximo compromisso)
-  const start = Date.UTC(calendar.year, 2, 8)
-  const agenda = []
-  for (let i = 0; i < calendar.rounds.length; i++) {
-    const round = calendar.rounds[i]
-    const roundNumber = round.round || i + 1
-    agenda.push({
-      date: new Date(start + (roundNumber - 1) * 7 * 86400000).toISOString().slice(0, 10),
-      round: roundNumber,
-    })
+  // ---- agenda: próxima rodada a partir da data corrente
+  const start = Date.UTC(seasonYear, 2, 8)
+  let nextDate = ''
+  for (let i = 0; i < events.length; i++) {
+    const roundNumber = events[i].getInt('round') || i + 1
+    const gpIso = new Date(start + (roundNumber - 1) * 7 * 86400000).toISOString().slice(0, 10)
+    if (gpIso >= nextDate) {
+      /* no-op: apenas para deixar claro que a ordem é por round */
+    }
+    if (roundNumber >= currentRound) {
+      nextDate = gpIso
+      break
+    }
   }
 
   const storedDate = careerState.getString('game_date') || ''
@@ -179,14 +176,6 @@ routerAdd('POST', '/backend/v1/career/advance', (c) => {
       reason: 'NO_GAME_DATE',
       message: 'Esta carreira ainda não tem data de jogo gravada. Abra a Central novamente.',
     })
-  }
-
-  let nextDate = ''
-  for (let i = 0; i < agenda.length; i++) {
-    if (agenda[i].date >= storedDate) {
-      nextDate = agenda[i].date
-      break
-    }
   }
 
   let target = storedDate
@@ -199,9 +188,18 @@ routerAdd('POST', '/backend/v1/career/advance', (c) => {
       if (target < storedDate) target = storedDate
     }
   } else if (kind === 'EVENT' || kind === 'GP') {
-    if (nextDate) target = nextDate
+    if (nextDate && nextDate > storedDate) {
+      target = nextDate
+    } else {
+      // Rodada corrente já no dia dela: procura a rodada seguinte.
+      for (let i = 0; i < events.length; i++) {
+        const roundNumber = events[i].getInt('round') || i + 1
+        if (roundNumber <= currentRound) continue
+        target = new Date(start + (roundNumber - 1) * 7 * 86400000).toISOString().slice(0, 10)
+        break
+      }
+    }
   } else {
-    // SESSION e SEASON pertencem ao fluxo esportivo canônico.
     return c.json(200, {
       ok: false,
       reason: 'USE_SPORT_FLOW',

@@ -1,37 +1,30 @@
 // pocketbase/hooks/apex21_game_clock.js
-// APEX GP MANAGER 2.01 — APEX_21 / R03 — RELÓGIO DO JOGO
+// APEX GP MANAGER 2.01 — APEX_21 / R03 — RELÓGIO DO JOGO (leitura)
 //
-// Fonte temporal única por carreira, persistida em career_state (game_date +
-// game_clock). Este arquivo NÃO processa esporte: não concede pontos, não move
-// dinheiro, não instala peças e não homologa resultado. Ele move a DATA e
-// devolve o estado da agenda. Quem aplica efeito esportivo continua sendo
-// season_events / weekendStateService / raceEngine, como antes.
+// Estado temporal da carreira ativa: data do jogo, fase da temporada, agenda
+// projetada e bloqueio legítimo. Persistido em career_state (game_date +
+// game_clock). Este arquivo NÃO processa esporte: pontos, dinheiro, peças,
+// contratos e homologação continuam nos serviços canônicos.
 //
-// ARQUITETURA OBRIGATÓRIA DO JSVM
-// O PocketBase executa cada callback em um pool de VM separado: funções e
-// constantes declaradas no topo do arquivo NÃO existem dentro do callback
-// (ReferenceError em runtime, embora o build passe). Por isso TODA a lógica
-// vive dentro de cada handler, repetida — é o padrão dos outros hooks deste
-// projeto. Não extraia helpers para o topo.
+// ARQUITETURA DO JSVM
+// O PocketBase roda cada callback num pool de VM separado: nada declarado no
+// topo do arquivo existe dentro do handler. Por isso a lógica vive inteira
+// dentro do callback — e o avanço da data mora em arquivo próprio
+// (apex21_game_clock_advance.js), que repete o que precisa.
 //
-// IDEMPOTÊNCIA
-// Cada avanço grava um recibo em career_receipts com chave derivada de
-// (carreira, data de origem, destino, tipo). Repetir o clique, dar refresh ou
-// abrir duas abas devolve already_applied = true sem mover a data duas vezes.
+// FONTE DAS RODADAS (importante)
+// A agenda sai de `season_events` da temporada da carreira — são as rodadas
+// REALMENTE criadas, com circuito e formato reais. `careers.calendar_frozen`
+// é usado como fallback (carreiras antigas sem eventos). `official_calendars`
+// NÃO é lido: está vazio neste projeto e não é a fonte da carreira.
 //
-// MONOTONIA E FUSO
-// O destino nunca é anterior à data corrente, e a data é AAAA-MM-DD em texto:
-// o relógio do navegador nunca entra na conta.
-//
-// ROTAS
-// GET  /backend/v1/career/clock?career_id=...   → estado temporal + agenda
-// POST /backend/v1/career/advance               → avança a data
+// FUSO: a data é AAAA-MM-DD em texto. O relógio do navegador nunca entra.
 
 routerAdd('GET', '/backend/v1/career/clock', (c) => {
   const careerId = c.request.url.query().get('career_id') || ''
   if (!careerId) throw new BadRequestError('career_id é obrigatório.')
 
-  // ---- autorização
+  // ---- autorização: a carreira precisa pertencer ao usuário autenticado
   if (!c.auth) throw new UnauthorizedError('Usuário não autenticado.')
   let career = null
   try {
@@ -46,7 +39,6 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     throw new ForbiddenError('Acesso não autorizado a esta carreira.')
   }
 
-  // ---- helpers locais (escopo do callback)
   function readJson(record, field, fallback) {
     try {
       const raw = record.getString(field)
@@ -85,33 +77,12 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     /* segue sem temporada */
   }
 
-  // Calendário REAL da carreira (snapshot canônico da criação).
-  const frozen = readJson(career, 'calendar_frozen', null)
-  const calendar =
-    frozen && Array.isArray(frozen.rounds) && frozen.rounds.length > 0
-      ? {
-          year: frozen.year || career.getInt('current_year') || 2026,
-          rounds: frozen.rounds,
-          roundsCount: frozen.roundsCount || frozen.rounds.length,
-        }
-      : null
+  const currentRound = season ? season.getInt('current_round') || 1 : 1
+  const seasonYear = season ? season.getInt('year') : career.getInt('current_year') || 2026
 
-  // ---- contexto esportivo (sem recálculo)
-  const phase = {
-    phase: 'PRE_SEASON',
-    currentRound: season ? season.getInt('current_round') || 1 : 1,
-    totalRounds: season ? season.getInt('total_rounds') || 0 : 0,
-    eventId: '',
-    weekendStage: '',
-    weekendFormat: '',
-    blocked: false,
-    blockedReason: '',
-    blockedRoute: '',
-    homologatedRounds: 0,
-  }
-
+  // ---- RODADAS: season_events é a fonte real da carreira
+  let events = []
   if (season) {
-    let events = []
     try {
       events = $app.findRecordsByFilter(
         'season_events',
@@ -123,86 +94,102 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     } catch (_) {
       events = []
     }
+  }
 
-    let homologadas = 0
-    let current = null
-    for (let i = 0; i < events.length; i++) {
-      const r = readJson(events[i], 'results', {}) || {}
-      if (r.homologatedResult) homologadas = homologadas + 1
-      if (events[i].getInt('round') === phase.currentRound) current = events[i]
-    }
-    phase.homologatedRounds = homologadas
+  // ---- FASE E BLOQUEIO (lidos do progresso canônico do fim de semana)
+  let phase = 'PRE_SEASON'
+  let blocked = false
+  let blockedReason = ''
+  let blockedRoute = ''
+  let weekendStage = ''
+  let weekendFormat = ''
+  let eventId = ''
+  let homologatedRounds = 0
 
-    if (current) {
-      const res = readJson(current, 'results', {}) || {}
-      phase.eventId = current.id
-      phase.weekendFormat = current.getString('weekend_format') || ''
-      const progress = res.weekendProgress || null
+  for (let i = 0; i < events.length; i++) {
+    const r = readJson(events[i], 'results', {}) || {}
+    if (r.homologatedResult) homologatedRounds = homologatedRounds + 1
+    if (events[i].getInt('round') !== currentRound) continue
 
-      if (res.homologatedResult) {
-        phase.phase = 'POST_GP'
-      } else if (progress && progress.currentStage) {
-        phase.weekendStage = progress.currentStage
-        phase.phase = progress.currentStage === 'BRIEFING' ? 'GP_PREP' : 'WEEKEND'
-        if (progress.currentStage !== 'BRIEFING' && progress.currentStage !== 'Podium') {
-          phase.blocked = true
-          phase.blockedReason =
-            'O fim de semana da rodada ' +
-            phase.currentRound +
-            ' está em andamento (etapa ' +
-            progress.currentStage +
-            '). Conclua a sessão antes de avançar a data.'
-          phase.blockedRoute = '/temporada/fim-de-semana/' + current.id
-        }
+    eventId = events[i].id
+    weekendFormat = events[i].getString('weekend_format') || ''
+    const progress = r.weekendProgress || null
+
+    if (r.homologatedResult) {
+      // Rodada corrente homologada: pós-GP. Avanço liberado até a próxima.
+      phase = 'POST_GP'
+    } else if (progress && progress.currentStage) {
+      weekendStage = progress.currentStage
+      if (progress.currentStage === 'BRIEFING') {
+        phase = 'GP_PREP'
+      } else if (progress.currentStage === 'Podium') {
+        // Pódio sem homologação = resultado aguardando homologação oficial.
+        phase = 'POST_GP'
       } else {
-        phase.phase = 'GP_PREP'
+        phase = 'WEEKEND'
+        blocked = true
+        blockedReason =
+          'O fim de semana da rodada ' +
+          currentRound +
+          ' está em andamento (etapa ' +
+          progress.currentStage +
+          '). Conclua a sessão antes de avançar a data.'
+        blockedRoute = '/temporada/fim-de-semana/' + events[i].id
       }
+    } else {
+      phase = 'GP_PREP'
     }
   }
 
-  // ---- agenda projetada a partir do calendário REAL
+  // ---- AGENDA projetada. Datas são PROJEÇÃO de calendário (uma rodada por
+  // semana a partir de 8 de março do ano da temporada), nunca fato esportivo:
+  // resultado continua vindo de season_events.
   const agenda = []
-  if (calendar) {
-    const start = Date.UTC(calendar.year, 2, 8) // 8 de março do ano da temporada
-    for (let i = 0; i < calendar.rounds.length; i++) {
-      const round = calendar.rounds[i]
-      const roundNumber = round.round || i + 1
+  const totalRounds = events.length
+  if (totalRounds > 0) {
+    const start = Date.UTC(seasonYear, 2, 8)
+    for (let i = 0; i < events.length; i++) {
+      const roundNumber = events[i].getInt('round') || i + 1
       const gpIso = new Date(start + (roundNumber - 1) * 7 * 86400000).toISOString().slice(0, 10)
-      const nome =
-        round.circuitName || round.trackName || round.circuitId || 'Rodada ' + roundNumber
+      const circuitId = events[i].getString('circuit_id') || ''
+      const trackName = events[i].getString('track_name') || 'Rodada ' + roundNumber
+      const fmt = events[i].getString('weekend_format') || 'STANDARD'
+
       agenda.push({
         id: 'GP_R' + roundNumber,
         date: gpIso,
         kind: 'GP',
-        title: 'GP — ' + nome,
+        title: 'GP — ' + trackName,
         ownerModule: 'temporada',
         actionRoute: '/temporada',
         status:
-          roundNumber < phase.currentRound
+          roundNumber < currentRound
             ? 'DONE'
-            : roundNumber === phase.currentRound
+            : roundNumber === currentRound
               ? 'CURRENT'
               : 'PLANNED',
         mandatory: true,
         refId: 'R' + roundNumber,
         meta: {
           round: roundNumber,
-          circuitId: round.circuitId || '',
-          format: round.format || round.weekendFormat || 'CONVENTIONAL',
+          circuitId: circuitId,
+          format: fmt === 'SPRINT' ? 'SPRINT' : 'CONVENTIONAL',
         },
       })
     }
   }
 
-  // ---- data corrente: a gravada manda; sem data, deriva da agenda
+  // ---- DATA: a gravada manda. Sem data (carreira legada), deriva da rodada
+  // corrente — sem gravar: leitura não tem efeito colateral.
   const storedDate = careerState.getString('game_date') || ''
   const clock = readJson(careerState, 'game_clock', {}) || {}
   let gameDate = storedDate
   let derived = false
   if (!gameDate) {
     derived = true
-    const firstGp = agenda.length > 0 ? agenda[0].date : ''
-    gameDate = firstGp ? addDays(firstGp, -4) : ''
+    const start = Date.UTC(seasonYear, 2, 8)
+    const roundGp = new Date(start + (currentRound - 1) * 7 * 86400000).toISOString().slice(0, 10)
+    gameDate = addDays(roundGp, -4)
   }
 
   let nextEvent = null
@@ -213,8 +200,6 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     }
   }
 
-  const seasonYear = season ? season.getInt('year') : career.getInt('current_year') || 2026
-
   return c.json(200, {
     ok: true,
     careerId: careerId,
@@ -222,19 +207,19 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     seasonId: season ? season.id : '',
     gameDate: gameDate,
     derived: derived,
-    phase: phase.phase,
-    currentRound: phase.currentRound,
-    totalRounds: phase.totalRounds || (calendar ? calendar.roundsCount : 0),
-    eventId: phase.eventId,
-    weekendStage: phase.weekendStage,
-    weekendFormat: phase.weekendFormat,
-    homologatedRounds: phase.homologatedRounds,
-    blocked: phase.blocked,
-    blockedReason: phase.blockedReason,
-    blockedRoute: phase.blockedRoute,
+    phase: phase,
+    currentRound: currentRound,
+    totalRounds: totalRounds,
+    eventId: eventId,
+    weekendStage: weekendStage,
+    weekendFormat: weekendFormat,
+    homologatedRounds: homologatedRounds,
+    blocked: blocked,
+    blockedReason: blockedReason,
+    blockedRoute: blockedRoute,
     nextEvent: nextEvent,
     agenda: agenda,
-    calendarAvailable: !!calendar,
+    calendarAvailable: totalRounds > 0,
     lastAdvanceAt: clock.lastAdvanceAt || '',
     lastAdvanceKind: clock.lastAdvanceKind || '',
   })
