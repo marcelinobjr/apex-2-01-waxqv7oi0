@@ -118,11 +118,20 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
   onCompleteSession,
 }) => {
   // O componente é DONO do estado do fim de semana (como no original): nasce do
-  // initialWeekendState que o hub passa e evolui aqui dentro. onChangeState e
-  // onComplete abaixo são os nomes internos herdados do meu refactor.
+  // initialWeekendState que o hub passa e evolui aqui dentro.
   const [weekendState, setWeekendState] = useState<WeekendProgressState>(initialWeekendState)
   const onStateChange = setWeekendState
-  const onComplete = () => onCompleteSession(weekendState)
+
+  // APEX-UX-TL-01 · 4.2 — REF SÍNCRONA DO ESTADO
+  //
+  // `weekendState` é assíncrono: quando o carro 2 era lançado no mesmo tick, ele
+  // lia um estado sem o stint do carro 1 e SOBRESCREVIA o resultado, perdendo o
+  // primeiro stint. A ref guarda sempre o último estado gravado, então o
+  // segundo carro parte do que o primeiro realmente escreveu.
+  const estadoRef = React.useRef<WeekendProgressState>(initialWeekendState)
+  // Jogos de pneu comprometidos nesta rodada, por piloto+conjunto: é isto que
+  // impede o MESMO jogo físico sair nos dois carros.
+  const jogosEmUsoRef = React.useRef<Record<string, 1 | 2>>({})
   const managedConfig =
     career.teams_config_frozen?.find((tc) => tc.teamId === career.managed_team_id) ||
     career.teams_config_frozen?.[0]
@@ -159,6 +168,11 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
       return weekendState.freePracticeData[sessionCode]
     }
   })
+
+  // A ref acompanha o estado sempre que ele muda por outra via.
+  useEffect(() => {
+    estadoRef.current = weekendState
+  }, [weekendState])
 
   useEffect(() => {
     try {
@@ -206,22 +220,49 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
     else setCar2SelectedCompound(c)
   }
 
-  const [selectedProgram, setSelectedProgram] = useState<PracticeProgram>('AERODYNAMICS')
-  const [targetLaps, setTargetLaps] = useState<number>(6)
+  // APEX-UX-TL-01 · 4.1 — PROGRAMA E VOLTAS SÃO POR CARRO.
+  //
+  // Antes eram um único estado: ao preparar o carro 2 ele herdava o programa e
+  // as voltas do carro 1. Agora cada carro tem os seus, junto com o composto, o
+  // jogo físico e o acerto — nada cruza de um para o outro.
+  const [car1Program, setCar1Program] = useState<PracticeProgram>('AERODYNAMICS')
+  const [car2Program, setCar2Program] = useState<PracticeProgram>('AERODYNAMICS')
+  const [car1Laps, setCar1Laps] = useState<number>(6)
+  const [car2Laps, setCar2Laps] = useState<number>(6)
+
+  const selectedProgram = activeCar === 1 ? car1Program : car2Program
+  const setSelectedProgram = (p: PracticeProgram) => {
+    if (activeCar === 1) setCar1Program(p)
+    else setCar2Program(p)
+  }
+  const targetLaps = activeCar === 1 ? car1Laps : car2Laps
+  const ajustarVoltas = (carNum: 1 | 2, delta: number) => {
+    if (carNum === 1) setCar1Laps((v) => Math.min(12, Math.max(3, v + delta)))
+    else setCar2Laps((v) => Math.min(12, Math.max(3, v + delta)))
+  }
   const [simSpeed, setSimSpeed] = useState<number>(1)
 
   // Execução do stint
-  const [isRunningStint, setIsRunningStint] = useState(false)
-  const [liveLapsProgress, setLiveLapsProgress] = useState(0)
-  const [activeRunningStint, setActiveRunningStint] = useState<PracticeStint | null>(null)
   const [stintError, setStintError] = useState<string | null>(null)
-
   const [isCompleting, setIsCompleting] = useState(false)
   const [completeError, setCompleteError] = useState<string | null>(null)
-
   const [activeTab, setActiveTab] = useState<'garage' | 'analysis' | 'telemetry' | 'leaderboard'>(
     'garage',
   )
+
+  // APEX-UX-TL-01 · 4 — DOIS CARROS SIMULTÂNEOS
+  //
+  // Antes havia um único par (isRunningStint / liveLapsProgress): lançar o carro
+  // 2 enquanto o 1 estava na pista era bloqueado e a barra de progresso era
+  // compartilhada. Agora o estado é por carro; o motor continua recebendo UMA
+  // chamada por carro — nada de rodar o mesmo stint duas vezes.
+  const [stintsAtivos, setStintsAtivos] = useState<Record<1 | 2, PracticeStint | null>>({
+    1: null,
+    2: null,
+  })
+  const [progresso, setProgresso] = useState<Record<1 | 2, number>>({ 1: 0, 2: 0 })
+  // Derivado: há algum carro na pista agora?
+  const algumCarroNaPista = Boolean(stintsAtivos[1] || stintsAtivos[2])
 
   // Seleciona automaticamente o primeiro jogo de pneu disponível do composto escolhido
   useEffect(() => {
@@ -326,31 +367,65 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
     }
   }
 
-  // Ação: lançar stint na pista
-  const handleLaunchStint = () => {
-    if (!selectedTyreSetId) return
-    setIsRunningStint(true)
-    setLiveLapsProgress(0)
+  // Ação: lançar o stint de UM carro na pista.
+  //
+  // Recebe o carro explicitamente: assim é possível pôr os dois na pista ao
+  // mesmo tempo. O motor (`runPracticeStint`) é chamado uma vez por carro; a
+  // segunda chamada parte do estado que a primeira devolveu, senão as duas
+  // gravações se sobrescrevem.
+  const handleLaunchStintDoCarro = (carNum: 1 | 2) => {
+    const tyreSetId = carNum === 1 ? car1TyreSetId : car2TyreSetId
+    const setup = carNum === 1 ? car1Setup : car2Setup
+    const driverId = carNum === 1 ? d1Id : d2Id
+    const program = carNum === 1 ? car1Program : car2Program
+    const laps = carNum === 1 ? car1Laps : car2Laps
+    if (!tyreSetId) return
+
+    // O carro já está na pista: não relança.
+    if (stintsAtivos[carNum]) return
+
+    // APEX-UX-TL-01 · 4.3 — UM JOGO FÍSICO NÃO SAI EM DOIS CARROS.
+    // A chave leva o piloto: o inventário é POR PILOTO, então o mesmo id em
+    // pilotos diferentes são jogos diferentes (isso é legítimo). O que não pode
+    // é o MESMO jogo físico ser comprometido em dois carros.
+    const chaveJogo = `${driverId}:${tyreSetId}`
+    const dono = jogosEmUsoRef.current[chaveJogo]
+    if (dono && dono !== carNum) {
+      setStintError(
+        `Este conjunto já está na pista com o Carro #${dono}. Escolha outro jogo de pneu.`,
+      )
+      return
+    }
+
     setStintError(null)
+    setProgresso((p) => ({ ...p, [carNum]: 0 }))
+    jogosEmUsoRef.current[chaveJogo] = carNum
 
     try {
+      // Parte do estado MAIS RECENTE já gravado (ref síncrona), não do
+      // `weekendState` deste render: é isso que permite os dois carros saírem
+      // em paralelo sem um apagar o stint do outro.
+      const base = estadoRef.current
       const { updatedState, stint } = weekendStateService.runPracticeStint(
-        weekendState,
+        base,
         sessionCode,
-        activeCar,
-        activeDriverId,
+        carNum,
+        driverId,
         {
-          tyreSetId: selectedTyreSetId,
-          targetLaps,
-          setup: activeSetup,
-          program: selectedProgram,
+          tyreSetId,
+          targetLaps: laps,
+          setup,
+          program,
         },
         circuit,
         career,
         weatherCond,
       )
 
-      setActiveRunningStint(stint)
+      // Grava na ref antes de qualquer setState: o carro 2 já enxerga isto.
+      estadoRef.current = updatedState
+
+      setStintsAtivos((s) => ({ ...s, [carNum]: stint }))
       onStateChange(updatedState)
       setSessionData(updatedState.freePracticeData[sessionCode])
 
@@ -358,12 +433,14 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
       const intervalMs = Math.max(150, 600 / simSpeed)
       const timer = setInterval(() => {
         currentLap++
-        setLiveLapsProgress(currentLap)
+        setProgresso((p) => ({ ...p, [carNum]: currentLap }))
         if (currentLap >= stint.completedLaps) {
           clearInterval(timer)
-          setIsRunningStint(false)
-          weekendStateService.saveWeekendState(event.id, updatedState).catch((e) => {
-            console.warn('Erro ao salvar progresso do stint no backend:', e)
+          setStintsAtivos((s) => ({ ...s, [carNum]: null }))
+          setProgresso((p) => ({ ...p, [carNum]: 0 }))
+          delete jogosEmUsoRef.current[chaveJogo]
+          weekendStateService.saveWeekendState(event.id, estadoRef.current).catch((err) => {
+            console.warn('Erro ao salvar progresso do stint no backend:', err)
           })
         }
       }, intervalMs)
@@ -371,8 +448,21 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
       console.error('Erro ao executar stint de treino:', err)
       const msg = err instanceof Error ? err.message : 'Falha ao executar o stint de treino.'
       setStintError(msg)
-      setIsRunningStint(false)
+      setStintsAtivos((s) => ({ ...s, [carNum]: null }))
+      setProgresso((p) => ({ ...p, [carNum]: 0 }))
+      delete jogosEmUsoRef.current[chaveJogo]
     }
+  }
+
+  // Coloca os DOIS carros na pista AO MESMO TEMPO.
+  //
+  // Sem setTimeout: cada chamada já parte da ref síncrona, então o carro 2 lê
+  // exatamente o estado que o carro 1 acabou de gravar. As duas rodadas ficam
+  // em andamento juntas, cada uma com seu pneu, seu programa e suas voltas.
+  const handleLaunchDoisCarros = () => {
+    if (stintsAtivos[1] && stintsAtivos[2]) return
+    if (car1TyreSetId && !stintsAtivos[1]) handleLaunchStintDoCarro(1)
+    if (car2TyreSetId && !stintsAtivos[2]) handleLaunchStintDoCarro(2)
   }
 
   // Ação: avançar ao fim da sessão
@@ -476,8 +566,8 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
 
           Mesmo padrão da Central de Corrida: sessão em destaque, circuito,
           tempo decorrido e barra de progresso, clima, pista/ar, lâmina e linha
-          seca, e os dois comandos de sessão. Nada de regra nova: tempo,
-          duração, trackPhysicalState e clima continuam vindo do serviço.
+          seca, e os comandos de sessão. Nada de regra nova: tempo, duração,
+          trackPhysicalState e clima continuam vindo do serviço.
           ============================================================ */}
       <div className="rounded-xl border border-slate-700/60 bg-slate-900/80 shadow-lg">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border-b border-slate-800">
@@ -507,16 +597,30 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                   size="sm"
                   className="border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 text-xs"
                   onClick={handleSimulateRestOfSession}
-                  disabled={isRunningStint || isCompleting}
+                  disabled={algumCarroNaPista || isCompleting}
                 >
                   <FastForward className="h-3.5 w-3.5 mr-1.5 text-amber-400" />
                   Avançar ao fim
                 </Button>
                 <Button
                   size="sm"
+                  className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs"
+                  onClick={handleLaunchDoisCarros}
+                  disabled={
+                    sessionData.completed ||
+                    (!car1TyreSetId && !car2TyreSetId) ||
+                    Boolean(stintsAtivos[1] && stintsAtivos[2])
+                  }
+                  title="Colocar os dois carros na pista ao mesmo tempo"
+                >
+                  <Play className="h-3.5 w-3.5 mr-1.5 fill-current" />
+                  Dois carros na pista
+                </Button>
+                <Button
+                  size="sm"
                   className="bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs"
                   onClick={handleCompleteSession}
-                  disabled={isRunningStint || isCompleting}
+                  disabled={algumCarroNaPista || isCompleting}
                 >
                   Concluir {sessionCode}
                   <ChevronRight className="h-3.5 w-3.5 ml-1" />
@@ -620,6 +724,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
           const best = melhores.length ? Math.min(...melhores) : null
           const eAtivo = activeCar === carNum
           const temReserva = isReserveAssigned && reserveCar === carNum
+          const naPista = Boolean(stintsAtivos[carNum])
 
           return (
             <button
@@ -633,14 +738,22 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                   : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
               }`}
             >
-              <img
-                src={assetsResolver.driver(driverId)}
-                alt={driverObj?.nome || `Piloto ${carNum}`}
-                className="w-14 h-14 rounded-lg object-cover border border-slate-700 bg-slate-950 shrink-0"
-                onError={(e) => {
-                  e.currentTarget.src = assetsResolver.driver('')
-                }}
-              />
+              <div className="relative shrink-0">
+                <img
+                  src={assetsResolver.driver(driverId)}
+                  alt={driverObj?.nome || `Piloto ${carNum}`}
+                  className="w-14 h-14 rounded-lg object-cover border border-slate-700 bg-slate-950"
+                  onError={(e) => {
+                    e.currentTarget.src = assetsResolver.driver('')
+                  }}
+                />
+                {naPista && (
+                  <span
+                    className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-400 border-2 border-slate-900 animate-pulse"
+                    title="Na pista"
+                  />
+                )}
+              </div>
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -657,6 +770,11 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                   {temReserva && (
                     <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-400/50">
                       Reserva
+                    </span>
+                  )}
+                  {naPista && (
+                    <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/50">
+                      Na pista
                     </span>
                   )}
                 </div>
@@ -732,22 +850,22 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
         {/* ABA 1: BOX & SETUP — três colunas como na prancha */}
         <TabsContent value="garage">
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start">
-            {/* ---------- COLUNA ESQUERDA: TABELA DE TEMPOS ---------- */}
+            {/* ---------- TABELA DE TEMPOS ---------- */}
             <Card className="xl:col-span-3 bg-slate-900/90 border-slate-800">
               <CardHeader className="pb-2 border-b border-slate-800">
-                <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                <CardTitle className="text-[11px] font-bold text-white uppercase tracking-wider flex items-center gap-2">
                   <Award className="h-3.5 w-3.5 text-cyan-400" /> Tabela de tempos
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
-                <div className="max-h-[420px] overflow-y-auto">
+                <div className="max-h-[430px] overflow-y-auto">
                   <table className="w-full text-[11px] font-mono">
-                    <thead className="sticky top-0 bg-slate-950 text-slate-500 uppercase text-[9px]">
+                    <thead className="sticky top-0 bg-slate-950 text-slate-500 uppercase text-[9px] tracking-wider">
                       <tr>
-                        <th className="text-left px-2 py-1.5">#</th>
+                        <th className="text-left px-2 py-1.5 w-6">#</th>
                         <th className="text-left px-1 py-1.5">Piloto</th>
-                        <th className="text-center px-1 py-1.5">Pneu</th>
-                        <th className="text-right px-2 py-1.5">Melhor</th>
+                        <th className="text-center px-1 py-1.5 w-8">Pneu</th>
+                        <th className="text-right px-2 py-1.5">Melhor volta</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -758,24 +876,32 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                             key={entry.driverId}
                             className={
                               eDaCasa
-                                ? 'bg-cyan-500/10 border-l-2 border-cyan-500'
-                                : 'border-l-2 border-transparent'
+                                ? 'bg-cyan-500/15 border-l-2 border-cyan-400'
+                                : 'border-l-2 border-transparent hover:bg-slate-800/40'
                             }
                           >
-                            <td className="px-2 py-1 text-slate-500">{entry.position}</td>
-                            <td className="px-1 py-1">
+                            <td className="px-2 py-[3px] text-slate-500">{entry.position}</td>
+                            <td className="px-1 py-[3px]">
                               <span
                                 className={
-                                  eDaCasa ? 'text-cyan-300 font-bold' : 'text-[10px] text-slate-300'
+                                  eDaCasa ? 'text-cyan-300 font-bold' : 'text-slate-300 font-medium'
                                 }
                               >
                                 {entry.driverShort || entry.driverName}
                               </span>
                             </td>
-                            <td className="px-1 py-1 text-center text-slate-400">
-                              {entry.bestCompound ? entry.bestCompound.charAt(0) : '—'}
+                            <td className="px-1 py-[3px] text-center">
+                              {entry.bestCompound ? (
+                                <span
+                                  className={`inline-block w-2.5 h-2.5 rounded-full ${COMPOUND_STYLE[entry.bestCompound].dot}`}
+                                />
+                              ) : (
+                                <span className="text-slate-600">—</span>
+                              )}
                             </td>
-                            <td className="px-2 py-1 text-right text-slate-200">
+                            <td
+                              className={`px-2 py-[3px] text-right ${eDaCasa ? 'text-cyan-200 font-bold' : 'text-slate-200'}`}
+                            >
                               {formatTimeS(entry.bestTimeS)}
                             </td>
                           </tr>
@@ -784,110 +910,89 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                     </tbody>
                   </table>
                 </div>
-                <p className="text-[9px] text-slate-500 px-2 py-1.5 border-t border-slate-800">
-                  Adversários: tempos de referência. Sua equipe em ciano.
+                <p className="text-[9px] text-slate-500 px-2 py-1.5 border-t border-slate-800 flex items-center gap-1">
+                  <Info className="h-2.5 w-2.5" /> Adversários: tempos de referência.
                 </p>
               </CardContent>
             </Card>
 
-            {/* ---------- ÁREA CENTRAL: ACERTO MECÂNICO ---------- */}
+            {/* ---------- ACERTO MECÂNICO ---------- */}
             <Card className="xl:col-span-6 bg-slate-900/90 border-slate-800">
               <CardHeader className="pb-2 border-b border-slate-800">
                 <div className="flex items-center justify-between gap-2">
-                  <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <CardTitle className="text-[11px] font-bold text-white uppercase tracking-wider flex items-center gap-2">
                     <Gauge className="h-3.5 w-3.5 text-cyan-400" /> Acerto mecânico • Carro #
                     {activeCar}
                   </CardTitle>
                   <Button
                     size="sm"
-                    variant="outline"
-                    className="h-6 text-[10px] border-cyan-500/50 text-cyan-300 hover:bg-cyan-500/10"
+                    className="h-6 text-[10px] bg-cyan-600 hover:bg-cyan-500 text-white font-bold"
                     onClick={() => handleSaveSetup(activeCar)}
                   >
-                    <Save className="h-3 w-3 mr-1" /> Salvar Carro {activeCar}
+                    <Save className="h-3 w-3 mr-1" /> Salvar acerto
                   </Button>
                 </div>
               </CardHeader>
-              <CardContent className="pt-3 space-y-3">
-                {/* Vista superior do carro da equipe */}
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 flex items-center justify-center py-2">
-                  <img
-                    src={assetsResolver.teamTopView(
-                      managedConfig?.teamId || career.managed_team_id,
-                    )}
-                    alt={`Vista superior — ${managedConfig?.teamName || 'carro da equipe'}`}
-                    className="h-24 object-contain"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none'
-                    }}
-                  />
-                </div>
-
-                {/* Seis controles de acerto */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5">
-                  {(
-                    [
-                      {
-                        key: 'aeroWingAngle',
-                        label: 'Aerodinâmica (asas)',
-                        min: 1,
-                        max: 10,
-                        step: 1,
-                      },
-                      { key: 'rideHeight', label: 'Altura do solo', min: 1, max: 10, step: 1 },
-                      {
-                        key: 'antiRollStiffness',
-                        label: 'Rigidez antitorção',
-                        min: 1,
-                        max: 10,
-                        step: 1,
-                      },
-                      {
-                        key: 'gearRatioBias',
-                        label: 'Relação de marchas',
-                        min: 1,
-                        max: 10,
-                        step: 1,
-                      },
-                      {
-                        key: 'brakeBias',
-                        label: 'Distribuição de freios',
-                        min: 50,
-                        max: 65,
-                        step: 1,
-                      },
-                      { key: 'camberAngle', label: 'Cambagem', min: 1, max: 10, step: 1 },
-                    ] as const
-                  ).map((param) => {
-                    const valor = Number(
-                      (activeSetup as unknown as Record<string, number>)[param.key] ?? param.min,
-                    )
-                    return (
-                      <div key={param.key} className="space-y-1">
-                        <div className="flex items-center justify-between text-[10px] font-mono">
-                          <span className="text-slate-400">{param.label}</span>
-                          <span className="text-cyan-300 font-bold">
-                            {param.key === 'brakeBias'
-                              ? `${valor}%`
-                              : param.key === 'camberAngle'
-                                ? `${camberLevelToDegrees(valor).toFixed(2)}°`
-                                : `${valor}/10`}
-                          </span>
+              <CardContent className="pt-3">
+                <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_200px] gap-4 items-start">
+                  {/* Seis controles */}
+                  <div className="space-y-2.5">
+                    {(
+                      [
+                        { key: 'aeroWingAngle', label: 'Asa' },
+                        { key: 'rideHeight', label: 'Altura do solo' },
+                        { key: 'antiRollStiffness', label: 'Rigidez antitorção' },
+                        { key: 'gearRatioBias', label: 'Marchas' },
+                        { key: 'brakeBias', label: 'Distribuição de freios' },
+                        { key: 'camberAngle', label: 'Cambagem' },
+                      ] as const
+                    ).map((param) => {
+                      const valor = Number(
+                        (activeSetup as unknown as Record<string, number>)[param.key] ?? 5,
+                      )
+                      const isBrake = param.key === 'brakeBias'
+                      const isCamber = param.key === 'camberAngle'
+                      return (
+                        <div key={param.key} className="space-y-1">
+                          <div className="flex items-center justify-between text-[10px]">
+                            <span className="text-slate-400">{param.label}</span>
+                            <span className="font-mono text-cyan-300 font-bold">
+                              {isBrake
+                                ? `${valor}%`
+                                : isCamber
+                                  ? `${camberLevelToDegrees(valor).toFixed(2)}°`
+                                  : `${valor}/10`}
+                            </span>
+                          </div>
+                          <Slider
+                            value={[valor]}
+                            min={isBrake ? 50 : 1}
+                            max={isBrake ? 65 : 10}
+                            step={1}
+                            onValueChange={([v]) =>
+                              setActiveSetup({ ...activeSetup, [param.key]: v })
+                            }
+                            disabled={Boolean(stintsAtivos[activeCar])}
+                            className="py-0"
+                          />
                         </div>
-                        <Slider
-                          value={[valor]}
-                          min={param.min}
-                          max={param.max}
-                          step={param.step}
-                          onValueChange={([v]) =>
-                            setActiveSetup({ ...activeSetup, [param.key]: v })
-                          }
-                          disabled={isRunningStint}
-                          className="py-0"
-                        />
-                      </div>
-                    )
-                  })}
+                      )
+                    })}
+                  </div>
+
+                  {/* Vista superior do carro */}
+                  <div className="rounded-lg border border-slate-800 bg-gradient-to-b from-slate-950 to-slate-900/40 flex items-center justify-center py-3 px-2 order-first lg:order-last">
+                    <img
+                      src={assetsResolver.teamTopView(
+                        managedConfig?.teamId || career.managed_team_id,
+                      )}
+                      alt={`Vista superior — ${managedConfig?.teamName || 'carro da equipe'}`}
+                      className="w-full max-w-[180px] object-contain drop-shadow-[0_0_18px_rgba(6,182,212,0.15)]"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none'
+                      }}
+                    />
+                  </div>
                 </div>
 
                 {/* Sugestão concreta de acerto do piloto — aplicar ou dispensar */}
@@ -895,15 +1000,13 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                   !dismissedProposalTimes[
                     `${activeCar}_${currentFeedback.driverSetupProposal.proposedAt}`
                   ] && (
-                    <div className="rounded-lg border border-amber-500/50 bg-amber-950/25 p-2.5 space-y-2">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                          <Sparkles className="h-3.5 w-3.5" /> Sugestão do piloto
-                          <span className="text-slate-500 normal-case">
-                            confiança {currentFeedback.driverSetupProposal.confidencePct}%
-                          </span>
+                    <div className="mt-3 rounded-lg border border-amber-500/50 bg-amber-950/25 p-2.5 space-y-2">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5" /> Sugestão do piloto
+                        <span className="text-slate-500 normal-case">
+                          confiança {currentFeedback.driverSetupProposal.confidencePct}%
                         </span>
-                      </div>
+                      </span>
                       <p className="text-[10px] font-mono text-slate-300 italic leading-snug">
                         “{currentFeedback.driverSetupProposal.driverComments}”
                       </p>
@@ -928,7 +1031,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                   )}
 
                 {/* Orientação do piloto: sweet spot, confiança, feedback */}
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 space-y-2">
+                <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 space-y-2">
                   <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
                     Orientação do piloto
                   </div>
@@ -937,20 +1040,11 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                       <div className="flex items-center justify-between text-[10px] font-mono mb-0.5">
                         <span className="text-slate-400">Sweet spot</span>
                         <span className="text-cyan-300 font-bold">
-                          {Math.round(
-                            (activeCar === 1
-                              ? sessionData.feedback.car1
-                              : sessionData.feedback.car2
-                            )?.setupSweetSpotProgress ?? 0,
-                          )}
-                          %
+                          {Math.round(currentFeedback?.setupSweetSpotProgress ?? 0)}%
                         </span>
                       </div>
                       <Progress
-                        value={
-                          (activeCar === 1 ? sessionData.feedback.car1 : sessionData.feedback.car2)
-                            ?.setupSweetSpotProgress ?? 0
-                        }
+                        value={currentFeedback?.setupSweetSpotProgress ?? 0}
                         className="h-1.5"
                       />
                     </div>
@@ -958,28 +1052,15 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                       <div className="flex items-center justify-between text-[10px] font-mono mb-0.5">
                         <span className="text-slate-400">Confiança</span>
                         <span className="text-emerald-300 font-bold">
-                          {Math.round(
-                            (activeCar === 1
-                              ? sessionData.feedback.car1
-                              : sessionData.feedback.car2
-                            )?.driverConfidence ?? 0,
-                          )}
-                          %
+                          {Math.round(currentFeedback?.driverConfidence ?? 0)}%
                         </span>
                       </div>
-                      <Progress
-                        value={
-                          (activeCar === 1 ? sessionData.feedback.car1 : sessionData.feedback.car2)
-                            ?.driverConfidence ?? 0
-                        }
-                        className="h-1.5"
-                      />
+                      <Progress value={currentFeedback?.driverConfidence ?? 0} className="h-1.5" />
                     </div>
                   </div>
                   {(() => {
-                    const fb =
-                      activeCar === 1 ? sessionData.feedback.car1 : sessionData.feedback.car2
-                    const comentario = fb?.comments?.[fb.comments.length - 1]
+                    const comentario =
+                      currentFeedback?.comments?.[currentFeedback.comments.length - 1]
                     if (!comentario) return null
                     return (
                       <p className="text-[10px] font-mono text-slate-300 leading-snug border-l-2 border-cyan-500/50 pl-2">
@@ -991,17 +1072,34 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
               </CardContent>
             </Card>
 
-            {/* ---------- COLUNA DIREITA: PRÓXIMO STINT ---------- */}
+            {/* ---------- PREPARAR PRÓXIMO STINT ---------- */}
             <Card className="xl:col-span-3 bg-slate-900/90 border-slate-800">
               <CardHeader className="pb-2 border-b border-slate-800">
-                <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                <CardTitle className="text-[11px] font-bold text-white uppercase tracking-wider flex items-center gap-2">
                   <Play className="h-3.5 w-3.5 text-cyan-400" /> Próximo stint • Carro #{activeCar}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="pt-3 space-y-2.5">
+              <CardContent className="pt-2.5 space-y-2.5">
+                {/* Status */}
+                <div className="flex items-center gap-1.5 text-[10px] font-mono">
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${stintsAtivos[activeCar] ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'}`}
+                  />
+                  <span className="text-slate-500">Status:</span>
+                  <span
+                    className={
+                      stintsAtivos[activeCar]
+                        ? 'text-amber-400 font-bold'
+                        : 'text-emerald-400 font-bold'
+                    }
+                  >
+                    {stintsAtivos[activeCar] ? 'Na pista' : 'No box'}
+                  </span>
+                </div>
+
                 {/* Composto */}
                 <div>
-                  <span className="text-[10px] font-mono uppercase text-slate-500 block mb-1">
+                  <span className="text-[9px] font-mono uppercase tracking-wider text-slate-500 block mb-1">
                     Composto
                   </span>
                   <div className="flex items-center gap-1.5">
@@ -1009,6 +1107,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                       const disponivel = driverInventory.some(
                         (s) => s.isAvailable && s.compound === c,
                       )
+                      const ativo = selectedCompound === c
                       return (
                         <button
                           key={c}
@@ -1016,18 +1115,16 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                           onClick={() => setSelectedCompound(c)}
                           disabled={!disponivel}
                           title={`${COMPOUND_LABEL[c]}${disponivel ? '' : ' — sem jogo disponível'}`}
-                          className={`w-8 h-8 rounded-full border-2 text-[10px] font-mono font-black transition-all flex items-center justify-center ${
-                            selectedCompound === c
+                          className={`w-7 h-7 rounded-full border-2 transition-all flex items-center justify-center ${
+                            ativo
                               ? `${COMPOUND_STYLE[c].ring} scale-110 shadow-lg`
                               : disponivel
                                 ? 'border-slate-700 hover:border-slate-500'
-                                : 'border-slate-800 opacity-40 cursor-not-allowed'
+                                : 'border-slate-800 opacity-35 cursor-not-allowed'
                           }`}
                         >
                           <span
-                            className={`w-3.5 h-3.5 rounded-full ${COMPOUND_STYLE[c].dot} ${
-                              disponivel ? '' : 'grayscale'
-                            }`}
+                            className={`w-3 h-3 rounded-full ${COMPOUND_STYLE[c].dot} ${disponivel ? '' : 'grayscale'}`}
                           />
                         </button>
                       )
@@ -1037,10 +1134,10 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
 
                 {/* Conjuntos físicos */}
                 <div>
-                  <span className="text-[10px] font-mono uppercase text-slate-500 block mb-1">
+                  <span className="text-[9px] font-mono uppercase tracking-wider text-slate-500 block mb-1">
                     Conjuntos {COMPOUND_LABEL[selectedCompound]} (físicos)
                   </span>
-                  <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
+                  <div className="space-y-1 max-h-[104px] overflow-y-auto pr-0.5">
                     {driverInventory
                       .filter((s) => s.compound === selectedCompound)
                       .map((jogo: PhysicalTyreSet) => {
@@ -1051,32 +1148,36 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                             type="button"
                             disabled={!jogo.isAvailable}
                             onClick={() => setSelectedTyreSetId(jogo.id)}
-                            className={`w-full text-left rounded border px-2 py-1 font-mono text-[10px] flex items-center justify-between gap-2 transition-colors ${
+                            className={`w-full text-left rounded border px-1.5 py-1 font-mono text-[10px] transition-colors ${
                               ativo
                                 ? 'border-cyan-500/70 bg-cyan-500/10'
                                 : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
                             } ${!jogo.isAvailable ? 'opacity-40 cursor-not-allowed' : ''}`}
                           >
-                            <span className={ativo ? 'text-cyan-300 font-bold' : 'text-slate-300'}>
-                              {selectedCompound.charAt(0)}-
-                              {String(
-                                jogo.setNumber ?? jogo.id.replace(/\D/g, '').slice(-2),
-                              ).padStart(2, '0')}
-                            </span>
-                            <span className="text-slate-500">
-                              {jogo.lapsUsed === 0 ? 'Novo' : `${jogo.lapsUsed} voltas`}
-                            </span>
-                            <span
-                              className={
-                                (jogo.lifePct ?? 100) > 60
-                                  ? 'text-emerald-400'
-                                  : (jogo.lifePct ?? 100) > 30
-                                    ? 'text-amber-400'
-                                    : 'text-red-400'
-                              }
-                            >
-                              {Math.round(jogo.lifePct ?? 100)}% vida
-                            </span>
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className={`flex items-center gap-1 ${ativo ? 'text-cyan-300 font-bold' : 'text-slate-300'}`}
+                              >
+                                <span
+                                  className={`w-2 h-2 rounded-full ${COMPOUND_STYLE[jogo.compound].dot}`}
+                                />
+                                {selectedCompound.charAt(0)}-
+                                {String(
+                                  jogo.setNumber ?? jogo.id.replace(/\D/g, '').slice(-2),
+                                ).padStart(2, '0')}
+                              </span>
+                              <span className="text-slate-500">
+                                {jogo.lapsUsed === 0 ? 'Novo' : `${jogo.lapsUsed} voltas`}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-1 text-[9px] mt-0.5">
+                              <span className="text-slate-500">
+                                vida {Math.round(jogo.lifePct ?? 100)}%
+                              </span>
+                              {jogo.lapsUsed === 0 && (
+                                <span className="text-emerald-400 font-bold">(Novo)</span>
+                              )}
+                            </div>
                           </button>
                         )
                       })}
@@ -1091,13 +1192,13 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
 
                 {/* Programa */}
                 <div>
-                  <span className="text-[10px] font-mono uppercase text-slate-500 block mb-1">
+                  <span className="text-[9px] font-mono uppercase tracking-wider text-slate-500 block mb-1">
                     Programa
                   </span>
                   <select
                     value={selectedProgram}
                     onChange={(e) => setSelectedProgram(e.target.value as PracticeProgram)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-[11px] font-mono text-slate-200"
+                    className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-[10px] font-mono text-slate-200 focus:border-cyan-500/60 focus:outline-none"
                   >
                     {(Object.keys(PROGRAM_LABEL) as PracticeProgram[]).map((p) => (
                       <option key={p} value={p}>
@@ -1110,28 +1211,30 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                 {/* Voltas do stint */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-[10px] font-mono uppercase text-slate-500">
+                    <span className="text-[9px] font-mono uppercase tracking-wider text-slate-500">
                       Voltas do stint
                     </span>
-                    <span className="text-[9px] font-mono text-slate-600">(mín. 3 | máx. 12)</span>
+                    <span className="text-[8px] font-mono text-slate-600">3 – 12</span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-7 w-7 p-0 border-slate-700 text-slate-300"
-                      onClick={() => setTargetLaps((v) => Math.max(3, v - 1))}
+                      className="h-6 w-6 p-0 border-slate-700 text-slate-300 text-xs"
+                      onClick={() => ajustarVoltas(activeCar, -1)}
+                      disabled={Boolean(stintsAtivos[activeCar])}
                     >
                       −
                     </Button>
-                    <span className="font-mono text-sm font-bold text-white w-8 text-center">
+                    <span className="font-mono text-sm font-bold text-white w-7 text-center">
                       {targetLaps}
                     </span>
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-7 w-7 p-0 border-slate-700 text-slate-300"
-                      onClick={() => setTargetLaps((v) => Math.min(12, v + 1))}
+                      className="h-6 w-6 p-0 border-slate-700 text-slate-300 text-xs"
+                      onClick={() => ajustarVoltas(activeCar, +1)}
+                      disabled={Boolean(stintsAtivos[activeCar])}
                     >
                       +
                     </Button>
@@ -1139,18 +1242,20 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                 </div>
 
                 <Button
-                  className="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs h-9"
-                  onClick={handleLaunchStint}
-                  disabled={isRunningStint || !selectedTyreSetId || sessionData.completed}
+                  className="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs h-9 tracking-wide"
+                  onClick={() => handleLaunchStintDoCarro(activeCar)}
+                  disabled={
+                    Boolean(stintsAtivos[activeCar]) || !selectedTyreSetId || sessionData.completed
+                  }
                 >
-                  {isRunningStint ? (
+                  {stintsAtivos[activeCar] ? (
                     <>
                       <Timer className="h-4 w-4 mr-1.5 animate-spin" />
-                      {liveLapsProgress}/{activeRunningStint?.completedLaps || targetLaps} voltas
+                      {progresso[activeCar]}/{stintsAtivos[activeCar]?.completedLaps || targetLaps}
                     </>
                   ) : (
                     <>
-                      <Play className="h-4 w-4 mr-1.5 fill-current" /> Iniciar stint
+                      <Play className="h-4 w-4 mr-1.5 fill-current" /> INICIAR STINT
                     </>
                   )}
                 </Button>
@@ -1162,27 +1267,27 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                 )}
               </CardContent>
             </Card>
-          </div>
 
-          {/* ---------- PAINEL INFERIOR: HISTÓRICO + GRÁFICO ---------- */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mt-3">
-            <Card className="bg-slate-900/90 border-slate-800">
+            {/* ---------- HISTÓRICO DE STINTS ---------- */}
+            <Card className="xl:col-span-5 bg-slate-900/90 border-slate-800">
               <CardHeader className="pb-2 border-b border-slate-800">
-                <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                  <Layers className="h-3.5 w-3.5 text-cyan-400" /> Histórico recente • Carro #
-                  {activeCar}
+                <CardTitle className="text-[11px] font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <Layers className="h-3.5 w-3.5 text-cyan-400" /> Histórico • Carro #{activeCar}
+                  <span className="text-slate-500 font-normal normal-case">
+                    ({activeCarStints.length} {activeCarStints.length === 1 ? 'stint' : 'stints'})
+                  </span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
-                <div className="max-h-40 overflow-y-auto">
+                <div className="max-h-[168px] overflow-y-auto">
                   <table className="w-full text-[10px] font-mono">
-                    <thead className="sticky top-0 bg-slate-950 text-slate-500 uppercase text-[9px]">
+                    <thead className="sticky top-0 bg-slate-950 text-slate-500 uppercase text-[8px] tracking-wider">
                       <tr>
                         <th className="text-left px-2 py-1">Stint</th>
                         <th className="text-left px-1 py-1">Programa</th>
                         <th className="text-center px-1 py-1">Comp.</th>
                         <th className="text-right px-1 py-1">Voltas</th>
-                        <th className="text-right px-1 py-1">Melhor</th>
+                        <th className="text-right px-1 py-1">Melhor volta</th>
                         <th className="text-right px-2 py-1">Desgaste</th>
                       </tr>
                     </thead>
@@ -1190,11 +1295,13 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                       {activeCarStints.map((st, idx) => (
                         <tr key={st.id} className="border-t border-slate-800/60">
                           <td className="px-2 py-1 text-slate-500">{idx + 1}</td>
-                          <td className="px-1 py-1 text-slate-300 truncate max-w-[120px]">
+                          <td className="px-1 py-1 text-slate-300 truncate max-w-[130px]">
                             {PROGRAM_LABEL[st.program] || st.program}
                           </td>
-                          <td className="px-1 py-1 text-center text-slate-400">
-                            {st.compound.charAt(0)}
+                          <td className="px-1 py-1 text-center">
+                            <span
+                              className={`inline-block w-2.5 h-2.5 rounded-full ${COMPOUND_STYLE[st.compound].dot}`}
+                            />
                           </td>
                           <td className="px-1 py-1 text-right text-slate-300">
                             {st.completedLaps}
@@ -1211,7 +1318,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                       ))}
                       {activeCarStints.length === 0 && (
                         <tr>
-                          <td colSpan={6} className="text-center text-slate-500 py-3">
+                          <td colSpan={6} className="text-center text-slate-500 py-4">
                             Nenhum stint realizado por este carro.
                           </td>
                         </tr>
@@ -1222,10 +1329,51 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
               </CardContent>
             </Card>
 
-            {/* Gráfico por volta — só dado registrado */}
-            <Card className="bg-slate-900/90 border-slate-800">
+            {/* ---------- ORIENTAÇÃO DO PILOTO (resumo) ---------- */}
+            <Card className="xl:col-span-3 bg-slate-900/90 border-slate-800">
               <CardHeader className="pb-2 border-b border-slate-800">
-                <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                <CardTitle className="text-[11px] font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <Activity className="h-3.5 w-3.5 text-cyan-400" /> Leitura do stint
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-2.5 space-y-1.5">
+                <div className="rounded border border-slate-800 bg-slate-950/60 px-2 py-1">
+                  <p className="text-[8px] font-mono uppercase tracking-wider text-slate-500">
+                    Voltas na sessão
+                  </p>
+                  <p className="text-[11px] font-mono text-slate-200 font-bold">
+                    {(sessionData.stintsHistory.car1.reduce((t, s) => t + s.completedLaps, 0) ||
+                      0) +
+                      (sessionData.stintsHistory.car2.reduce((t, s) => t + s.completedLaps, 0) ||
+                        0)}{' '}
+                    <span className="text-slate-500 font-normal">totais</span>
+                  </p>
+                </div>
+                <div className="rounded border border-slate-800 bg-slate-950/60 px-2 py-1">
+                  <p className="text-[8px] font-mono uppercase tracking-wider text-slate-500">
+                    Km da equipe
+                  </p>
+                  <p className="text-[11px] font-mono text-slate-200 font-bold">
+                    {(sessionData.sessionMileageKm.car1 || 0) +
+                      (sessionData.sessionMileageKm.car2 || 0)}{' '}
+                    km
+                  </p>
+                </div>
+                <div className="rounded border border-slate-800 bg-slate-950/60 px-2 py-1">
+                  <p className="text-[8px] font-mono uppercase tracking-wider text-slate-500">
+                    Tempo restante
+                  </p>
+                  <p className="text-[11px] font-mono text-cyan-300 font-bold">
+                    {Math.max(0, 60 - (sessionData.timeElapsedMinutes || 0))} min
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* ---------- GRÁFICO TEMPO POR VOLTA ---------- */}
+            <Card className="xl:col-span-4 bg-slate-900/90 border-slate-800">
+              <CardHeader className="pb-2 border-b border-slate-800">
+                <CardTitle className="text-[11px] font-bold text-white uppercase tracking-wider flex items-center gap-2">
                   <Activity className="h-3.5 w-3.5 text-cyan-400" /> Tempo por volta
                   {activeCarStints.length > 0 && (
                     <span className="text-slate-500 font-normal normal-case">
@@ -1243,7 +1391,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                     .filter((l) => l.tempo > 0)
                   if (voltas.length < 2) {
                     return (
-                      <p className="text-[11px] font-mono text-slate-500 py-6 text-center">
+                      <p className="text-[10px] font-mono text-slate-500 py-8 text-center">
                         Sem voltas registradas para traçar a evolução.
                       </p>
                     )
@@ -1253,38 +1401,58 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                   const max = Math.max(...tempos)
                   const span = max - min || 1
                   const W = 320
-                  const H = 110
+                  const H = 96
                   const pontos = voltas.map((v, i) => {
-                    const x = (i / (voltas.length - 1)) * (W - 20) + 10
-                    const y = H - 18 - ((v.tempo - min) / span) * (H - 36)
+                    const x = (i / (voltas.length - 1)) * (W - 16) + 8
+                    const y = H - 14 - ((v.tempo - min) / span) * (H - 30)
                     return { x, y, ...v }
                   })
                   const linha = pontos.map((p) => `${p.x},${p.y}`).join(' ')
                   const media = tempos.reduce((a, b) => a + b, 0) / tempos.length
+                  const variacao = tempos[tempos.length - 1] - tempos[0]
                   return (
-                    <div className="space-y-1">
-                      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-28">
+                    <div className="space-y-1.5">
+                      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[76px]">
+                        <defs>
+                          <linearGradient id="grad-tl" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="rgb(34 211 238)" stopOpacity="0.28" />
+                            <stop offset="100%" stopColor="rgb(34 211 238)" stopOpacity="0" />
+                          </linearGradient>
+                        </defs>
+                        <polygon
+                          points={`8,${H - 14} ${linha} ${W - 8},${H - 14}`}
+                          fill="url(#grad-tl)"
+                        />
                         <polyline
                           points={linha}
                           fill="none"
                           stroke="rgb(34 211 238)"
                           strokeWidth="1.5"
+                          strokeLinejoin="round"
                         />
                         {pontos.map((p) => (
-                          <circle key={p.volta} cx={p.x} cy={p.y} r="2.5" fill="rgb(34 211 238)" />
+                          <circle key={p.volta} cx={p.x} cy={p.y} r="2" fill="rgb(34 211 238)" />
                         ))}
                       </svg>
-                      <div className="flex items-center justify-between text-[10px] font-mono px-1">
-                        <span className="text-slate-500">
-                          Melhor <strong className="text-cyan-300">{formatTimeS(min)}</strong>
-                        </span>
-                        <span className="text-slate-500">
-                          Média <strong className="text-slate-200">{formatTimeS(media)}</strong>
-                        </span>
-                        <span className="text-slate-500">
-                          Variação{' '}
-                          <strong className="text-slate-200">{(max - min).toFixed(3)} s</strong>
-                        </span>
+                      <div className="rounded border border-slate-800 bg-slate-950/60 px-2 py-1 space-y-0.5">
+                        <p className="text-[8px] font-mono uppercase tracking-wider text-slate-500">
+                          Medição registrada
+                        </p>
+                        <div className="flex items-center justify-between text-[9px] font-mono">
+                          <span className="text-slate-500">Melhor volta</span>
+                          <strong className="text-cyan-300">{formatTimeS(min)}</strong>
+                        </div>
+                        <div className="flex items-center justify-between text-[9px] font-mono">
+                          <span className="text-slate-500">Média do stint</span>
+                          <strong className="text-slate-200">{formatTimeS(media)}</strong>
+                        </div>
+                        <div className="flex items-center justify-between text-[9px] font-mono">
+                          <span className="text-slate-500">Variação</span>
+                          <strong className={variacao <= 0 ? 'text-emerald-400' : 'text-amber-400'}>
+                            {variacao >= 0 ? '+' : ''}
+                            {variacao.toFixed(3)} s
+                          </strong>
+                        </div>
                       </div>
                     </div>
                   )
