@@ -65,13 +65,12 @@ import type { PhysicalTyreSet, TyreCompoundExtended } from '@/services/raceInter
 import { toast } from 'sonner'
 
 interface FreePracticeSessionPageProps {
-  weekendState: WeekendProgressState
+  initialWeekendState: WeekendProgressState
   sessionCode: 'TL1' | 'TL2' | 'TL3'
   event: SeasonEventRecord
   career: CareerRecord
   circuit: Circuit
-  onStateChange: (state: WeekendProgressState) => void
-  onComplete: () => void
+  onCompleteSession: (updatedState: WeekendProgressState) => void
 }
 
 const DEFAULT_CAR_SETUP: CarMechanicalSetup = {
@@ -102,14 +101,19 @@ const PROGRAM_LABEL: Record<PracticeProgram, string> = {
 }
 
 export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = ({
-  weekendState,
+  initialWeekendState,
   sessionCode,
   event,
   career,
   circuit,
-  onStateChange,
-  onComplete,
+  onCompleteSession,
 }) => {
+  // O componente é DONO do estado do fim de semana (como no original): nasce do
+  // initialWeekendState que o hub passa e evolui aqui dentro. onChangeState e
+  // onComplete abaixo são os nomes internos herdados do meu refactor.
+  const [weekendState, setWeekendState] = useState<WeekendProgressState>(initialWeekendState)
+  const onStateChange = setWeekendState
+  const onComplete = () => onCompleteSession(weekendState)
   const managedConfig =
     career.teams_config_frozen?.find((tc) => tc.teamId === career.managed_team_id) ||
     career.teams_config_frozen?.[0]
