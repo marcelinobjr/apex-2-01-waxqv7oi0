@@ -141,6 +141,76 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     }
   }
 
+  // ---- PRÓXIMA SESSÃO DO FIM DE SEMANA (APEX_21 / R05)
+  //
+  // O jogador não deve adivinhar o que a pista espera dele. `weekendProgress`
+  // guarda só a etapa CORRENTE; a próxima sai da sequência canônica do formato,
+  // que é a MESMA de weekendStateService.getWeekendStagesSequence — replicada
+  // aqui porque o JSVM do hook não importa o serviço do frontend.
+  //
+  // Se a sequência divergir no futuro, a Central mostra um rótulo errado, nunca
+  // um estado inventado: quando não há progresso, a próxima é a primeira.
+  let nextStage = ''
+  let nextStageLabel = ''
+  let stageIndex = -1
+  let stageTotal = 0
+  {
+    const isSprint = (weekendFormat || '').toUpperCase() === 'SPRINT'
+    const seq = isSprint
+      ? [
+          'BRIEFING',
+          'TL1',
+          'SQ1',
+          'SQ2',
+          'SQ3',
+          'GridSprint',
+          'Sprint',
+          'Resultado Sprint',
+          'Q1',
+          'Q2',
+          'Q3',
+          'Grid',
+          'Strategy',
+          'Corrida',
+          'Podium',
+        ]
+      : ['BRIEFING', 'TL1', 'TL2', 'TL3', 'Q1', 'Q2', 'Q3', 'Grid', 'Strategy', 'Corrida', 'Podium']
+    const rotulos = {
+      BRIEFING: 'Briefing técnico',
+      TL1: 'Treino Livre 1 (TL1)',
+      TL2: 'Treino Livre 2 (TL2)',
+      TL3: 'Treino Livre 3 (TL3)',
+      SQ1: 'Qualificação Sprint 1 (SQ1)',
+      SQ2: 'Qualificação Sprint 2 (SQ2)',
+      SQ3: 'Qualificação Sprint 3 (SQ3)',
+      GridSprint: 'Grid da Sprint',
+      Sprint: 'Sprint',
+      'Resultado Sprint': 'Resultado da Sprint',
+      Q1: 'Qualificação 1 (Q1)',
+      Q2: 'Qualificação 2 (Q2)',
+      Q3: 'Qualificação 3 (Q3)',
+      Grid: 'Grid de largada',
+      Strategy: 'Estratégia pré-corrida',
+      Corrida: 'Corrida',
+      Podium: 'Pódio',
+    }
+    stageTotal = seq.length
+    // Sem etapa gravada, a corrida do fim de semana começa no briefing.
+    const atual = weekendStage || seq[0]
+    const idx = seq.indexOf(atual)
+    if (idx >= 0 && idx < seq.length - 1) {
+      nextStage = seq[idx + 1]
+      stageIndex = idx + 1
+    } else if (idx === seq.length - 1) {
+      nextStage = ''
+      stageIndex = idx
+    } else {
+      nextStage = seq[1] || ''
+      stageIndex = 1
+    }
+    nextStageLabel = nextStage ? rotulos[nextStage] || nextStage : ''
+  }
+
   // ---- AGENDA projetada. Datas são PROJEÇÃO de calendário (uma rodada por
   // semana a partir de 8 de março do ano da temporada), nunca fato esportivo:
   // resultado continua vindo de season_events.
@@ -366,6 +436,13 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     eventId: eventId,
     weekendStage: weekendStage,
     weekendFormat: weekendFormat,
+    // APEX_21 / R05: qual sessão do fim de semana toca agora. Sem isso a
+    // Central mandava "preparar e disputar o GP" já na sexta, sem dizer que o
+    // próximo passo é o TL1.
+    nextStage: nextStage,
+    nextStageLabel: nextStageLabel,
+    stageIndex: stageIndex,
+    stageTotal: stageTotal,
     homologatedRounds: homologatedRounds,
     blocked: blocked,
     blockedReason: blockedReason,

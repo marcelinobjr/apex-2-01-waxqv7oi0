@@ -333,25 +333,34 @@ export default function CareerCentralPage() {
               : clock.phase === 'POST_GP'
                 ? 'Seguir para o próximo compromisso'
                 : clock.phase === 'GP_PREP'
-                  ? 'Preparar e disputar o GP'
+                  ? `Próxima sessão: ${clock.nextStageLabel || 'GP'}`
                   : 'Avançar a carreira'}
           </h2>
           <p className="apxcc-muted">
             {clock.blocked
               ? clock.blockedReason
               : clock.phase === 'GP_PREP'
-                ? 'As sessões do fim de semana são conduzidas na tela do evento — a data não pula o GP.'
+                ? `Sequência do fim de semana: ${clock.stageIndex + 1} de ${clock.stageTotal}. As sessões são disputadas na tela do evento — a data não pula o GP.`
                 : 'Avançar move a data do jogo e processa só o que é devido. Etapa obrigatória interrompe o salto.'}
           </p>
         </div>
         <div className="apxcc-actions">
-          {clock.blocked || diaDoGp ? (
+          {clock.blocked || diaDoGp || clock.phase === 'GP_PREP' ? (
             <button
               type="button"
               className="apxcc-btn apxcc-btn--primary"
-              onClick={() => navigate(clock.blockedRoute || '/temporada')}
+              onClick={() =>
+                navigate(
+                  clock.blockedRoute ||
+                    (clock.eventId ? `/temporada/fim-de-semana/${clock.eventId}` : '/temporada'),
+                )
+              }
             >
-              {clock.blocked ? 'Continuar o fim de semana' : 'Disputar o GP desta rodada'}
+              {clock.blocked
+                ? 'Continuar o fim de semana'
+                : diaDoGp
+                  ? 'Disputar o GP desta rodada'
+                  : `Ir para ${clock.nextStageLabel || 'a próxima sessão'}`}
               <ArrowRight size={14} aria-hidden="true" />
             </button>
           ) : (

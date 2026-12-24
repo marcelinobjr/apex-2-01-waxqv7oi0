@@ -54,6 +54,14 @@ export interface CareerClock {
   eventId: string
   weekendStage: string
   weekendFormat: string
+  /** APEX_21 / R05 — próxima sessão do fim de semana (vazia no fim: pódio). */
+  nextStage: string
+  /** Rótulo desta sessão em pt-BR, pronto para a tela. */
+  nextStageLabel: string
+  /** Posição da próxima sessão na sequência (0-based; −1 sem sequência). */
+  stageIndex: number
+  /** Tamanho da sequência do formato (convencional 11, sprint 15). */
+  stageTotal: number
   homologatedRounds: number
   blocked: boolean
   blockedReason: string
