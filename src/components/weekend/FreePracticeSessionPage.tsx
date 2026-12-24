@@ -75,13 +75,12 @@ interface FreePracticeSessionPageProps {
 }
 
 const DEFAULT_CAR_SETUP: CarMechanicalSetup = {
-  frontWing: 5,
-  rearWing: 5,
+  aeroWingAngle: 5,
   rideHeight: 5,
-  antiRollBar: 5,
-  gears: 5,
+  antiRollStiffness: 5,
+  gearRatioBias: 5,
   brakeBias: 50,
-  camber: 5,
+  camberAngle: 5,
 }
 
 const COMPOUNDS: TyreCompoundExtended[] = ['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET']
