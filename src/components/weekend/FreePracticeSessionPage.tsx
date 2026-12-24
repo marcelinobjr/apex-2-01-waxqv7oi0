@@ -100,6 +100,15 @@ const PROGRAM_LABEL: Record<PracticeProgram, string> = {
   TYRE_TEST: 'Teste de degradação dos pneus',
 }
 
+// Cores oficiais dos compostos (padrão Pirelli) — a prancha usa o círculo colorido
+const COMPOUND_STYLE: Record<TyreCompoundExtended, { dot: string; ring: string; text: string }> = {
+  SOFT: { dot: 'bg-red-500', ring: 'border-red-500', text: 'text-red-400' },
+  MEDIUM: { dot: 'bg-yellow-400', ring: 'border-yellow-400', text: 'text-yellow-300' },
+  HARD: { dot: 'bg-slate-100', ring: 'border-slate-200', text: 'text-slate-100' },
+  INTERMEDIATE: { dot: 'bg-green-500', ring: 'border-green-500', text: 'text-green-400' },
+  WET: { dot: 'bg-blue-500', ring: 'border-blue-500', text: 'text-blue-400' },
+}
+
 export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = ({
   initialWeekendState,
   sessionCode,
@@ -752,7 +761,9 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                             <td className="px-2 py-1 text-slate-500">{entry.position}</td>
                             <td className="px-1 py-1">
                               <span
-                                className={eDaCasa ? 'text-cyan-300 font-bold' : 'text-slate-300'}
+                                className={
+                                  eDaCasa ? 'text-cyan-300 font-bold' : 'text-[10px] text-slate-300'
+                                }
                               >
                                 {entry.driverShort || entry.driverName}
                               </span>
@@ -1001,15 +1012,19 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                           onClick={() => setSelectedCompound(c)}
                           disabled={!disponivel}
                           title={`${COMPOUND_LABEL[c]}${disponivel ? '' : ' — sem jogo disponível'}`}
-                          className={`w-8 h-8 rounded-full border text-[10px] font-mono font-bold transition-colors ${
+                          className={`w-8 h-8 rounded-full border-2 text-[10px] font-mono font-black transition-all flex items-center justify-center ${
                             selectedCompound === c
-                              ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                              ? `${COMPOUND_STYLE[c].ring} scale-110 shadow-lg`
                               : disponivel
-                                ? 'border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200'
-                                : 'border-slate-800 bg-slate-950/50 text-slate-700 cursor-not-allowed'
+                                ? 'border-slate-700 hover:border-slate-500'
+                                : 'border-slate-800 opacity-40 cursor-not-allowed'
                           }`}
                         >
-                          {c.charAt(0)}
+                          <span
+                            className={`w-3.5 h-3.5 rounded-full ${COMPOUND_STYLE[c].dot} ${
+                              disponivel ? '' : 'grayscale'
+                            }`}
+                          />
                         </button>
                       )
                     })}
