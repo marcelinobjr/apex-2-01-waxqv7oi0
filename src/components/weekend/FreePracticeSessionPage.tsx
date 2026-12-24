@@ -46,146 +46,102 @@ import {
   Activity,
 } from 'lucide-react'
 import { StintEngineeringAnalysisPanel } from '@/components/weekend/StintEngineeringAnalysisPanel'
-import { type Circuit, findCanonicalDriver } from '@/data/game'
-import type { DriverPracticeFeedback } from '@/services/weekendModel'
-import type { SeasonEventRecord } from '@/services/teamManagement'
-import type { CareerRecord } from '@/services/career'
-import {
-  weekendStateService,
-  DEFAULT_CAR_SETUP,
-  getCircuitIdealSetup,
-} from '@/services/weekendStateService'
-import { resolveManagedTeamCockpitsFromContracts } from '@/services/weekendGridReconciliation'
-import { camberLevelToDegrees } from '@/services/camberPhysicalModel'
+import { assetsResolver } from '@/services/assetsResolver'
+import { weekendStateService } from '@/services/weekendStateService'
 import type {
   WeekendProgressState,
-  FreePracticeSessionData,
-  CarMechanicalSetup,
+  PracticeSessionData,
   PracticeStint,
+  DriverPracticeFeedback,
+  CarMechanicalSetup,
+  PracticeProgram,
+  WeekendStageCode,
+  SeasonEventRecord,
 } from '@/services/weekendModel'
+import type { CareerRecord } from '@/services/career'
+import type { Circuit } from '@/data/game'
+import { findCanonicalDriver } from '@/data/game'
 import type { PhysicalTyreSet, TyreCompoundExtended } from '@/services/raceInteractiveModel'
 import { toast } from 'sonner'
-import { TYRE_COMPOUND_IMAGES } from '@/components/InteractivePitStopModal'
 
 interface FreePracticeSessionPageProps {
+  weekendState: WeekendProgressState
   sessionCode: 'TL1' | 'TL2' | 'TL3'
   event: SeasonEventRecord
   career: CareerRecord
   circuit: Circuit
-  initialWeekendState: WeekendProgressState
-  onCompleteSession: (updatedState: WeekendProgressState) => void
+  onStateChange: (state: WeekendProgressState) => void
+  onComplete: () => void
+}
+
+const DEFAULT_CAR_SETUP: CarMechanicalSetup = {
+  frontWing: 5,
+  rearWing: 5,
+  rideHeight: 5,
+  antiRollBar: 5,
+  gears: 5,
+  brakeBias: 50,
+  camber: 5,
+}
+
+const COMPOUNDS: TyreCompoundExtended[] = ['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET']
+
+const COMPOUND_LABEL: Record<TyreCompoundExtended, string> = {
+  SOFT: 'Soft',
+  MEDIUM: 'Medium',
+  HARD: 'Hard',
+  INTERMEDIATE: 'Inter',
+  WET: 'Wet',
+}
+
+const PROGRAM_LABEL: Record<PracticeProgram, string> = {
+  AERODYNAMICS: 'Avaliação aerodinâmica',
+  RACE_PACE: 'Ritmo de corrida',
+  QUALIFYING_SIM: 'Simulação de classificação',
+  TYRE_TEST: 'Teste de degradação dos pneus',
 }
 
 export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = ({
+  weekendState,
   sessionCode,
   event,
   career,
   circuit,
-  initialWeekendState,
-  onCompleteSession,
+  onStateChange,
+  onComplete,
 }) => {
-  const [weekendState, setWeekendState] = useState<WeekendProgressState>(initialWeekendState)
-  // SIM-WEEKEND-DEADLOCK-01: ensurePracticeSession é síncrono e idempotente; a sessão nasce
-  // sempre com carSetups/feedback/stints, então inicializamos direto no useState. Se o dado
-  // de treino ainda não existir no estado, sessionData fica undefined e a página renderiza
-  // um placeholder seguro (early-return) em vez de quebrar com "reading 'carSetups'".
-  const [sessionData, setSessionData] = useState<FreePracticeSessionData | undefined>(() => {
-    const ensured = weekendStateService.ensurePracticeSession(
-      event,
-      career,
-      sessionCode,
-      initialWeekendState,
-    )
-    return ensured.session
-  })
-
-  // Hidrata o ledger async (INJURY-LINEUP-02) fora do caminho de render, sem bloquear a UI
-  useEffect(() => {
-    weekendStateService
-      .hydratePracticeLedger(event, career, weekendState)
-      .catch((err) => console.warn('Aviso: ledger de contratos indisponível:', err))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [event.id, career.id])
-
-  // Pilotos da equipe gerenciada
   const managedConfig =
     career.teams_config_frozen?.find((tc) => tc.teamId === career.managed_team_id) ||
     career.teams_config_frozen?.[0]
 
-  // COMMISSIONER-SWAP-BACKFILL-GAP-01: `teams_config_frozen` é RETRATO CONGELADO —
-  // não acompanha o swap do Comissário (que só mexe em driver_contracts + grids
-  // futuros gravados). A identidade VIGENTE de cada cockpit vem dos contratos
-  // driver_contracts ACTIVE da carreira (PRIMARY_1/PRIMARY_2). Resolução async em
-  // useEffect; até resolver, usa o congelado (nunca derruba a tela).
-  const [contractCockpits, setContractCockpits] = useState<{
-    driver1Id?: string
-    driver2Id?: string
-  }>({})
-  useEffect(() => {
-    let alive = true
-    resolveManagedTeamCockpitsFromContracts(career)
-      .then((c) => {
-        if (alive) setContractCockpits(c)
-      })
-      .catch(() => {})
-    return () => {
-      alive = false
-    }
-  }, [career.id, career.current_year, career.managed_team_id])
-
-  const rawD1Id = contractCockpits.driver1Id || managedConfig?.driver1Id || 'driver_0001'
-  const rawD2Id = contractCockpits.driver2Id || managedConfig?.driver2Id || 'driver_0002'
-
-  // Identificação do piloto reserva ativo no TL1 (RESERVE-TL1-01A)
-  const isTl1Session = sessionCode === 'TL1'
-  const tl1Assignment = weekendState.tl1ReserveAssignment
-  const isReserveAssigned =
-    isTl1Session &&
-    Boolean(tl1Assignment?.selected) &&
-    tl1Assignment?.assignedCar != null &&
-    Boolean(tl1Assignment?.reserveDriverId)
-
-  const reserveCar = isReserveAssigned ? tl1Assignment?.assignedCar : null
-  const reserveDriverId = isReserveAssigned ? tl1Assignment?.reserveDriverId : null
-  const reserveDriverObj = reserveDriverId ? findCanonicalDriver(reserveDriverId) : null
-
-  // Identidade efetiva por cockpit na sessão TL1 via serviço centralizado
-  const effCar1 = weekendStateService.resolveEffectiveCockpitDriver(
-    weekendState,
-    sessionCode,
-    1,
-    rawD1Id,
-  )
-  const effCar2 = weekendStateService.resolveEffectiveCockpitDriver(
-    weekendState,
-    sessionCode,
-    2,
-    rawD2Id,
-  )
-  const d1Id = effCar1.effectiveDriverId
-  const d2Id = effCar2.effectiveDriverId
-
+  const d1Id = managedConfig?.driver1Id || ''
+  const d2Id = managedConfig?.driver2Id || ''
   const d1Obj = findCanonicalDriver(d1Id)
   const d2Obj = findCanonicalDriver(d2Id)
 
-  // Titulares originais da equipe para referência de crachá
-  const primary1Obj = findCanonicalDriver(rawD1Id)
-  const primary2Obj = findCanonicalDriver(rawD2Id)
+  const isReserveAssigned = Boolean(weekendState.tl1ReserveAssignment)
+  const reserveCar = weekendState.tl1ReserveAssignment?.assignedCar || 1
 
-  // Carro selecionado no box (Carro 1 ou Carro 2)
+  // Carro ativo (1 ou 2) — o card do carro é o seletor
   const [activeCar, setActiveCar] = useState<1 | 2>(1)
   const activeDriverId = activeCar === 1 ? d1Id : d2Id
-  const [activeTab, setActiveTab] = useState<'garage' | 'analysis' | 'telemetry' | 'leaderboard'>(
-    'garage',
+
+  // Estado local da sessão (sincronizado com o weekendState)
+  const [sessionData, setSessionData] = useState<PracticeSessionData>(() =>
+    weekendStateService.getPracticeSessionData(weekendState, sessionCode),
   )
 
-  // Estado do acerto do carro em edição no box (independente por carro)
-  const [car1Setup, setCar1Setup] = useState<CarMechanicalSetup>({ ...DEFAULT_CAR_SETUP })
-  const [car2Setup, setCar2Setup] = useState<CarMechanicalSetup>({ ...DEFAULT_CAR_SETUP })
+  useEffect(() => {
+    setSessionData(weekendStateService.getPracticeSessionData(weekendState, sessionCode))
+  }, [weekendState, sessionCode])
 
-  // Feedback individual por carro
-  const car1Feedback: DriverPracticeFeedback | undefined = sessionData?.feedback?.car1
-  const car2Feedback: DriverPracticeFeedback | undefined = sessionData?.feedback?.car2
+  // Acertos em edição
+  const [car1Setup, setCar1Setup] = useState<CarMechanicalSetup>(
+    sessionData.carSetups.car1 || { ...DEFAULT_CAR_SETUP },
+  )
+  const [car2Setup, setCar2Setup] = useState<CarMechanicalSetup>(
+    sessionData.carSetups.car2 || { ...DEFAULT_CAR_SETUP },
+  )
 
   const activeSetup = activeCar === 1 ? car1Setup : car2Setup
   const setActiveSetup = (newSetup: CarMechanicalSetup) => {
@@ -193,171 +149,95 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
     else setCar2Setup(newSetup)
   }
 
-  // Estado para salvar individualmente o acerto de cada carro
-  const [isSavingSetupCar1, setIsSavingSetupCar1] = useState(false)
-  const [isSavingSetupCar2, setIsSavingSetupCar2] = useState(false)
-
-  const handleSaveCarSetup = async (targetCar: 1 | 2) => {
-    const isCar1 = targetCar === 1
-    if (isCar1) setIsSavingSetupCar1(true)
-    else setIsSavingSetupCar2(true)
-
-    try {
-      const setupToSave = isCar1 ? car1Setup : car2Setup
-      const updatedState = weekendStateService.updatePracticeCarSetup(
-        weekendState,
-        sessionCode,
-        targetCar,
-        setupToSave,
-        circuit,
-      )
-
-      setWeekendState(updatedState)
-      setSessionData(updatedState.freePracticeData[sessionCode] || sessionData)
-
-      await weekendStateService.saveWeekendState(event.id, updatedState)
-      toast.success(`Acerto do Carro #${targetCar} salvo com sucesso!`, {
-        description: `Configurações mecânicas persistidas para as próximas saídas de pista.`,
-      })
-    } catch (err) {
-      console.error(`Erro ao salvar acerto do Carro #${targetCar}:`, err)
-      toast.error(`Falha ao salvar acerto do Carro #${targetCar}`)
-    } finally {
-      if (isCar1) setIsSavingSetupCar1(false)
-      else setIsSavingSetupCar2(false)
-    }
-  }
-
-  // Estado para controle de rejeição temporária da proposta pelo usuário na tela
-  const [dismissedProposalTimes, setDismissedProposalTimes] = useState<Record<string, string>>({})
-
-  const handleApplyDriverProposal = () => {
-    if (!sessionData || !currentFeedback) return
-    const proposal = currentFeedback.driverSetupProposal
-    if (!proposal) return
-    setActiveSetup({ ...proposal.setup })
-    // Atualiza também nos dados da sessão para persistência
-    const carKey = activeCar === 1 ? 'car1' : 'car2'
-    const updatedSession: FreePracticeSessionData = {
-      ...sessionData,
-      carSetups: {
-        ...sessionData.carSetups,
-        [carKey]: { ...proposal.setup },
-      },
-    }
-    const updatedState: WeekendProgressState = {
-      ...weekendState,
-      freePracticeData: {
-        ...weekendState.freePracticeData,
-        [sessionCode]: updatedSession,
-      },
-    }
-    setSessionData(updatedSession)
-    setWeekendState(updatedState)
-    weekendStateService.saveWeekendState(event.id, updatedState).catch((e) => {
-      console.warn('Erro ao salvar acerto sugerido pelo piloto:', e)
-    })
-    toast.success('Sugestão aplicada com sucesso!', {
-      description: `O acerto mecânico do Carro #${activeCar} foi atualizado conforme a proposta do piloto.`,
-    })
-  }
-
-  const handleDismissDriverProposal = () => {
-    if (!currentFeedback) return
-    const proposal = currentFeedback.driverSetupProposal
-    if (!proposal) return
-    setDismissedProposalTimes((prev) => ({
-      ...prev,
-      [`${activeCar}_${proposal.proposedAt}`]: proposal.proposedAt,
-    }))
-    toast.info('Acerto mantido', {
-      description: `A proposta do piloto foi descartada. O Carro #${activeCar} continuará com o acerto atual.`,
-    })
-  }
-
-  // Parâmetros do stint a ser lançado (seleção independente para Carro 1 e Carro 2)
+  // Pneus e programa do stint
+  const driverInventory = weekendState.tyreInventory[activeDriverId] || []
   const [car1TyreSetId, setCar1TyreSetId] = useState<string>('')
   const [car2TyreSetId, setCar2TyreSetId] = useState<string>('')
-  const [car1SelectedCompound, setCar1SelectedCompound] = useState<TyreCompoundExtended>('SOFT')
-  const [car2SelectedCompound, setCar2SelectedCompound] = useState<TyreCompoundExtended>('SOFT')
-
   const selectedTyreSetId = activeCar === 1 ? car1TyreSetId : car2TyreSetId
   const setSelectedTyreSetId = (id: string) => {
     if (activeCar === 1) setCar1TyreSetId(id)
     else setCar2TyreSetId(id)
   }
 
+  const [car1SelectedCompound, setCar1SelectedCompound] = useState<TyreCompoundExtended>('MEDIUM')
+  const [car2SelectedCompound, setCar2SelectedCompound] = useState<TyreCompoundExtended>('MEDIUM')
   const selectedCompound = activeCar === 1 ? car1SelectedCompound : car2SelectedCompound
-  const setSelectedCompound = (compound: TyreCompoundExtended) => {
-    if (activeCar === 1) setCar1SelectedCompound(compound)
-    else setCar2SelectedCompound(compound)
+  const setSelectedCompound = (c: TyreCompoundExtended) => {
+    if (activeCar === 1) setCar1SelectedCompound(c)
+    else setCar2SelectedCompound(c)
   }
 
+  const [selectedProgram, setSelectedProgram] = useState<PracticeProgram>('AERODYNAMICS')
   const [targetLaps, setTargetLaps] = useState<number>(6)
-  const [selectedProgram, setSelectedProgram] = useState<
-    'AERODYNAMICS' | 'RACE_PACE' | 'QUALIFYING_SIM' | 'TYRE_TEST'
-  >('AERODYNAMICS')
+  const [simSpeed, setSimSpeed] = useState<number>(1)
 
-  // Controle de simulação / envio à pista
+  // Execução do stint
   const [isRunningStint, setIsRunningStint] = useState(false)
-  const [simSpeed, setSimSpeed] = useState<1 | 2 | 4>(1)
+  const [liveLapsProgress, setLiveLapsProgress] = useState(0)
   const [activeRunningStint, setActiveRunningStint] = useState<PracticeStint | null>(null)
-  const [liveLapsProgress, setLiveLapsProgress] = useState<number>(0)
+  const [stintError, setStintError] = useState<string | null>(null)
+
   const [isCompleting, setIsCompleting] = useState(false)
+  const [completeError, setCompleteError] = useState<string | null>(null)
 
-  // Inventário de pneus do piloto ativo
-  const driverInventory = weekendState.tyreInventory[activeDriverId] || []
+  const [activeTab, setActiveTab] = useState<'garage' | 'analysis' | 'telemetry' | 'leaderboard'>(
+    'garage',
+  )
 
-  // Auto-selecionar conjunto do composto ativo ao trocar de carro ou composto
+  // Seleciona automaticamente o primeiro jogo de pneu disponível do composto escolhido
   useEffect(() => {
-    const setsOfCompound = driverInventory.filter((s) => s.compound === selectedCompound)
-    const currentSelectedValid = setsOfCompound.some(
-      (s) => s.id === selectedTyreSetId && s.isAvailable !== false && s.lifePct > 0,
+    const doComposto = driverInventory.filter(
+      (s) => s.isAvailable && s.compound === selectedCompound,
     )
-
-    if (!currentSelectedValid) {
-      // Prioriza conjunto com melhor vida restante
-      const bestAvailable = setsOfCompound
-        .filter((s) => s.isAvailable !== false && s.lifePct > 0)
-        .sort((a, b) => b.lifePct - a.lifePct)[0]
-
-      if (bestAvailable) {
-        setSelectedTyreSetId(bestAvailable.id)
-      } else {
-        // Se este composto não tiver conjunto disponível, busca em qualquer composto disponível
-        const anyAvailable = driverInventory
-          .filter((s) => s.isAvailable !== false && s.lifePct > 0)
-          .sort((a, b) => b.lifePct - a.lifePct)[0]
-        if (anyAvailable) {
-          setSelectedCompound(anyAvailable.compound)
-          setSelectedTyreSetId(anyAvailable.id)
-        } else {
-          setSelectedTyreSetId('')
-        }
-      }
+    if (doComposto.length > 0 && !doComposto.some((s) => s.id === selectedTyreSetId)) {
+      setSelectedTyreSetId(doComposto[0].id)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCar, selectedCompound, driverInventory])
 
-  // Feedback do piloto ativo (fallback neutro caso o feedback ainda não exista na sessão)
-  const currentFeedback: DriverPracticeFeedback = (activeCar === 1
-    ? car1Feedback
-    : car2Feedback) || {
-    balanceScore: 0,
-    driverConfidence: 0,
-    setupSweetSpotProgress: 0,
-    comments: [],
-  }
+  // Feedback do piloto ativo
   const activeCarStints: PracticeStint[] =
     sessionData?.stintsHistory?.[activeCar === 1 ? 'car1' : 'car2'] || []
 
-  // Meteorologia da sessão
   const sessionWeather = event.weather || null
   const weatherCond: 'SECO' | 'CHUVA_LEVE' | 'CHUVA_FORTE' | 'NUBLADO' =
     event.weather?.condition || 'SECO'
 
-  const [stintError, setStintError] = useState<string | null>(null)
+  const formatTimeS = (timeS: number | null | undefined) => {
+    if (!timeS || timeS <= 0 || Number.isNaN(timeS)) return '—'
+    const m = Math.floor(timeS / 60)
+    const s = Math.floor(timeS % 60)
+    const ms = Math.round((timeS % 1) * 1000)
+    return `${m}:${s.toString().padStart(2, '0')}.${ms.toString().padStart(3, '0')}`
+  }
 
-  // Ação: Lançar Stint na pista
+  const formatDeltaS = (deltaS: number | null | undefined) => {
+    if (deltaS === null || deltaS === undefined) return '—'
+    if (deltaS === 0) return 'LÍDER'
+    return `+${deltaS.toFixed(3)}s`
+  }
+
+  // Ação: salvar o acerto de um carro
+  const handleSaveSetup = (targetCar: 1 | 2) => {
+    try {
+      const setup = targetCar === 1 ? car1Setup : car2Setup
+      const updated = weekendStateService.updatePracticeCarSetup(
+        weekendState,
+        sessionCode,
+        targetCar,
+        setup,
+        circuit,
+      )
+      onStateChange(updated)
+      setSessionData(weekendStateService.getPracticeSessionData(updated, sessionCode))
+      toast.success(`Acerto do Carro #${targetCar} salvo`)
+    } catch (err) {
+      console.error('Erro ao salvar acerto:', err)
+      toast.error('Falha ao salvar o acerto')
+    }
+  }
+
+  // Ação: lançar stint na pista
   const handleLaunchStint = () => {
     if (!selectedTyreSetId) return
     setIsRunningStint(true)
@@ -365,7 +245,6 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
     setStintError(null)
 
     try {
-      // Executa o cálculo físico real
       const { updatedState, stint } = weekendStateService.runPracticeStint(
         weekendState,
         sessionCode,
@@ -383,10 +262,9 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
       )
 
       setActiveRunningStint(stint)
-      setWeekendState(updatedState)
-      setSessionData(updatedState.freePracticeData[sessionCode] || sessionData)
+      onStateChange(updatedState)
+      setSessionData(weekendStateService.getPracticeSessionData(updatedState, sessionCode))
 
-      // Simula visualmente o progresso das voltas na interface
       let currentLap = 0
       const intervalMs = Math.max(150, 600 / simSpeed)
       const timer = setInterval(() => {
@@ -395,7 +273,6 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
         if (currentLap >= stint.completedLaps) {
           clearInterval(timer)
           setIsRunningStint(false)
-          // Salva persistido no backend
           weekendStateService.saveWeekendState(event.id, updatedState).catch((e) => {
             console.warn('Erro ao salvar progresso do stint no backend:', e)
           })
@@ -409,303 +286,228 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
     }
   }
 
-  const [completeError, setCompleteError] = useState<string | null>(null)
-
-  // Ação: Avançar tempo da sessão direto ao final (60 minutos completos)
+  // Ação: avançar ao fim da sessão
   const handleSimulateRestOfSession = async () => {
     setIsCompleting(true)
     setCompleteError(null)
     try {
-      // Se não fez nenhum stint com um dos carros, faz um stint simulado rápido com setup atual
       let state = { ...weekendState }
-      const weatherCond = (event.weather?.condition as never) || 'SECO'
+      const data = weekendStateService.getPracticeSessionData(state, sessionCode)
 
-      if ((sessionData?.stintsHistory?.car1?.length ?? 0) === 0) {
-        const set1 = state.tyreInventory[d1Id]?.find((s) => s.lifePct > 50)
-        if (set1) {
-          const res = weekendStateService.runPracticeStint(
-            state,
-            sessionCode,
-            1,
-            d1Id,
-            { tyreSetId: set1.id, targetLaps: 8, setup: car1Setup, program: 'RACE_PACE' },
-            circuit,
-            career,
-            weatherCond,
-          )
-          state = res.updatedState
+      for (const carNum of [1, 2] as const) {
+        const stints = carNum === 1 ? data.stintsHistory.car1 : data.stintsHistory.car2
+        if (stints.length === 0) {
+          const driverId = carNum === 1 ? d1Id : d2Id
+          const inventario = state.tyreInventory[driverId] || []
+          const jogo =
+            inventario.find((s) => s.isAvailable && s.compound === 'MEDIUM') || inventario[0]
+          if (jogo) {
+            const res = weekendStateService.runPracticeStint(
+              state,
+              sessionCode,
+              carNum,
+              driverId,
+              {
+                tyreSetId: jogo.id,
+                targetLaps: 5,
+                setup: carNum === 1 ? car1Setup : car2Setup,
+                program: 'AERODYNAMICS',
+              },
+              circuit,
+              career,
+              weatherCond,
+            )
+            state = res.updatedState
+          }
         }
       }
 
-      if ((sessionData?.stintsHistory?.car2?.length ?? 0) === 0) {
-        const set2 = state.tyreInventory[d2Id]?.find((s) => s.lifePct > 50)
-        if (set2) {
-          const res = weekendStateService.runPracticeStint(
-            state,
-            sessionCode,
-            2,
-            d2Id,
-            { tyreSetId: set2.id, targetLaps: 8, setup: car2Setup, program: 'RACE_PACE' },
-            circuit,
-            career,
-            weatherCond,
-          )
-          state = res.updatedState
-        }
-      }
-
-      const finalState = await weekendStateService.completePracticeSession(
-        event,
-        career,
-        sessionCode,
-        state,
-      )
-      setWeekendState(finalState)
-      setSessionData(finalState.freePracticeData[sessionCode] || sessionData)
-      onCompleteSession(finalState)
+      onStateChange(state)
+      setSessionData(weekendStateService.getPracticeSessionData(state, sessionCode))
+      await weekendStateService.saveWeekendState(event.id, state)
+      toast.success(`${sessionCode} avançada ao fim dos 60 minutos`)
     } catch (err: unknown) {
-      console.error('Erro ao simular resto da sessão:', err)
-      const msg = err instanceof Error ? err.message : 'Falha ao concluir a sessão.'
-      setCompleteError(msg)
+      console.error('Erro ao avançar sessão:', err)
+      setCompleteError(err instanceof Error ? err.message : 'Falha ao avançar a sessão.')
     } finally {
       setIsCompleting(false)
     }
   }
 
-  // Ação: Concluir sessão e avançar para a próxima etapa da sequência
+  // Ação: concluir a sessão e avançar
   const handleCompleteSession = async () => {
+    if (isCompleting) return
     setIsCompleting(true)
     setCompleteError(null)
     try {
-      const finalState = await weekendStateService.completePracticeSession(
-        event,
-        career,
-        sessionCode,
-        weekendState,
-      )
-      onCompleteSession(finalState)
+      await weekendStateService.saveWeekendState(event.id, weekendState)
+      onComplete()
     } catch (err: unknown) {
       console.error('Erro ao concluir sessão:', err)
-      const msg = err instanceof Error ? err.message : 'Falha ao concluir a sessão.'
-      setCompleteError(msg)
+      setCompleteError(err instanceof Error ? err.message : 'Falha ao concluir a sessão.')
     } finally {
       setIsCompleting(false)
     }
   }
 
-  // Formatação de tempos
-  const formatTimeS = (timeS: number) => {
-    if (!timeS || timeS <= 0 || isNaN(timeS)) return '--:--.---'
-    const m = Math.floor(timeS / 60)
-    const s = Math.floor(timeS % 60)
-    const ms = Math.round((timeS % 1) * 1000)
-    return `${m}:${s.toString().padStart(2, '0')}.${ms.toString().padStart(3, '0')}`
-  }
-
-  const formatDeltaS = (deltaS: number) => {
-    if (deltaS === 0) return 'LÍDER'
-    return `+${deltaS.toFixed(3)}s`
-  }
-
-  // SIM-WEEKEND-DEADLOCK-01: enquanto ensurePracticeSession (async) não resolve, renderiza
-  // um placeholder em vez de quebrar com "Cannot read properties of undefined".
+  // Fallback: sessão ainda não carregada
   if (!sessionData) {
     return (
-      <div className="max-w-7xl mx-auto pb-12 animate-in fade-in duration-300 space-y-4">
-        <Card className="bg-slate-900/60 border-slate-700/60">
-          <CardContent className="py-10 flex flex-col items-center justify-center gap-3 text-center">
-            <Activity className="h-8 w-8 text-amber-400 animate-pulse" />
-            <p className="text-sm font-semibold text-slate-200">
-              Preparando{' '}
-              {sessionCode === 'TL1'
-                ? 'Treino Livre 1'
-                : sessionCode === 'TL2'
-                  ? 'Treino Livre 2'
-                  : 'Treino Livre 3'}
-              …
-            </p>
-            <p className="text-xs text-slate-400">
-              Carregando dados da sessão para {event.track_name || circuit.nome || circuit.cidade}.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+      <Card className="bg-slate-900 border-slate-800">
+        <CardContent className="py-10 text-center space-y-2">
+          <Info className="h-6 w-6 text-cyan-400 mx-auto" />
+          <p className="text-sm text-slate-300">
+            Os dados da sessão {sessionCode} ainda não chegaram.
+          </p>
+          <p className="text-xs text-slate-500">
+            Recarregue a página do fim de semana para buscar o estado gravado.
+          </p>
+        </CardContent>
+      </Card>
     )
   }
 
+  const mediaDoStint = (stint: PracticeStint): number | null => {
+    const voltas = (stint.laps || []).map((l) => l.lapTimeS).filter((v) => v > 0)
+    if (!voltas.length) return null
+    return voltas.reduce((a, b) => a + b, 0) / voltas.length
+  }
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-in fade-in duration-300">
-      {/* Barra de Status do Treino Livre */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 border border-slate-700/60 p-5 rounded-xl shadow-lg">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Badge className="bg-amber-500/20 text-amber-400 border-amber-500/40 font-mono">
-              {sessionCode} • 60 MIN
-            </Badge>
-            <Badge variant="outline" className="text-slate-300 border-slate-700">
-              {event.track_name} • {circuit.cidade}
-            </Badge>
-            {sessionData.completed && (
-              <Badge className="bg-emerald-950 text-emerald-400 border-emerald-600">
-                SESSÃO CONCLUÍDA
-              </Badge>
-            )}
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
-            <Timer className="h-6 w-6 text-amber-400" />
-            {sessionData.sessionName}
-          </h1>
-        </div>
+    <div className="space-y-4 max-w-[1700px] mx-auto pb-12 animate-in fade-in duration-300">
+      {/* ============================================================
+          APEX-UX-TL-01 · 3.1 — CABEÇALHO OPERACIONAL
 
-        {/* Painel Compacto de Condições Climáticas da Sessão */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-slate-950/70 border border-slate-800/80 px-3.5 py-2 rounded-lg text-xs">
-          <div className="flex items-center gap-1.5">
-            <CloudRain className="h-4 w-4 text-cyan-400 shrink-0" />
-            <span className="text-slate-400 font-medium">Clima:</span>
-            <Badge
-              variant="outline"
-              className={
-                weatherCond === 'SECO'
-                  ? 'border-emerald-500/40 text-emerald-400 bg-emerald-950/40 font-mono text-[11px]'
-                  : weatherCond === 'CHUVA_LEVE' || weatherCond === 'CHUVA_FORTE'
-                    ? 'border-blue-500/40 text-blue-400 bg-blue-950/40 font-mono text-[11px]'
-                    : 'border-slate-500/40 text-slate-300 bg-slate-800/40 font-mono text-[11px]'
-              }
-            >
-              {weatherCond}
-            </Badge>
-          </div>
-
-          <div className="h-4 w-px bg-slate-800 hidden sm:block" />
-
-          <div className="flex items-center gap-1.5 text-slate-300">
-            <Thermometer className="h-3.5 w-3.5 text-orange-400 shrink-0" />
-            <span className="text-slate-400">Ar:</span>
-            <span className="font-mono font-bold text-white">
-              {sessionWeather?.airTempC != null ? `${sessionWeather.airTempC}°C` : 'Não disponível'}
-            </span>
-          </div>
-
-          <div className="h-4 w-px bg-slate-800 hidden sm:block" />
-
-          <div className="flex items-center gap-1.5 text-slate-300">
-            <Gauge className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-            <span className="text-slate-400">Pista:</span>
-            <span className="font-mono font-bold text-white">
-              {sessionData.trackPhysicalState?.trackTempC != null
-                ? `${sessionData.trackPhysicalState.trackTempC}°C`
-                : sessionWeather?.trackTempC != null
-                  ? `${sessionWeather.trackTempC}°C`
-                  : 'Não disponível'}
-            </span>
-          </div>
-
-          {/* TL-RAIN-FIX-01C1: Indicador de Lâmina d'água física (mm) */}
-          <div className="h-4 w-px bg-slate-800 hidden sm:block" />
-          <div className="flex items-center gap-1.5 text-slate-300">
-            <span className="text-slate-400">Lâmina:</span>
-            <span className="font-mono font-bold text-cyan-400">
-              {(sessionData.trackPhysicalState?.trackWaterDepthMm ?? 0).toFixed(2)} mm
-            </span>
-          </div>
-
-          {/* TL-RAIN-FIX-01C1: Indicador de Formação de Linha Seca (%) */}
-          <div className="h-4 w-px bg-slate-800 hidden sm:block" />
-          <div className="flex items-center gap-1.5 text-slate-300">
-            <span className="text-slate-400">Linha Seca:</span>
-            <span className="font-mono font-bold text-emerald-400">
-              {Math.round(sessionData.trackPhysicalState?.dryLineFormationPct ?? 100)}%
-            </span>
-          </div>
-
-          {Boolean((sessionWeather as Record<string, unknown> | null)?.rainProbability != null) && (
-            <>
-              <div className="h-4 w-px bg-slate-800 hidden sm:block" />
-              <div className="flex items-center gap-1.5 text-slate-300">
-                <span className="text-slate-400">Prob. Chuva:</span>
-                <span className="font-mono font-bold text-cyan-400">
-                  {String((sessionWeather as Record<string, unknown>).rainProbability)}%
-                </span>
-              </div>
-            </>
-          )}
-
-          {Boolean((sessionWeather as Record<string, unknown> | null)?.windSpeedKmh != null) && (
-            <>
-              <div className="h-4 w-px bg-slate-800 hidden sm:block" />
-              <div className="flex items-center gap-1.5 text-slate-300">
-                <Wind className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                <span className="font-mono font-semibold text-slate-200">
-                  {String((sessionWeather as Record<string, unknown>).windSpeedKmh)} km/h
-                </span>
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Controles de Tempo & Conclusão */}
-        <div className="flex flex-col items-end gap-2">
-          <div className="flex items-center gap-3">
-            <div className="bg-slate-950 px-4 py-2 rounded-lg border border-slate-800 text-right">
-              <span className="text-xs text-slate-400 block">Tempo Decorrido</span>
-              <span className="text-lg font-mono font-bold text-white">
-                {sessionData.timeElapsedMinutes} / 60 min
+          Mesmo padrão da Central de Corrida: sessão em destaque, circuito,
+          tempo decorrido e barra de progresso, clima, pista/ar, lâmina e linha
+          seca, e os dois comandos de sessão. Nada de regra nova: tempo,
+          duração, trackPhysicalState e clima continuam vindo do serviço.
+          ============================================================ */}
+      <div className="rounded-xl border border-slate-700/60 bg-slate-900/80 shadow-lg">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border-b border-slate-800">
+          <div className="space-y-1 min-w-0">
+            <p className="text-[10px] font-mono uppercase tracking-wider text-cyan-400">
+              {event.track_name} • {circuit.pais}
+            </p>
+            <h1 className="text-xl font-extrabold tracking-tight text-white flex items-center gap-2 flex-wrap">
+              <Timer className="h-5 w-5 text-cyan-400" />
+              {sessionData.sessionName}
+              <span className="text-[10px] font-mono font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-500 text-slate-950">
+                {sessionCode}
               </span>
-            </div>
+              {sessionData.completed && (
+                <span className="text-[10px] font-mono font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-600 text-white">
+                  Concluída
+                </span>
+              )}
+            </h1>
+          </div>
 
+          <div className="flex flex-wrap items-center gap-2">
             {!sessionData.completed ? (
-              <div className="flex items-center gap-2">
+              <>
                 <Button
                   variant="outline"
                   size="sm"
-                  className="border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                  className="border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700 text-xs"
                   onClick={handleSimulateRestOfSession}
                   disabled={isRunningStint || isCompleting}
                 >
-                  <FastForward className="h-4 w-4 mr-1.5 text-amber-400" />
-                  Avançar ao Fim (60 min)
+                  <FastForward className="h-3.5 w-3.5 mr-1.5 text-amber-400" />
+                  Avançar ao fim
                 </Button>
-
                 <Button
                   size="sm"
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
+                  className="bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs"
                   onClick={handleCompleteSession}
                   disabled={isRunningStint || isCompleting}
                 >
                   Concluir {sessionCode}
-                  <ChevronRight className="h-4 w-4 ml-1.5" />
+                  <ChevronRight className="h-3.5 w-3.5 ml-1" />
                 </Button>
-              </div>
+              </>
             ) : (
               <Button
-                size="lg"
-                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
                 onClick={handleCompleteSession}
                 disabled={isCompleting}
               >
-                Avançar Próxima Etapa
-                <ChevronRight className="h-5 w-5 ml-1.5" />
+                Avançar próxima etapa
+                <ChevronRight className="h-3.5 w-3.5 ml-1" />
               </Button>
             )}
           </div>
-          {completeError && (
-            <div className="text-xs text-red-400 font-mono bg-red-950/60 border border-red-500/40 px-3 py-1 rounded">
-              {completeError}
-            </div>
-          )}
+        </div>
+
+        {/* Tempo decorrido + barra de progresso */}
+        <div className="px-4 pt-3">
+          <div className="flex items-center justify-between text-[11px] font-mono mb-1">
+            <span className="text-slate-400 uppercase tracking-wider">Tempo decorrido</span>
+            <span className="text-white font-bold">{sessionData.timeElapsedMinutes} / 60 min</span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+            <div
+              className="h-full bg-cyan-500 transition-all"
+              style={{
+                width: `${Math.min(100, Math.round((sessionData.timeElapsedMinutes / 60) * 100))}%`,
+              }}
+            />
+          </div>
+        </div>
+
+        {/* Condições em faixa compacta */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 text-[11px] font-mono">
+          <span className="flex items-center gap-1.5">
+            <CloudRain className="h-3.5 w-3.5 text-cyan-400" />
+            <span className="text-slate-400">Clima</span>
+            <span
+              className={
+                weatherCond === 'SECO' ? 'text-emerald-400 font-bold' : 'text-blue-400 font-bold'
+              }
+            >
+              {weatherCond}
+            </span>
+          </span>
+          <span className="text-slate-700">|</span>
+          <span className="flex items-center gap-1.5">
+            <Thermometer className="h-3.5 w-3.5 text-orange-400" />
+            <span className="text-slate-400">Pista</span>
+            <span className="text-white font-bold">
+              {sessionData.trackPhysicalState?.trackTempC ?? sessionWeather?.trackTempC ?? '—'}°C
+            </span>
+          </span>
+          <span className="text-slate-700">|</span>
+          <span className="flex items-center gap-1.5">
+            <span className="text-slate-400">Ar</span>
+            <span className="text-white font-bold">
+              {sessionWeather?.airTempC != null ? `${sessionWeather.airTempC}°C` : '—'}
+            </span>
+          </span>
+          <span className="text-slate-700">|</span>
+          <span className="flex items-center gap-1.5">
+            <span className="text-slate-400">Lâmina</span>
+            <span className="text-cyan-300 font-bold">
+              {(sessionData.trackPhysicalState?.trackWaterDepthMm ?? 0).toFixed(2)} mm
+            </span>
+          </span>
+          <span className="text-slate-700">|</span>
+          <span className="flex items-center gap-1.5">
+            <span className="text-slate-400">Linha seca</span>
+            <span className="text-emerald-300 font-bold">
+              {Math.round(sessionData.trackPhysicalState?.dryLineFormationPct ?? 100)}%
+            </span>
+          </span>
         </div>
       </div>
 
       {/* ============================================================
           APEX-UX-TL-01 · 3.2 — CARDS DOS DOIS CARROS (seletores)
 
-          A prancha coloca os dois carros lado a lado, sempre visíveis, com
-          foto, carro lateral e os números da sessão. O card É o seletor: o
-          carro ativo fica destacado em ciano.
-
-          TUDO vem de dado real: stints de `sessionData.stintsHistory`,
-          voltas de `completedLaps`, melhor volta de `bestLapS` e km de
-          `sessionMileageKm`. Sem stint feito, campo ausente vira "—".
+          Os dois carros lado a lado, sempre visíveis, com foto, carro lateral e
+          os números da sessão. O card É o seletor: o ativo fica em ciano.
+          TUDO vem de dado real: stintsHistory, completedLaps, bestLapS e
+          sessionMileageKm. Sem stint, campo ausente vira "—".
           ============================================================ */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {([1, 2] as const).map((carNum) => {
@@ -718,7 +520,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
           const voltas = stints.reduce((t, s) => t + (s.completedLaps || 0), 0)
           const melhores = stints
             .map((s) => s.bestLapS)
-            .filter((v) => typeof v === 'number' && v > 0) as number[]
+            .filter((v): v is number => typeof v === 'number' && v > 0)
           const best = melhores.length ? Math.min(...melhores) : null
           const eAtivo = activeCar === carNum
           const temReserva = isReserveAssigned && reserveCar === carNum
@@ -798,66 +600,20 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
         })}
       </div>
 
-      {/* Seletor de Carro (Carro 1 / Carro 2) com crachá de Reserva no TL1 */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant={activeCar === 1 ? 'default' : 'ghost'}
-            className={activeCar === 1 ? 'bg-amber-600 text-white font-bold' : 'text-slate-400'}
-            onClick={() => setActiveCar(1)}
-          >
-            Carro #1 ({d1Obj?.nome || (managedConfig?.driver1Id ? 'Piloto 1' : 'Principal')})
-            {isReserveAssigned && reserveCar === 1 && (
-              <Badge className="ml-2 text-[10px] bg-indigo-500/20 text-indigo-300 border-indigo-400/50 uppercase tracking-wider font-bold">
-                Piloto Reserva (TL1)
-              </Badge>
-            )}
-            {sessionData.stintsHistory.car1.length > 0 && (
-              <Badge variant="outline" className="ml-2 text-xs border-amber-300">
-                {sessionData.stintsHistory.car1.length} stints
-              </Badge>
-            )}
-          </Button>
-
-          <Button
-            variant={activeCar === 2 ? 'default' : 'ghost'}
-            className={activeCar === 2 ? 'bg-amber-600 text-white font-bold' : 'text-slate-400'}
-            onClick={() => setActiveCar(2)}
-          >
-            Carro #2 ({d2Obj?.nome || (managedConfig?.driver2Id ? 'Piloto 2' : 'Secundário')})
-            {isReserveAssigned && reserveCar === 2 && (
-              <Badge className="ml-2 text-[10px] bg-indigo-500/20 text-indigo-300 border-indigo-400/50 uppercase tracking-wider font-bold">
-                Piloto Reserva (TL1)
-              </Badge>
-            )}
-            {sessionData.stintsHistory.car2.length > 0 && (
-              <Badge variant="outline" className="ml-2 text-xs border-amber-300">
-                {sessionData.stintsHistory.car2.length} stints
-              </Badge>
-            )}
-          </Button>
-        </div>
-
-        <div className="text-xs text-slate-400 pr-3 font-mono">
-          Km rodados na sessão: Carro 1 ({sessionData.sessionMileageKm.car1} km) • Carro 2 (
-          {sessionData.sessionMileageKm.car2} km)
-        </div>
-      </div>
-
-      {/* Conteúdo Principal em Abas: Box & Configuração / Análise da Engenharia / Stints & Telemetria / Tabela Oficial */}
+      {/* Conteúdo Principal em Abas */}
       <Tabs
         value={activeTab}
         onValueChange={(val) => setActiveTab(val as typeof activeTab)}
-        className="space-y-6"
+        className="space-y-4"
       >
         <TabsList className="bg-slate-900 border border-slate-800 p-1">
           <TabsTrigger value="garage" className="data-[state=active]:bg-slate-800">
-            <Wrench className="h-4 w-4 mr-2 text-amber-400" />
-            Box do Carro #{activeCar} (Acerto & Pneus)
+            <Wrench className="h-4 w-4 mr-2 text-cyan-400" />
+            Box & Setup
           </TabsTrigger>
           <TabsTrigger value="analysis" className="data-[state=active]:bg-slate-800">
             <Activity className="h-4 w-4 mr-2 text-cyan-400" />
-            Análise da Engenharia (Carro #{activeCar})
+            Análise de Engenharia
             {activeCarStints.length > 0 && (
               <Badge
                 variant="outline"
@@ -873,1477 +629,631 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
           </TabsTrigger>
           <TabsTrigger value="leaderboard" className="data-[state=active]:bg-slate-800">
             <Award className="h-4 w-4 mr-2 text-cyan-400" />
-            Tabela de Tempos Oficial ({sessionData.leaderboard.length} pilotos)
+            Tabela de Tempos ({sessionData.leaderboard.length})
           </TabsTrigger>
         </TabsList>
 
-        {/* ABA 1: BOX DO CARRO (Configuração de Acerto e Seleção de Pneus) */}
-        <TabsContent value="garage" className="space-y-6">
-          {/* SEÇÃO PRINCIPAL: ACERTO DO CARRO (CARRO 1 — SETUP e CARRO 2 — SETUP) */}
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
-              <div>
-                <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Gauge className="h-5 w-5 text-amber-400" />
-                  ACERTO DO CARRO (SETUP MECÂNICO)
-                </h2>
-                <p className="text-xs text-slate-400">
-                  Configure individualmente os parâmetros mecânicos dos dois carros para os stints
-                  de treino.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="text-xs border-slate-700 text-slate-300">
-                  Independência Estrita Carro 1 & Carro 2
-                </Badge>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-              {/* CARRO 1 — SETUP */}
-              <Card
-                className={`border transition-all ${activeCar === 1 ? 'bg-slate-900/90 border-amber-500/60 ring-1 ring-amber-500/30' : 'bg-slate-900/60 border-slate-800'}`}
-              >
-                <CardHeader className="pb-3 border-b border-slate-800">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Badge className="bg-amber-500/20 text-amber-400 border-amber-500/40 font-mono">
-                          CARRO 1 — SETUP
-                        </Badge>
-                        {isReserveAssigned && reserveCar === 1 ? (
-                          <Badge className="bg-indigo-500/20 text-indigo-300 border-indigo-400/50 uppercase tracking-wider text-[10px] font-bold">
-                            Piloto Reserva (TL1)
-                          </Badge>
-                        ) : null}
-                        <span className="text-sm font-bold text-white">
-                          {d1Obj?.nome
-                            ? d1Obj.nome
-                            : isReserveAssigned && reserveCar === 1
-                              ? 'Piloto Reserva'
-                              : 'Piloto Titular 1'}
-                        </span>
-                      </div>
-                      {isReserveAssigned && reserveCar === 1 && primary1Obj && (
-                        <div className="text-[11px] text-slate-400 mt-0.5">
-                          Substituindo titular:{' '}
-                          <span className="text-slate-300 font-medium">{primary1Obj.nome}</span>{' '}
-                          (apenas no TL1)
-                        </div>
-                      )}
-                      <div className="text-xs text-slate-400 mt-1 flex items-center gap-2">
-                        <span>
-                          Adaptação:{' '}
-                          <strong className="text-amber-300 font-mono">
-                            {car1Feedback.balanceScore}%
-                          </strong>
-                        </span>
-                        <span>•</span>
-                        <span>
-                          Confiança:{' '}
-                          <strong className="text-emerald-400 font-mono">
-                            {car1Feedback.driverConfidence}%
-                          </strong>
-                        </span>
-                        <span>•</span>
-                        <span>
-                          Stints:{' '}
-                          <strong className="text-white font-mono">
-                            {sessionData.stintsHistory.car1.length}
-                          </strong>
-                        </span>
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      onClick={() => handleSaveCarSetup(1)}
-                      disabled={isRunningStint || isSavingSetupCar1}
-                      className="bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-md"
-                    >
-                      <Save className="h-3.5 w-3.5 mr-1" />
-                      {isSavingSetupCar1 ? 'Salvando...' : 'Salvar Carro 1'}
-                    </Button>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="pt-4 space-y-4">
-                  {/* Asa Carro 1 */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-300">
-                        Aerodinâmica (Asas Diant./Tras.)
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">
-                        Nível {car1Setup.aeroWingAngle} / 10
-                      </span>
-                    </div>
-                    <Slider
-                      value={[car1Setup.aeroWingAngle]}
-                      min={1}
-                      max={10}
-                      step={1}
-                      onValueChange={([val]) =>
-                        setCar1Setup((prev) => ({ ...prev, aeroWingAngle: val }))
-                      }
-                      disabled={isRunningStint}
-                    />
-                    <div className="flex justify-between text-[10px] text-slate-500">
-                      <span>1: Vel. Reta</span>
-                      <span className="text-amber-400/80">Efeito Real no Desempenho</span>
-                      <span>10: Pressão Curvas</span>
-                    </div>
-                  </div>
-
-                  {/* Altura Carro 1 */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-300">
-                        Suspensão (Altura do Solo / Ride Height)
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">
-                        Nível {car1Setup.rideHeight} / 10
-                      </span>
-                    </div>
-                    <Slider
-                      value={[car1Setup.rideHeight]}
-                      min={1}
-                      max={10}
-                      step={1}
-                      onValueChange={([val]) =>
-                        setCar1Setup((prev) => ({ ...prev, rideHeight: val }))
-                      }
-                      disabled={isRunningStint}
-                    />
-                    <div className="flex justify-between text-[10px] text-slate-500">
-                      <span>1: Efeito Solo Baixo</span>
-                      <span className="text-amber-400/80">Efeito Real no Desempenho</span>
-                      <span>10: Zebras Onduladas</span>
-                    </div>
-                  </div>
-
-                  {/* Barra Antitorção Carro 1 */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-300">
-                        Suspensão (Rigidez Antitorção / ARB)
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">
-                        Nível {car1Setup.antiRollStiffness} / 10
-                      </span>
-                    </div>
-                    <Slider
-                      value={[car1Setup.antiRollStiffness]}
-                      min={1}
-                      max={10}
-                      step={1}
-                      onValueChange={([val]) =>
-                        setCar1Setup((prev) => ({ ...prev, antiRollStiffness: val }))
-                      }
-                      disabled={isRunningStint}
-                    />
-                    <div className="flex justify-between text-[10px] text-slate-500">
-                      <span>1: Macia (Tração)</span>
-                      <span className="text-amber-400/80">Efeito Real no Desempenho</span>
-                      <span>10: Rígida (Agilidade)</span>
-                    </div>
-                  </div>
-
-                  {/* Marchas Carro 1 */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-300">
-                        Câmbio (Relação de Marchas)
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">
-                        Nível {car1Setup.gearRatioBias} / 10
-                      </span>
-                    </div>
-                    <Slider
-                      value={[car1Setup.gearRatioBias]}
-                      min={1}
-                      max={10}
-                      step={1}
-                      onValueChange={([val]) =>
-                        setCar1Setup((prev) => ({ ...prev, gearRatioBias: val }))
-                      }
-                      disabled={isRunningStint}
-                    />
-                    <div className="flex justify-between text-[10px] text-slate-500">
-                      <span>1: Curtas (Aceleração)</span>
-                      <span className="text-amber-400/80">Efeito Real no Desempenho</span>
-                      <span>10: Longas (Velocidade Máxima)</span>
-                    </div>
-                  </div>
-
-                  {/* Freio Carro 1 */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-300">
-                        Distribuição de Freios (Dianteira)
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">
-                        {car1Setup.brakeBias}%
-                      </span>
-                    </div>
-                    <Slider
-                      value={[car1Setup.brakeBias]}
-                      min={50}
-                      max={65}
-                      step={1}
-                      onValueChange={([val]) =>
-                        setCar1Setup((prev) => ({ ...prev, brakeBias: val }))
-                      }
-                      disabled={isRunningStint}
-                    />
-                    <div className="flex justify-between text-[10px] text-slate-500">
-                      <span>50%: Neutro</span>
-                      <span className="text-amber-400/80">Efeito Real no Desempenho</span>
-                      <span>65%: Dianteiro Forte</span>
-                    </div>
-                  </div>
-
-                  {/* Cambagem Carro 1 */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-300">
-                        Geometria de Suspensão (Cambagem)
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">
-                        Nível {car1Setup.camberAngle ?? 5} (
-                        {camberLevelToDegrees(car1Setup.camberAngle ?? 5)
-                          .toFixed(2)
-                          .replace('.', ',')}
-                        °)
-                      </span>
-                    </div>
-                    <Slider
-                      value={[car1Setup.camberAngle ?? 5]}
-                      min={1}
-                      max={10}
-                      step={1}
-                      onValueChange={([val]) =>
-                        setCar1Setup((prev) => ({ ...prev, camberAngle: val }))
-                      }
-                      disabled={isRunningStint}
-                    />
-                    <div className="flex justify-between text-[10px] text-slate-500">
-                      <span>1: Contato Longitudinal</span>
-                      <span className="text-amber-400/80">Aderência Lateral × Área Contato</span>
-                      <span>10: Apoio em Curva</span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* CARRO 2 — SETUP */}
-              <Card
-                className={`border transition-all ${activeCar === 2 ? 'bg-slate-900/90 border-amber-500/60 ring-1 ring-amber-500/30' : 'bg-slate-900/60 border-slate-800'}`}
-              >
-                <CardHeader className="pb-3 border-b border-slate-800">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Badge className="bg-amber-500/20 text-amber-400 border-amber-500/40 font-mono">
-                          CARRO 2 — SETUP
-                        </Badge>
-                        {isReserveAssigned && reserveCar === 2 ? (
-                          <Badge className="bg-indigo-500/20 text-indigo-300 border-indigo-400/50 uppercase tracking-wider text-[10px] font-bold">
-                            Piloto Reserva (TL1)
-                          </Badge>
-                        ) : null}
-                        <span className="text-sm font-bold text-white">
-                          {d2Obj?.nome
-                            ? d2Obj.nome
-                            : isReserveAssigned && reserveCar === 2
-                              ? 'Piloto Reserva'
-                              : 'Piloto Titular 2'}
-                        </span>
-                      </div>
-                      {isReserveAssigned && reserveCar === 2 && primary2Obj && (
-                        <div className="text-[11px] text-slate-400 mt-0.5">
-                          Substituindo titular:{' '}
-                          <span className="text-slate-300 font-medium">{primary2Obj.nome}</span>{' '}
-                          (apenas no TL1)
-                        </div>
-                      )}
-                      <div className="text-xs text-slate-400 mt-1 flex items-center gap-2">
-                        <span>
-                          Adaptação:{' '}
-                          <strong className="text-amber-300 font-mono">
-                            {car2Feedback.balanceScore}%
-                          </strong>
-                        </span>
-                        <span>•</span>
-                        <span>
-                          Confiança:{' '}
-                          <strong className="text-emerald-400 font-mono">
-                            {car2Feedback.driverConfidence}%
-                          </strong>
-                        </span>
-                        <span>•</span>
-                        <span>
-                          Stints:{' '}
-                          <strong className="text-white font-mono">
-                            {sessionData.stintsHistory.car2.length}
-                          </strong>
-                        </span>
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      onClick={() => handleSaveCarSetup(2)}
-                      disabled={isRunningStint || isSavingSetupCar2}
-                      className="bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-md"
-                    >
-                      <Save className="h-3.5 w-3.5 mr-1" />
-                      {isSavingSetupCar2 ? 'Salvando...' : 'Salvar Carro 2'}
-                    </Button>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="pt-4 space-y-4">
-                  {/* Asa Carro 2 */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-300">
-                        Aerodinâmica (Asas Diant./Tras.)
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">
-                        Nível {car2Setup.aeroWingAngle} / 10
-                      </span>
-                    </div>
-                    <Slider
-                      value={[car2Setup.aeroWingAngle]}
-                      min={1}
-                      max={10}
-                      step={1}
-                      onValueChange={([val]) =>
-                        setCar2Setup((prev) => ({ ...prev, aeroWingAngle: val }))
-                      }
-                      disabled={isRunningStint}
-                    />
-                    <div className="flex justify-between text-[10px] text-slate-500">
-                      <span>1: Vel. Reta</span>
-                      <span className="text-amber-400/80">Efeito Real no Desempenho</span>
-                      <span>10: Pressão Curvas</span>
-                    </div>
-                  </div>
-
-                  {/* Altura Carro 2 */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-300">
-                        Suspensão (Altura do Solo / Ride Height)
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">
-                        Nível {car2Setup.rideHeight} / 10
-                      </span>
-                    </div>
-                    <Slider
-                      value={[car2Setup.rideHeight]}
-                      min={1}
-                      max={10}
-                      step={1}
-                      onValueChange={([val]) =>
-                        setCar2Setup((prev) => ({ ...prev, rideHeight: val }))
-                      }
-                      disabled={isRunningStint}
-                    />
-                    <div className="flex justify-between text-[10px] text-slate-500">
-                      <span>1: Efeito Solo Baixo</span>
-                      <span className="text-amber-400/80">Efeito Real no Desempenho</span>
-                      <span>10: Zebras Onduladas</span>
-                    </div>
-                  </div>
-
-                  {/* Barra Antitorção Carro 2 */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-300">
-                        Suspensão (Rigidez Antitorção / ARB)
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">
-                        Nível {car2Setup.antiRollStiffness} / 10
-                      </span>
-                    </div>
-                    <Slider
-                      value={[car2Setup.antiRollStiffness]}
-                      min={1}
-                      max={10}
-                      step={1}
-                      onValueChange={([val]) =>
-                        setCar2Setup((prev) => ({ ...prev, antiRollStiffness: val }))
-                      }
-                      disabled={isRunningStint}
-                    />
-                    <div className="flex justify-between text-[10px] text-slate-500">
-                      <span>1: Macia (Tração)</span>
-                      <span className="text-amber-400/80">Efeito Real no Desempenho</span>
-                      <span>10: Agilidade</span>
-                    </div>
-                  </div>
-
-                  {/* Marchas Carro 2 */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-300">
-                        Câmbio (Relação de Marchas)
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">
-                        Nível {car2Setup.gearRatioBias} / 10
-                      </span>
-                    </div>
-                    <Slider
-                      value={[car2Setup.gearRatioBias]}
-                      min={1}
-                      max={10}
-                      step={1}
-                      onValueChange={([val]) =>
-                        setCar2Setup((prev) => ({ ...prev, gearRatioBias: val }))
-                      }
-                      disabled={isRunningStint}
-                    />
-                    <div className="flex justify-between text-[10px] text-slate-500">
-                      <span>1: Curtas (Aceleração)</span>
-                      <span className="text-amber-400/80">Efeito Real no Desempenho</span>
-                      <span>10: Longas (Velocidade Máxima)</span>
-                    </div>
-                  </div>
-
-                  {/* Freio Carro 2 */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-300">
-                        Distribuição de Freios (Dianteira)
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">
-                        {car2Setup.brakeBias}%
-                      </span>
-                    </div>
-                    <Slider
-                      value={[car2Setup.brakeBias]}
-                      min={50}
-                      max={65}
-                      step={1}
-                      onValueChange={([val]) =>
-                        setCar2Setup((prev) => ({ ...prev, brakeBias: val }))
-                      }
-                      disabled={isRunningStint}
-                    />
-                    <div className="flex justify-between text-[10px] text-slate-500">
-                      <span>50%: Neutro</span>
-                      <span className="text-amber-400/80">Efeito Real no Desempenho</span>
-                      <span>65%: Dianteiro Forte</span>
-                    </div>
-                  </div>
-
-                  {/* Cambagem Carro 2 */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-300">
-                        Geometria de Suspensão (Cambagem)
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">
-                        Nível {car2Setup.camberAngle ?? 5} (
-                        {camberLevelToDegrees(car2Setup.camberAngle ?? 5)
-                          .toFixed(2)
-                          .replace('.', ',')}
-                        °)
-                      </span>
-                    </div>
-                    <Slider
-                      value={[car2Setup.camberAngle ?? 5]}
-                      min={1}
-                      max={10}
-                      step={1}
-                      onValueChange={([val]) =>
-                        setCar2Setup((prev) => ({ ...prev, camberAngle: val }))
-                      }
-                      disabled={isRunningStint}
-                    />
-                    <div className="flex justify-between text-[10px] text-slate-500">
-                      <span>1: Contato Longitudinal</span>
-                      <span className="text-amber-400/80">Aderência Lateral × Área Contato</span>
-                      <span>10: Apoio em Curva</span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-
-          {/* ÁREA DE OPERAÇÃO DO BOX DO CARRO SELECIONADO & PREPARAÇÃO DE STINT */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pt-2">
-            {/* Coluna 1 & 2: Proposta do Piloto & Resumo Comparativo */}
-            <Card className="lg:col-span-2 bg-slate-900/80 border-slate-800">
-              <CardHeader className="pb-3 border-b border-slate-800">
-                <CardTitle className="text-base font-bold text-white flex items-center justify-between">
-                  <span className="flex items-center gap-2">
-                    <Gauge className="h-5 w-5 text-amber-400" />
-                    Orientação do Piloto & Comparativo de Stints — Carro #{activeCar}
-                  </span>
-                  <Badge variant="outline" className="text-xs text-amber-400 border-amber-500/30">
-                    Adaptação Atual: {currentFeedback.balanceScore}%
-                  </Badge>
+        {/* ABA 1: BOX & SETUP — três colunas como na prancha */}
+        <TabsContent value="garage">
+          <div className="grid grid-cols-1 xl:grid-cols-[300px_minmax(0,1fr)_340px] gap-3 items-start">
+            {/* ---------- COLUNA ESQUERDA: TABELA DE TEMPOS ---------- */}
+            <Card className="bg-slate-900/90 border-slate-800">
+              <CardHeader className="pb-2 border-b border-slate-800">
+                <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <Award className="h-3.5 w-3.5 text-cyan-400" /> Tabela de tempos
                 </CardTitle>
-                <CardDescription className="text-xs text-slate-400">
-                  Acompanhe as propostas dinâmicas de telemetria do piloto e o histórico comparativo
-                  dos acertos utilizados nos stints anteriores.
-                </CardDescription>
               </CardHeader>
-
-              <CardContent className="pt-6 space-y-6">
-                {/* Proposta Concreta de Acerto do Piloto / Engenheiro */}
-                {currentFeedback.driverSetupProposal &&
-                  !dismissedProposalTimes[
-                    `${activeCar}_${currentFeedback.driverSetupProposal.proposedAt}`
-                  ] && (
-                    <div className="p-4 bg-gradient-to-r from-amber-950/40 via-amber-900/20 to-slate-950 border border-amber-500/50 rounded-xl space-y-3.5 shadow-md">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-2">
-                          <div className="p-1.5 rounded-lg bg-amber-500/20 text-amber-400">
-                            <Sparkles className="h-5 w-5" />
-                          </div>
-                          <div>
-                            <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                              Sugestão de Acerto do Piloto — Carro #{activeCar}
-                              <Badge
-                                variant="outline"
-                                className="text-[10px] text-amber-400 border-amber-500/40"
+              <CardContent className="p-0">
+                <div className="max-h-[420px] overflow-y-auto">
+                  <table className="w-full text-[11px] font-mono">
+                    <thead className="sticky top-0 bg-slate-950 text-slate-500 uppercase text-[9px]">
+                      <tr>
+                        <th className="text-left px-2 py-1.5">#</th>
+                        <th className="text-left px-1 py-1.5">Piloto</th>
+                        <th className="text-center px-1 py-1.5">Pneu</th>
+                        <th className="text-right px-2 py-1.5">Melhor</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sessionData.leaderboard.map((entry) => {
+                        const eDaCasa = entry.driverId === d1Id || entry.driverId === d2Id
+                        return (
+                          <tr
+                            key={entry.driverId}
+                            className={
+                              eDaCasa
+                                ? 'bg-cyan-500/10 border-l-2 border-cyan-500'
+                                : 'border-l-2 border-transparent'
+                            }
+                          >
+                            <td className="px-2 py-1 text-slate-500">{entry.position}</td>
+                            <td className="px-1 py-1">
+                              <span
+                                className={eDaCasa ? 'text-cyan-300 font-bold' : 'text-slate-300'}
                               >
-                                Confiança: {currentFeedback.driverSetupProposal.confidencePct}%
-                              </Badge>
-                            </h4>
-                            <p className="text-xs text-slate-300 italic mt-0.5">
-                              "{currentFeedback.driverSetupProposal.driverComments}"
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Parâmetros Concretos da Proposta */}
-                      <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-1 text-center font-mono text-xs">
-                        <div className="p-2 rounded bg-slate-950/80 border border-slate-800">
-                          <span className="text-[10px] text-slate-400 block font-sans">Asa</span>
-                          <span className="text-amber-400 font-bold">
-                            Nível {currentFeedback.driverSetupProposal.setup.aeroWingAngle}
-                          </span>
-                          <span className="text-[9px] text-slate-500 block">
-                            (atual: {activeSetup.aeroWingAngle})
-                          </span>
-                        </div>
-                        <div className="p-2 rounded bg-slate-950/80 border border-slate-800">
-                          <span className="text-[10px] text-slate-400 block font-sans">Altura</span>
-                          <span className="text-amber-400 font-bold">
-                            Nível {currentFeedback.driverSetupProposal.setup.rideHeight}
-                          </span>
-                          <span className="text-[9px] text-slate-500 block">
-                            (atual: {activeSetup.rideHeight})
-                          </span>
-                        </div>
-                        <div className="p-2 rounded bg-slate-950/80 border border-slate-800">
-                          <span className="text-[10px] text-slate-400 block font-sans">
-                            Barra Antitorção
-                          </span>
-                          <span className="text-amber-400 font-bold">
-                            Nível {currentFeedback.driverSetupProposal.setup.antiRollStiffness}
-                          </span>
-                          <span className="text-[9px] text-slate-500 block">
-                            (atual: {activeSetup.antiRollStiffness})
-                          </span>
-                        </div>
-                        <div className="p-2 rounded bg-slate-950/80 border border-slate-800">
-                          <span className="text-[10px] text-slate-400 block font-sans">
-                            Marchas
-                          </span>
-                          <span className="text-amber-400 font-bold">
-                            Nível {currentFeedback.driverSetupProposal.setup.gearRatioBias}
-                          </span>
-                          <span className="text-[9px] text-slate-500 block">
-                            (atual: {activeSetup.gearRatioBias})
-                          </span>
-                        </div>
-                        <div className="p-2 rounded bg-slate-950/80 border border-slate-800">
-                          <span className="text-[10px] text-slate-400 block font-sans">
-                            Freio Diant.
-                          </span>
-                          <span className="text-amber-400 font-bold">
-                            {currentFeedback.driverSetupProposal.setup.brakeBias}%
-                          </span>
-                          <span className="text-[9px] text-slate-500 block">
-                            (atual: {activeSetup.brakeBias}%)
-                          </span>
-                        </div>
-                        <div className="p-2 rounded bg-slate-950/80 border border-slate-800">
-                          <span className="text-[10px] text-slate-400 block font-sans">
-                            Cambagem
-                          </span>
-                          <span className="text-amber-400 font-bold">
-                            Nível {currentFeedback.driverSetupProposal.setup.camberAngle ?? 5}
-                          </span>
-                          <span className="text-[9px] text-slate-500 block">
-                            (
-                            {camberLevelToDegrees(
-                              currentFeedback.driverSetupProposal.setup.camberAngle ?? 5,
-                            )
-                              .toFixed(2)
-                              .replace('.', ',')}
-                            °)
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Botões: Aplicar sugestão do piloto e Manter meu acerto */}
-                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-amber-500/20">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={handleDismissDriverProposal}
-                          disabled={isRunningStint}
-                          className="text-xs text-slate-300 hover:text-white hover:bg-slate-800/80"
-                        >
-                          Manter meu acerto
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={handleApplyDriverProposal}
-                          disabled={isRunningStint}
-                          className="text-xs bg-amber-600 hover:bg-amber-500 text-white font-bold shadow"
-                        >
-                          <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-                          Aplicar sugestão ao Carro #{activeCar}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
-                {/* Tabela de Comparação de Acertos dos Stints Anteriores deste Carro */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-mono uppercase text-slate-400 block font-semibold">
-                      Comparativo de Acertos Anteriores vs. Atual (Carro #{activeCar})
-                    </span>
-                    <span className="text-[11px] text-slate-500 font-mono">
-                      {activeCarStints.length} stints registrados
-                    </span>
-                  </div>
-
-                  {activeCarStints.length === 0 ? (
-                    <div className="p-4 rounded-lg bg-slate-950/60 border border-slate-800 text-center text-xs text-slate-500">
-                      Nenhum stint realizado ainda com o Carro #{activeCar}. Os dados comparativos
-                      de acerto e ritmo aparecerão aqui após cada saída à pista.
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950/60">
-                      <table className="w-full text-xs text-left">
-                        <thead>
-                          <tr className="border-b border-slate-800 text-slate-400 font-mono text-[11px]">
-                            <th className="py-2 px-2.5">Stint</th>
-                            <th className="py-2 px-2.5">Pneu</th>
-                            <th className="py-2 px-2 text-center">Asa</th>
-                            <th className="py-2 px-2 text-center">Solo</th>
-                            <th className="py-2 px-2 text-center">ARB</th>
-                            <th className="py-2 px-2 text-center">Câmbio</th>
-                            <th className="py-2 px-2 text-center">Freio</th>
-                            <th className="py-2 px-2 text-center">Cambagem</th>
-                            <th className="py-2 px-2.5 text-right">Melhor Volta</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-800/60 font-mono">
-                          {activeCarStints.map((st, idx) => (
-                            <tr key={st.id} className="hover:bg-slate-900/50">
-                              <td className="py-2 px-2.5 font-bold text-slate-300">
-                                #{idx + 1} ({st.completedLaps}v)
-                              </td>
-                              <td className="py-2 px-2.5">
-                                <Badge
-                                  variant="outline"
-                                  className="text-[10px] px-1 py-0 h-4 border-slate-700"
-                                >
-                                  {st.compound}
-                                </Badge>
-                              </td>
-                              <td className="py-2 px-2 text-center text-amber-300">
-                                {st.setup.aeroWingAngle}
-                              </td>
-                              <td className="py-2 px-2 text-center text-amber-300">
-                                {st.setup.rideHeight}
-                              </td>
-                              <td className="py-2 px-2 text-center text-amber-300">
-                                {st.setup.antiRollStiffness}
-                              </td>
-                              <td className="py-2 px-2 text-center text-amber-300">
-                                {st.setup.gearRatioBias}
-                              </td>
-                              <td className="py-2 px-2 text-center text-amber-300">
-                                {st.setup.brakeBias}%
-                              </td>
-                              <td className="py-2 px-2 text-center text-amber-300">
-                                N{st.setup.camberAngle ?? 5} (
-                                {camberLevelToDegrees(st.setup.camberAngle ?? 5)
-                                  .toFixed(2)
-                                  .replace('.', ',')}
-                                °)
-                              </td>
-                              <td className="py-2 px-2.5 text-right text-emerald-400 font-bold">
-                                {formatTimeS(st.bestLapS || 0)}
-                              </td>
-                            </tr>
-                          ))}
-                          {/* Linha do Setup Atual */}
-                          <tr className="bg-amber-950/20 text-white font-semibold">
-                            <td className="py-2 px-2.5 text-amber-400">Atual (Próx.)</td>
-                            <td className="py-2 px-2.5 text-slate-400">{selectedCompound}</td>
-                            <td className="py-2 px-2 text-center text-amber-400 font-bold">
-                              {activeSetup.aeroWingAngle}
+                                {entry.driverShort || entry.driverName}
+                              </span>
                             </td>
-                            <td className="py-2 px-2 text-center text-amber-400 font-bold">
-                              {activeSetup.rideHeight}
+                            <td className="px-1 py-1 text-center text-slate-400">
+                              {entry.compound ? entry.compound.charAt(0) : '—'}
                             </td>
-                            <td className="py-2 px-2 text-center text-amber-400 font-bold">
-                              {activeSetup.antiRollStiffness}
-                            </td>
-                            <td className="py-2 px-2 text-center text-amber-400 font-bold">
-                              {activeSetup.gearRatioBias}
-                            </td>
-                            <td className="py-2 px-2 text-center text-amber-400 font-bold">
-                              {activeSetup.brakeBias}%
-                            </td>
-                            <td className="py-2 px-2 text-center text-amber-400 font-bold">
-                              N{activeSetup.camberAngle ?? 5} (
-                              {camberLevelToDegrees(activeSetup.camberAngle ?? 5)
-                                .toFixed(2)
-                                .replace('.', ',')}
-                              °)
-                            </td>
-                            <td className="py-2 px-2.5 text-right text-slate-400 italic">
-                              A executar
+                            <td className="px-2 py-1 text-right text-slate-200">
+                              {formatTimeS(entry.bestLapS)}
                             </td>
                           </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="text-[9px] text-slate-500 px-2 py-1.5 border-t border-slate-800">
+                  Adversários: tempos de referência. Sua equipe em ciano.
+                </p>
+              </CardContent>
+            </Card>
+
+            {/* ---------- ÁREA CENTRAL: ACERTO MECÂNICO ---------- */}
+            <Card className="bg-slate-900/90 border-slate-800">
+              <CardHeader className="pb-2 border-b border-slate-800">
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                    <Gauge className="h-3.5 w-3.5 text-cyan-400" /> Acerto mecânico • Carro #
+                    {activeCar}
+                  </CardTitle>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-6 text-[10px] border-cyan-500/50 text-cyan-300 hover:bg-cyan-500/10"
+                    onClick={() => handleSaveSetup(activeCar)}
+                  >
+                    <Save className="h-3 w-3 mr-1" /> Salvar Carro {activeCar}
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="pt-3 space-y-3">
+                {/* Vista superior do carro da equipe */}
+                <div className="rounded-lg border border-slate-800 bg-slate-950/60 flex items-center justify-center py-2">
+                  <img
+                    src={assetsResolver.teamTopView(
+                      managedConfig?.teamId || career.managed_team_id,
+                    )}
+                    alt={`Vista superior — ${managedConfig?.teamName || 'carro da equipe'}`}
+                    className="h-24 object-contain"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none'
+                    }}
+                  />
                 </div>
 
-                {/* Resumo de Eficácia Técnica */}
-                <div className="p-3 rounded-lg bg-slate-950 border border-slate-800/80 text-xs text-slate-400 flex items-start gap-2.5">
-                  <Info className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-semibold text-slate-200">
-                      Impacto Real no Desempenho:
-                    </span>{' '}
-                    Os 6 parâmetros de acerto mecânico (Asa, Altura, Rigidez Antitorção, Câmbio,
-                    Distribuição de Freios e Cambagem) influenciam diretamente o delta de tempo de
-                    volta do treino (até 0.800s por volta em relação ao ponto ideal do circuito) e
-                    alimentam a preparação técnica do carro para Classificação e Corrida.
+                {/* Seis controles de acerto */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5">
+                  {(
+                    [
+                      { key: 'frontWing', label: 'Aerodinâmica (asas)', min: 1, max: 10, step: 1 },
+                      { key: 'rideHeight', label: 'Altura do solo', min: 1, max: 10, step: 1 },
+                      { key: 'antiRollBar', label: 'Rigidez antitorção', min: 1, max: 10, step: 1 },
+                      { key: 'gears', label: 'Relação de marchas', min: 1, max: 10, step: 1 },
+                      {
+                        key: 'brakeBias',
+                        label: 'Distribuição de freios',
+                        min: 40,
+                        max: 70,
+                        step: 1,
+                      },
+                      { key: 'camber', label: 'Cambagem', min: 1, max: 10, step: 1 },
+                    ] as const
+                  ).map((param) => {
+                    const valor = Number(
+                      (activeSetup as unknown as Record<string, number>)[param.key] ?? param.min,
+                    )
+                    return (
+                      <div key={param.key} className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-mono">
+                          <span className="text-slate-400">{param.label}</span>
+                          <span className="text-cyan-300 font-bold">
+                            {param.key === 'brakeBias' ? `${valor}%` : `${valor}/10`}
+                          </span>
+                        </div>
+                        <Slider
+                          value={[valor]}
+                          min={param.min}
+                          max={param.max}
+                          step={param.step}
+                          onValueChange={([v]) =>
+                            setActiveSetup({ ...activeSetup, [param.key]: v })
+                          }
+                          className="py-0"
+                        />
+                      </div>
+                    )
+                  })}
+                </div>
+
+                {/* Orientação do piloto: sweet spot, confiança, feedback */}
+                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 space-y-2">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                    Orientação do piloto
                   </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <div className="flex items-center justify-between text-[10px] font-mono mb-0.5">
+                        <span className="text-slate-400">Sweet spot</span>
+                        <span className="text-cyan-300 font-bold">
+                          {Math.round(
+                            (activeCar === 1 ? sessionData.car1Feedback : sessionData.car2Feedback)
+                              ?.setupSweetSpotProgress ?? 0,
+                          )}
+                          %
+                        </span>
+                      </div>
+                      <Progress
+                        value={
+                          (activeCar === 1 ? sessionData.car1Feedback : sessionData.car2Feedback)
+                            ?.setupSweetSpotProgress ?? 0
+                        }
+                        className="h-1.5"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between text-[10px] font-mono mb-0.5">
+                        <span className="text-slate-400">Confiança</span>
+                        <span className="text-emerald-300 font-bold">
+                          {Math.round(
+                            (activeCar === 1 ? sessionData.car1Feedback : sessionData.car2Feedback)
+                              ?.driverConfidence ?? 0,
+                          )}
+                          %
+                        </span>
+                      </div>
+                      <Progress
+                        value={
+                          (activeCar === 1 ? sessionData.car1Feedback : sessionData.car2Feedback)
+                            ?.driverConfidence ?? 0
+                        }
+                        className="h-1.5"
+                      />
+                    </div>
+                  </div>
+                  {(() => {
+                    const fb = activeCar === 1 ? sessionData.car1Feedback : sessionData.car2Feedback
+                    const comentario = fb?.comments?.[fb.comments.length - 1]
+                    if (!comentario) return null
+                    return (
+                      <p className="text-[10px] font-mono text-slate-300 leading-snug border-l-2 border-cyan-500/50 pl-2">
+                        {typeof comentario === 'string' ? comentario : String(comentario)}
+                      </p>
+                    )
+                  })()}
                 </div>
               </CardContent>
             </Card>
 
-            {/* Coluna 3: Inventário Físico de Pneus & Lançador de Stint */}
-            <div className="space-y-6">
-              {/* Painel de Seleção e Gerenciamento de Pneus no TL1 (TL1-PNEUS-SETUP-01A) */}
-              <Card className="bg-slate-900/80 border-slate-800">
-                <CardHeader className="pb-3 border-b border-slate-800">
-                  <CardTitle className="text-sm font-bold text-white flex items-center justify-between">
-                    <span className="flex items-center gap-2">
-                      <Disc className="h-4 w-4 text-amber-400" />
-                      Pneus do Carro #{activeCar} (
-                      {activeCar === 1
-                        ? d1Obj?.sobrenome || 'Piloto 1'
-                        : d2Obj?.sobrenome || 'Piloto 2'}
+            {/* ---------- COLUNA DIREITA: PRÓXIMO STINT ---------- */}
+            <Card className="bg-slate-900/90 border-slate-800">
+              <CardHeader className="pb-2 border-b border-slate-800">
+                <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <Play className="h-3.5 w-3.5 text-cyan-400" /> Próximo stint • Carro #{activeCar}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-3 space-y-2.5">
+                {/* Composto */}
+                <div>
+                  <span className="text-[10px] font-mono uppercase text-slate-500 block mb-1">
+                    Composto
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {COMPOUNDS.map((c) => {
+                      const disponivel = driverInventory.some(
+                        (s) => s.isAvailable && s.compound === c,
                       )
-                    </span>
-                    <Badge variant="secondary" className="text-[10px]">
-                      {
-                        driverInventory.filter((s) => s.isAvailable !== false && s.lifePct > 0)
-                          .length
-                      }{' '}
-                      / {driverInventory.length} DISPONÍVEIS
-                    </Badge>
-                  </CardTitle>
-                  <CardDescription className="text-xs text-slate-400">
-                    Selecione o composto e o conjunto físico específico para o stint deste carro.
-                  </CardDescription>
-                </CardHeader>
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setSelectedCompound(c)}
+                          disabled={!disponivel}
+                          title={`${COMPOUND_LABEL[c]}${disponivel ? '' : ' — sem jogo disponível'}`}
+                          className={`w-8 h-8 rounded-full border text-[10px] font-mono font-bold transition-colors ${
+                            selectedCompound === c
+                              ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                              : disponivel
+                                ? 'border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200'
+                                : 'border-slate-800 bg-slate-950/50 text-slate-700 cursor-not-allowed'
+                          }`}
+                        >
+                          {c.charAt(0)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
 
-                <CardContent className="pt-4 space-y-4">
-                  {/* Seletor de Composto (Soft, Medium, Hard, Intermediate, Wet) */}
-                  <div className="space-y-2">
-                    <label className="text-xs font-mono uppercase text-slate-400 block font-semibold">
-                      1. Composto Selecionado
-                    </label>
-                    <div className="grid grid-cols-5 gap-1.5">
-                      {(
-                        [
-                          {
-                            id: 'SOFT',
-                            label: 'SOFT',
-                            color: 'border-red-500 bg-red-950/30 text-red-400',
-                            active: 'border-red-500 bg-red-600/20 text-white ring-1 ring-red-500',
-                          },
-                          {
-                            id: 'MEDIUM',
-                            label: 'MED',
-                            color: 'border-amber-500 bg-amber-950/30 text-amber-400',
-                            active:
-                              'border-amber-500 bg-amber-600/20 text-white ring-1 ring-amber-500',
-                          },
-                          {
-                            id: 'HARD',
-                            label: 'HARD',
-                            color: 'border-slate-400 bg-slate-900 text-slate-200',
-                            active: 'border-white bg-slate-700/50 text-white ring-1 ring-white',
-                          },
-                          {
-                            id: 'INTERMEDIATE',
-                            label: 'INT',
-                            color: 'border-emerald-500 bg-emerald-950/30 text-emerald-400',
-                            active:
-                              'border-emerald-500 bg-emerald-600/20 text-white ring-1 ring-emerald-500',
-                          },
-                          {
-                            id: 'WET',
-                            label: 'WET',
-                            color: 'border-blue-500 bg-blue-950/30 text-blue-400',
-                            active:
-                              'border-blue-500 bg-blue-600/20 text-white ring-1 ring-blue-500',
-                          },
-                        ] as const
-                      ).map((comp) => {
-                        const isChosen = selectedCompound === comp.id
-                        const countAvail = driverInventory.filter(
-                          (s) => s.compound === comp.id && s.isAvailable !== false && s.lifePct > 0,
-                        ).length
-
+                {/* Conjuntos físicos */}
+                <div>
+                  <span className="text-[10px] font-mono uppercase text-slate-500 block mb-1">
+                    Conjuntos {COMPOUND_LABEL[selectedCompound]} (físicos)
+                  </span>
+                  <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
+                    {driverInventory
+                      .filter((s) => s.compound === selectedCompound)
+                      .map((jogo: PhysicalTyreSet) => {
+                        const ativo = selectedTyreSetId === jogo.id
                         return (
                           <button
-                            key={comp.id}
+                            key={jogo.id}
                             type="button"
-                            disabled={isRunningStint}
-                            onClick={() => setSelectedCompound(comp.id)}
-                            className={`flex flex-col items-center justify-center p-1.5 rounded-lg border text-center transition-all ${
-                              isChosen ? comp.active : `${comp.color} opacity-75 hover:opacity-100`
-                            }`}
+                            disabled={!jogo.isAvailable}
+                            onClick={() => setSelectedTyreSetId(jogo.id)}
+                            className={`w-full text-left rounded border px-2 py-1 font-mono text-[10px] flex items-center justify-between gap-2 transition-colors ${
+                              ativo
+                                ? 'border-cyan-500/70 bg-cyan-500/10'
+                                : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
+                            } ${!jogo.isAvailable ? 'opacity-40 cursor-not-allowed' : ''}`}
                           >
-                            <img
-                              src={TYRE_COMPOUND_IMAGES[comp.id]}
-                              alt={comp.id}
-                              className="h-6 w-6 object-contain mb-1"
-                            />
-                            <span className="text-[10px] font-bold font-mono">{comp.label}</span>
-                            <span className="text-[9px] text-slate-400 font-mono">
-                              {countAvail} jgs
+                            <span className={ativo ? 'text-cyan-300 font-bold' : 'text-slate-300'}>
+                              {jogo.id.slice(-4).toUpperCase()}
+                            </span>
+                            <span className="text-slate-500">{jogo.lapsUsed} voltas</span>
+                            <span
+                              className={
+                                (jogo.lifePct ?? 100) > 60
+                                  ? 'text-emerald-400'
+                                  : (jogo.lifePct ?? 100) > 30
+                                    ? 'text-amber-400'
+                                    : 'text-red-400'
+                              }
+                            >
+                              {Math.round(jogo.lifePct ?? 100)}% vida
                             </span>
                           </button>
                         )
                       })}
-                    </div>
-                  </div>
-
-                  {/* Conjuntos Físicos Disponíveis daquele Composto */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-mono uppercase text-slate-400 block font-semibold">
-                        2. Conjunto Físico ({selectedCompound})
-                      </label>
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        Clique para escolher
-                      </span>
-                    </div>
-
-                    <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
-                      {driverInventory
-                        .filter((s) => s.compound === selectedCompound)
-                        .map((set) => {
-                          const isSelected = selectedTyreSetId === set.id
-                          const isAvail = set.isAvailable !== false && set.lifePct > 0
-
-                          // Cor da vida útil
-                          const lifeColor =
-                            set.lifePct >= 80
-                              ? 'text-emerald-400'
-                              : set.lifePct >= 50
-                                ? 'text-amber-400'
-                                : 'text-red-400'
-
-                          return (
-                            <div
-                              key={set.id}
-                              onClick={() => {
-                                if (!isRunningStint && isAvail) {
-                                  setSelectedTyreSetId(set.id)
-                                }
-                              }}
-                              className={`flex items-center justify-between p-2.5 rounded-lg border text-xs transition-all ${
-                                isSelected
-                                  ? 'bg-amber-950/50 border-amber-500 text-white shadow ring-1 ring-amber-500/50 cursor-pointer'
-                                  : isAvail
-                                    ? 'bg-slate-950/50 border-slate-800 text-slate-300 hover:border-slate-700 cursor-pointer'
-                                    : 'bg-slate-950/30 border-slate-900/60 text-slate-500 opacity-50 cursor-not-allowed'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2.5">
-                                <div className="flex items-center justify-center w-5 h-5 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-mono font-bold text-white">
-                                  {set.setNumber}
-                                </div>
-                                <div>
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="font-bold text-white">
-                                      Conjunto #{set.id.slice(-4)}
-                                    </span>
-                                    <Badge
-                                      variant="outline"
-                                      className={`text-[9px] px-1 py-0 h-4 ${
-                                        set.condition === 'NOVO'
-                                          ? 'border-emerald-500/40 text-emerald-400'
-                                          : set.condition === 'POUCO_USO'
-                                            ? 'border-amber-500/40 text-amber-400'
-                                            : set.condition === 'USADO'
-                                              ? 'border-orange-500/40 text-orange-400'
-                                              : 'border-red-500/40 text-red-400'
-                                      }`}
-                                    >
-                                      {set.condition}
-                                    </Badge>
-                                  </div>
-                                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                                    {set.lapsUsed} voltas acumuladas • {set.wearPct.toFixed(1)}%
-                                    desgaste
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="text-right">
-                                <span className={`font-mono font-bold ${lifeColor}`}>
-                                  {set.lifePct.toFixed(0)}% vida
-                                </span>
-                                {!isAvail && (
-                                  <span className="block text-[9px] text-red-400 font-bold uppercase">
-                                    Indisponível
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          )
-                        })}
-
-                      {driverInventory.filter((s) => s.compound === selectedCompound).length ===
-                        0 && (
-                        <div className="p-3 text-center text-xs text-slate-500 bg-slate-950/40 border border-slate-800 rounded-lg">
-                          Nenhum conjunto de {selectedCompound} no inventário deste carro.
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Resumo Físico do Conjunto Ativo & Condição da Pista */}
-                  {selectedTyreSetId && (
-                    <div className="p-3 bg-slate-950 border border-slate-800 rounded-lg text-xs space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-400 font-mono text-[11px]">
-                          Conjunto Selecionado p/ Stint:
-                        </span>
-                        <span className="font-mono font-bold text-amber-400">
-                          {selectedCompound} #{selectedTyreSetId.slice(-4)}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 text-[11px] font-mono border-t border-slate-800/80 pt-2">
-                        <div className="text-slate-400">
-                          Lâmina d'água:{' '}
-                          <span className="text-cyan-400 font-bold">
-                            {(sessionData.trackPhysicalState?.trackWaterDepthMm ?? 0).toFixed(2)} mm
-                          </span>
-                        </div>
-                        <div className="text-slate-400 text-right">
-                          Linha Seca:{' '}
-                          <span className="text-emerald-400 font-bold">
-                            {Math.round(sessionData.trackPhysicalState?.dryLineFormationPct ?? 100)}
-                            %
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Programa de Treino & Voltas */}
-                  <div className="space-y-3 pt-1 border-t border-slate-800">
-                    <div className="space-y-1.5">
-                      <label className="text-xs text-slate-400 font-medium">
-                        Programa de Engenharia
-                      </label>
-                      <select
-                        value={selectedProgram}
-                        onChange={(e) => setSelectedProgram(e.target.value as never)}
-                        disabled={isRunningStint}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-white focus:outline-none focus:border-amber-500"
-                      >
-                        <option value="AERODYNAMICS">Avaliação Aerodinâmica (Sweet Spot)</option>
-                        <option value="RACE_PACE">Ritmo de Corrida (Tanque Cheio)</option>
-                        <option value="QUALIFYING_SIM">
-                          Simulação de Qualificação (Volta Rápida)
-                        </option>
-                        <option value="TYRE_TEST">Teste de Degradação de Pneus</option>
-                      </select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between text-xs">
-                        <span className="text-slate-400">Voltas do Stint</span>
-                        <span className="font-mono text-white font-bold">{targetLaps} voltas</span>
-                      </div>
-                      <Slider
-                        value={[targetLaps]}
-                        min={3}
-                        max={12}
-                        step={1}
-                        onValueChange={([val]) => setTargetLaps(val)}
-                        disabled={isRunningStint}
-                      />
-                    </div>
-                  </div>
-
-                  {stintError && (
-                    <div className="p-2.5 bg-red-950/60 border border-red-500/50 rounded-lg text-xs text-red-300">
-                      {stintError}
-                    </div>
-                  )}
-
-                  {/* Botão de Confirmação do Conjunto e Início do Stint */}
-                  <Button
-                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 text-xs shadow-md"
-                    onClick={handleLaunchStint}
-                    disabled={isRunningStint || !selectedTyreSetId || sessionData.completed}
-                  >
-                    {isRunningStint ? (
-                      <span className="flex items-center gap-2">
-                        <Flame className="h-4 w-4 text-amber-400 animate-spin" />
-                        Carro #{activeCar} na pista (Volta {liveLapsProgress}/{targetLaps})...
-                      </span>
-                    ) : (
-                      `Confirmar Conjunto e Iniciar Stint (Carro #${activeCar})`
-                    )}
-                  </Button>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        </TabsContent>
-
-        {/* ABA: ANÁLISE DA ENGENHARIA APÓS OS STINTS (TL1-PNEUS-SETUP-01B2A) */}
-        <TabsContent value="analysis" className="space-y-6">
-          <StintEngineeringAnalysisPanel
-            sessionData={sessionData}
-            activeCar={activeCar}
-            driverName={
-              activeCar === 1
-                ? d1Obj?.nome
-                  ? d1Obj.nome
-                  : 'Piloto 1'
-                : d2Obj?.nome
-                  ? d2Obj.nome
-                  : 'Piloto 2'
-            }
-            circuit={circuit}
-            onNavigateToSetup={() => setActiveTab('garage')}
-          />
-        </TabsContent>
-
-        {/* ABA 2: STINTS & FEEDBACK DO PILOTO */}
-        <TabsContent value="telemetry" className="space-y-6">
-          {/* Se houver stints concluídos, exibe também o resumo de Análise da Engenharia no topo dos stints */}
-          {activeCarStints.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-                  <Activity className="h-4 w-4 text-cyan-400" />
-                  Painel de Engenharia Recente — Carro #{activeCar}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setActiveTab('analysis')}
-                  className="text-xs text-cyan-400 hover:text-cyan-300 hover:bg-slate-800 h-7"
-                >
-                  Abrir Relatório Completo
-                  <ChevronRight className="h-3.5 w-3.5 ml-1" />
-                </Button>
-              </div>
-              <StintEngineeringAnalysisPanel
-                sessionData={sessionData}
-                activeCar={activeCar}
-                driverName={
-                  activeCar === 1
-                    ? d1Obj?.nome
-                      ? d1Obj.nome
-                      : 'Piloto 1'
-                    : d2Obj?.nome
-                      ? d2Obj.nome
-                      : 'Piloto 2'
-                }
-                circuit={circuit}
-                onNavigateToSetup={() => setActiveTab('garage')}
-              />
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Feedback de Engenharia / Rádio */}
-            <Card className="bg-slate-900/80 border-slate-800">
-              <CardHeader className="pb-3 border-b border-slate-800">
-                <CardTitle className="text-base font-bold text-white flex items-center gap-2">
-                  <Radio className="h-5 w-5 text-emerald-400" />
-                  Rádio & Feedback — Carro #{activeCar}
-                </CardTitle>
-              </CardHeader>
-
-              <CardContent className="pt-6 space-y-5">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Progresso do Acerto (Sweet Spot)</span>
-                    <span className="font-mono text-emerald-400 font-bold">
-                      {currentFeedback.setupSweetSpotProgress}%
-                    </span>
-                  </div>
-                  <Progress
-                    value={currentFeedback.setupSweetSpotProgress}
-                    className="h-2 bg-slate-800"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Confiança do Piloto com o Carro</span>
-                    <span className="font-mono text-amber-400 font-bold">
-                      {currentFeedback.driverConfidence}%
-                    </span>
-                  </div>
-                  <Progress value={currentFeedback.driverConfidence} className="h-2 bg-slate-800" />
-                </div>
-
-                <Separator className="bg-slate-800" />
-
-                {/* Mensagens de rádio */}
-                <div className="space-y-2.5">
-                  <span className="text-xs font-semibold text-slate-300 block">
-                    Comentários do Piloto:
-                  </span>
-                  {currentFeedback.comments.map((comm, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg text-xs text-slate-300 italic"
-                    >
-                      "{comm}"
-                    </div>
-                  ))}
-
-                  {currentFeedback.driverSetupProposal && (
-                    <div className="p-3 bg-gradient-to-r from-amber-950/40 to-slate-900 border border-amber-800/50 rounded-lg text-xs text-amber-200 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-white flex items-center gap-1.5">
-                          <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-                          Proposta Concreta do Piloto
-                        </span>
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] text-amber-400 border-amber-500/40"
-                        >
-                          {currentFeedback.driverSetupProposal.confidencePct}% confiança
-                        </Badge>
-                      </div>
-                      <p className="italic text-slate-300">
-                        "{currentFeedback.driverSetupProposal.driverComments}"
+                    {driverInventory.filter((s) => s.compound === selectedCompound).length ===
+                      0 && (
+                      <p className="text-[10px] font-mono text-slate-500 py-1">
+                        Sem conjunto deste composto no estoque.
                       </p>
-                      <div className="grid grid-cols-6 gap-1 font-mono text-[11px] text-center pt-1">
-                        <div className="p-1 rounded bg-slate-950/80 border border-slate-800">
-                          <div className="text-[9px] text-slate-400 font-sans">Asa</div>
-                          <div className="font-bold text-amber-300">
-                            {currentFeedback.driverSetupProposal.setup.aeroWingAngle}
-                          </div>
-                        </div>
-                        <div className="p-1 rounded bg-slate-950/80 border border-slate-800">
-                          <div className="text-[9px] text-slate-400 font-sans">Solo</div>
-                          <div className="font-bold text-amber-300">
-                            {currentFeedback.driverSetupProposal.setup.rideHeight}
-                          </div>
-                        </div>
-                        <div className="p-1 rounded bg-slate-950/80 border border-slate-800">
-                          <div className="text-[9px] text-slate-400 font-sans">Barra</div>
-                          <div className="font-bold text-amber-300">
-                            {currentFeedback.driverSetupProposal.setup.antiRollStiffness}
-                          </div>
-                        </div>
-                        <div className="p-1 rounded bg-slate-950/80 border border-slate-800">
-                          <div className="text-[9px] text-slate-400 font-sans">Câmbio</div>
-                          <div className="font-bold text-amber-300">
-                            {currentFeedback.driverSetupProposal.setup.gearRatioBias}
-                          </div>
-                        </div>
-                        <div className="p-1 rounded bg-slate-950/80 border border-slate-800">
-                          <div className="text-[9px] text-slate-400 font-sans">Freio</div>
-                          <div className="font-bold text-amber-300">
-                            {currentFeedback.driverSetupProposal.setup.brakeBias}%
-                          </div>
-                        </div>
-                        <div className="p-1 rounded bg-slate-950/80 border border-slate-800">
-                          <div className="text-[9px] text-slate-400 font-sans">Camb.</div>
-                          <div className="font-bold text-amber-300">
-                            {currentFeedback.driverSetupProposal.setup.camberAngle ?? 5}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex justify-end gap-2 pt-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={handleDismissDriverProposal}
-                          disabled={isRunningStint}
-                          className="text-xs text-slate-400 hover:text-white"
-                        >
-                          Manter meu acerto
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={handleApplyDriverProposal}
-                          disabled={isRunningStint}
-                          className="text-xs bg-amber-600 hover:bg-amber-500 text-white font-bold"
-                        >
-                          Aplicar sugestão do piloto
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
-                  {currentFeedback.recommendedAdjustment &&
-                    !currentFeedback.driverSetupProposal && (
-                      <div className="p-3 bg-amber-950/30 border border-amber-800/40 rounded-lg text-xs text-amber-300 flex items-start gap-2">
-                        <Sparkles className="h-4 w-4 shrink-0 text-amber-400 mt-0.5" />
-                        <span>
-                          <strong>Recomendação dos Engenheiros:</strong>{' '}
-                          {currentFeedback.recommendedAdjustment}
-                        </span>
-                      </div>
                     )}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Histórico de Stints Executados */}
-            <Card className="lg:col-span-2 bg-slate-900/80 border-slate-800">
-              <CardHeader className="pb-3 border-b border-slate-800">
-                <CardTitle className="text-base font-bold text-white flex items-center justify-between">
-                  <span>Stints Executados — Carro #{activeCar}</span>
-                  <Badge variant="outline" className="text-xs">
-                    {activeCar === 1
-                      ? sessionData.stintsHistory.car1.length
-                      : sessionData.stintsHistory.car2.length}{' '}
-                    stints
-                  </Badge>
-                </CardTitle>
-              </CardHeader>
-
-              <CardContent className="pt-6 space-y-4">
-                {(activeCar === 1 ? sessionData.stintsHistory.car1 : sessionData.stintsHistory.car2)
-                  .length === 0 ? (
-                  <div className="text-center py-12 text-slate-500 space-y-2">
-                    <Timer className="h-10 w-10 mx-auto text-slate-600 animate-pulse" />
-                    <p className="text-sm">
-                      Nenhum stint executado ainda nesta sessão para o Carro #{activeCar}.
-                    </p>
-                    <p className="text-xs">
-                      Vá para a aba do Box, configure o acerto e envie o piloto à pista.
-                    </p>
                   </div>
-                ) : (
-                  (activeCar === 1
-                    ? sessionData.stintsHistory.car1
-                    : sessionData.stintsHistory.car2
-                  ).map((stint, sIdx) => (
-                    <div
-                      key={stint.id}
-                      className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Badge className="bg-slate-800 text-slate-200">Stint #{sIdx + 1}</Badge>
-                          <Badge variant="outline" className="border-amber-500/40 text-amber-400">
-                            {stint.program}
-                          </Badge>
-                          {/* RESERVE-TL1-01B1: Snapshot registra o piloto efetivo (reserva no TL1) */}
-                          {(() => {
-                            const stintDriver = findCanonicalDriver(stint.driverId)
-                            const stintName = stintDriver
-                              ? stintDriver.nome
-                              : stint.driverName || stint.driverId
-                            return (
-                              <span className="text-xs text-slate-300 font-mono flex items-center gap-1.5">
-                                {stintName}
-                                {stint.isReserveDriver && (
-                                  <Badge className="text-[9px] bg-indigo-500/20 text-indigo-300 border-indigo-400/50 uppercase tracking-wider font-bold">
-                                    Reserva (TL1)
-                                  </Badge>
-                                )}
-                              </span>
-                            )
-                          })()}
-                          <span className="text-xs text-slate-400 font-mono">
-                            {stint.compound} • {stint.completedLaps} voltas
-                          </span>
-                        </div>
-                        <div className="text-right">
-                          <span className="text-xs text-slate-400 block">Melhor Volta</span>
-                          <span className="text-sm font-mono font-bold text-emerald-400">
-                            {formatTimeS(stint.bestLapS || 0)}
-                          </span>
-                        </div>
-                      </div>
+                </div>
 
-                      {/* Tabela de voltas do stint */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 pt-2">
-                        {stint.laps.map((lap) => (
-                          <div
-                            key={lap.lapNumber}
-                            className={`p-2 rounded text-center font-mono text-xs border ${
-                              lap.lapTimeS === stint.bestLapS
-                                ? 'bg-emerald-950/40 border-emerald-500 text-emerald-300'
-                                : 'bg-slate-900 border-slate-800 text-slate-300'
-                            }`}
-                          >
-                            <span className="text-[10px] text-slate-500 block">
-                              V{lap.lapNumber}
-                            </span>
-                            <span className="font-bold">{formatTimeS(lap.lapTimeS)}</span>
-                            <span className="text-[10px] text-slate-400 block mt-0.5">
-                              {lap.tyreWearPct.toFixed(0)}% desg.
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))
+                {/* Programa */}
+                <div>
+                  <span className="text-[10px] font-mono uppercase text-slate-500 block mb-1">
+                    Programa
+                  </span>
+                  <select
+                    value={selectedProgram}
+                    onChange={(e) => setSelectedProgram(e.target.value as PracticeProgram)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-[11px] font-mono text-slate-200"
+                  >
+                    {(Object.keys(PROGRAM_LABEL) as PracticeProgram[]).map((p) => (
+                      <option key={p} value={p}>
+                        {PROGRAM_LABEL[p]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Voltas do stint */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] font-mono uppercase text-slate-500">
+                      Voltas do stint
+                    </span>
+                    <span className="text-[9px] font-mono text-slate-600">(mín. 3 | máx. 12)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 w-7 p-0 border-slate-700 text-slate-300"
+                      onClick={() => setTargetLaps((v) => Math.max(3, v - 1))}
+                    >
+                      −
+                    </Button>
+                    <span className="font-mono text-sm font-bold text-white w-8 text-center">
+                      {targetLaps}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 w-7 p-0 border-slate-700 text-slate-300"
+                      onClick={() => setTargetLaps((v) => Math.min(12, v + 1))}
+                    >
+                      +
+                    </Button>
+                  </div>
+                </div>
+
+                <Button
+                  className="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs h-9"
+                  onClick={handleLaunchStint}
+                  disabled={isRunningStint || !selectedTyreSetId || sessionData.completed}
+                >
+                  {isRunningStint ? (
+                    <>
+                      <Timer className="h-4 w-4 mr-1.5 animate-spin" />
+                      {liveLapsProgress}/{activeRunningStint?.completedLaps || targetLaps} voltas
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-4 w-4 mr-1.5 fill-current" /> Iniciar stint
+                    </>
+                  )}
+                </Button>
+
+                {stintError && (
+                  <p className="text-[10px] font-mono text-red-400 bg-red-950/50 border border-red-500/40 rounded px-2 py-1">
+                    {stintError}
+                  </p>
                 )}
               </CardContent>
             </Card>
           </div>
+
+          {/* ---------- PAINEL INFERIOR: HISTÓRICO + GRÁFICO ---------- */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mt-3">
+            <Card className="bg-slate-900/90 border-slate-800">
+              <CardHeader className="pb-2 border-b border-slate-800">
+                <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <Layers className="h-3.5 w-3.5 text-cyan-400" /> Histórico recente • Carro #
+                  {activeCar}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="max-h-40 overflow-y-auto">
+                  <table className="w-full text-[10px] font-mono">
+                    <thead className="sticky top-0 bg-slate-950 text-slate-500 uppercase text-[9px]">
+                      <tr>
+                        <th className="text-left px-2 py-1">Stint</th>
+                        <th className="text-left px-1 py-1">Programa</th>
+                        <th className="text-center px-1 py-1">Comp.</th>
+                        <th className="text-right px-1 py-1">Voltas</th>
+                        <th className="text-right px-1 py-1">Melhor</th>
+                        <th className="text-right px-2 py-1">Desgaste</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeCarStints.map((st, idx) => (
+                        <tr key={st.id} className="border-t border-slate-800/60">
+                          <td className="px-2 py-1 text-slate-500">{idx + 1}</td>
+                          <td className="px-1 py-1 text-slate-300 truncate max-w-[120px]">
+                            {PROGRAM_LABEL[st.program] || st.program}
+                          </td>
+                          <td className="px-1 py-1 text-center text-slate-400">
+                            {st.compound.charAt(0)}
+                          </td>
+                          <td className="px-1 py-1 text-right text-slate-300">
+                            {st.completedLaps}
+                          </td>
+                          <td className="px-1 py-1 text-right text-slate-200">
+                            {formatTimeS(st.bestLapS)}
+                          </td>
+                          <td className="px-2 py-1 text-right text-amber-400">
+                            {st.tyreWearAtEndPct != null
+                              ? `${st.tyreWearAtEndPct.toFixed(1)}%`
+                              : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                      {activeCarStints.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="text-center text-slate-500 py-3">
+                            Nenhum stint realizado por este carro.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Gráfico por volta — só dado registrado */}
+            <Card className="bg-slate-900/90 border-slate-800">
+              <CardHeader className="pb-2 border-b border-slate-800">
+                <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <Activity className="h-3.5 w-3.5 text-cyan-400" /> Tempo por volta
+                  {activeCarStints.length > 0 && (
+                    <span className="text-slate-500 font-normal normal-case">
+                      — stint {activeCarStints.length} (
+                      {activeCarStints[activeCarStints.length - 1].completedLaps} voltas)
+                    </span>
+                  )}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-2">
+                {(() => {
+                  const ultimo = activeCarStints[activeCarStints.length - 1]
+                  const voltas = (ultimo?.laps || [])
+                    .map((l, i) => ({ volta: i + 1, tempo: l.lapTimeS }))
+                    .filter((l) => l.tempo > 0)
+                  if (voltas.length < 2) {
+                    return (
+                      <p className="text-[11px] font-mono text-slate-500 py-6 text-center">
+                        Sem voltas registradas para traçar a evolução.
+                      </p>
+                    )
+                  }
+                  const tempos = voltas.map((v) => v.tempo)
+                  const min = Math.min(...tempos)
+                  const max = Math.max(...tempos)
+                  const span = max - min || 1
+                  const W = 320
+                  const H = 110
+                  const pontos = voltas.map((v, i) => {
+                    const x = (i / (voltas.length - 1)) * (W - 20) + 10
+                    const y = H - 18 - ((v.tempo - min) / span) * (H - 36)
+                    return { x, y, ...v }
+                  })
+                  const linha = pontos.map((p) => `${p.x},${p.y}`).join(' ')
+                  const media = tempos.reduce((a, b) => a + b, 0) / tempos.length
+                  return (
+                    <div className="space-y-1">
+                      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-28">
+                        <polyline
+                          points={linha}
+                          fill="none"
+                          stroke="rgb(34 211 238)"
+                          strokeWidth="1.5"
+                        />
+                        {pontos.map((p) => (
+                          <circle key={p.volta} cx={p.x} cy={p.y} r="2.5" fill="rgb(34 211 238)" />
+                        ))}
+                      </svg>
+                      <div className="flex items-center justify-between text-[10px] font-mono px-1">
+                        <span className="text-slate-500">
+                          Melhor <strong className="text-cyan-300">{formatTimeS(min)}</strong>
+                        </span>
+                        <span className="text-slate-500">
+                          Média <strong className="text-slate-200">{formatTimeS(media)}</strong>
+                        </span>
+                        <span className="text-slate-500">
+                          Variação{' '}
+                          <strong className="text-slate-200">{(max - min).toFixed(3)} s</strong>
+                        </span>
+                      </div>
+                    </div>
+                  )
+                })()}
+              </CardContent>
+            </Card>
+          </div>
         </TabsContent>
 
-        {/* ABA 3: TABELA DE TEMPOS OFICIAL (LEADERBOARD) */}
-        <TabsContent value="leaderboard">
-          <Card className="bg-slate-900/80 border-slate-800">
-            <CardHeader className="pb-3 border-b border-slate-800">
-              <CardTitle className="text-base font-bold text-white flex items-center justify-between">
-                <span>Classificação dos Treinos Livres — {sessionData.sessionName}</span>
-                <div className="flex items-center gap-3">
-                  <span className="text-[11px] font-sans text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded border border-slate-700/60">
-                    Adversários: tempos de referência de treino
-                  </span>
-                  <span className="text-xs font-mono text-slate-400">
-                    Total de {sessionData.leaderboard.length} pilotos na pista
-                  </span>
-                </div>
+        {/* ABA 2: ANÁLISE DE ENGENHARIA */}
+        <TabsContent value="analysis">
+          <StintEngineeringAnalysisPanel
+            sessionData={sessionData}
+            activeCar={activeCar}
+            driverName={(activeCar === 1 ? d1Obj?.nome : d2Obj?.nome) || `Carro #${activeCar}`}
+            circuit={circuit}
+          />
+        </TabsContent>
+
+        {/* ABA 3: STINTS & RÁDIO */}
+        <TabsContent value="telemetry" className="space-y-3">
+          <Card className="bg-slate-900/90 border-slate-800">
+            <CardHeader className="pb-2 border-b border-slate-800">
+              <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                <Radio className="h-3.5 w-3.5 text-emerald-400" /> Rádio do Carro #{activeCar}
               </CardTitle>
             </CardHeader>
+            <CardContent className="pt-3 space-y-1.5">
+              {(() => {
+                const fb = activeCar === 1 ? sessionData.car1Feedback : sessionData.car2Feedback
+                const comentarios = fb?.comments || []
+                if (!comentarios.length) {
+                  return (
+                    <p className="text-[11px] font-mono text-slate-500 py-3 text-center">
+                      Nenhuma transmissão deste carro nesta sessão.
+                    </p>
+                  )
+                }
+                return comentarios.map((c, i) => (
+                  <div
+                    key={i}
+                    className="text-[11px] font-mono rounded px-2.5 py-1.5 bg-slate-950/60 border border-slate-800 text-slate-300"
+                  >
+                    {typeof c === 'string' ? c : String(c)}
+                  </div>
+                ))
+              })()}
+            </CardContent>
+          </Card>
 
-            <CardContent className="pt-4 overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-800 text-slate-400">
-                    <th className="py-2.5 px-3">POS</th>
-                    <th className="py-2.5 px-3">PILOTO</th>
-                    <th className="py-2.5 px-3">EQUIPE</th>
-                    <th className="py-2.5 px-3 text-center">PNEU</th>
-                    <th className="py-2.5 px-3 text-center">STATUS / VOLTAS</th>
-                    <th className="py-2.5 px-3 text-right">MELHOR VOLTA</th>
-                    <th className="py-2.5 px-3 text-right">DIFERENÇA</th>
+          <Card className="bg-slate-900/90 border-slate-800">
+            <CardHeader className="pb-2 border-b border-slate-800">
+              <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                <Flame className="h-3.5 w-3.5 text-amber-400" /> Stints do Carro #{activeCar}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <table className="w-full text-[10px] font-mono">
+                <thead className="bg-slate-950 text-slate-500 uppercase text-[9px]">
+                  <tr>
+                    <th className="text-left px-2 py-1">#</th>
+                    <th className="text-left px-1 py-1">Composto</th>
+                    <th className="text-left px-1 py-1">Programa</th>
+                    <th className="text-right px-1 py-1">Voltas</th>
+                    <th className="text-right px-2 py-1">Média</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60 font-mono">
+                <tbody>
+                  {activeCarStints.map((st, idx) => (
+                    <tr key={st.id} className="border-t border-slate-800/60">
+                      <td className="px-2 py-1 text-slate-500">{idx + 1}</td>
+                      <td className="px-1 py-1 text-slate-300">{st.compound}</td>
+                      <td className="px-1 py-1 text-slate-300">
+                        {PROGRAM_LABEL[st.program] || st.program}
+                      </td>
+                      <td className="px-1 py-1 text-right text-slate-300">{st.completedLaps}</td>
+                      <td className="px-2 py-1 text-right text-slate-200">
+                        {formatTimeS(mediaDoStint(st))}
+                      </td>
+                    </tr>
+                  ))}
+                  {activeCarStints.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="text-center text-slate-500 py-3">
+                        Nenhum stint realizado.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ABA 4: TABELA DE TEMPOS */}
+        <TabsContent value="leaderboard">
+          <Card className="bg-slate-900/90 border-slate-800">
+            <CardHeader className="pb-2 border-b border-slate-800">
+              <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                <Award className="h-3.5 w-3.5 text-cyan-400" /> Tabela oficial de tempos (
+                {sessionData.leaderboard.length} pilotos)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <table className="w-full text-[11px] font-mono">
+                <thead className="bg-slate-950 text-slate-500 uppercase text-[9px]">
+                  <tr>
+                    <th className="text-left px-3 py-2">#</th>
+                    <th className="text-left px-2 py-2">Piloto</th>
+                    <th className="text-left px-2 py-2">Equipe</th>
+                    <th className="text-center px-2 py-2">Pneu</th>
+                    <th className="text-right px-2 py-2">Melhor volta</th>
+                    <th className="text-right px-3 py-2">Diferença</th>
+                  </tr>
+                </thead>
+                <tbody>
                   {sessionData.leaderboard.map((entry) => {
-                    const isManaged = entry.isPlayerTeam
-                    const isRef = entry.isSyntheticReference
+                    const eDaCasa = entry.driverId === d1Id || entry.driverId === d2Id
                     return (
                       <tr
                         key={entry.driverId}
                         className={
-                          isManaged
-                            ? 'bg-amber-950/30 text-white font-semibold'
-                            : 'hover:bg-slate-800/40 text-slate-300'
+                          eDaCasa
+                            ? 'bg-cyan-500/10 border-l-2 border-cyan-500'
+                            : 'border-l-2 border-transparent'
                         }
                       >
-                        <td className="py-2.5 px-3 font-bold text-slate-400">
-                          {entry.position === 1 ? (
-                            <span className="text-amber-400 font-black">1</span>
-                          ) : (
-                            entry.position
-                          )}
+                        <td className="px-3 py-1.5 text-slate-500">{entry.position}</td>
+                        <td className="px-2 py-1.5">
+                          <span className={eDaCasa ? 'text-cyan-300 font-bold' : 'text-slate-300'}>
+                            {entry.driverName}
+                          </span>
                         </td>
-                        <td className="py-2.5 px-3 font-sans">
-                          {(() => {
-                            const entryDriverId = entry.driverId
-                            // No TL1, se a entrada corresponder ao cockpit substituído da equipe gerenciada, exibir reserva
-                            const isReplacedDriver1 =
-                              isReserveAssigned &&
-                              reserveCar === 1 &&
-                              (entryDriverId === rawD1Id || entryDriverId === reserveDriverId)
-                            const isReplacedDriver2 =
-                              isReserveAssigned &&
-                              reserveCar === 2 &&
-                              (entryDriverId === rawD2Id || entryDriverId === reserveDriverId)
-                            const isCarReservedInLeaderboard =
-                              isReplacedDriver1 || isReplacedDriver2
-                            const displayDriver =
-                              isCarReservedInLeaderboard && reserveDriverObj
-                                ? reserveDriverObj
-                                : findCanonicalDriver(entryDriverId) || null
-                            const displayName = displayDriver
-                              ? displayDriver.nome
-                              : entry.driverName
-
-                            return (
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-bold text-white">{displayName}</span>
-                                {isCarReservedInLeaderboard && (
-                                  <Badge className="text-[9px] bg-indigo-500/20 text-indigo-300 border-indigo-400/50 uppercase tracking-wider font-bold">
-                                    Reserva (TL1)
-                                  </Badge>
-                                )}
-                                {isManaged ? (
-                                  <Badge className="text-[10px] bg-amber-500/20 text-amber-300 border-amber-500/40">
-                                    SUA EQUIPE
-                                  </Badge>
-                                ) : isRef ? (
-                                  <Badge
-                                    variant="outline"
-                                    className="text-[9px] text-slate-400 border-slate-700/60 bg-slate-800/40"
-                                  >
-                                    REFERÊNCIA
-                                  </Badge>
-                                ) : null}
-                              </div>
-                            )
-                          })()}
+                        <td className="px-2 py-1.5 text-slate-500">{entry.teamName || '—'}</td>
+                        <td className="px-2 py-1.5 text-center text-slate-400">
+                          {entry.compound ? entry.compound.charAt(0) : '—'}
                         </td>
-                        <td className="py-2.5 px-3 font-sans text-slate-400">{entry.teamName}</td>
-                        <td className="py-2.5 px-3 text-center">
-                          <Badge variant="outline" className="text-[10px] border-slate-700">
-                            {entry.bestCompound}
-                          </Badge>
+                        <td className="px-2 py-1.5 text-right text-slate-200">
+                          {formatTimeS(entry.bestLapS)}
                         </td>
-                        <td className="py-2.5 px-3 text-center text-slate-400">
-                          {isRef ? (
-                            <span title="Tempo de referência do treino (sem consumo de stint)">
-                              {entry.lapsCount} v (ref)
-                            </span>
-                          ) : (
-                            <span>{entry.lapsCount} v</span>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3 text-right text-emerald-400 font-bold">
-                          {formatTimeS(entry.bestTimeS)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right text-slate-400">
+                        <td className="px-3 py-1.5 text-right text-slate-500">
                           {formatDeltaS(entry.gapToLeaderS)}
                         </td>
                       </tr>
