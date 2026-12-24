@@ -335,6 +335,21 @@ export function buildNextGp(
   }
 }
 
+/**
+ * Título do compromisso DE GESTÃO para exibição.
+ *
+ * O backend não conhece o catálogo de nomes (ele vive no frontend), então o
+ * item de contrato chega com o CÓDIGO do piloto no `refId`. Aqui o código vira
+ * nome de gente. Os demais itens já chegam com o título pronto.
+ */
+export function tituloDoItem(item: AgendaItem): string {
+  if (item.kind === 'CONTRATO') {
+    const quem = item.refId ? nomeDoPiloto(item.refId) : ''
+    return quem ? `Contrato de ${quem} termina` : 'Contrato termina'
+  }
+  return item.title
+}
+
 /** Rótulo do time gerenciado, com o nome congelado da carreira. */
 export function managedTeamLabel(career: CareerRecord | null): string {
   const team = managedTeamOf(career)

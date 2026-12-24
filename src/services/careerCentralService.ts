@@ -31,7 +31,15 @@ export interface AgendaItem {
   status: 'DONE' | 'CURRENT' | 'PLANNED' | string
   mandatory: boolean
   refId: string
-  meta?: { round?: number; circuitId?: string; format?: string }
+  meta?: {
+    round?: number
+    circuitId?: string
+    format?: string
+    /** ESPORTIVO (GP) ou GESTAO (P&D, obra, contrato). */
+    type?: 'ESPORTIVO' | 'GESTAO'
+    /** Linha de apoio do item de gestão (peça, nível, temporada). */
+    detail?: string
+  }
 }
 
 export interface CareerClock {

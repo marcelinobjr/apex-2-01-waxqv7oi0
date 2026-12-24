@@ -174,6 +174,7 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
           round: roundNumber,
           circuitId: circuitId,
           format: fmt === 'SPRINT' ? 'SPRINT' : 'CONVENTIONAL',
+          type: 'ESPORTIVO',
         },
       })
     }
@@ -192,9 +193,161 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     gameDate = addDays(roundGp, -4)
   }
 
+  // ==========================================================================
+  // AGENDA DE GESTÃO (R04)
+  //
+  // P&D, instalações e contratos NÃO guardam data absoluta: guardam RODADAS
+  // (`rd_projects.rounds_remaining`, `facility_projects.rounds_remaining`,
+  // `driver_contracts.end_season`). A data sai da MESMA projeção usada pelos
+  // GPs — assim um compromisso de gestão nunca cai num dia inventado e some
+  // quando a temporada não tem calendário (totalRounds = 0).
+  //
+  // `type` no item distingue compromisso esportivo de compromisso de gestão:
+  // a tela filtra por ele. `ownerModule` continua apontando o módulo dono.
+  // ==========================================================================
+  if (totalRounds > 0) {
+    const baseUTC = Date.UTC(seasonYear, 2, 8)
+
+    // Rodada projetada -> data do jogo (a mesma regra dos GPs).
+    function dataDaRodada(rodada) {
+      const n = rodada < 1 ? 1 : rodada > totalRounds ? totalRounds : rodada
+      return new Date(baseUTC + (n - 1) * 7 * 86400000).toISOString().slice(0, 10)
+    }
+
+    function statusDoItem(data) {
+      if (data < gameDate) return 'DONE'
+      if (data === gameDate) return 'CURRENT'
+      return 'PLANNED'
+    }
+
+    // ---- P&D: previsão de conclusão em rodadas.
+    try {
+      const rds = $app.findRecordsByFilter(
+        'rd_projects',
+        'career_id = "' + careerId + '"',
+        '-created',
+        0,
+        0,
+      )
+      for (let i = 0; i < rds.length; i++) {
+        const st = rds[i].getString('status_canonical') || rds[i].getString('status') || ''
+        if (st === 'CANCELLED' || st === 'FAILED' || st === 'INSTALLED') continue
+
+        const nome = rds[i].getString('name') || 'Projeto de P&D'
+        const peca = rds[i].getString('component_name') || ''
+        const pronto = st === 'READY'
+        const restantes = rds[i].getInt('rounds_remaining')
+        let data = ''
+        if (pronto) {
+          // Já saiu da fábrica: o compromisso é AGORA, não no futuro.
+          data = gameDate
+        } else if (restantes > 0) {
+          data = dataDaRodada(currentRound + restantes)
+        } else {
+          // Sem previsão confiável: não vira compromisso datado.
+          continue
+        }
+
+        agenda.push({
+          id: 'RD_' + rds[i].id,
+          date: data,
+          kind: pronto ? 'PD_PRONTO' : 'PD_PREVISTO',
+          title: pronto ? 'P&D pronto: ' + nome : 'P&D previsto: ' + nome,
+          ownerModule: 'equipe',
+          actionRoute: '/equipe/projetos',
+          status: statusDoItem(data),
+          mandatory: false,
+          refId: rds[i].id,
+          meta: { type: 'GESTAO', detail: peca, format: '' },
+        })
+      }
+    } catch (_) {
+      /* sem P&D legível: a agenda esportiva continua válida */
+    }
+
+    // ---- Instalações: idem, mesma unidade de tempo.
+    try {
+      const facs = $app.findRecordsByFilter(
+        'facility_projects',
+        'career_id = "' + careerId + '"',
+        '-created',
+        0,
+        0,
+      )
+      for (let i = 0; i < facs.length; i++) {
+        const st = facs[i].getString('status') || ''
+        if (st === 'CANCELLED' || st === 'FAILED' || st === 'COMPLETED') continue
+
+        const nome = facs[i].getString('facility_name') || 'Instalação'
+        const restantes = facs[i].getInt('rounds_remaining')
+        if (restantes <= 0) continue
+        const data = dataDaRodada(currentRound + restantes)
+
+        agenda.push({
+          id: 'FAC_' + facs[i].id,
+          date: data,
+          kind: 'INSTALACAO',
+          title: 'Obra prevista: ' + nome,
+          ownerModule: 'equipe',
+          actionRoute: '/equipe/estruturas',
+          status: statusDoItem(data),
+          mandatory: false,
+          refId: facs[i].id,
+          meta: { type: 'GESTAO', detail: 'Nível ' + facs[i].getInt('to_level'), format: '' },
+        })
+      }
+    } catch (_) {
+      /* sem instalações legíveis */
+    }
+
+    // ---- Contratos: vencem ao fim da temporada do `end_season`.
+    // O título leva o CÓDIGO do piloto (pil_0069) porque o catálogo de nomes
+    // vive no frontend; a tela troca pelo nome canônico antes de exibir.
+    try {
+      const ctrs = $app.findRecordsByFilter(
+        'driver_contracts',
+        'career_id = "' +
+          careerId +
+          '" && team_id = "' +
+          career.getString('managed_team_id') +
+          '" && contract_status = "ACTIVE"',
+        'end_season',
+        0,
+        0,
+      )
+      for (let i = 0; i < ctrs.length; i++) {
+        const fim = ctrs[i].getInt('end_season')
+        if (!fim || fim > seasonYear) continue
+        const data = dataDaRodada(totalRounds)
+        agenda.push({
+          id: 'CTR_' + ctrs[i].id,
+          date: data,
+          kind: 'CONTRATO',
+          title: 'Contrato vence ao fim da temporada',
+          ownerModule: 'equipe',
+          actionRoute: '/equipe/pilotos',
+          status: statusDoItem(data),
+          mandatory: false,
+          refId: ctrs[i].getString('driver_id') || '',
+          meta: { type: 'GESTAO', detail: 'Fim de ' + fim, format: '' },
+        })
+      }
+    } catch (_) {
+      /* sem contratos legíveis */
+    }
+
+    // Ordem cronológica única para esporte e gestão: a linha do tempo não
+    // pode contar duas histórias em sequências diferentes.
+    agenda.sort(function (a, b) {
+      if (a.date < b.date) return -1
+      if (a.date > b.date) return 1
+      return String(a.id) < String(b.id) ? -1 : 1
+    })
+  }
+
   let nextEvent = null
   for (let i = 0; i < agenda.length; i++) {
-    if (agenda[i].date >= gameDate) {
+    if (agenda[i].date >= gameDate && agenda[i].kind === 'GP') {
       nextEvent = agenda[i]
       break
     }

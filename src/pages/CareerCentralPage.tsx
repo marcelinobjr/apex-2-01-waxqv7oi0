@@ -36,6 +36,7 @@ import {
   gameWeekday,
   loadCentralState,
   phaseLabel,
+  type AgendaItem,
   type CareerClock,
   type CentralState,
 } from '@/services/careerCentralService'
@@ -44,6 +45,7 @@ import {
   loadManagementSummary,
   managedTeamCode,
   managedTeamLabel,
+  tituloDoItem,
   type ManagementSummary,
 } from '@/services/careerCentralData'
 import '@/design-system/career-central.css'
@@ -56,6 +58,20 @@ const FILTROS = [
   { id: 'esportivo', label: 'Esportivo' },
   { id: 'gestao', label: 'Gestão' },
 ] as const
+
+/**
+ * Compromisso esportivo × compromisso de gestão.
+ *
+ * Todo item da agenda é datado; o que muda é o tipo. `meta.type` manda quando
+ * existe (o backend marca GESTAO nos itens de P&D, obras e contratos) e, para
+ * os itens antigos sem esse campo, o critério é o formato do GP.
+ */
+const isEsportivo = (item: AgendaItem) => {
+  const tipo = item.meta?.type
+  if (tipo === 'GESTAO') return false
+  if (tipo === 'ESPORTIVO') return true
+  return item.kind === 'GP'
+}
 
 const brl = (v: number | null) =>
   v === null
@@ -158,8 +174,8 @@ export default function CareerCentralPage() {
   const agenda = useMemo(() => {
     if (!clock) return []
     const items = clock.agenda || []
-    if (filtro === 'esportivo') return items.filter((i) => i.kind === 'GP')
-    if (filtro === 'gestao') return items.filter((i) => i.ownerModule === 'equipe')
+    if (filtro === 'esportivo') return items.filter((i) => isEsportivo(i))
+    if (filtro === 'gestao') return items.filter((i) => !isEsportivo(i))
     return items
   }, [clock, filtro])
 
@@ -385,7 +401,9 @@ export default function CareerCentralPage() {
                 Linha do tempo da temporada
               </h2>
             </div>
-            <span className="apxcc-tag">{clock.agenda.length} compromissos</span>
+            <span className="apxcc-tag">
+              {agenda.length} de {clock.agenda.length} compromissos
+            </span>
           </div>
 
           <div className="apxcc-filters" role="group" aria-label="Filtrar a agenda">
@@ -406,7 +424,7 @@ export default function CareerCentralPage() {
             <p className="apxcc-muted">Nenhum compromisso para este filtro.</p>
           ) : (
             <ol className="apxcc-timeline">
-              {agenda.slice(0, 6).map((item) => (
+              {agenda.slice(0, 8).map((item) => (
                 <li
                   key={item.id}
                   className={
@@ -418,13 +436,15 @@ export default function CareerCentralPage() {
                   <span className="apxcc-tl-dot" aria-hidden="true" />
                   <div className="apxcc-tl-body">
                     <span className="apxcc-tl-date">{formatGameDate(item.date)}</span>
-                    <span className="apxcc-tl-title">{item.title}</span>
+                    <span className="apxcc-tl-title">{tituloDoItem(item)}</span>
                     <span className="apxcc-tl-meta">
                       {item.status === 'DONE'
                         ? 'Concluído'
                         : item.status === 'CURRENT'
-                          ? 'Rodada atual'
+                          ? 'Hoje'
                           : 'Planejado'}
+                      {item.kind === 'CONTRATO' ? ' · Fim de temporada' : ''}
+                      {item.meta?.detail ? ' · ' + item.meta.detail : ''}
                       {item.meta?.format === 'SPRINT' ? ' · Sprint' : ''}
                     </span>
                   </div>
