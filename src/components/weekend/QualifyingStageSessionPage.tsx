@@ -173,7 +173,17 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
     return `+${deltaS.toFixed(3)}s`
   }
 
-  // Ação: Lançar tentativa rápida (Flying Lap)
+  // Ação: Lançar tentativa rápida (Flying Lap) — OS DOIS CARROS
+  //
+  // APEX_21 / R05 — o dono pediu "colocar os dois carros ao mesmo tempo nos TL
+  // e nas qualy". O motor NÃO muda: cada carro continua sendo calculado por
+  // `runQualifyingAttempt` com a sua própria configuração. O que muda é a
+  // chamada — uma ação envia o CARRO 1 e o CARRO 2 na MESMA ida à pista, em
+  // vez de uma ida por vez com uma troca de aba no meio. O estado final passa
+  // pelo mesmo `saveWeekendState`, então nada de gravação nova.
+  //
+  // Regra de elegibilidade preservada: no Q2/Q3 só vai para a pista quem
+  // avançou da fase anterior.
   const handleLaunchQualiAttempt = () => {
     if (!selectedTyreSetId || !isActiveCarEligible) return
     setIsRunningRun(true)
@@ -181,21 +191,43 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
     setRunError(null)
 
     try {
-      const { updatedState, attempt } = weekendStateService.runQualifyingAttempt(
-        weekendState,
-        stageCode,
-        activeCar,
-        activeDriverId,
-        {
-          tyreSetId: selectedTyreSetId,
-          setup: activeSetup,
-        },
-        circuit,
-        career,
-        weatherCond,
-      )
+      // Carros que vão à pista nesta ação: o ativo sempre; o outro quando é
+      // elegível e tem jogo de pneu próprio selecionado. Nos TL/Q1 largam os
+      // dois; do Q2 em diante, só quem avançou.
+      const outroCar: 1 | 2 = activeCar === 1 ? 2 : 1
+      const outroElegivel = outroCar === 1 ? isCar1Eligible : isCar2Eligible
+      const outroSetId = outroCar === 1 ? car1TyreSetId : car2TyreSetId
+      const outrosetup = outroCar === 1 ? car1Setup : car2Setup
+      const ids: Array<{ car: 1 | 2; setId: string; setup: CarMechanicalSetup }> = [
+        { car: activeCar, setId: selectedTyreSetId, setup: activeSetup },
+      ]
+      if (outroElegivel && outroSetId) {
+        ids.push({ car: outroCar, setId: outroSetId, setup: outrosetup })
+      }
 
-      setLastAttemptResult(attempt)
+      let estado = weekendState
+      const voltas: Array<{ car: 1 | 2; tempo: number; composto: string }> = []
+      let primeira: QualifyingAttemptLap | null = null
+
+      for (const item of ids) {
+        const driverDoCarro = item.car === 1 ? d1Id : d2Id
+        const res = weekendStateService.runQualifyingAttempt(
+          estado,
+          stageCode,
+          item.car,
+          driverDoCarro,
+          { tyreSetId: item.setId, setup: item.setup },
+          circuit,
+          career,
+          weatherCond,
+        )
+        estado = res.updatedState
+        if (!primeira) primeira = res.attempt
+        voltas.push({ car: item.car, tempo: res.attempt.lapTimeS, composto: res.attempt.compound })
+      }
+
+      const updatedState = estado
+      if (primeira) setLastAttemptResult(primeira)
       setWeekendState(updatedState)
       setSessionData(updatedState.qualifyingData![stageCode]!)
 
@@ -210,9 +242,13 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
           weekendStateService.saveWeekendState(event.id, updatedState).catch((e) => {
             console.warn(`Erro ao salvar tentativa de ${stageCode} no backend:`, e)
           })
-          toast.success(`Volta cronometrada: ${formatTimeS(attempt.lapTimeS)}`, {
-            description: `Carro #${activeCar} registrou sua tentativa com pneus ${attempt.compound}.`,
-          })
+          const resumo = voltas
+            .map((v) => `Carro #${v.car}: ${formatTimeS(v.tempo)} (${v.composto})`)
+            .join(' · ')
+          toast.success(
+            voltas.length > 1 ? 'Os dois carros completaram a volta' : 'Volta cronometrada',
+            { description: resumo },
+          )
         }
       }, 500)
     } catch (err: unknown) {
@@ -878,11 +914,12 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
                       ) : (
                         <>
                           <Play className="h-5 w-5 mr-2 fill-current" />
-                          Enviar Carro #{activeCar} para a Pista
+                          {outroElegivel && outroSetId
+                            ? 'Enviar os dois carros para a Pista'
+                            : `Enviar Carro #${activeCar} para a Pista`}
                         </>
                       )}
                     </Button>
-
                     {/* Telemetria de Setores ao Vivo */}
                     {isRunningRun && (
                       <div className="space-y-2 bg-slate-950 p-3.5 rounded-lg border border-purple-500/40">
