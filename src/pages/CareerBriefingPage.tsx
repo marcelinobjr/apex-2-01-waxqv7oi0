@@ -479,7 +479,10 @@ export default function CareerBriefingPage() {
     } catch {
       /* localStorage pode falhar; não impedir o fluxo */
     }
-    navigate('/equipe')
+    // APEX_21 / R01: com a Central pronta, o briefing desemboca nela — é o
+    // ponto de partida da carreira ativa. /equipe continua acessível e segue
+    // sendo o destino de quem chega por link antigo.
+    navigate('/central-carreira')
   }
 
   if (loading) {
