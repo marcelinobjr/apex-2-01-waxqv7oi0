@@ -315,6 +315,10 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
       )
       onStateChange(updated)
       setSessionData(updated.freePracticeData[sessionCode])
+      // Persiste no backend: sem isso o acerto some ao recarregar a página.
+      weekendStateService.saveWeekendState(event.id, updated).catch((e) => {
+        console.warn('Erro ao gravar o acerto no backend:', e)
+      })
       toast.success(`Acerto do Carro #${targetCar} salvo`)
     } catch (err) {
       console.error('Erro ao salvar acerto:', err)
