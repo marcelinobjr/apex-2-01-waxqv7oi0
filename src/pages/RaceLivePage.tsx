@@ -2809,7 +2809,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
 
       {/* Cabeçalho da corrida */}
       <div className="border-b border-border/40 bg-black/40 backdrop-blur sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
+        <div className="mx-auto max-w-[1700px] px-4 py-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link to="/temporada">
               <Button variant="ghost" size="sm" className="gap-1">
@@ -2848,6 +2848,70 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
             <Badge variant="outline" className="border-border/50">
               {circuitObj.tempoVoltaRefS || 80}s ref
             </Badge>
+
+            {/* APEX-UX-RACE-01 · A: estado da sessão, bandeira, pista e clima
+                no cabeçalho operacional. Tudo derivado do estado real da
+                simulação — nenhum indicador é pintado sem lastro nos dados. */}
+            <Badge
+              variant="outline"
+              className={`font-bold ${
+                isFinished
+                  ? 'border-slate-500/50 bg-slate-500/10 text-slate-300'
+                  : playing
+                    ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300'
+                    : 'border-amber-500/50 bg-amber-500/10 text-amber-300'
+              }`}
+            >
+              {isFinished ? 'ENCERRADA' : playing ? 'CORRIDA AO VIVO' : 'PAUSADA'}
+            </Badge>
+
+            {(() => {
+              const neutral = interactiveState.activeNeutralization
+              const temAmarela = interactiveState.activeYellowFlags.length > 0
+              const tipo = neutral && neutral.type !== 'NONE' ? neutral.type : null
+              const bandeira = isFinished
+                ? { texto: 'BANDEIRADA', cor: 'border-slate-400/60 bg-slate-400/15 text-slate-200' }
+                : tipo === 'RED_FLAG'
+                  ? {
+                      texto: 'BANDEIRA VERMELHA',
+                      cor: 'border-red-500/70 bg-red-600/25 text-red-200',
+                    }
+                  : tipo === 'SAFETY_CAR'
+                    ? {
+                        texto: 'SAFETY CAR',
+                        cor: 'border-orange-500/70 bg-orange-500/20 text-orange-200',
+                      }
+                    : tipo === 'VSC'
+                      ? { texto: 'VSC', cor: 'border-amber-400/70 bg-amber-400/20 text-amber-200' }
+                      : temAmarela
+                        ? {
+                            texto: 'BANDEIRA AMARELA',
+                            cor: 'border-yellow-400/70 bg-yellow-400/20 text-yellow-200',
+                          }
+                        : {
+                            texto: 'BANDEIRA VERDE',
+                            cor: 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300',
+                          }
+              return (
+                <Badge variant="outline" className={`font-bold ${bandeira.cor}`}>
+                  <Flag className="w-3 h-3 mr-1" /> {bandeira.texto}
+                </Badge>
+              )
+            })()}
+
+            <span className="text-[10px] text-muted-foreground hidden sm:inline">
+              Pista <strong className="text-foreground">{weather.trackTempC}°C</strong> · Ar{' '}
+              <strong className="text-foreground">{weather.airTempC}°C</strong> ·{' '}
+              {weather.trackWaterCondition === 'MUITO_MOLHADA' || weather.trackWaterLevel >= 0.7
+                ? 'Muito molhada'
+                : weather.trackWaterCondition === 'MOLHADA' || weather.trackWaterLevel >= 0.45
+                  ? 'Molhada'
+                  : weather.trackWaterCondition === 'MOLHADA_LEVE' || weather.trackWaterLevel >= 0.2
+                    ? 'Molhada leve'
+                    : weather.trackWaterCondition === 'UMIDA' || weather.trackWaterLevel >= 0.05
+                      ? 'Úmida'
+                      : 'Seca'}
+            </span>
           </div>
         </div>
       </div>
@@ -2955,6 +3019,19 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                     </div>
                     <span className="text-[9px] text-muted-foreground block">
                       {Math.round(car.tyreWearPct)}% dsg
+                    </span>
+                  </div>
+
+                  {/* APEX-UX-RACE-01 · B: paradas na classificação ao vivo.
+                      `pitStopsDone` é do estado interativo real; BOX quando há
+                      parada agendada para este carro. */}
+                  <div className="text-right shrink-0 w-8" title="Paradas realizadas">
+                    <span
+                      className={`text-[10px] font-bold block ${
+                        runtime.pendingPitStop ? 'text-blue-400 animate-pulse' : ''
+                      }`}
+                    >
+                      {runtime.pendingPitStop ? 'BOX' : 'P' + runtime.pitStopsDone}
                     </span>
                   </div>
                 </button>
@@ -4480,6 +4557,62 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                     </span>
                   </div>
                 </div>
+
+                {/* APEX-UX-RACE-01 · D: condição do carro a partir do dano
+                    REAL registrado pelo modelo de incidentes. Sem dano
+                    registrado, não há número a exibir — mostramos "Íntegro". */}
+                {(() => {
+                  const dmg = (runtime as unknown as { damage?: Record<string, number> }).damage
+                  if (!dmg) {
+                    return (
+                      <div className="p-2 rounded-xl bg-black/40 border border-border/30 font-mono text-[10px] flex items-center justify-between">
+                        <span className="text-muted-foreground flex items-center gap-1">
+                          <Wrench className="w-3 h-3" /> Condição do carro
+                        </span>
+                        <span className="font-bold text-emerald-400">Íntegro</span>
+                      </div>
+                    )
+                  }
+                  const cond = Math.max(
+                    0,
+                    100 -
+                      Math.max(
+                        Number(dmg.frontWingPct) || 0,
+                        Number(dmg.suspensionPct) || 0,
+                        Number(dmg.powerLossPct) || 0,
+                      ),
+                  )
+                  const furo = Boolean(dmg.hasPuncture)
+                  return (
+                    <div className="p-2 rounded-xl bg-black/40 border border-border/30 font-mono text-[10px] space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground flex items-center gap-1">
+                          <Wrench className="w-3 h-3" /> Condição do carro
+                        </span>
+                        <span
+                          className={`font-bold ${cond >= 90 ? 'text-emerald-400' : cond >= 70 ? 'text-amber-400' : 'text-red-400'}`}
+                        >
+                          {Math.round(cond)}%
+                        </span>
+                      </div>
+                      <Progress value={cond} className="h-1" />
+                      {(furo || dmg.needsWingReplacement) && (
+                        <div className="flex gap-1.5 pt-0.5">
+                          {furo && (
+                            <span className="px-1.5 py-0.5 rounded bg-red-500/20 border border-red-500/40 text-red-300 text-[9px] font-bold">
+                              FURO
+                            </span>
+                          )}
+                          {dmg.needsWingReplacement && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[9px] font-bold">
+                              ASA DANIFICADA
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })()}
 
                 {/* RACE-LAPTIME-01: Bloco compacto de tempos de volta dos pilotos da equipe */}
                 <div className="p-2 rounded-xl bg-black/40 border border-border/30 font-mono text-[10px] space-y-1">
