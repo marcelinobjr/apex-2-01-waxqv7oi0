@@ -126,13 +126,15 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
   const [activeCar, setActiveCar] = useState<1 | 2>(1)
   const activeDriverId = activeCar === 1 ? d1Id : d2Id
 
-  // Estado local da sessão (sincronizado com o weekendState)
-  const [sessionData, setSessionData] = useState<PracticeSessionData>(() =>
-    weekendStateService.getPracticeSessionData(weekendState, sessionCode),
+  // Estado local da sessão (sincronizado com o weekendState).
+  // APEX-UX-TL-01: o acesso canônico é state.freePracticeData[sessionCode] —
+  // NÃO existe getPracticeSessionData no weekendStateService.
+  const [sessionData, setSessionData] = useState<PracticeSessionData>(
+    weekendState.freePracticeData[sessionCode],
   )
 
   useEffect(() => {
-    setSessionData(weekendStateService.getPracticeSessionData(weekendState, sessionCode))
+    setSessionData(weekendState.freePracticeData[sessionCode])
   }, [weekendState, sessionCode])
 
   // Acertos em edição
@@ -229,7 +231,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
         circuit,
       )
       onStateChange(updated)
-      setSessionData(weekendStateService.getPracticeSessionData(updated, sessionCode))
+      setSessionData(updated.freePracticeData[sessionCode])
       toast.success(`Acerto do Carro #${targetCar} salvo`)
     } catch (err) {
       console.error('Erro ao salvar acerto:', err)
@@ -263,7 +265,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
 
       setActiveRunningStint(stint)
       onStateChange(updatedState)
-      setSessionData(weekendStateService.getPracticeSessionData(updatedState, sessionCode))
+      setSessionData(updatedState.freePracticeData[sessionCode])
 
       let currentLap = 0
       const intervalMs = Math.max(150, 600 / simSpeed)
@@ -323,7 +325,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
       }
 
       onStateChange(state)
-      setSessionData(weekendStateService.getPracticeSessionData(state, sessionCode))
+      setSessionData(state.freePracticeData[sessionCode])
       await weekendStateService.saveWeekendState(event.id, state)
       toast.success(`${sessionCode} avançada ao fim dos 60 minutos`)
     } catch (err: unknown) {
@@ -675,10 +677,10 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                               </span>
                             </td>
                             <td className="px-1 py-1 text-center text-slate-400">
-                              {entry.compound ? entry.compound.charAt(0) : '—'}
+                              {entry.bestCompound ? entry.bestCompound.charAt(0) : '—'}
                             </td>
                             <td className="px-2 py-1 text-right text-slate-200">
-                              {formatTimeS(entry.bestLapS)}
+                              {formatTimeS(entry.bestTimeS)}
                             </td>
                           </tr>
                         )
@@ -780,15 +782,17 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                         <span className="text-slate-400">Sweet spot</span>
                         <span className="text-cyan-300 font-bold">
                           {Math.round(
-                            (activeCar === 1 ? sessionData.car1Feedback : sessionData.car2Feedback)
-                              ?.setupSweetSpotProgress ?? 0,
+                            (activeCar === 1
+                              ? sessionData.feedback.car1
+                              : sessionData.feedback.car2
+                            )?.setupSweetSpotProgress ?? 0,
                           )}
                           %
                         </span>
                       </div>
                       <Progress
                         value={
-                          (activeCar === 1 ? sessionData.car1Feedback : sessionData.car2Feedback)
+                          (activeCar === 1 ? sessionData.feedback.car1 : sessionData.feedback.car2)
                             ?.setupSweetSpotProgress ?? 0
                         }
                         className="h-1.5"
@@ -799,15 +803,17 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                         <span className="text-slate-400">Confiança</span>
                         <span className="text-emerald-300 font-bold">
                           {Math.round(
-                            (activeCar === 1 ? sessionData.car1Feedback : sessionData.car2Feedback)
-                              ?.driverConfidence ?? 0,
+                            (activeCar === 1
+                              ? sessionData.feedback.car1
+                              : sessionData.feedback.car2
+                            )?.driverConfidence ?? 0,
                           )}
                           %
                         </span>
                       </div>
                       <Progress
                         value={
-                          (activeCar === 1 ? sessionData.car1Feedback : sessionData.car2Feedback)
+                          (activeCar === 1 ? sessionData.feedback.car1 : sessionData.feedback.car2)
                             ?.driverConfidence ?? 0
                         }
                         className="h-1.5"
@@ -815,7 +821,8 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                     </div>
                   </div>
                   {(() => {
-                    const fb = activeCar === 1 ? sessionData.car1Feedback : sessionData.car2Feedback
+                    const fb =
+                      activeCar === 1 ? sessionData.feedback.car1 : sessionData.feedback.car2
                     const comentario = fb?.comments?.[fb.comments.length - 1]
                     if (!comentario) return null
                     return (
@@ -1142,7 +1149,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
             </CardHeader>
             <CardContent className="pt-3 space-y-1.5">
               {(() => {
-                const fb = activeCar === 1 ? sessionData.car1Feedback : sessionData.car2Feedback
+                const fb = activeCar === 1 ? sessionData.feedback.car1 : sessionData.feedback.car2
                 const comentarios = fb?.comments || []
                 if (!comentarios.length) {
                   return (
@@ -1248,10 +1255,10 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                         </td>
                         <td className="px-2 py-1.5 text-slate-500">{entry.teamName || '—'}</td>
                         <td className="px-2 py-1.5 text-center text-slate-400">
-                          {entry.compound ? entry.compound.charAt(0) : '—'}
+                          {entry.bestCompound ? entry.bestCompound.charAt(0) : '—'}
                         </td>
                         <td className="px-2 py-1.5 text-right text-slate-200">
-                          {formatTimeS(entry.bestLapS)}
+                          {formatTimeS(entry.bestTimeS)}
                         </td>
                         <td className="px-3 py-1.5 text-right text-slate-500">
                           {formatDeltaS(entry.gapToLeaderS)}
