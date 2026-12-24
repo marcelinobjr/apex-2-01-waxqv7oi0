@@ -731,9 +731,9 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
 
         {/* ABA 1: BOX & SETUP — três colunas como na prancha */}
         <TabsContent value="garage">
-          <div className="grid grid-cols-1 xl:grid-cols-[300px_minmax(0,1fr)_340px] gap-3 items-start">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start">
             {/* ---------- COLUNA ESQUERDA: TABELA DE TEMPOS ---------- */}
-            <Card className="bg-slate-900/90 border-slate-800">
+            <Card className="xl:col-span-3 bg-slate-900/90 border-slate-800">
               <CardHeader className="pb-2 border-b border-slate-800">
                 <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
                   <Award className="h-3.5 w-3.5 text-cyan-400" /> Tabela de tempos
@@ -791,7 +791,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
             </Card>
 
             {/* ---------- ÁREA CENTRAL: ACERTO MECÂNICO ---------- */}
-            <Card className="bg-slate-900/90 border-slate-800">
+            <Card className="xl:col-span-6 bg-slate-900/90 border-slate-800">
               <CardHeader className="pb-2 border-b border-slate-800">
                 <div className="flex items-center justify-between gap-2">
                   <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
@@ -992,7 +992,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
             </Card>
 
             {/* ---------- COLUNA DIREITA: PRÓXIMO STINT ---------- */}
-            <Card className="bg-slate-900/90 border-slate-800">
+            <Card className="xl:col-span-3 bg-slate-900/90 border-slate-800">
               <CardHeader className="pb-2 border-b border-slate-800">
                 <CardTitle className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
                   <Play className="h-3.5 w-3.5 text-cyan-400" /> Próximo stint • Carro #{activeCar}
