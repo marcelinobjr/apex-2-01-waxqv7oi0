@@ -32,11 +32,15 @@ import { PwaInstallPrompt } from '@/components/pwa/PwaInstallPrompt'
 // Os demais destinos ficam acessíveis via "Mais"/mobile, e os
 // catálogos (Equipes/Pilotos/Motores/Circuitos) recebem a subnav
 // do Universo nas próprias páginas (GamePages.tsx).
+// APEX_21 / R01 — redistribuição da navegação conforme o mapa R02:
+// a Central de Carreira passa a ser o primeiro destino do jogador com carreira
+// ativa; Painel e Carreiras continuam acessíveis no menu "Mais".
 const baseNavItems = [
-  ['/painel', 'Painel'],
+  ['/central-carreira', 'Central'],
   ['/equipe', 'Minha Equipe'],
   ['/temporada', 'Temporada'],
   ['/universo-apex', 'Universo APEX'],
+  ['/painel', 'Painel do jogador'],
   ['/carreiras', 'Carreiras'],
   ['/challenger', 'Challenger'],
   ['/radar-temporada', 'Radar da Temporada'],

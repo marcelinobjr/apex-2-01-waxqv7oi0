@@ -59,6 +59,8 @@ import { SeasonRadarPage } from '@/pages/SeasonRadarPage'
 /* UX-UNI-01A — Universo APEX / Grid da Temporada: leitura somenta-leitura dos
  * dados da carreira ativa (grid, busca, paginação, ficha da equipe). */
 import { UniverseApexPage } from '@/features/universo-apex/UniverseApexPage'
+/* APEX_21 / R01-R02 — Central de Carreira: ponto de partida da carreira ativa. */
+import CareerCentralPage from '@/pages/CareerCentralPage'
 
 const Protected = ({ children }: { children: React.ReactNode }) => (
   <ProtectedRoute>{children}</ProtectedRoute>
@@ -231,6 +233,19 @@ export default function App() {
                 element={
                   <Protected>
                     <TeamHubPage />
+                  </Protected>
+                }
+              />
+              {/* APEX_21 / R01 — Central de Carreira. A carreira ativa é resolvida
+                  pelo mecanismo canônico (careerService), nunca por parâmetro de
+                  URL: /central-carreira não aceita id de terceiros. */}
+              <Route
+                path="/central-carreira"
+                element={
+                  <Protected>
+                    <PageErrorBoundary label="Central de Carreira">
+                      <CareerCentralPage />
+                    </PageErrorBoundary>
                   </Protected>
                 }
               />
