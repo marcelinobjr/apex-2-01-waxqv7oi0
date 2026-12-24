@@ -217,7 +217,6 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCar, selectedCompound, driverInventory])
-
   // Feedback do piloto ativo
   const activeCarStints: PracticeStint[] =
     sessionData?.stintsHistory?.[activeCar === 1 ? 'car1' : 'car2'] || []
