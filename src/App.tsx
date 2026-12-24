@@ -34,6 +34,7 @@ import { CareersPage } from '@/pages/CareersPage'
 import { TeamHubPage } from '@/pages/TeamHubPage'
 import { TeamDriversPage } from '@/pages/TeamDriversPage'
 import { TeamCarPage } from '@/pages/TeamCarPage'
+import TyreEngineeringPage from '@/pages/TyreEngineeringPage'
 import { TeamProjectsPage } from '@/pages/TeamProjectsPage'
 import { TeamProjectsPageWrapper } from '@/pages/TeamProjectsPageWrapper'
 import { TeamFacilitiesPage } from '@/pages/TeamFacilitiesPage'
@@ -248,6 +249,16 @@ export default function App() {
                 element={
                   <Protected>
                     <TeamCarPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/equipe/pneus"
+                element={
+                  <Protected>
+                    <PageErrorBoundary label="Engenharia de Pneus">
+                      <TyreEngineeringPage />
+                    </PageErrorBoundary>
                   </Protected>
                 }
               />

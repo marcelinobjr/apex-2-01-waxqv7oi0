@@ -1,0 +1,834 @@
+/* ==========================================================================
+   APEX-PNEUS-01 — ENGENHARIA DE PNEUS (/equipe/pneus)
+   ==========================================================================
+   Tokens: só --ds-* (src/design-system/tokens.css). Cores de PNEU vêm de
+   sportColors.ts (TYRE_HEX/SHORT/LABEL) — identidade esportiva, fora da paleta.
+   Dark-only. Foco sempre visível. Nada essencial só por cor.
+   ========================================================================== */
+
+.apxtp-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-6);
+  padding: var(--ds-space-6) var(--ds-space-8) var(--ds-space-12);
+  color: hsl(var(--ds-text));
+  background: hsl(var(--ds-bg));
+  min-height: 100%;
+}
+
+.apxtp-page *,
+.apxtp-page *::before,
+.apxtp-page *::after {
+  box-sizing: border-box;
+}
+
+/* ---------------------------------------------------------------- cabeçalho */
+
+.apxtp-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+}
+
+.apxtp-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-eyebrow);
+  letter-spacing: var(--ds-tracking-eyebrow);
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apxtp-eyebrow a {
+  color: hsl(var(--ds-text-muted));
+  text-decoration: none;
+}
+
+.apxtp-eyebrow a:hover {
+  color: hsl(var(--ds-primary));
+}
+
+.apxtp-eyebrow a:focus-visible {
+  outline: var(--ds-focus-ring-width) solid hsl(var(--ds-focus-ring));
+  outline-offset: var(--ds-focus-ring-offset);
+  border-radius: var(--ds-radius-sm);
+}
+
+.apxtp-title {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-4xl);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: var(--ds-leading-tight);
+  text-transform: uppercase;
+}
+
+.apxtp-sub {
+  margin: 0;
+  font-size: var(--ds-text-sm);
+  color: hsl(var(--ds-text-muted));
+}
+
+.apxtp-sub strong {
+  color: hsl(var(--ds-text));
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------- abas */
+
+.apxtp-tabbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-1);
+  border-bottom: var(--ds-border-width) solid hsl(var(--ds-border));
+  padding-bottom: 0;
+}
+
+.apxtp-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: hsl(var(--ds-text-muted));
+  font-family: var(--ds-font-sans);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  padding: var(--ds-space-3) var(--ds-space-4);
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  transition:
+    color var(--ds-duration) var(--ds-ease),
+    border-color var(--ds-duration) var(--ds-ease);
+}
+
+.apxtp-tab:hover {
+  color: hsl(var(--ds-text));
+}
+
+.apxtp-tab[aria-selected='true'] {
+  color: hsl(var(--ds-primary));
+  border-bottom-color: hsl(var(--ds-primary));
+}
+
+.apxtp-tab:focus-visible {
+  outline: var(--ds-focus-ring-width) solid hsl(var(--ds-focus-ring));
+  outline-offset: -2px;
+  border-radius: var(--ds-radius-sm) var(--ds-radius-sm) 0 0;
+}
+
+/* ------------------------------------------------------- seletor de carro */
+
+.apxtp-carswitch {
+  display: flex;
+  gap: var(--ds-space-2);
+  margin-left: auto;
+}
+
+.apxtp-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-height: var(--ds-control-height-sm);
+  padding: 0 var(--ds-space-3);
+  border-radius: var(--ds-radius-full);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  background: transparent;
+  color: hsl(var(--ds-text-muted));
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.apxtp-chip[aria-pressed='true'] {
+  background: hsl(var(--ds-selected-bg));
+  border-color: hsl(var(--ds-selected-border));
+  color: hsl(var(--ds-selected-text));
+}
+
+.apxtp-chip:focus-visible {
+  outline: var(--ds-focus-ring-width) solid hsl(var(--ds-focus-ring));
+  outline-offset: var(--ds-focus-ring-offset);
+}
+
+/* -------------------------------------------------------------- cartões */
+
+.apxtp-card {
+  background: hsl(var(--ds-surface));
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius-lg);
+  padding: var(--ds-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+}
+
+.apxtp-card--raised {
+  background: hsl(var(--ds-surface-raised));
+}
+
+.apxtp-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+}
+
+.apxtp-card-title {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-2xl);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.apxtp-card-eyebrow {
+  margin: 0;
+  font-size: var(--ds-text-eyebrow);
+  letter-spacing: var(--ds-tracking-eyebrow);
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+  font-family: var(--ds-font-display);
+}
+
+/* --------------------------------------------------------------- métricas */
+
+.apxtp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--ds-space-4);
+}
+
+.apxtp-stat {
+  background: hsl(var(--ds-surface));
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius);
+  padding: var(--ds-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+}
+
+.apxtp-stat-label {
+  font-size: var(--ds-text-eyebrow);
+  letter-spacing: var(--ds-tracking-eyebrow);
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+  font-family: var(--ds-font-display);
+}
+
+.apxtp-stat-value {
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--ds-text-4xl);
+  font-weight: 700;
+  line-height: 1;
+  color: hsl(var(--ds-text));
+}
+
+.apxtp-stat-value--primary {
+  color: hsl(var(--ds-primary));
+}
+
+.apxtp-stat-hint {
+  font-size: var(--ds-text-xs);
+  color: hsl(var(--ds-text-muted));
+}
+
+/* ------------------------------------------------------------------ grids */
+
+.apxtp-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--ds-space-6);
+  align-items: start;
+}
+
+.apxtp-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--ds-space-4);
+}
+
+.apxtp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-4);
+}
+
+.apxtp-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  flex-wrap: wrap;
+}
+
+/* --------------------------------------------------------- lista chave/valor */
+
+.apxtp-kv {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--ds-space-2) var(--ds-space-4);
+  margin: 0;
+  font-size: var(--ds-text-sm);
+}
+
+.apxtp-kv dt {
+  color: hsl(var(--ds-text-muted));
+}
+
+.apxtp-kv dd {
+  margin: 0;
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* --------------------------------------------------------- demandas (barras) */
+
+.apxtp-demand {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  font-size: var(--ds-text-sm);
+}
+
+.apxtp-demand-label {
+  flex: 0 0 130px;
+  color: hsl(var(--ds-text-muted));
+}
+
+.apxtp-demand-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 6px;
+  border-radius: var(--ds-radius-full);
+  background: hsl(var(--ds-border));
+  overflow: hidden;
+}
+
+.apxtp-demand-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--ds-radius-full);
+  background: hsl(var(--ds-primary));
+}
+
+.apxtp-demand-value {
+  flex: 0 0 56px;
+  text-align: right;
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ compostos */
+
+.apxtp-compounds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--ds-space-3);
+}
+
+.apxtp-compound {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-4) var(--ds-space-3);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius);
+  background: hsl(var(--ds-bg));
+  text-align: center;
+}
+
+.apxtp-compound-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--ds-radius-full);
+  display: grid;
+  place-items: center;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-md);
+  font-weight: 700;
+  color: #0e171d; /* on-* escuro sobre o composto, como no DS */
+  border: 2px solid rgba(0, 0, 0, 0.25);
+}
+
+.apxtp-compound-name {
+  font-size: var(--ds-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.apxtp-compound-use {
+  font-size: var(--ds-text-xs);
+  color: hsl(var(--ds-text-muted));
+}
+
+/* --------------------------------------------------------------- tabela */
+
+.apxtp-tablewrap {
+  overflow-x: auto;
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius);
+}
+
+.apxtp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ds-text-sm);
+}
+
+.apxtp-table th {
+  text-align: left;
+  padding: var(--ds-space-3);
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-eyebrow);
+  letter-spacing: var(--ds-tracking-eyebrow);
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+  background: hsl(var(--ds-surface-raised));
+  white-space: nowrap;
+  border-bottom: var(--ds-border-width) solid hsl(var(--ds-border));
+}
+
+.apxtp-table td {
+  padding: var(--ds-space-3);
+  border-bottom: var(--ds-border-width) solid hsl(var(--ds-border));
+  vertical-align: middle;
+}
+
+.apxtp-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.apxtp-table tbody tr[data-selected='true'] {
+  background: hsl(var(--ds-selected-bg));
+  box-shadow: inset 3px 0 0 hsl(var(--ds-selected-border));
+}
+
+.apxtp-table button.apxtp-rowbtn {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 44px 1fr auto auto auto;
+  align-items: center;
+  gap: var(--ds-space-3);
+}
+
+.apxtp-table button.apxtp-rowbtn:focus-visible {
+  outline: var(--ds-focus-ring-width) solid hsl(var(--ds-focus-ring));
+  outline-offset: 2px;
+}
+
+.apxtp-num {
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* barra de vida */
+
+.apxtp-life {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-width: 120px;
+}
+
+.apxtp-life-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 6px;
+  border-radius: var(--ds-radius-full);
+  background: hsl(var(--ds-border));
+  overflow: hidden;
+}
+
+.apxtp-life-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--ds-radius-full);
+}
+
+.apxtp-life-fill--ok {
+  background: hsl(var(--ds-success));
+}
+
+.apxtp-life-fill--warn {
+  background: hsl(var(--ds-accent));
+}
+
+.apxtp-life-fill--bad {
+  background: hsl(var(--ds-danger));
+}
+
+/* ---------------------------------------------------------------- selos */
+
+.apxtp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--ds-radius-full);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  font-size: var(--ds-text-eyebrow);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.apxtp-tag--ok {
+  color: hsl(var(--ds-success));
+  border-color: hsl(var(--ds-success-border));
+  background: hsl(var(--ds-success-bg));
+}
+
+.apxtp-tag--warn {
+  color: hsl(var(--ds-warning));
+  border-color: hsl(var(--ds-warning-border));
+  background: hsl(var(--ds-warning-bg));
+}
+
+.apxtp-tag--bad {
+  color: hsl(var(--ds-danger-text));
+  border-color: hsl(var(--ds-error-border));
+  background: hsl(var(--ds-error-bg));
+}
+
+.apxtp-tag--muted {
+  color: hsl(var(--ds-text-muted));
+}
+
+/* --------------------------------------------------------------- botões */
+
+.apxtp-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-2);
+  min-height: var(--ds-control-height);
+  padding: 0 var(--ds-space-4);
+  border-radius: var(--ds-radius);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  background: hsl(var(--ds-surface-raised));
+  color: hsl(var(--ds-text));
+  font-family: var(--ds-font-sans);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--ds-duration) var(--ds-ease),
+    border-color var(--ds-duration) var(--ds-ease);
+}
+
+.apxtp-btn:hover {
+  border-color: hsl(var(--ds-border-strong));
+}
+
+.apxtp-btn--primary {
+  background: hsl(var(--ds-primary));
+  border-color: hsl(var(--ds-primary));
+  color: hsl(var(--ds-on-primary));
+}
+
+.apxtp-btn--primary:hover {
+  background: hsl(var(--ds-primary-hover));
+  border-color: hsl(var(--ds-primary-hover));
+}
+
+.apxtp-btn:disabled {
+  opacity: var(--ds-disabled-opacity);
+  cursor: var(--ds-disabled-cursor);
+}
+
+.apxtp-btn:focus-visible {
+  outline: var(--ds-focus-ring-width) solid hsl(var(--ds-focus-ring));
+  outline-offset: var(--ds-focus-ring-offset);
+}
+
+.apxtp-link {
+  color: hsl(var(--ds-primary));
+  text-decoration: none;
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.apxtp-link:hover {
+  text-decoration: underline;
+}
+
+.apxtp-link:focus-visible {
+  outline: var(--ds-focus-ring-width) solid hsl(var(--ds-focus-ring));
+  outline-offset: 2px;
+  border-radius: var(--ds-radius-sm);
+}
+
+/* ------------------------------------------------------------- avisos */
+
+.apxtp-note {
+  display: flex;
+  gap: var(--ds-space-2);
+  align-items: flex-start;
+  padding: var(--ds-space-3) var(--ds-space-4);
+  border-radius: var(--ds-radius);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-leading-normal);
+}
+
+.apxtp-note--info {
+  background: hsl(var(--ds-info-bg));
+  border: var(--ds-border-width) solid hsl(var(--ds-info-border));
+  color: hsl(var(--ds-text));
+}
+
+.apxtp-note--warn {
+  background: hsl(var(--ds-warning-bg));
+  border: var(--ds-border-width) solid hsl(var(--ds-warning-border));
+}
+
+.apxtp-note--error {
+  background: hsl(var(--ds-error-bg));
+  border: var(--ds-border-width) solid hsl(var(--ds-error-border));
+  color: hsl(var(--ds-error-text));
+}
+
+.apxtp-note-title {
+  font-weight: 700;
+  display: block;
+  margin-bottom: 2px;
+}
+
+/* --------------------------------------------------------- imagem do pneu */
+
+.apxtp-tyre-img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  background: transparent;
+}
+
+.apxtp-tyre-img--lg {
+  width: 132px;
+  height: 132px;
+}
+
+.apxtp-circuit-img {
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+  border-radius: var(--ds-radius);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+}
+
+/* --------------------------------------------------------- plano de corrida */
+
+.apxtp-plan {
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius-lg);
+  background: hsl(var(--ds-surface));
+  padding: var(--ds-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+}
+
+.apxtp-plan[data-selected='true'] {
+  border-color: hsl(var(--ds-selected-border));
+  box-shadow: 0 0 0 1px hsl(var(--ds-selected-border));
+}
+
+.apxtp-plan-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+}
+
+.apxtp-plan-name {
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-xl);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.apxtp-plan-seq {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.apxtp-seq-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--ds-radius-sm);
+  background: hsl(var(--ds-bg));
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--ds-text-xs);
+  font-weight: 700;
+}
+
+.apxtp-seq-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--ds-radius-full);
+  border: 1px solid rgba(0, 0, 0, 0.3);
+}
+
+.apxtp-plan-total {
+  font-family: var(--ds-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--ds-text-3xl);
+  font-weight: 700;
+  color: hsl(var(--ds-primary));
+}
+
+/* --------------------------------------------------- barra de estratégia */
+
+.apxtp-strategybar {
+  display: flex;
+  height: 22px;
+  border-radius: var(--ds-radius-sm);
+  overflow: hidden;
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+}
+
+.apxtp-strategybar > span {
+  display: grid;
+  place-items: center;
+  font-family: var(--ds-font-numeric);
+  font-size: 10px;
+  font-weight: 700;
+  color: #0e171d;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* ---------------------------------------------------------- vazio/erro */
+
+.apxtp-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-8) var(--ds-space-5);
+  border: 1px dashed hsl(var(--ds-border));
+  border-radius: var(--ds-radius-lg);
+  background: hsl(var(--ds-surface));
+}
+
+.apxtp-empty-title {
+  margin: 0;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-xl);
+  text-transform: uppercase;
+}
+
+.apxtp-skeleton {
+  height: 96px;
+  border-radius: var(--ds-radius);
+  background: linear-gradient(
+    90deg,
+    hsl(var(--ds-surface)) 0%,
+    hsl(var(--ds-surface-raised)) 50%,
+    hsl(var(--ds-surface)) 100%
+  );
+  background-size: 200% 100%;
+  animation: apxtp-shimmer 1.2s linear infinite;
+}
+
+@keyframes apxtp-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apxtp-skeleton {
+    animation: none;
+  }
+  .apxtp-tab,
+  .apxtp-btn {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------ responsivo */
+
+@media (max-width: 1024px) {
+  .apxtp-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .apxtp-page {
+    padding: var(--ds-space-4) var(--ds-space-4) var(--ds-space-10);
+    gap: var(--ds-space-4);
+  }
+
+  .apxtp-title {
+    font-size: var(--ds-text-3xl);
+  }
+
+  .apxtp-stat-value {
+    font-size: var(--ds-text-3xl);
+  }
+
+  .apxtp-tabbar {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+  }
+
+  .apxtp-tabbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .apxtp-tab {
+    white-space: nowrap;
+    padding: var(--ds-space-3);
+  }
+
+  .apxtp-carswitch {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .apxtp-chip {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

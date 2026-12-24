@@ -6,6 +6,7 @@ import {
   Users,
   Wrench,
   Lightbulb,
+  CircleDot,
   Building2,
   DollarSign,
   RefreshCw,
@@ -599,6 +600,13 @@ export function TeamHubPage() {
       titulo: 'Carro & Desgaste',
       desc: 'Componentes, aero e confiabilidade',
       indicador: `Condição média: ${avgCondition}%`,
+    },
+    {
+      to: '/equipe/pneus',
+      icone: CircleDot,
+      titulo: 'Engenharia de Pneus',
+      desc: 'Compostos, estoque, testes e estratégia',
+      indicador: 'Pista, jogos, testes e comparador',
     },
     {
       to: '/equipe/projetos',

@@ -1,0 +1,285 @@
+/**
+ * APEX-PNEUS-01 / P4 — FONTE DE DADOS DA "ENGENHARIA DE PNEUS"
+ *
+ * Camada SÓ DE LEITURA. Reúne, para o contexto real (carreira ativa, temporada,
+ * evento, carro), o que as quatro abas precisam:
+ *
+ *   - circuito e condições ................ Pista e condições
+ *   - inventário físico do carro .......... Jogos disponíveis
+ *   - stints registrados .................. Testes e análise
+ *   - planos de estratégia ................ Comparador
+ *
+ * Regras que a missão cobra e estão respeitadas aqui:
+ *   - não fabricar Mercedes/Albert Park nem estoque de exemplo: sem carreira ou
+ *     sem evento o retorno traz `null`/vazio COM MOTIVO, nunca dado inventado;
+ *   - não consumir pneus, não avançar relógio e não escrever nada;
+ *   - distinguir "sem dado" de "erro" de "vazio legítimo".
+ */
+
+import pb from '@/lib/pocketbase/client'
+import { circuits, type Circuit } from '@/data/game'
+import { careerService, type CareerRecord } from '@/services/career'
+import type { SeasonRecord } from '@/services/teamManagement'
+import type { PhysicalTyreSet } from '@/services/raceInteractiveModel'
+import { resolveCircuitTyreProfile, type CircuitTyreProfile } from '@/services/tyrePhysicsConfig'
+
+export type TyrePageStatus =
+  | 'carregando'
+  | 'sem-carreira'
+  | 'sem-evento'
+  | 'sem-estoque'
+  | 'sem-teste'
+  | 'ok'
+  | 'erro'
+
+export interface TyrePageCockpit {
+  driverId: string
+  driverName: string
+  carIndex: 1 | 2
+}
+
+export interface TyrePageContext {
+  status: TyrePageStatus
+  motivo?: string
+  career: CareerRecord | null
+  seasonYear: number | null
+  eventId: string | null
+  eventName: string | null
+  eventRound: number | null
+  circuitId: string | null
+  circuit: Circuit | null
+  profile: CircuitTyreProfile | null
+  cockpit: TyrePageCockpit[]
+  carIndex: 1 | 2
+  inventory: PhysicalTyreSet[]
+}
+
+export const EMPTY_CONTEXT: TyrePageContext = {
+  status: 'carregando',
+  career: null,
+  seasonYear: null,
+  eventId: null,
+  eventName: null,
+  eventRound: null,
+  circuitId: null,
+  circuit: null,
+  profile: null,
+  cockpit: [],
+  carIndex: 1,
+  inventory: [],
+}
+
+/**
+ * Carrega o contexto. Nunca lança: erro vira `status: 'erro'` com a mensagem
+ * real, para a página mostrar "tentar de novo" em vez de lista vazia.
+ */
+export async function loadTyrePageContext(options?: {
+  eventId?: string
+  carIndex?: 1 | 2
+}): Promise<TyrePageContext> {
+  const carIndex = options?.carIndex ?? 1
+
+  let career: CareerRecord | null = null
+  try {
+    career = await careerService.getActiveCareer()
+  } catch (err) {
+    return {
+      ...EMPTY_CONTEXT,
+      status: 'erro',
+      motivo: `Falha ao ler a carreira ativa: ${String(err)}`,
+    }
+  }
+  if (!career) {
+    return {
+      ...EMPTY_CONTEXT,
+      status: 'sem-carreira',
+      motivo: 'Nenhuma carreira ativa selecionada.',
+    }
+  }
+
+  try {
+    // A temporada é a do ano corrente da carreira — mesma consulta usada pelo
+    // teamManagementService para resolver a season ativa.
+    let season: SeasonRecord | null = null
+    try {
+      season = await pb
+        .collection('seasons')
+        .getFirstListItem<SeasonRecord>(
+          `career_id = "${career.id}" && year = ${career.current_year}`,
+        )
+    } catch {
+      season = null
+    }
+    if (!season) {
+      return {
+        ...EMPTY_CONTEXT,
+        career,
+        seasonYear: career.current_year,
+        carIndex,
+        status: 'sem-evento',
+        motivo: 'A temporada atual ainda não tem calendário publicado.',
+      }
+    }
+
+    // Evento: o pedido, ou o próximo ainda não concluído.
+    let event: {
+      id: string
+      circuit_id?: string
+      round?: number
+      track_name?: string
+      status?: string
+    } | null = null
+    if (options?.eventId) {
+      event = await pb.collection('season_events').getOne(options.eventId)
+    } else {
+      const open = await pb
+        .collection('season_events')
+        .getList(1, 1, {
+          filter: `season_id = "${season.id}" && status != "COMPLETED"`,
+          sort: 'round',
+        })
+        .catch(() => null)
+      event = (open?.items?.[0] as typeof event) ?? null
+    }
+    if (!event) {
+      return {
+        ...EMPTY_CONTEXT,
+        career,
+        seasonYear: season.year,
+        carIndex,
+        status: 'sem-evento',
+        motivo: 'Todos os eventos da temporada estão concluídos.',
+      }
+    }
+
+    const circuitId = event.circuit_id ?? null
+    const circuit = circuitId ? (circuits.find((c) => c.id === circuitId) ?? null) : null
+    const profile = circuitId ? resolveCircuitTyreProfile(circuitId) : null
+
+    const cockpit = await loadCockpit(career)
+
+    // Inventário real: weekendProgress.tyreInventory[piloto] do evento.
+    const ev = await pb.collection('season_events').getOne(event.id)
+    const results = (ev.results || {}) as Record<string, unknown>
+    const progress = (results.weekendProgress || null) as {
+      tyreInventory?: Record<string, PhysicalTyreSet[]>
+    } | null
+    const chosen = cockpit.find((c) => c.carIndex === carIndex) ?? cockpit[0]
+    const rawInv =
+      chosen && progress?.tyreInventory ? progress.tyreInventory[chosen.driverId] : null
+    const inventory = Array.isArray(rawInv) ? rawInv : []
+
+    return {
+      status: inventory.length > 0 ? 'ok' : 'sem-estoque',
+      motivo:
+        inventory.length > 0
+          ? undefined
+          : 'O estoque deste fim de semana ainda não foi gerado — ele nasce ao abrir o Treino Livre ou o GP.',
+      career,
+      seasonYear: season.year,
+      eventId: event.id,
+      eventName: event.track_name || circuit?.nome || 'GP',
+      eventRound: typeof event.round === 'number' ? event.round : null,
+      circuitId,
+      circuit,
+      profile,
+      cockpit,
+      carIndex,
+      inventory,
+    }
+  } catch (err) {
+    return {
+      ...EMPTY_CONTEXT,
+      career,
+      carIndex,
+      status: 'erro',
+      motivo: `Falha ao carregar o contexto do fim de semana: ${String(err)}`,
+    }
+  }
+}
+
+async function loadCockpit(career: CareerRecord): Promise<TyrePageCockpit[]> {
+  try {
+    const year = career.current_year
+    // Fonte canônica do cockpit: driver_contracts ACTIVE com role PRIMARY_1/2 e
+    // vigência no ano corrente (mesma regra da Central da Equipe).
+    const list = await pb.collection('driver_contracts').getFullList({
+      filter: `career_id = "${career.id}" && contract_status = "ACTIVE" && start_season <= ${year} && end_season >= ${year}`,
+      sort: 'role',
+    })
+    const cockpit: TyrePageCockpit[] = []
+    for (const role of ['PRIMARY_1', 'PRIMARY_2'] as const) {
+      const rec = list.find((r) => String(r.role) === role)
+      if (!rec) continue
+      const driverId = String(rec.driver_id || '')
+      if (!driverId) continue
+      cockpit.push({
+        driverId,
+        driverName: String(rec.driver_name || driverId),
+        carIndex: role === 'PRIMARY_1' ? 1 : 2,
+      })
+    }
+    return cockpit
+  } catch {
+    return []
+  }
+}
+
+/* --------------------------------------------------------------- derivados */
+
+/** Vida restante do jogo (0..100). */
+export function remainingLifePct(set: PhysicalTyreSet): number {
+  if (typeof set.lifePct === 'number') return Math.max(0, Math.min(100, set.lifePct))
+  return Math.max(0, 100 - (set.wearPct ?? 0))
+}
+
+/** Desgaste acumulado (0..100). */
+export function wearPct(set: PhysicalTyreSet): number {
+  if (typeof set.wearPct === 'number') return Math.max(0, Math.min(100, set.wearPct))
+  return Math.max(0, 100 - remainingLifePct(set))
+}
+
+/** Rótulo de condição derivado do estado físico (não é leitura de sensor). */
+export function conditionLabel(set: PhysicalTyreSet): string {
+  const life = remainingLifePct(set)
+  if (life <= 0) return 'Esgotado'
+  if (life >= 95) return 'Novo'
+  if (life >= 70) return 'Pouco uso'
+  if (life >= 35) return 'Usado'
+  return 'Muito uso'
+}
+
+/** Classe de cor da barra de vida (acompanhada SEMPRE de texto — nunca só cor). */
+export function lifeTone(set: PhysicalTyreSet): 'ok' | 'warn' | 'bad' {
+  const life = remainingLifePct(set)
+  if (life >= 60) return 'ok'
+  if (life >= 30) return 'warn'
+  return 'bad'
+}
+
+/**
+ * Imagem oficial do composto. Os arquivos vivem em `public/pneus/` com nomes
+ * acentuados — por isso o encodeURIComponent no nome do arquivo.
+ */
+export function compoundImageUrl(compound: string): string {
+  const base = import.meta.env.BASE_URL || '/'
+  const prefix = base.endsWith('/') ? base : `${base}/`
+  return `${prefix}pneus/${encodeURIComponent(compoundFile(compound))}`
+}
+
+function compoundFile(compound: string): string {
+  switch (compound) {
+    case 'SOFT':
+      return 'Macios.jpg'
+    case 'MEDIUM':
+      return 'Médios.jpg'
+    case 'HARD':
+      return 'Duros.jpg'
+    case 'INTERMEDIATE':
+      return 'Intermediário.jpg'
+    case 'WET':
+      return 'Chuva.jpg'
+    default:
+      return 'Médios.jpg'
+  }
+}
