@@ -11,9 +11,10 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { drivers, teams, Driver, Team } from '@/data/game'
+import { drivers, teams, circuits, Driver, Team } from '@/data/game'
 import { DriverTechnicalCard } from '@/components/career/DriverTechnicalCard'
 import { TeamTechnicalCard } from '@/components/career/TeamTechnicalCard'
+import { CircuitDossier } from '@/components/career/CircuitDossier'
 
 export interface CatalogEntry {
   id: string
@@ -54,6 +55,18 @@ export default function CatalogPage({ eyebrow, title, description, entries, filt
     if (!selected) return null
     if (selected.entityType === 'team' || selected.id.startsWith('team_')) {
       return teams.find((t) => t.id === selected.id) || null
+    }
+    return null
+  }, [selected])
+
+  /* CIRCUIT-DOSSIER-01: o circuito ganha a ficha própria (foto oficial do
+   * repo do 2.01 + traçado + história + ficha técnica) em vez da sheet
+   * genérica que só repetia a mesma imagem do cartão. Mesmo componente que o
+   * Calendário da Carreira Personalizada usa — uma fonte só. */
+  const selectedCircuit = useMemo(() => {
+    if (!selected) return null
+    if (selected.entityType === 'circuit' || selected.id.startsWith('CIR-')) {
+      return circuits.find((c) => c.id === selected.id) || null
     }
     return null
   }, [selected])
@@ -197,9 +210,19 @@ export default function CatalogPage({ eyebrow, title, description, entries, filt
         </DialogContent>
       </Dialog>
 
-      {/* Sheet Genérica para Circuitos, Motores e Estruturas */}
+      {/* Ficha do circuito (CIRCUIT-DOSSIER-01): substitui a sheet genérica
+          para entradas de circuito. Fecha e devolve o foco ao cartão. */}
+      {selectedCircuit && (
+        <CircuitDossier
+          circuit={selectedCircuit}
+          posicaoNoCalendario={null}
+          onClose={() => setSelected(null)}
+        />
+      )}
+
+      {/* Sheet Genérica para Motores e Estruturas */}
       <Sheet
-        open={!!selected && !selectedDriver && !selectedTeam}
+        open={!!selected && !selectedDriver && !selectedTeam && !selectedCircuit}
         onOpenChange={(open) => !open && setSelected(null)}
       >
         <SheetContent className="detail-sheet">
