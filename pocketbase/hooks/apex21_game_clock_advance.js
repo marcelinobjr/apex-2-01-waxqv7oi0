@@ -169,13 +169,17 @@ routerAdd('POST', '/backend/v1/career/advance', (c) => {
     }
   }
 
-  const storedDate = careerState.getString('game_date') || ''
+  // Data de partida: a gravada manda. Sem data (carreira legada ou criada
+  // antes do relógio existir), usa a MESMA derivação da leitura — véspera da
+  // rodada corrente no calendário REAL — e passa a gravá-la no primeiro
+  // avanço. Não é data inventada: é a posição que a leitura já mostrava.
+  let storedDate = careerState.getString('game_date') || ''
   if (!storedDate) {
-    return c.json(200, {
-      ok: false,
-      reason: 'NO_GAME_DATE',
-      message: 'Esta carreira ainda não tem data de jogo gravada. Abra a Central novamente.',
-    })
+    const startBase = Date.UTC(seasonYear, 2, 8)
+    const roundGp = new Date(startBase + (currentRound - 1) * 7 * 86400000)
+      .toISOString()
+      .slice(0, 10)
+    storedDate = addDays(roundGp, -4)
   }
 
   let target = storedDate
