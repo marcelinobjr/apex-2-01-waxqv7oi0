@@ -121,7 +121,7 @@ routerAdd('POST', '/backend/v1/qa/apex21/seed-gestao', (c) => {
     rec.set('from_level', 2)
     rec.set('to_level', 3)
     rec.set('cost_cash', 8000000)
-    rec.set('cost_cap', 0)
+    rec.set('cost_cap', 1200000)
     rec.set('rounds_remaining', 5)
     rec.set('duration_rounds', 6)
     rec.set('status', 'IN_PROGRESS')
