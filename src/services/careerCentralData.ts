@@ -11,7 +11,7 @@
 import pb from '@/lib/pocketbase/client'
 import type { CareerStateRecord, CareerRecord } from '@/services/career'
 import type { SeasonRecord } from '@/services/teamManagement'
-import { getCircuitById } from '@/data/game'
+import { getCircuitById, findCanonicalDriver } from '@/data/game'
 import { circuitPhotoUrl } from '@/data/circuitCalendarData'
 
 export interface PendingDecision {
@@ -50,6 +50,26 @@ export interface NextGpInfo {
   date: string
   status: 'ok' | 'indisponivel'
   motivo: string
+}
+
+/**
+ * Nome do piloto para EXIBIÇÃO.
+ *
+ * O contrato e o ledger guardam o CÓDIGO do piloto ("pil_0069"). Esse código é
+ * referência técnica e nunca deve aparecer para o jogador. O nome de gente vem
+ * do catálogo canônico do jogo (findCanonicalDriver) — a mesma fonte que Minha
+ * Equipe, o Grid e o catálogo de Pilotos usam.
+ *
+ * Se o catálogo não conhecer o código, devolve o próprio código (nunca inventa
+ * um nome) e a tela segue mostrando algo identificável.
+ */
+function nomeDoPiloto(codigo: string): string {
+  const bruto = String(codigo || '').trim()
+  if (!bruto) return 'Piloto'
+  const canonico = findCanonicalDriver(bruto)
+  const nome = canonico?.nome
+  if (nome && nome !== '—') return nome
+  return bruto
 }
 
 const managedTeamOf = (career: CareerRecord | null) => {
@@ -181,18 +201,16 @@ async function readContracts(
     const expiring: Array<{ id: string; name: string; endSeason: number }> = []
 
     for (const r of records as Array<Record<string, unknown>>) {
-      const driverId = String(r.driver_id || '')
+      const driverRef = String(r.driver_id || '')
       const endSeason = typeof r.end_season === 'number' ? r.end_season : null
-      let name = driverId
-      try {
-        const drv = await pb.collection('drivers').getOne(driverId, { fields: 'id,nome,name' })
-        const rec = drv as Record<string, unknown>
-        name = String(rec.nome || rec.name || driverId)
-      } catch {
-        /* nome indisponível: mostramos o id, nunca inventamos um nome */
-      }
+      // O contrato guarda o CÓDIGO do piloto (pil_0069), não o id do registro.
+      // O nome vem do CATÁLOGO CANÔNICO do jogo (findCanonicalDriver), a mesma
+      // fonte que Minha Equipe e o Grid usam. A coleção `drivers` do backend
+      // pode estar vazia em carreiras de fixture — consultá-la devolvia o
+      // código "pil_0069" na tela, que é referência técnica, não nome de gente.
+      const name = nomeDoPiloto(driverRef)
       const role = String(r.role || '')
-      drivers.push({ id: driverId, name, role, endSeason })
+      drivers.push({ id: driverRef, name, role, endSeason })
       if (endSeason !== null && endSeason <= seasonYear) {
         expiring.push({ id: String(r.id), name, endSeason })
       }

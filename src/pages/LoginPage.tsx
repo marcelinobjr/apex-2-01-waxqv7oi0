@@ -56,7 +56,10 @@ export default function LoginPage() {
       toast.success('Bem-vindo ao grid')
       // Preserva o redirecionamento pós-login (ProtectedRoute envia ?from=/x)
       const from = search.get('from')
-      navigate(from || '/painel')
+      // APEX_21 / R01: a Central de Carreira é a PRIMEIRA página ao entrar.
+      // O ?from do ProtectedRoute continua tendo prioridade (quem veio de um
+      // link protegido volta para lá); sem ele, entra na Central.
+      navigate(from || '/central-carreira')
     } catch (error) {
       const fieldErrors = extractFieldErrors(error)
       const message = getErrorMessage(error)
