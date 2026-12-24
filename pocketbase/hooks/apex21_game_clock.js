@@ -329,7 +329,7 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
           status: statusDoItem(data),
           mandatory: false,
           refId: ctrs[i].getString('driver_id') || '',
-          meta: { type: 'GESTAO', detail: 'Fim de ' + fim, format: '' },
+          meta: { type: 'GESTAO', detail: 'Temporada ' + fim, format: '' },
         })
       }
     } catch (_) {

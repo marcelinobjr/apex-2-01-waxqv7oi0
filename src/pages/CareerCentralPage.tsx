@@ -171,12 +171,26 @@ export default function CareerCentralPage() {
     clock.nextEvent.date === clock.gameDate,
   )
 
+  /**
+   * Agenda visível: começa no que ainda vai acontecer.
+   *
+   * A temporada inteira está na linha do tempo (24 GPs + gestão), mas abrir no
+   * primeiro GP de março escondia o que interessa: os próximos compromissos.
+   * Ficamos com UMA entrada anterior como contexto do que acabou de passar.
+   */
   const agenda = useMemo(() => {
     if (!clock) return []
-    const items = clock.agenda || []
-    if (filtro === 'esportivo') return items.filter((i) => isEsportivo(i))
-    if (filtro === 'gestao') return items.filter((i) => !isEsportivo(i))
-    return items
+    const todos = clock.agenda || []
+    const filtrados =
+      filtro === 'esportivo'
+        ? todos.filter((i) => isEsportivo(i))
+        : filtro === 'gestao'
+          ? todos.filter((i) => !isEsportivo(i))
+          : todos
+
+    const proximo = filtrados.findIndex((i) => i.date >= clock.gameDate)
+    if (proximo <= 0) return filtrados
+    return filtrados.slice(proximo - 1)
   }, [clock, filtro])
 
   const proximoGp = useMemo(() => {
