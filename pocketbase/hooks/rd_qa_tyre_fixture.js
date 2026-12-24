@@ -38,17 +38,16 @@ routerAdd('POST', '/backend/v1/qa/rd-tyre-fixture', (c) => {
   }
   const nomeCarreira = String(carreira.getString('name') || '')
   if (nomeCarreira.indexOf('QA_') !== 0 && nomeCarreira.indexOf('QA ') !== 0) {
-    return c.json(400, { ok: false, error: 'Somente carreira de fixture pode receber estoque de QA.' })
+    return c.json(400, {
+      ok: false,
+      error: 'Somente carreira de fixture pode receber estoque de QA.',
+    })
   }
 
   // evento aberto da temporada do ano corrente
   let season = null
   try {
-    season = $app.findFirstRecordByData(
-      'seasons',
-      'career_id',
-      careerId,
-    )
+    season = $app.findFirstRecordByData('seasons', 'career_id', careerId)
   } catch (_) {
     season = null
   }
@@ -56,14 +55,9 @@ routerAdd('POST', '/backend/v1/qa/rd-tyre-fixture', (c) => {
 
   let evento = null
   try {
-    const evs = $app.findRecordsByFilter(
-      'season_events',
-      'season_id = {:s}',
-      'round',
-      1,
-      0,
-      { s: season.id },
-    )
+    const evs = $app.findRecordsByFilter('season_events', 'season_id = {:s}', 'round', 1, 0, {
+      s: season.id,
+    })
     evento = evs.length ? evs[0] : null
   } catch (_) {
     evento = null
@@ -73,14 +67,9 @@ routerAdd('POST', '/backend/v1/qa/rd-tyre-fixture', (c) => {
   // cockpit do jogador
   const cockpit = []
   try {
-    const cs = $app.findRecordsByFilter(
-      'driver_contracts',
-      'career_id = {:c}',
-      'role',
-      10,
-      0,
-      { c: careerId },
-    )
+    const cs = $app.findRecordsByFilter('driver_contracts', 'career_id = {:c}', 'role', 10, 0, {
+      c: careerId,
+    })
     for (const r of cs) {
       const role = String(r.getString('role') || '')
       if (role === 'PRIMARY_1' || role === 'PRIMARY_2') {
@@ -94,8 +83,8 @@ routerAdd('POST', '/backend/v1/qa/rd-tyre-fixture', (c) => {
 
   if (modo === 'clear') {
     try {
-      const res = (evento.get('results') || {}) as Record<string, unknown>
-      const progress = (res.weekendProgress || {}) as Record<string, unknown>
+      const res = evento.get('results') || {}
+      const progress = res.weekendProgress || {}
       delete progress.tyreInventory
       const novo = { ...res, weekendProgress: progress, __qa_tyre_fixture: false }
       evento.set('results', novo)
@@ -119,8 +108,8 @@ routerAdd('POST', '/backend/v1/qa/rd-tyre-fixture', (c) => {
     'M-01': { wearPct: 36, lapsUsed: 18 },
   }
   try {
-    const res = (evento.get('results') || {}) as Record<string, unknown>
-    const progress = (res.weekendProgress || {}) as Record<string, unknown>
+    const res = evento.get('results') || {}
+    const progress = res.weekendProgress || {}
     const inv = {}
     for (const par of plano) {
       const comp = par[0]
@@ -176,9 +165,7 @@ routerAdd('POST', '/backend/v1/qa/rd-tyre-fixture', (c) => {
       career: nomeCarreira,
       event: evento.id,
       drivers: Object.keys(porPiloto),
-      total_sets: Object.keys(porPiloto).length
-        ? porPiloto[Object.keys(porPiloto)[0]].length
-        : 0,
+      total_sets: Object.keys(porPiloto).length ? porPiloto[Object.keys(porPiloto)[0]].length : 0,
     })
   } catch (e) {
     return c.json(500, { ok: false, error: String(e) })
