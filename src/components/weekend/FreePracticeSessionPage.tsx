@@ -696,6 +696,108 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
         </div>
       </div>
 
+      {/* ============================================================
+          APEX-UX-TL-01 · 3.2 — CARDS DOS DOIS CARROS (seletores)
+
+          A prancha coloca os dois carros lado a lado, sempre visíveis, com
+          foto, carro lateral e os números da sessão. O card É o seletor: o
+          carro ativo fica destacado em ciano.
+
+          TUDO vem de dado real: stints de `sessionData.stintsHistory`,
+          voltas de `completedLaps`, melhor volta de `bestLapS` e km de
+          `sessionMileageKm`. Sem stint feito, campo ausente vira "—".
+          ============================================================ */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {([1, 2] as const).map((carNum) => {
+          const stints =
+            carNum === 1 ? sessionData.stintsHistory.car1 : sessionData.stintsHistory.car2
+          const driverId = carNum === 1 ? d1Id : d2Id
+          const driverObj = carNum === 1 ? d1Obj : d2Obj
+          const km =
+            carNum === 1 ? sessionData.sessionMileageKm.car1 : sessionData.sessionMileageKm.car2
+          const voltas = stints.reduce((t, s) => t + (s.completedLaps || 0), 0)
+          const melhores = stints
+            .map((s) => s.bestLapS)
+            .filter((v) => typeof v === 'number' && v > 0) as number[]
+          const best = melhores.length ? Math.min(...melhores) : null
+          const eAtivo = activeCar === carNum
+          const temReserva = isReserveAssigned && reserveCar === carNum
+
+          return (
+            <button
+              key={carNum}
+              type="button"
+              onClick={() => setActiveCar(carNum)}
+              aria-pressed={eAtivo}
+              className={`text-left rounded-xl border p-3 transition-all flex gap-3 items-center ${
+                eAtivo
+                  ? 'bg-cyan-950/40 border-cyan-500/70 ring-1 ring-cyan-500/40'
+                  : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              <img
+                src={assetsResolver.driver(driverId)}
+                alt={driverObj?.nome || `Piloto ${carNum}`}
+                className="w-14 h-14 rounded-lg object-cover border border-slate-700 bg-slate-950 shrink-0"
+                onError={(e) => {
+                  e.currentTarget.src = assetsResolver.driver('')
+                }}
+              />
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span
+                    className={`text-[10px] font-mono font-black uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                      eAtivo ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    Carro #{carNum}
+                  </span>
+                  <span className="text-sm font-bold text-white truncate">
+                    {driverObj?.nome || `Piloto ${carNum}`}
+                  </span>
+                  {temReserva && (
+                    <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-400/50">
+                      Reserva
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-4 gap-1.5 mt-1.5 font-mono text-[10px]">
+                  <div>
+                    <span className="text-slate-500 block uppercase text-[9px]">Stints</span>
+                    <span className="text-slate-200 font-bold">{stints.length}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block uppercase text-[9px]">Voltas</span>
+                    <span className="text-slate-200 font-bold">{voltas}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block uppercase text-[9px]">Melhor</span>
+                    <span className={`font-bold ${best ? 'text-cyan-300' : 'text-slate-500'}`}>
+                      {best ? formatTimeS(best) : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block uppercase text-[9px]">Km</span>
+                    <span className="text-slate-200 font-bold">{km ?? 0}</span>
+                  </div>
+                </div>
+              </div>
+
+              <img
+                src={assetsResolver.teamCar(managedConfig?.teamId || career.managed_team_id)}
+                alt={`Carro da equipe ${managedConfig?.teamName || ''}`}
+                className="w-24 h-14 object-contain opacity-90 shrink-0 hidden sm:block"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none'
+                }}
+              />
+            </button>
+          )
+        })}
+      </div>
+
       {/* Seletor de Carro (Carro 1 / Carro 2) com crachá de Reserva no TL1 */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
         <div className="flex flex-wrap items-center gap-2">
