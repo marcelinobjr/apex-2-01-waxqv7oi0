@@ -112,7 +112,6 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
   })
   const activeDriverId = activeCar === 1 ? d1Id : d2Id
   const isActiveCarEligible = activeCar === 1 ? isCar1Eligible : isCar2Eligible
-
   // Acertos mecânicos em edição
   const [car1Setup, setCar1Setup] = useState<CarMechanicalSetup>(
     sessionData.carSetups.car1 || { ...DEFAULT_CAR_SETUP },
@@ -914,7 +913,8 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
                       ) : (
                         <>
                           <Play className="h-5 w-5 mr-2 fill-current" />
-                          {outroElegivel && outroSetId
+                          {(activeCar === 2 ? isCar1Eligible : isCar2Eligible) &&
+                          (activeCar === 2 ? car1TyreSetId : car2TyreSetId)
                             ? 'Enviar os dois carros para a Pista'
                             : `Enviar Carro #${activeCar} para a Pista`}
                         </>
