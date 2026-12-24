@@ -21,6 +21,7 @@ import {
 import { resolveDriverTeamStatus } from '@/services/lineupResolver'
 import CatalogPage from '@/components/CatalogPage'
 import type { CatalogEntry } from '@/components/CatalogPage'
+import { circuitPhotoUrl } from '@/data/circuitCalendarData'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 // UX-UNI-01B.1: /equipes usa o catálogo dedicado do Universo APEX (filtros de
 // participação por teams_config_frozen, país canônico e paginação própria).
@@ -157,7 +158,11 @@ const circuitEntries: CatalogEntry[] = circuits.map((c) => ({
   id: c.id,
   title: c.nome,
   subtitle: c.pais + (!c.active ? ' (Histórico / Inativo)' : ''),
-  image: c.imagem,
+  // CIRCUIT-PHOTO-CARD-01: o cartão mostra a FOTO oficial do circuito
+  // (circuitos_imagens/ do repo canônico do 2.01), não mais o traçado
+  // preto-e-branco. O traçado continua existindo na ficha (CircuitDossier),
+  // como informação separada — nada é apagado do catálogo.
+  image: circuitPhotoUrl(c.id) ?? c.imagem,
   badge: c.active ? c.codigoPais : 'INATIVO',
   accent: c.active ? undefined : '#ef4444',
   entityType: 'circuit' as const,
