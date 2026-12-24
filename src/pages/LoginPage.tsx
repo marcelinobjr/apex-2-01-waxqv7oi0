@@ -16,7 +16,8 @@ import { APP_VERSION } from '@/config/version'
  * Funcional PRESERVADO (não reimplementado): a autenticação continua a mesma
  * de AuthPages.tsx — PocketBase via useAuth().login, validação, mensagens de
  * erro (extractFieldErrors/getErrorMessage), toast, redirecionamento pós-login
- * (/painel), "Lembrar de mim" (checkbox real, persiste o e-mail no
+ * (/central-carreira desde a APEX_21 — o Painel do jogador continua acessível
+ * pelo menu "Mais"), "Lembrar de mim" (checkbox real, persiste o e-mail no
  * localStorage com a mesma chave já vigente), link para recuperação de senha
  * (/forgot-password) e criação de conta (/signup). Só trocou a apresentação.
  *
