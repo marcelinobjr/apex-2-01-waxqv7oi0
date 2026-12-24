@@ -214,6 +214,14 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
     )
     if (doComposto.length > 0 && !doComposto.some((s) => s.id === selectedTyreSetId)) {
       setSelectedTyreSetId(doComposto[0].id)
+      return
+    }
+    // Nenhum conjunto deste composto no estoque do piloto: salta para o primeiro
+    // composto que exista, para o stint não ficar travado sem opção. A escolha
+    // segue sendo do jogador — só evitamos abrir a tela num composto vazio.
+    if (doComposto.length === 0) {
+      const outro = driverInventory.find((s) => s.isAvailable)
+      if (outro && outro.compound !== selectedCompound) setSelectedCompound(outro.compound)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCar, selectedCompound, driverInventory])
