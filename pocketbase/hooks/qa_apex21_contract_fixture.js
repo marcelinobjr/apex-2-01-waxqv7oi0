@@ -18,8 +18,9 @@
 // REMOVER quando o teste terminar.
 
 routerAdd('POST', '/backend/v1/qa/apex21/seed-contracts', (c) => {
-  // ---- token de QA (mesmo padrão das demais rotas de fixture)
-  const esperado = $secrets.get('APEX_QA_TOKEN') || ''
+  // ---- token de QA (mesmo padrão das demais rotas de fixture, que usam
+  //      o secret QA_SELFTEST_TOKEN lido pelo helper de testes)
+  const esperado = $secrets.get('QA_SELFTEST_TOKEN') || ''
   const enviado = c.request.header.get('x-apex-qa-token') || ''
   if (!esperado || enviado !== esperado) {
     throw new ForbiddenError('Token de QA inválido.')
