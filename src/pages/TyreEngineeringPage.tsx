@@ -112,7 +112,7 @@ export default function TyreEngineeringPage() {
     <div className="apxtp-page">
       <header className="apxtp-head">
         <p className="apxtp-eyebrow">
-          <Link to="/equipe">
+          <Link to="/equipe" className="apxtp-crumb">
             <ArrowLeft size={12} aria-hidden="true" /> Minha Equipe
           </Link>
           <span aria-hidden="true">/</span>
@@ -228,6 +228,9 @@ function AbaPista({ ctx, onIrPara }: { ctx: TyrePageContext; onIrPara: (a: AbaId
   const c = ctx.circuit
   const p = ctx.profile
   const contagem = useMemo(() => contarPorComposto(ctx.inventory), [ctx.inventory])
+  const totalJogos = ctx.inventory.length
+  const disponiveis = ctx.inventory.filter((s) => s.isAvailable).length
+  const foto = ctx.circuitPhoto
 
   return (
     <div
@@ -238,63 +241,72 @@ function AbaPista({ ctx, onIrPara }: { ctx: TyrePageContext; onIrPara: (a: AbaId
       style={{ gap: 'var(--ds-space-6)' }}
     >
       <div className="apxtp-stats">
-        <Stat label="Próximo GP" value={ctx.eventName ?? '—'} hint={c?.cidade ?? ''} small />
+        <Stat label="Próximo GP" value={ctx.eventName ?? '—'} hint={c?.pais ?? ''} small />
+        <Stat label="Traçado" value={c?.tipo ?? '—'} hint={c?.cidade ?? ''} small />
         <Stat
-          label="Condição"
-          value={c ? 'Pista seca' : '—'}
-          hint={c ? `${c.voltas} voltas · ${c.extensaoKm} km` : ''}
-          small
-        />
-        <Stat
-          label="Distância de prova"
+          label="Distância"
           value={c ? `${Math.round(c.extensaoKm * c.voltas)} km` : '—'}
+          hint={c ? `${c.voltas} voltas · ${c.extensaoKm} km` : ''}
         />
-        <Stat label="Perda no box" value={c ? `${c.perdaPitStopS.toFixed(0)} s` : '—'} />
-        <Stat label="Treino" value="Aguardando teste" hint="Refine a previsão na pista" small />
+        <Stat label="Perda no pit stop" value={c ? `${c.perdaPitStopS.toFixed(1)} s` : '—'} />
+        <Stat
+          label="Jogos no estoque"
+          value={String(totalJogos)}
+          hint={`${disponiveis} disponíveis`}
+          tone="primary"
+        />
       </div>
 
       <div className="apxtp-grid-2">
         <section className="apxtp-card" aria-labelledby="pista-perfil">
           <div className="apxtp-card-head">
-            <h2 className="apxtp-card-title" id="pista-perfil">
-              {c?.nome ?? 'Circuito'}
-            </h2>
-            <span className="apxtp-tag apxtp-tag--muted">{c?.pais ?? ''}</span>
+            <div>
+              <p className="apxtp-card-eyebrow">
+                {c?.pais ?? ''}
+                {c?.cidade ? ` · ${c.cidade}` : ''}
+              </p>
+              <h2 className="apxtp-card-title" id="pista-perfil">
+                {c?.nome ?? 'Circuito'}
+              </h2>
+            </div>
+            <span className="apxtp-tag apxtp-tag--muted">Etapa {ctx.eventRound ?? '—'}</span>
           </div>
 
-          {c ? (
-            <dl className="apxtp-kv">
-              <dt>Cidade</dt>
-              <dd>{c.cidade}</dd>
-              <dt>Extensão</dt>
-              <dd>{c.extensaoKm} km</dd>
-              <dt>Voltas</dt>
-              <dd>{c.voltas}</dd>
-              <dt>Traçado</dt>
-              <dd>{c.tipo}</dd>
-              <dt>Sentido</dt>
-              <dd>{c.sentidoCorrida}</dd>
-              <dt>Altitude</dt>
-              <dd>{c.altitudeM} m</dd>
-            </dl>
-          ) : (
-            <p className="apxtp-sub">Evento sem circuito associado.</p>
-          )}
+          {foto ? (
+            <img
+              className="apxtp-circuit-img"
+              src={foto}
+              alt={`Vista do circuito ${c?.nome ?? ''}`}
+              loading="lazy"
+            />
+          ) : null}
 
           {p ? (
             <div className="apxtp-stack" style={{ gap: 'var(--ds-space-3)' }}>
-              <p className="apxtp-card-eyebrow">
-                Perfil de exigência{' '}
-                {p.source === 'fallback' ? '(estimativa neutra)' : '(calibração do jogo)'}
-              </p>
+              <div className="apxtp-card-head">
+                <p className="apxtp-card-eyebrow">Perfil de exigência</p>
+                <span
+                  className={
+                    p.source === 'fallback'
+                      ? 'apxtp-tag apxtp-tag--warn'
+                      : 'apxtp-tag apxtp-tag--muted'
+                  }
+                >
+                  {p.source === 'fallback' ? 'Estimativa neutra' : 'Calibração do jogo'}
+                </span>
+              </div>
               <Demanda label="Abrasividade" valor={p.abrasiveness} />
               <Demanda label="Carga lateral" valor={p.lateralDemand} />
               <Demanda label="Frenagem / tração" valor={p.brakingTractionDemand} />
               {p.note ? <p className="apxtp-sub">{p.note}</p> : null}
-              <p className="apxtp-sub">
-                Analise o desgaste junto com o ritmo e as condições da pista.
-              </p>
             </div>
+          ) : null}
+
+          {ctx.circuitHistory ? (
+            <details className="apxtp-details">
+              <summary>História do circuito</summary>
+              <p className="apxtp-sub">{ctx.circuitHistory}</p>
+            </details>
           ) : null}
         </section>
 
@@ -304,18 +316,18 @@ function AbaPista({ ctx, onIrPara }: { ctx: TyrePageContext; onIrPara: (a: AbaId
             <h2 className="apxtp-card-title" id="pista-eng">
               Estimativa inicial
             </h2>
-            <ul
-              className="apxtp-stack"
-              style={{ gap: 'var(--ds-space-2)', paddingLeft: 18, margin: 0 }}
-            >
-              <li className="apxtp-sub">Teste os compostos antes de definir as paradas.</li>
+            <ul className="apxtp-bullets">
+              <li>Teste os compostos antes de definir as paradas.</li>
               {p && p.lateralDemand >= 0.65 ? (
-                <li className="apxtp-sub">Curvas rápidas exigem estabilidade térmica.</li>
+                <li>Curvas de alta carga exigem estabilidade térmica do composto.</li>
               ) : null}
               {p && p.brakingTractionDemand >= 0.65 ? (
-                <li className="apxtp-sub">Frenagem forte castiga o eixo dianteiro.</li>
+                <li>Frenagem forte castiga o eixo dianteiro e a tração na saída.</li>
               ) : null}
-              <li className="apxtp-sub">A pista pode mudar durante o fim de semana.</li>
+              {p && p.abrasiveness >= 0.55 ? (
+                <li>Asfalto agressivo: a janela útil encolhe rápido no fim do stint.</li>
+              ) : null}
+              <li>A pista pode mudar durante o fim de semana.</li>
             </ul>
             <p className="apxtp-sub">
               <strong>Próximo passo:</strong> use o Treino Livre para refinar a análise.
@@ -342,17 +354,27 @@ function AbaPista({ ctx, onIrPara }: { ctx: TyrePageContext; onIrPara: (a: AbaId
             <div className="apxtp-compounds">
               {ORDEM_COMPOSTO.map((comp) => (
                 <div className="apxtp-compound" key={comp}>
-                  <span
-                    className="apxtp-compound-badge"
-                    style={{ background: TYRE_HEX[comp] }}
-                    aria-hidden="true"
-                  >
-                    {TYRE_SHORT[comp]}
+                  <img
+                    className="apxtp-compound-img"
+                    src={compoundImageUrl(comp)}
+                    alt={`Pneu ${TYRE_LABEL[comp]}`}
+                    loading="lazy"
+                    width={72}
+                    height={72}
+                  />
+                  <span className="apxtp-compound-name">
+                    <span
+                      className="apxtp-compound-badge apxtp-compound-badge--sm"
+                      style={{ background: TYRE_HEX[comp] }}
+                      aria-hidden="true"
+                    >
+                      {TYRE_SHORT[comp]}
+                    </span>
+                    {TYRE_LABEL[comp]}
                   </span>
-                  <span className="apxtp-compound-name">{TYRE_LABEL[comp]}</span>
                   <span className="apxtp-compound-use">{USO_COMPOSTO[comp]}</span>
                   <span className="apxtp-compound-use">
-                    {contagem[comp] ? `${contagem[comp]} jogo(s)` : '—'}
+                    {contagem[comp] ? `${contagem[comp]} no estoque` : 'Sem jogo'}
                   </span>
                 </div>
               ))}
@@ -446,60 +468,61 @@ function AbaJogos({
         <Stat
           label="Disponíveis"
           value={String(resumo.disponiveis)}
-          hint={resumo.montado ? `${resumo.montado} jogo montado` : ''}
+          hint={resumo.montado ? `${resumo.montado} montado` : ''}
           tone="primary"
         />
         <Stat label="Jogos novos" value={String(resumo.novos)} />
         <Stat label="Jogos usados" value={String(resumo.usados)} />
       </div>
 
-      <div className="apxtp-card" style={{ gap: 'var(--ds-space-4)' }}>
-        <div className="apxtp-row" style={{ gap: 'var(--ds-space-4)' }}>
-          {ORDEM_COMPOSTO.map((comp) => (
-            <span key={comp} className="apxtp-row" style={{ gap: 6 }}>
+      <div className="apxtp-compounds apxtp-compounds--strip">
+        {ORDEM_COMPOSTO.map((comp) => (
+          <div className="apxtp-compound apxtp-compound--strip" key={comp}>
+            <img
+              className="apxtp-compound-img apxtp-compound-img--sm"
+              src={compoundImageUrl(comp)}
+              alt={`Pneu ${TYRE_LABEL[comp]}`}
+              loading="lazy"
+              width={40}
+              height={40}
+            />
+            <span className="apxtp-compound-name apxtp-compound-name--sm">
               <span
-                className="apxtp-compound-badge"
-                style={{ background: TYRE_HEX[comp], width: 20, height: 20, fontSize: 10 }}
+                className="apxtp-compound-badge apxtp-compound-badge--xs"
+                style={{ background: TYRE_HEX[comp] }}
                 aria-hidden="true"
               >
                 {TYRE_SHORT[comp]}
               </span>
-              <span className="apxtp-sub">
-                {TYRE_LABEL[comp]} · {contagem[comp] ?? 0} jogo(s)
-              </span>
+              {TYRE_LABEL[comp]}
             </span>
-          ))}
-        </div>
+            <span className="apxtp-num apxtp-compound-count">{contagem[comp] ?? 0}</span>
+          </div>
+        ))}
       </div>
 
       <div className="apxtp-grid-2">
         <section className="apxtp-card" aria-labelledby="jogos-lista">
           <div className="apxtp-card-head">
-            <h2 className="apxtp-card-title" id="jogos-lista">
-              Jogos no inventário
-            </h2>
-            <label className="apxtp-row" style={{ gap: 6 }}>
+            <div>
+              <p className="apxtp-card-eyebrow">Carro {ctx.carIndex}</p>
+              <h2 className="apxtp-card-title" id="jogos-lista">
+                Jogos no inventário
+              </h2>
+            </div>
+            <label className="apxtp-search">
               <Search size={14} aria-hidden="true" />
-              <span className="apxtp-sub">Buscar jogo</span>
               <input
                 type="search"
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
-                placeholder="S-02"
+                placeholder="Buscar jogo"
                 aria-label="Buscar jogo por identificação"
-                style={{
-                  minHeight: 32,
-                  padding: '0 8px',
-                  borderRadius: 'var(--ds-radius-sm)',
-                  border: '1px solid hsl(var(--ds-border))',
-                  background: 'hsl(var(--ds-bg))',
-                  color: 'hsl(var(--ds-text))',
-                }}
               />
             </label>
           </div>
 
-          <div className="apxtp-tabbar" role="group" aria-label="Filtro de jogos">
+          <div className="apxtp-filters" role="group" aria-label="Filtro de jogos">
             {(
               [
                 ['todos', 'Todos'],
@@ -511,31 +534,22 @@ function AbaJogos({
               <button
                 key={id}
                 type="button"
-                className="apxtp-tab"
+                className="apxtp-filter"
                 aria-pressed={filtro === id}
                 onClick={() => setFiltro(id)}
-                style={
-                  filtro === id
-                    ? {
-                        color: 'hsl(var(--ds-primary))',
-                        borderBottomColor: 'hsl(var(--ds-primary))',
-                      }
-                    : undefined
-                }
               >
                 {rotulo}
               </button>
             ))}
+            <span className="apxtp-sub apxtp-filter-count" role="status">
+              {filtrados.length} de {todos.length}
+            </span>
           </div>
-
-          <p className="apxtp-sub" role="status">
-            Mostrando {filtrados.length} de {todos.length} jogos.
-          </p>
 
           <div className="apxtp-tablewrap">
             <table className="apxtp-table">
-              <caption className="apxtp-sub" style={{ textAlign: 'left', padding: 8 }}>
-                Inventário físico do carro {ctx.carIndex}. Clique numa linha para ver o detalhe.
+              <caption className="apxtp-sr-only">
+                Inventário físico do carro {ctx.carIndex}. Selecione uma linha para ver o detalhe.
               </caption>
               <thead>
                 <tr>
@@ -553,33 +567,28 @@ function AbaJogos({
                   const isSel = selecionado === s.id
                   return (
                     <tr key={s.id} data-selected={isSel}>
-                      <td colSpan={5} style={{ padding: 0 }}>
+                      <td colSpan={5} className="apxtp-cell-btn">
                         <button
                           type="button"
                           className="apxtp-rowbtn"
                           aria-pressed={isSel}
                           aria-label={`Selecionar jogo ${s.id}, ${TYRE_LABEL[s.compound]}, ${vida.toFixed(0)} por cento de vida`}
                           onClick={() => onSelecionar(isSel ? null : s.id)}
-                          style={{ padding: 'var(--ds-space-3)' }}
                         >
                           <img
                             className="apxtp-tyre-img"
                             src={compoundImageUrl(s.compound)}
-                            alt={`Pneu ${TYRE_LABEL[s.compound]}`}
+                            alt=""
+                            aria-hidden="true"
                             loading="lazy"
                             width={44}
                             height={44}
                           />
-                          <span className="apxtp-num">{s.id}</span>
-                          <span className="apxtp-row" style={{ gap: 6 }}>
+                          <span className="apxtp-num apxtp-row-id">{s.id}</span>
+                          <span className="apxtp-row apxtp-comp-cell">
                             <span
-                              className="apxtp-compound-badge"
-                              style={{
-                                background: TYRE_HEX[s.compound],
-                                width: 20,
-                                height: 20,
-                                fontSize: 10,
-                              }}
+                              className="apxtp-compound-badge apxtp-compound-badge--xs"
+                              style={{ background: TYRE_HEX[s.compound] }}
                               aria-hidden="true"
                             >
                               {TYRE_SHORT[s.compound]}
@@ -595,7 +604,7 @@ function AbaJogos({
                             </span>
                             <span className="apxtp-num">{vida.toFixed(0)}%</span>
                           </span>
-                          <span className="apxtp-row" style={{ gap: 8 }}>
+                          <span className="apxtp-row apxtp-state-cell">
                             <span className="apxtp-num">{s.lapsUsed}</span>
                             <span
                               className={
@@ -656,35 +665,39 @@ function DetalheJogo({
   const pena = wearPacePenaltyS(desgaste)
   return (
     <div className="apxtp-stack">
-      <img
-        className="apxtp-tyre-img apxtp-tyre-img--lg"
-        src={compoundImageUrl(jogo.compound)}
-        alt={`Pneu ${TYRE_LABEL[jogo.compound]}`}
-        width={132}
-        height={132}
-      />
-      <div className="apxtp-row" style={{ gap: 8 }}>
-        <span
-          className="apxtp-compound-badge"
-          style={{ background: TYRE_HEX[jogo.compound] }}
-          aria-hidden="true"
-        >
-          {TYRE_SHORT[jogo.compound]}
-        </span>
-        <strong>{TYRE_LABEL[jogo.compound]}</strong>
-        <span className="apxtp-tag apxtp-tag--ok">{conditionLabel(jogo)}</span>
+      <div className="apxtp-detail-hero">
+        <img
+          className="apxtp-tyre-img apxtp-tyre-img--lg"
+          src={compoundImageUrl(jogo.compound)}
+          alt={`Pneu ${TYRE_LABEL[jogo.compound]}`}
+          width={132}
+          height={132}
+        />
+        <div className="apxtp-stack" style={{ gap: 'var(--ds-space-2)' }}>
+          <div className="apxtp-row" style={{ gap: 8 }}>
+            <span
+              className="apxtp-compound-badge apxtp-compound-badge--sm"
+              style={{ background: TYRE_HEX[jogo.compound] }}
+              aria-hidden="true"
+            >
+              {TYRE_SHORT[jogo.compound]}
+            </span>
+            <strong>{TYRE_LABEL[jogo.compound]}</strong>
+          </div>
+          <span className="apxtp-tag apxtp-tag--ok">{conditionLabel(jogo)}</span>
+        </div>
       </div>
 
       <div>
         <p className="apxtp-card-eyebrow">Vida restante</p>
-        <div className="apxtp-life">
+        <div className="apxtp-life apxtp-life--lg">
           <span className="apxtp-life-track">
             <span
               className={`apxtp-life-fill apxtp-life-fill--${lifeTone(jogo)}`}
               style={{ width: `${vida}%` }}
             />
           </span>
-          <span className="apxtp-num">{vida.toFixed(0)}%</span>
+          <span className="apxtp-num apxtp-life-num">{vida.toFixed(0)}%</span>
         </div>
       </div>
 
@@ -747,7 +760,7 @@ function AbaTestes({ ctx, onIrPara }: { ctx: TyrePageContext; onIrPara: (a: AbaI
         />
         <Stat label="Stints concluídos" value="0" hint="Nenhum teste registrado" />
         <Stat label="Voltas analisadas" value="0" hint="Voltas rápidas" />
-        <Stat label="Condição atual" value="—" hint="Sem leitura de pista" small />
+        <Stat label="Cobertura" value="0 de 5" hint="Compostos testados" />
       </div>
 
       <div className="apxtp-grid-2">
@@ -785,11 +798,20 @@ function AbaTestes({ ctx, onIrPara }: { ctx: TyrePageContext; onIrPara: (a: AbaI
           </h2>
           <div className="apxtp-stack" style={{ gap: 'var(--ds-space-2)' }}>
             {ORDEM_COMPOSTO.map((comp) => (
-              <div className="apxtp-row" key={comp} style={{ justifyContent: 'space-between' }}>
+              <div className="apxtp-row apxtp-coverage" key={comp}>
                 <span className="apxtp-row" style={{ gap: 8 }}>
+                  <img
+                    className="apxtp-compound-img apxtp-compound-img--xs"
+                    src={compoundImageUrl(comp)}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    width={28}
+                    height={28}
+                  />
                   <span
-                    className="apxtp-compound-badge"
-                    style={{ background: TYRE_HEX[comp], width: 22, height: 22, fontSize: 11 }}
+                    className="apxtp-compound-badge apxtp-compound-badge--xs"
+                    style={{ background: TYRE_HEX[comp] }}
                     aria-hidden="true"
                   >
                     {TYRE_SHORT[comp]}

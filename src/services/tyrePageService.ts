@@ -22,6 +22,7 @@ import { careerService, type CareerRecord } from '@/services/career'
 import type { SeasonRecord } from '@/services/teamManagement'
 import type { PhysicalTyreSet } from '@/services/raceInteractiveModel'
 import { resolveCircuitTyreProfile, type CircuitTyreProfile } from '@/services/tyrePhysicsConfig'
+import { circuitHistory, circuitPhotoUrl } from '@/data/circuitCalendarData'
 
 export type TyrePageStatus =
   | 'carregando'
@@ -49,6 +50,9 @@ export interface TyrePageContext {
   circuitId: string | null
   circuit: Circuit | null
   profile: CircuitTyreProfile | null
+  /** Foto panorâmica oficial (repo do 2.01) e história do circuito. */
+  circuitPhoto: string | null
+  circuitHistory: string
   cockpit: TyrePageCockpit[]
   carIndex: 1 | 2
   inventory: PhysicalTyreSet[]
@@ -64,6 +68,8 @@ export const EMPTY_CONTEXT: TyrePageContext = {
   circuitId: null,
   circuit: null,
   profile: null,
+  circuitPhoto: null,
+  circuitHistory: '',
   cockpit: [],
   carIndex: 1,
   inventory: [],
@@ -155,6 +161,8 @@ export async function loadTyrePageContext(options?: {
     const circuitId = event.circuit_id ?? null
     const circuit = circuitId ? (circuits.find((c) => c.id === circuitId) ?? null) : null
     const profile = circuitId ? resolveCircuitTyreProfile(circuitId) : null
+    const circuitPhoto = circuitId ? circuitPhotoUrl(circuitId) : null
+    const historico = circuitId ? circuitHistory(circuitId) : ''
 
     let cockpit = await loadCockpit(career)
 
@@ -195,6 +203,8 @@ export async function loadTyrePageContext(options?: {
       circuitId,
       circuit,
       profile,
+      circuitPhoto,
+      circuitHistory: historico,
       cockpit,
       carIndex,
       inventory,

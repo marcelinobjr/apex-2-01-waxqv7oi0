@@ -638,10 +638,253 @@
 
 .apxtp-circuit-img {
   width: 100%;
-  max-height: 180px;
+  height: 200px;
   object-fit: cover;
   border-radius: var(--ds-radius);
   border: var(--ds-border-width) solid hsl(var(--ds-border));
+  background: hsl(var(--ds-bg));
+}
+
+/* lista de leitura do engenheiro */
+.apxtp-bullets {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-leading-normal);
+  color: hsl(var(--ds-text-muted));
+}
+
+/* história do circuito (recolhível) */
+.apxtp-details {
+  border-top: var(--ds-border-width) solid hsl(var(--ds-border));
+  padding-top: var(--ds-space-3);
+}
+
+.apxtp-details > summary {
+  cursor: pointer;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-eyebrow);
+  letter-spacing: var(--ds-tracking-eyebrow);
+  text-transform: uppercase;
+  color: hsl(var(--ds-text-muted));
+  list-style: none;
+}
+
+.apxtp-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.apxtp-details > summary::before {
+  content: '▸ ';
+  color: hsl(var(--ds-primary));
+}
+
+.apxtp-details[open] > summary::before {
+  content: '▾ ';
+}
+
+.apxtp-details > summary:focus-visible {
+  outline: var(--ds-focus-ring-width) solid hsl(var(--ds-focus-ring));
+  outline-offset: 2px;
+  border-radius: var(--ds-radius-sm);
+}
+
+.apxtp-details > p {
+  margin-top: var(--ds-space-2);
+}
+
+/* imagem do pneu dentro do card de composto */
+.apxtp-compound-img {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45));
+}
+
+.apxtp-compound-img--sm {
+  width: 40px;
+  height: 40px;
+}
+
+.apxtp-compound-img--xs {
+  width: 28px;
+  height: 28px;
+}
+
+/* a faixa de compostos vira uma linha compacta na aba de jogos */
+.apxtp-compounds--strip {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--ds-space-2);
+}
+
+.apxtp-compound--strip {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  text-align: left;
+}
+
+.apxtp-compound-name--sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.apxtp-compound-count {
+  font-size: var(--ds-text-md);
+  color: hsl(var(--ds-primary));
+}
+
+/* badges em três tamanhos */
+.apxtp-compound-badge--sm {
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+}
+
+.apxtp-compound-badge--xs {
+  width: 18px;
+  height: 18px;
+  font-size: 9px;
+  border-width: 1px;
+}
+
+/* busca */
+.apxtp-search {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: 0 var(--ds-space-3);
+  min-height: var(--ds-control-height-sm);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius-sm);
+  background: hsl(var(--ds-bg));
+  color: hsl(var(--ds-text-muted));
+}
+
+.apxtp-search input {
+  border: 0;
+  background: transparent;
+  color: hsl(var(--ds-text));
+  font: inherit;
+  font-size: var(--ds-text-sm);
+  outline: none;
+  width: 130px;
+}
+
+.apxtp-search:focus-within {
+  border-color: hsl(var(--ds-focus-ring));
+  box-shadow: 0 0 0 1px hsl(var(--ds-focus-ring));
+}
+
+/* filtros */
+.apxtp-filters {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex-wrap: wrap;
+}
+
+.apxtp-filter {
+  appearance: none;
+  min-height: var(--ds-control-height-sm);
+  padding: 0 var(--ds-space-3);
+  border-radius: var(--ds-radius-full);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  background: transparent;
+  color: hsl(var(--ds-text-muted));
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.apxtp-filter[aria-pressed='true'] {
+  background: hsl(var(--ds-selected-bg));
+  border-color: hsl(var(--ds-selected-border));
+  color: hsl(var(--ds-selected-text));
+}
+
+.apxtp-filter:focus-visible {
+  outline: var(--ds-focus-ring-width) solid hsl(var(--ds-focus-ring));
+  outline-offset: 2px;
+}
+
+.apxtp-filter-count {
+  margin-left: auto;
+}
+
+/* célula/botão da linha */
+.apxtp-cell-btn {
+  padding: 0 !important;
+}
+
+.apxtp-rowbtn {
+  padding: var(--ds-space-2) var(--ds-space-3) !important;
+}
+
+.apxtp-row-id {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.apxtp-state-cell {
+  justify-content: flex-start;
+}
+
+/* hero do detalhe */
+.apxtp-detail-hero {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-4);
+  padding: var(--ds-space-3);
+  border-radius: var(--ds-radius);
+  background: radial-gradient(circle at 30% 40%, hsl(var(--ds-primary) / 0.14), transparent 65%);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+}
+
+.apxtp-life--lg .apxtp-life-track {
+  height: 10px;
+}
+
+.apxtp-life-num {
+  font-size: var(--ds-text-lg);
+}
+
+/* cobertura */
+.apxtp-coverage {
+  justify-content: space-between;
+}
+
+/* breadcrumb link */
+.apxtp-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: hsl(var(--ds-text-muted));
+  text-decoration: none;
+}
+
+.apxtp-crumb:hover {
+  color: hsl(var(--ds-primary));
+}
+
+/* utilidade */
+.apxtp-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* --------------------------------------------------------- plano de corrida */
