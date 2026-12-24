@@ -145,6 +145,16 @@ export default function CareerCentralPage() {
   const clock = state?.clock ?? null
   const career = state?.career ?? null
 
+  // Quando a data do jogo JÁ é o dia do próximo GP, avançar a data seria inútil
+  // (e avançar por cima do GP é justamente o que não pode). A ação correta é
+  // entrar no evento — a corrida não pode ser pulada pelo relógio.
+  const diaDoGp = Boolean(
+    clock &&
+    clock.nextEvent &&
+    clock.nextEvent.kind === 'GP' &&
+    clock.nextEvent.date === clock.gameDate,
+  )
+
   const agenda = useMemo(() => {
     if (!clock) return []
     const items = clock.agenda || []
@@ -305,13 +315,14 @@ export default function CareerCentralPage() {
           </p>
         </div>
         <div className="apxcc-actions">
-          {clock.blocked ? (
+          {clock.blocked || diaDoGp ? (
             <button
               type="button"
               className="apxcc-btn apxcc-btn--primary"
               onClick={() => navigate(clock.blockedRoute || '/temporada')}
             >
-              Continuar o fim de semana <ArrowRight size={14} aria-hidden="true" />
+              {clock.blocked ? 'Continuar o fim de semana' : 'Disputar o GP desta rodada'}
+              <ArrowRight size={14} aria-hidden="true" />
             </button>
           ) : (
             <>
