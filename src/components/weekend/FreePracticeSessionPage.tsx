@@ -126,25 +126,46 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
   const [activeCar, setActiveCar] = useState<1 | 2>(1)
   const activeDriverId = activeCar === 1 ? d1Id : d2Id
 
-  // Estado local da sessão (sincronizado com o weekendState).
-  // APEX-UX-TL-01: o acesso canônico é state.freePracticeData[sessionCode] —
-  // NÃO existe getPracticeSessionData no weekendStateService.
-  const [sessionData, setSessionData] = useState<PracticeSessionData>(
-    weekendState.freePracticeData[sessionCode],
-  )
+  // Estado local da sessão. O acesso canônico é state.freePracticeData[sessionCode]
+  // — NÃO existe getPracticeSessionData. `ensurePracticeSession` garante a sessão
+  // (idempotente) e devolve o estado novo; sessionData pode ser undefined na
+  // primeira renderização, e a tela tem fallback para esse caso.
+  const [sessionData, setSessionData] = useState<PracticeSessionData | undefined>(() => {
+    try {
+      const ensured = weekendStateService.ensurePracticeSession(
+        event,
+        career,
+        sessionCode,
+        weekendState,
+      )
+      return ensured.session
+    } catch {
+      return weekendState.freePracticeData[sessionCode]
+    }
+  })
 
   useEffect(() => {
-    setSessionData(weekendState.freePracticeData[sessionCode])
+    try {
+      const ensured = weekendStateService.ensurePracticeSession(
+        event,
+        career,
+        sessionCode,
+        weekendState,
+      )
+      setSessionData(ensured.session)
+    } catch {
+      setSessionData(weekendState.freePracticeData[sessionCode])
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [weekendState, sessionCode])
 
   // Acertos em edição
   const [car1Setup, setCar1Setup] = useState<CarMechanicalSetup>(
-    sessionData.carSetups.car1 || { ...DEFAULT_CAR_SETUP },
+    sessionData?.carSetups?.car1 || { ...DEFAULT_CAR_SETUP },
   )
   const [car2Setup, setCar2Setup] = useState<CarMechanicalSetup>(
-    sessionData.carSetups.car2 || { ...DEFAULT_CAR_SETUP },
+    sessionData?.carSetups?.car2 || { ...DEFAULT_CAR_SETUP },
   )
-
   const activeSetup = activeCar === 1 ? car1Setup : car2Setup
   const setActiveSetup = (newSetup: CarMechanicalSetup) => {
     if (activeCar === 1) setCar1Setup(newSetup)
