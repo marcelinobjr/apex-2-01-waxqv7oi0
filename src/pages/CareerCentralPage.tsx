@@ -461,10 +461,15 @@ export default function CareerCentralPage() {
                     <span className="apxcc-tl-date">{formatGameDate(item.date)}</span>
                     <span className="apxcc-tl-title">{tituloDoItem(item)}</span>
                     <span className="apxcc-tl-meta">
+                      {/* APEX_21: "Rodada atual" fala do GP em disputa, não da data.
+                          O item corrente é o da rodada vigente e ele pode estar
+                          dias à frente da data do jogo (hoje é 20/05 e o GP da
+                          rodada 12 é 24/05). Escrever "Hoje" afirmava o que os
+                          dados não dizem. */}
                       {item.status === 'DONE'
                         ? 'Concluído'
                         : item.status === 'CURRENT'
-                          ? 'Hoje'
+                          ? 'Rodada atual'
                           : 'Planejado'}
                       {item.kind === 'CONTRATO' ? ' · Fim de temporada' : ''}
                       {item.meta?.detail ? ' · ' + item.meta.detail : ''}
