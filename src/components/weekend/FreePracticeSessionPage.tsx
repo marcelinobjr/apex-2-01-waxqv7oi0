@@ -119,8 +119,8 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
   const d1Obj = findCanonicalDriver(d1Id)
   const d2Obj = findCanonicalDriver(d2Id)
 
-  const isReserveAssigned = Boolean(weekendState.tl1ReserveAssignment)
-  const reserveCar = weekendState.tl1ReserveAssignment?.assignedCar || 1
+  const isReserveAssigned = Boolean(weekendState?.tl1ReserveAssignment)
+  const reserveCar = weekendState?.tl1ReserveAssignment?.assignedCar || 1
 
   // Carro ativo (1 ou 2) — o card do carro é o seletor
   const [activeCar, setActiveCar] = useState<1 | 2>(1)
@@ -173,7 +173,7 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
   }
 
   // Pneus e programa do stint
-  const driverInventory = weekendState.tyreInventory[activeDriverId] || []
+  const driverInventory = weekendState?.tyreInventory?.[activeDriverId] || []
   const [car1TyreSetId, setCar1TyreSetId] = useState<string>('')
   const [car2TyreSetId, setCar2TyreSetId] = useState<string>('')
   const selectedTyreSetId = activeCar === 1 ? car1TyreSetId : car2TyreSetId
