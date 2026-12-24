@@ -156,7 +156,7 @@ export async function loadTyrePageContext(options?: {
     const circuit = circuitId ? (circuits.find((c) => c.id === circuitId) ?? null) : null
     const profile = circuitId ? resolveCircuitTyreProfile(circuitId) : null
 
-    const cockpit = await loadCockpit(career)
+    let cockpit = await loadCockpit(career)
 
     // Inventário real: weekendProgress.tyreInventory[piloto] do evento.
     const ev = await pb.collection('season_events').getOne(event.id)
@@ -164,6 +164,18 @@ export async function loadTyrePageContext(options?: {
     const progress = (results.weekendProgress || null) as {
       tyreInventory?: Record<string, PhysicalTyreSet[]>
     } | null
+
+    // Sem contrato ativo legível, o cockpit é derivado do inventário que o
+    // próprio evento já tem — nunca de um piloto inventado.
+    if (cockpit.length === 0 && progress?.tyreInventory) {
+      const chaves = Object.keys(progress.tyreInventory)
+      cockpit = chaves.slice(0, 2).map((driverId, i) => ({
+        driverId,
+        driverName: driverId,
+        carIndex: (i === 0 ? 1 : 2) as 1 | 2,
+      }))
+    }
+
     const chosen = cockpit.find((c) => c.carIndex === carIndex) ?? cockpit[0]
     const rawInv =
       chosen && progress?.tyreInventory ? progress.tyreInventory[chosen.driverId] : null
