@@ -4798,6 +4798,140 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
         </div>
       </div>
 
+      {/* APEX-UX-RACE-01 · E: BARRA DE ESTRATÉGIA DURANTE A CORRIDA.
+          Reorgaização dos comandos operacionais que JÁ existiam nos cards e no
+          box do piloto. Nada aqui cria regra nova: seleção de piloto, ritmo,
+          composto da próxima parada e pedido de box usam os mesmos handlers
+          (setSelectedDriverId, handleSetPace, setCommandBoxCompound,
+          handleCallBox, handleCancelBox) e o mesmo plano vindo da Engenharia
+          de Pneus (liveStrategyPlan). O planejamento PRÉ-corrida continua
+          exclusivo da Engenharia de Pneus — aqui só o que muda na prova. */}
+      {!isFinished && strategyConfirmed && !tyrePlanBlockReason && (
+        <div className="max-w-[1700px] mx-auto px-4 pb-4">
+          <div className="rounded-2xl border border-border/50 bg-card/40 backdrop-blur p-3">
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Seleção do piloto */}
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-mono uppercase text-muted-foreground">
+                  Piloto
+                </span>
+                {[playerD1Id, playerD2Id].map((dId) => {
+                  if (!dId) return null
+                  const rt = interactiveState.drivers.find((d) => d.driverId === dId)
+                  if (!rt) return null
+                  const ativo = selectedDriverId === dId
+                  return (
+                    <button
+                      key={dId}
+                      type="button"
+                      onClick={() => setSelectedDriverId(dId)}
+                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-colors ${
+                        ativo
+                          ? 'bg-primary text-primary-foreground border-primary'
+                          : 'bg-black/30 border-border/50 text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {rt.driverShort}
+                    </button>
+                  )
+                })}
+              </div>
+
+              {selectedRuntimeDriver && (
+                <>
+                  {/* Ritmo */}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-mono uppercase text-muted-foreground">
+                      Ritmo
+                    </span>
+                    {(
+                      [
+                        ['CONSERVATIVE', 'Poupar', 'text-emerald-400'],
+                        ['BALANCED', 'Equilibrado', 'text-amber-400'],
+                        ['AGGRESSIVE', 'Ataque', 'text-red-400'],
+                      ] as const
+                    ).map(([modo, rotulo]) => (
+                      <button
+                        key={modo}
+                        type="button"
+                        onClick={() => handleSetPace(selectedRuntimeDriver.driverId, modo)}
+                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-mono transition-colors ${
+                          selectedRuntimeDriver.currentPaceMode === modo
+                            ? 'bg-primary text-primary-foreground border-primary font-bold'
+                            : 'bg-black/30 border-border/50 text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {rotulo}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Composto da próxima parada */}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-mono uppercase text-muted-foreground">
+                      Próximo jogo
+                    </span>
+                    {(['SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET'] as TyreCompound[]).map(
+                      (c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setCommandBoxCompound(c)}
+                          title={COMPOUND_LABEL[c]}
+                          className={`w-8 h-8 rounded-lg border text-[10px] font-mono font-bold transition-colors ${
+                            commandBoxCompound === c
+                              ? 'border-primary bg-primary/20 text-foreground'
+                              : 'border-border/50 bg-black/30 text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {compoundShort(c as ReplayCompound)}
+                        </button>
+                      ),
+                    )}
+                  </div>
+
+                  {/* Janela estratégica (vem do plano da Engenharia de Pneus) */}
+                  {liveStrategyPlan && (
+                    <div className="flex items-center gap-1.5 font-mono text-[10px]">
+                      <span className="uppercase text-muted-foreground">Janela</span>
+                      <span className="px-2 py-1 rounded border border-border/50 bg-black/30 font-bold">
+                        {liveStrategyPlan.stints && liveStrategyPlan.stints.length > 1
+                          ? `V${liveStrategyPlan.stints[1]?.plannedStartLap ?? '—'}`
+                          : '—'}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Pedido de box */}
+                  <div className="flex items-center gap-1.5 ml-auto">
+                    {selectedRuntimeDriver.pendingPitStop ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleCancelBox(selectedRuntimeDriver.driverId)}
+                        className="h-8 text-[11px] font-mono border-red-500/50 text-red-300 hover:bg-red-500/10"
+                      >
+                        Cancelar box
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          handleCallBox(selectedRuntimeDriver.driverId, commandBoxCompound)
+                        }
+                        className="h-8 text-[11px] font-bold gap-1.5"
+                      >
+                        <Wrench className="w-3.5 h-3.5" /> Solicitar pit stop
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* PAINEL MODAL DE COMANDOS REAIS DO PILOTO SELECIONADO */}
       {/* PIT-DECISION-NATIVE-02 (24/11/2026): MESMO BUG e MESMO FIX do
           STRATEGY-GATE-NATIVE-01 (v0.0.819) e PIT-DECISION-NATIVE-01 (v0.0.820).
