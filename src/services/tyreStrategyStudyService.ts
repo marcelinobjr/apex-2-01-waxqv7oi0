@@ -348,6 +348,13 @@ export { formatEstimatedTime }
 
 interface LoadOptions {
   eventId?: string
+  /**
+   * Circuito já resolvido pelo chamador (o hub resolve por nome/id no calendário).
+   * Sem isto, um evento cujo `circuit_id` não está na lista canônica ficava sem
+   * voltas e sem perda de pit-stop, e o comparador recusava calcular mesmo com
+   * o treino medido — enquanto o cabeçalho da mesma tela mostrava a perda real.
+   */
+  circuit?: Circuit | null
   /** Estratégias A/B/C já geradas pelo chamador (mesma fonte do editor). */
   autoByCar?: { car1: StrategyEntry[]; car2: StrategyEntry[] }
   setups?: { car1: CarSetupConfig; car2: CarSetupConfig }
@@ -430,6 +437,7 @@ export async function loadEstudoPneus(options?: LoadOptions): Promise<EstudoPneu
     // "não há como comparar" mesmo com o treino medido. Por isso o fallback:
     // id canônico -> nome da pista -> nada (e aí o motivo é declarado).
     const circuit =
+      options?.circuit ??
       (ev.circuit_id ? circuits.find((c) => c.id === ev.circuit_id) : undefined) ??
       (ev.track_name
         ? circuits.find(

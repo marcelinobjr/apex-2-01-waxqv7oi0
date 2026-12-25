@@ -107,7 +107,8 @@ export function TyreStrategyPanel({
     setCarregando(true)
     // As A/B/C nascem dentro do estudo (construirDrafts), a partir do estoque
     // REAL do evento — a prévia do motor pode voltar sem o cockpit do jogador.
-    const dados = await loadEstudoPneus({ eventId: event.id, isSprint })
+    // O circuito vai já resolvido pelo hub: é o mesmo que o cabeçalho mostra.
+    const dados = await loadEstudoPneus({ eventId: event.id, isSprint, circuit })
     setEstudo(dados)
     // Pré-seleção: o que já está definido no plano, senão a mais rápida comparável.
     const pre: { car1: string | null; car2: string | null } = { car1: null, car2: null }
@@ -128,7 +129,7 @@ export function TyreStrategyPanel({
     }
     setEscolha(pre)
     setCarregando(false)
-  }, [event.id, isSprint, career])
+  }, [event.id, isSprint, career, circuit])
 
   useEffect(() => {
     void carregar()
