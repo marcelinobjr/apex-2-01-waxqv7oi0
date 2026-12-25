@@ -95,7 +95,7 @@ routerAdd('POST', '/backend/v1/qa/rd-read-career', (c) => {
         name: String(r.getString('name') || ''),
         managedTeamId: String(r.getString('managed_team_id') || ''),
         universe: String(r.getString('universe_type') || ''),
-        currentYear: Number(r.getNumber('current_year')),
+        currentYear: Number(r.get('current_year')),
         equipesCongeladas: Array.isArray(tf) ? tf.length : 0,
         dono: donoDesc,
         updated: String(r.getString('updated') || ''),
@@ -132,7 +132,7 @@ routerAdd('POST', '/backend/v1/qa/rd-read-career', (c) => {
     const cl = (res.homologatedResult && res.homologatedResult.classification) || []
     resumoEventos.push({
       id: ev.id,
-      round: Number(ev.getNumber('round')),
+      round: Number(ev.get('round')),
       track: String(ev.getString('track_name') || ''),
       status: String(ev.getString('status') || ''),
       etapa: String(wp.currentStage || ''),
@@ -149,7 +149,7 @@ routerAdd('POST', '/backend/v1/qa/rd-read-career', (c) => {
       id: career.id,
       name: String(career.getString('name') || ''),
       universe: String(career.getString('universe_type') || ''),
-      currentYear: Number(career.getNumber('current_year')),
+      currentYear: Number(career.get('current_year')),
       managedTeamId: managed,
     },
     minhaEquipe: minhaEquipe || null,
