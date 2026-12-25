@@ -203,7 +203,6 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
   }
 
   // Pneus e programa do stint
-  const driverInventory = weekendState?.tyreInventory?.[activeDriverId] || []
   const [car1TyreSetId, setCar1TyreSetId] = useState<string>('')
   const [car2TyreSetId, setCar2TyreSetId] = useState<string>('')
   const selectedTyreSetId = activeCar === 1 ? car1TyreSetId : car2TyreSetId
@@ -264,24 +263,55 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
   // Derivado: há algum carro na pista agora?
   const algumCarroNaPista = Boolean(stintsAtivos[1] || stintsAtivos[2])
 
-  // Seleciona automaticamente o primeiro jogo de pneu disponível do composto escolhido
+  // ===== INVENTÁRIO POR CARRO (APEX-UX-TL-01 · 4.4) =====
+  //
+  // O inventário é POR PILOTO. Antes a tela só olhava o inventário do carro
+  // ativo e o efeito de auto-seleção só rodava para ele — resultado medido na
+  // tela: o carro 2 abria SEM CONJUNTO, `car2TyreSetId` ficava '', e o
+  // lançamento paralelo (corretamente) o pulava. Agora cada carro tem o seu
+  // inventário e a sua seleção, e nenhum dos dois herda nada do outro.
+  const invCar1 = weekendState?.tyreInventory?.[d1Id] || []
+  const invCar2 = weekendState?.tyreInventory?.[d2Id] || []
+  const inventarioDoCarro = (carNum: 1 | 2) => (carNum === 1 ? invCar1 : invCar2)
+  const driverInventory = activeCar === 1 ? invCar1 : invCar2
+
+  // Seleção automática do primeiro jogo disponível — RODA PARA OS DOIS CARROS.
+  // Mantém o que o jogador já escolheu; só preenche o que está vazio ou
+  // inválido, e usa o estoque do PRÓPRIO carro.
   useEffect(() => {
-    const doComposto = driverInventory.filter(
-      (s) => s.isAvailable && s.compound === selectedCompound,
+    const garantir = (
+      inventario: typeof invCar1,
+      composto: TyreCompoundExtended,
+      atual: string,
+      aplicar: (id: string) => void,
+      mudarComposto: (c: TyreCompoundExtended) => void,
+    ) => {
+      const doComposto = inventario.filter((s) => s.isAvailable && s.compound === composto)
+      if (doComposto.length > 0) {
+        if (!doComposto.some((s) => s.id === atual)) aplicar(doComposto[0].id)
+        return
+      }
+      // Nenhum jogo deste composto no estoque DESTE carro: muda o composto deste
+      // carro para o primeiro que ele realmente tem. Nunca toca no outro carro.
+      const outro = inventario.find((s) => s.isAvailable)
+      if (outro && outro.compound !== composto) mudarComposto(outro.compound)
+    }
+    garantir(
+      invCar1,
+      car1SelectedCompound,
+      car1TyreSetId,
+      setCar1TyreSetId,
+      setCar1SelectedCompound,
     )
-    if (doComposto.length > 0 && !doComposto.some((s) => s.id === selectedTyreSetId)) {
-      setSelectedTyreSetId(doComposto[0].id)
-      return
-    }
-    // Nenhum conjunto deste composto no estoque do piloto: salta para o primeiro
-    // composto que exista, para o stint não ficar travado sem opção. A escolha
-    // segue sendo do jogador — só evitamos abrir a tela num composto vazio.
-    if (doComposto.length === 0) {
-      const outro = driverInventory.find((s) => s.isAvailable)
-      if (outro && outro.compound !== selectedCompound) setSelectedCompound(outro.compound)
-    }
+    garantir(
+      invCar2,
+      car2SelectedCompound,
+      car2TyreSetId,
+      setCar2TyreSetId,
+      setCar2SelectedCompound,
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCar, selectedCompound, driverInventory])
+  }, [invCar1, invCar2, car1SelectedCompound, car2SelectedCompound, car1TyreSetId, car2TyreSetId])
   // Feedback do piloto ativo
   const activeCarStints: PracticeStint[] =
     sessionData?.stintsHistory?.[activeCar === 1 ? 'car1' : 'car2'] || []
