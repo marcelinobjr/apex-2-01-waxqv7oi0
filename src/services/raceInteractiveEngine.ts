@@ -4443,6 +4443,51 @@ export function stepInteractiveRaceLap(
     }
   }
 
+  // TYRE-WEAR-LEDGER-03 (25/12/2026) — FECHA O STINT DE QUEM ABANDONA NO MEIO.
+  //
+  // O fechamento do último stint existia só dentro do `if (isFinished)`, na
+  // bandeirada. Isso produzia dois erros ao mesmo tempo para um piloto que saía,
+  // por exemplo, na volta 33:
+  //   1. o pneu que ele estava usando NO ABANDONO nunca era registrado;
+  //   2. na volta 58 o laço da bandeirada gravava um "stint" de 33 até 58 para
+  //      um carro que já não estava na prova.
+  //
+  // Aqui o stint fecha no INSTANTE do abandono, com o desgaste real daquele
+  // momento. A marca `endedBy: 'DNF'` torna o laço da bandeirada idempotente
+  // (ele ignora quem já foi fechado por abandono).
+  for (const d of updatedDrivers) {
+    if (!d.isPlayerTeam) continue
+    const abandonouAgora =
+      (d.status === 'DNF_MECHANICAL' || d.status === 'DNF_COLLISION') && d.dnfLap === nextLap
+    if (!abandonouAgora) continue
+    if ((d.stintLedger || []).some((s) => s.endedBy === 'DNF')) continue
+
+    const setDnfId = d.currentTyreSetId
+    const wearDnf = Math.round(d.tyreWearPct * 10) / 10
+    if (setDnfId) {
+      const invDnf = updatedPlayerTyreInventory[d.driverId] || []
+      const setDnf = invDnf.find((s) => s.id === setDnfId)
+      if (setDnf) {
+        setDnf.wearPct = wearDnf
+        setDnf.lifePct = Math.max(0, Math.round((100 - wearDnf) * 10) / 10)
+        setDnf.lapsUsed = (setDnf.lapsUsed || 0) + (d.tyreAgeLaps || 0)
+        setDnf.isAvailable = setDnf.lifePct > 0
+      }
+    }
+    d.stintLedger = [
+      ...(d.stintLedger || []),
+      {
+        compound: d.currentCompound,
+        tyreSetId: setDnfId,
+        startLap: Math.max(1, nextLap - (d.tyreAgeLaps || 0)),
+        endLap: nextLap,
+        laps: d.tyreAgeLaps || 0,
+        wearAtEndPct: wearDnf,
+        endedBy: 'DNF' as const,
+      },
+    ]
+  }
+
   // Bandeirada ao atingir a volta final
   const isFinished = nextLap >= totalLaps
   if (isFinished) {
@@ -4451,7 +4496,11 @@ export function stepInteractiveRaceLap(
     // nunca passa pelo box de troca. Sem isto, o pneu que estava na pista na
     // bandeirada (ou no abandono) ficava fora do registro — e o inventário
     // terminava com jogos de chuva "0 voltas" mesmo tendo rodado a corrida.
-    for (const d of updatedDrivers.filter((drv) => drv.isPlayerTeam)) {
+    // TYRE-WEAR-LEDGER-03: quem já saiu da prova teve o stint fechado no instante
+    // do abandono; aqui só entram os carros que ainda estavam na pista.
+    for (const d of updatedDrivers.filter(
+      (drv) => drv.isPlayerTeam && !(drv.stintLedger || []).some((s) => s.endedBy === 'DNF'),
+    )) {
       const setFinalId = d.currentTyreSetId
       const wearFinal = Math.round(d.tyreWearPct * 10) / 10
       if (setFinalId) {
