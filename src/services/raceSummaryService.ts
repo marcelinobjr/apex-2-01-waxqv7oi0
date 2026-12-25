@@ -150,7 +150,10 @@ function num(v: unknown): number | null {
 /** Veredito de um stint contra o cliff. */
 export function stintVerdict(wearAtEndPct: number | null): StintVerdict | null {
   if (wearAtEndPct == null) return null
-  if (wearAtEndPct > TYRE_CLIFF_START_PCT) return 'PASSOU_DO_CLIFF'
+  // Limite INCLUSIVO: o cliff "começa em" 70%, então 70,0% já é o topo da
+  // janela boa e a partir daí o pneu está no trecho caro. Usar `>` aqui fazia
+  // um stint de 70,0% exato aparecer como confortável.
+  if (wearAtEndPct >= TYRE_CLIFF_START_PCT) return 'PASSOU_DO_CLIFF'
   if (wearAtEndPct > TYRE_WEAR_FREE_UNTIL_PCT) return 'DESGASTE_CONTROLADO'
   return 'ZONA_BOA'
 }
@@ -263,9 +266,7 @@ export function buildRaceSummary(
       `só de pneu. O cliff começa em ${TYRE_CLIFF_START_PCT}%.`
     if (semCliff.length > 0 && semCliff[0].positionsGained! > 0) {
       const b = semCliff[0]
-      licao +=
-        ` Já ${b.driverShort} parou dentro da janela e ganhou ${b.positionsGained} posição` +
-        `${b.positionsGained === 1 ? '' : 'ões'}.`
+      licao += ` Já ${b.driverShort} parou dentro da janela e ganhou ${b.positionsGained} posi${b.positionsGained === 1 ? 'ção' : 'ções'}.`
     }
   } else if (carros.every((c) => c.stints.length > 0)) {
     licao = `As duas paradas ficaram dentro da janela: nenhum stint passou dos ${TYRE_CLIFF_START_PCT}% de desgaste.`

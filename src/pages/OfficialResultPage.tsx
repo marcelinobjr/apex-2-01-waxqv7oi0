@@ -42,6 +42,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Wrench } from 'lucide-react'
+import { RaceSummaryCard } from '@/components/race/RaceSummaryCard'
+import type { InteractiveRaceSessionState } from '@/services/raceInteractiveModel'
 
 interface RaceResultRow {
   position: number
@@ -707,6 +709,34 @@ export function OfficialResultPage() {
             </span>
           </div>
         </div>
+      )}
+
+      {/* RACE-SUMMARY-01 (25/12/2026) — RESUMO DA CORRIDA DO JOGADOR.
+          Pedido do dono: "seria interessante termos um resumo da corrida, como
+          aquele que vc fez pra mim da corrida da Austrália". Fica logo abaixo da
+          volta mais rápida e antes da classificação, porque o resumo é a leitura
+          da corrida DELE — a tabela dos 22 pilotos já vem em seguida.
+          `interactiveSessionState` é o estado gravado pelo motor na homologação:
+          é dele que saem stintLedger, paradas e posições de largada/chegada. */}
+      {temResultadoOficial && (
+        <RaceSummaryCard
+          estado={
+            (isSprintMode
+              ? (resultsPayload as { sprintInteractiveState?: InteractiveRaceSessionState })
+                  ?.sprintInteractiveState
+              : (resultsPayload as { interactiveSessionState?: InteractiveRaceSessionState })
+                  ?.interactiveSessionState) as InteractiveRaceSessionState | undefined
+          }
+          winnerDriverId={
+            isSprintMode
+              ? ((resultsPayload as { homologatedSprintResult?: { winnerDriverId?: string } })
+                  ?.homologatedSprintResult?.winnerDriverId ?? null)
+              : ((resultsPayload as { homologatedResult?: { winnerDriverId?: string } })
+                  ?.homologatedResult?.winnerDriverId ?? null)
+          }
+          trackName={event?.track_name}
+          totalLaps={isSprintMode ? undefined : circuitObj?.voltas}
+        />
       )}
 
       {/* P0-LEITURA-HOMOLOGADO-01: evento COMPLETED sem nenhuma classificação legível
