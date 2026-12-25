@@ -105,7 +105,45 @@ export function TyreStrategyPanel({
 
   const carregar = useCallback(async () => {
     setCarregando(true)
-    const dados = await loadEstudoPneus({ eventId: event.id, isSprint })
+    // As estratégias A/B/C não vêm do banco: são derivadas da prévia canônica do
+    // motor (buildStrategyPreview) pelo mesmo gerador que o editor usa. Geramos
+    // aqui para a comparação ter o que comparar — sem plano paralelo, sem inventar
+    // estratégia: é o mesmo `generateAutoStrategies` do editor.
+    let autoByCar: { car1: StrategyEntry[]; car2: StrategyEntry[] } = { car1: [], car2: [] }
+    try {
+      const { buildStrategyPreview } = await import('@/services/raceStrategyService')
+      const { generateAutoStrategies } = await import('@/services/strategyEditorService')
+      const setups = {
+        car1: {
+          startingTyre: 'SOFT',
+          secondTyre: 'MEDIUM',
+          plannedStopLap: 15,
+          aggression: 'BALANCED',
+        },
+        car2: {
+          startingTyre: 'MEDIUM',
+          secondTyre: 'HARD',
+          plannedStopLap: 22,
+          aggression: 'BALANCED',
+        },
+      } as Parameters<typeof buildStrategyPreview>[2]
+      const preview = buildStrategyPreview(career, event, setups, isSprint)
+      const rainLikely = (preview.weather?.expectedRainLaps || 0) > 0
+      autoByCar = {
+        car1: (() => {
+          const drv = preview.drivers.find((d) => d.carIndex === 1)
+          return drv ? generateAutoStrategies(drv, preview.totalLaps, { isSprint, rainLikely }) : []
+        })(),
+        car2: (() => {
+          const drv = preview.drivers.find((d) => d.carIndex === 2)
+          return drv ? generateAutoStrategies(drv, preview.totalLaps, { isSprint, rainLikely }) : []
+        })(),
+      }
+    } catch (err) {
+      console.warn('[TyreStrategyPanel] sem prévia do motor para gerar A/B/C:', err)
+    }
+
+    const dados = await loadEstudoPneus({ eventId: event.id, isSprint, autoByCar })
     setEstudo(dados)
     // Pré-seleção: o que já está definido no plano, senão a mais rápida comparável.
     const pre: { car1: string | null; car2: string | null } = { car1: null, car2: null }
@@ -126,7 +164,7 @@ export function TyreStrategyPanel({
     }
     setEscolha(pre)
     setCarregando(false)
-  }, [event.id, isSprint])
+  }, [event.id, isSprint, career])
 
   useEffect(() => {
     void carregar()
