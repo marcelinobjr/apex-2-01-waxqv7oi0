@@ -8,7 +8,7 @@
  */
 
 import React, { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import pb from '@/lib/pocketbase/client'
 import { useAuth } from '@/contexts/AuthContext'
 import { circuits, type Circuit } from '@/data/game'
@@ -453,7 +453,28 @@ export const WeekendHubPage: React.FC = () => {
 
   // Sequência de etapas canônicas
   const sequence = weekendStateService.getWeekendStagesSequence(event)
-  const currentStage = weekendState.currentStage
+
+  // ── O PARÂMETRO ?etapa= PASSA A SER HONRADO ────────────────────────────────
+  //
+  // DEFEITO: o painel "Grid homologado" oferecia o botão "Ir para a Engenharia
+  // de Pneus", que navegava para este hub com `?etapa=Strategy`. Só que o hub
+  // escolhe o painel por `weekendState.currentStage` e NUNCA lia o parâmetro:
+  // a URL mudava, a página recarregava e mostrava exatamente o mesmo painel.
+  // Para o jogador, o clique simplesmente não fazia nada — era o que ele via.
+  //
+  // Agora o parâmetro é lido e, quando pede a etapa de ESTRATÉGIA, ela é exibida
+  // mesmo que o estado persistido já esteja em Grid ou Corrida (os únicos casos
+  // em que a engenharia é a etapa certa a mostrar: ela antecede o grid na ordem
+  // classificação -> engenharia -> grid -> corrida).
+  //
+  // O parâmetro NÃO reescreve estado nenhum: apenas decide qual painel abre. Quem
+  // grava a etapa continua sendo `advanceStage`.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const etapaParam = searchParams.get('etapa')
+  const pedeEstrategia =
+    etapaParam === 'Strategy' && ['Strategy', 'Grid', 'Corrida'].includes(weekendState.currentStage)
+
+  const currentStage: WeekendStageCode = pedeEstrategia ? 'Strategy' : weekendState.currentStage
 
   // Avançar após o Briefing
   const handleBriefingCompleted = (updatedState?: WeekendProgressState) => {
@@ -565,6 +586,12 @@ export const WeekendHubPage: React.FC = () => {
     setTransitionErrorMessage(null)
     try {
       await weekendStateService.advanceStage(event, career, 'Grid')
+      // Descarta o override da URL.
+      //
+      // Quem chegou aqui veio de `?etapa=Strategy` (o painel do grid homologado
+      // ou um atalho). Sem limpar o parâmetro, o override continuaria pedindo a
+      // engenharia e a tela nunca mostraria o grid, mesmo com o estado em 'Grid'.
+      setSearchParams({}, { replace: true })
       // Recarrega o evento e o progresso: o painel da etapa é escolhido por
       // weekendState.currentStage, então sem esta releitura a tela continuava
       // mostrando a engenharia de pneus mesmo com o estado já em 'Grid'.
