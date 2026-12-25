@@ -1020,7 +1020,20 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                       alt={`Vista superior — ${managedConfig?.teamName || 'carro da equipe'}`}
                       className="w-full max-w-[190px] object-contain drop-shadow-[0_0_22px_rgba(6,182,212,0.22)] relative"
                       onError={(e) => {
-                        e.currentTarget.style.display = 'none'
+                        // A vista SUPERIOR só existe para as 33 equipes do mapa canônico.
+                        // Equipe fora desse mapa (a do fixture de QA, por exemplo) caía no
+                        // TEAM_PLACEHOLDER — que é o logo da marca, não um carro — e a área
+                        // do carro aparecia com o emblema. Agora tenta a vista LATERAL real
+                        // antes de desistir.
+                        const alvo = e.currentTarget
+                        const fallback = assetsResolver.teamCar(
+                          managedConfig?.teamId || career.managed_team_id,
+                        )
+                        if (alvo.src !== fallback) {
+                          alvo.src = fallback
+                        } else {
+                          alvo.style.display = 'none'
+                        }
                       }}
                     />
                   </div>
