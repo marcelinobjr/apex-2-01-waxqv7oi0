@@ -556,6 +556,17 @@ export const WeekendHubPage: React.FC = () => {
     setTransitionErrorMessage(null)
     try {
       await weekendStateService.advanceStage(event, career, 'Grid')
+      // Recarrega o evento e o progresso: o painel da etapa é escolhido por
+      // weekendState.currentStage, então sem esta releitura a tela continuava
+      // mostrando a engenharia de pneus mesmo com o estado já em 'Grid'.
+      const refreshedEvent = await pb
+        .collection('season_events')
+        .getOne<SeasonEventRecord>(event.id)
+      setEvent(refreshedEvent)
+      const progressoAtualizado = refreshedEvent.results?.weekendProgress as
+        | WeekendProgressState
+        | undefined
+      if (progressoAtualizado) setWeekendState(progressoAtualizado)
       setIsPersistingTransition(false)
     } catch (err) {
       console.error('Erro ao avançar do Grid para Corrida:', err)
