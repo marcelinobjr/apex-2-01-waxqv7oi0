@@ -29,6 +29,18 @@ export interface PhysicalTyreSet {
   lapsUsed: number
 }
 
+/** TYRE-WEAR-LEDGER-01 — um stint completo (largada → troca ou bandeirada). */
+export interface StintLedgerEntry {
+  compound: TyreCompoundExtended
+  tyreSetId?: string
+  startLap: number
+  endLap: number
+  laps: number
+  wearAtEndPct: number
+  /** Como o stint terminou: troca normal, abandono ou bandeirada. */
+  endedBy: 'PIT' | 'DNF' | 'BANDEIRADA'
+}
+
 export interface PitStopRecord {
   id: string
   lap: number
@@ -36,6 +48,12 @@ export interface PitStopRecord {
   driverShort: string
   teamId: string
   previousCompound: TyreCompoundExtended
+  /** TYRE-WEAR-LEDGER-01: desgaste EXATO (%) do pneu que saiu, no momento da troca. */
+  previousWearPct?: number
+  /** TYRE-WEAR-LEDGER-01: voltas rodadas naquele stint. */
+  previousStintLaps?: number
+  /** TYRE-WEAR-LEDGER-01: id do jogo físico que saiu (auditoria do estoque). */
+  previousTyreSetId?: string
   installedCompound: TyreCompoundExtended
   tyreSetId?: string
   crewTimeS: number // Tempo da troca de pneus (variável por nível do Centro de Pit-Stop)
@@ -305,6 +323,9 @@ export interface InteractiveDriverRuntimeState {
   tyreWearPct: number
   pitStopsDone: number
   pitStopsHistory: PitStopRecord[]
+  /** TYRE-WEAR-LEDGER-01: um registro por stint rodado, para auditar a corrida
+   *  depois da bandeirada (composto, jogo físico, voltas e desgaste final). */
+  stintLedger?: StintLedgerEntry[]
   pendingPitStop?: {
     scheduledLap: number
     targetCompound: TyreCompoundExtended

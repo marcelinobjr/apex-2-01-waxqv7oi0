@@ -1304,6 +1304,7 @@ export function initializeInteractiveRaceState(
       tyreWearPct: 0,
       pitStopsDone: 0,
       pitStopsHistory: [],
+      stintLedger: [],
       plannedStopsLaps: [plannedStop],
       plannedCompounds: [nextCompound],
       currentPaceMode: aggression,
@@ -1816,6 +1817,7 @@ export function registerPlayerCommand(
       plannedStopsLaps: [...d.plannedStopsLaps],
       plannedCompounds: [...d.plannedCompounds],
       pitStopsHistory: [...(d.pitStopsHistory || [])],
+      stintLedger: [...(d.stintLedger || [])],
       tyresUsed: [...d.tyresUsed],
     }
   })
@@ -2243,6 +2245,7 @@ export function stepInteractiveRaceLap(
     plannedStopsLaps: [...d.plannedStopsLaps],
     plannedCompounds: [...d.plannedCompounds],
     pitStopsHistory: [...(d.pitStopsHistory || [])],
+    stintLedger: [...(d.stintLedger || [])],
     tyresUsed: [...d.tyresUsed],
     pendingPitStop: d.pendingPitStop ? { ...d.pendingPitStop } : undefined,
     currentServingPitStop: d.currentServingPitStop ? { ...d.currentServingPitStop } : undefined,
@@ -3317,12 +3320,35 @@ export function stepInteractiveRaceLap(
         d.currentTyreSetId = iaSetId
       }
 
+      // TYRE-WEAR-LEDGER-01 (25/12/2026) — O DESGASTE DE CADA STINT FICA GRAVADO.
+      //
+      // DEFEITO MEDIDO (Albert Park, rodada 1 do dono): depois da bande irada não
+      // havia como auditar quando cada pneu foi trocado nem com quanto desgaste.
+      // O inventário final mostrava os jogos de chuva com ZERO voltas, porque o
+      // desgaste só era devolvido ao jogo anterior "ao lado" da parada e o que
+      // estava na pista na bande irada nunca era fechado.
+      //
+      // Correção: cada parada grava no registro do pit-stop o composto que SAIU,
+      // o desgaste EXATO no momento da troca e as voltas rodadas naquele stint.
+      const wearNaTroca = Math.round(d.tyreWearPct * 10) / 10
+      const voltasNoStint = d.tyreAgeLaps
+      const setQueSaiu = d.currentTyreSetId
+      // Fecha o stint no livro de pneus (composto que saiu, voltas e desgaste)
+      d.stintLedger = [
+        ...(d.stintLedger || []),
+        {
+          compound: d.currentCompound,
+          tyreSetId: setQueSaiu,
+          startLap: Math.max(1, nextLap - voltasNoStint),
+          endLap: nextLap,
+          laps: voltasNoStint,
+          wearAtEndPct: wearNaTroca,
+          endedBy: 'PIT',
+        },
+      ]
       d.pitStopsDone++
       const prevComp = d.currentCompound
       d.currentCompound = newCompound
-      if (!d.tyresUsed.includes(newCompound)) {
-        d.tyresUsed.push(newCompound)
-      }
       d.tyreAgeLaps = isAbortedChange ? d.tyreAgeLaps : 0
       d.tyreWearPct = initialWear
 
@@ -3381,7 +3407,10 @@ export function stepInteractiveRaceLap(
       driverId: d.driverId,
       driverShort: d.driverShort,
       teamId: d.teamId,
-      previousCompound: d.tyresUsed[d.tyresUsed.length - 2] || d.currentCompound,
+      previousCompound: prevComp,
+      previousWearPct: wearNaTroca,
+      previousStintLaps: voltasNoStint,
+      previousTyreSetId: setQueSaiu,
       installedCompound: d.currentCompound,
       tyreSetId: d.currentTyreSetId,
       crewTimeS: baseCrewTime,
@@ -4418,6 +4447,36 @@ export function stepInteractiveRaceLap(
   const isFinished = nextLap >= totalLaps
   if (isFinished) {
     eventsThisLap.push(`BANDEIRADA! Corrida finalizada em ${totalLaps} voltas.`)
+    // TYRE-WEAR-LEDGER-01: fecha o ÚLTIMO stint de cada piloto da equipe, que
+    // nunca passa pelo box de troca. Sem isto, o pneu que estava na pista na
+    // bandeirada (ou no abandono) ficava fora do registro — e o inventário
+    // terminava com jogos de chuva "0 voltas" mesmo tendo rodado a corrida.
+    for (const d of updatedDrivers.filter((drv) => drv.isPlayerTeam)) {
+      const setFinalId = d.currentTyreSetId
+      const wearFinal = Math.round(d.tyreWearPct * 10) / 10
+      if (setFinalId) {
+        const inv = updatedPlayerTyreInventory[d.driverId] || []
+        const setFinal = inv.find((s) => s.id === setFinalId)
+        if (setFinal) {
+          setFinal.wearPct = wearFinal
+          setFinal.lifePct = Math.max(0, Math.round((100 - wearFinal) * 10) / 10)
+          setFinal.lapsUsed = (setFinal.lapsUsed || 0) + (d.tyreAgeLaps || 0)
+          setFinal.isAvailable = setFinal.lifePct > 0
+        }
+      }
+      d.stintLedger = [
+        ...(d.stintLedger || []),
+        {
+          compound: d.currentCompound,
+          tyreSetId: setFinalId,
+          startLap: Math.max(1, nextLap - (d.tyreAgeLaps || 0)),
+          endLap: nextLap,
+          laps: d.tyreAgeLaps || 0,
+          wearAtEndPct: wearFinal,
+          endedBy: d.status === 'FINISHED' ? 'BANDEIRADA' : 'DNF',
+        },
+      ]
+    }
     for (const d of updatedDrivers.filter((drv) => drv.isPlayerTeam && drv.status === 'FINISHED')) {
       const channel = d.carIndex === 1 ? 'driver1' : 'driver2'
       newRadio.push({
