@@ -681,6 +681,11 @@ export async function definirEstrategia(params: {
       }
     })
 
+    // O plano nasce aqui. Antes esta linha havia sido engolida por um patch e
+    // `plan` era usado sem declaração — erro de referência silencioso que fazia
+    // "Definir as paradas" falhar sem gravar nada e sem explicar por quê.
+    const plan = buildPlanFromPreview(career, event, aplicado)
+
     // GRAVAÇÃO COM DRIVERS VAZIOS É PROIBIDA.
     //
     // Aconteceu: o plano foi gravado com `drivers: []` porque o draft veio da

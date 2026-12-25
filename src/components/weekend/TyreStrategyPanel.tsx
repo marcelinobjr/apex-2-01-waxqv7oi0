@@ -454,6 +454,10 @@ export function TyreStrategyPanel({
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="pt-3">
+                    {/* `onApply` atualiza o draft: a escolha de estratégia do editor
+                        (applyEntryToPreview) e os jogos de pneu de cada stint passam
+                        a viver AQUI. É deste draft que "Definir as paradas" monta o
+                        plano — antes ele era descartado e o clique gravava vazio. */}
                     <StrategyEditorPanel
                       preview={preview}
                       event={event}
@@ -531,6 +535,18 @@ export function TyreStrategyPanel({
                                   <p className="text-[8px] font-mono text-slate-500">
                                     {m ? `${m.laps}v` : 'sem dado'}
                                   </p>
+                                  <p
+                                    className={`text-[8px] font-mono ${
+                                      m?.degradacaoSPerLap != null
+                                        ? 'text-amber-400'
+                                        : 'text-slate-600'
+                                    }`}
+                                    title="Queda de rendimento por volta medida neste stint"
+                                  >
+                                    {m?.degradacaoSPerLap != null
+                                      ? `+${m.degradacaoSPerLap.toFixed(3)}s/v`
+                                      : 'sem curva'}
+                                  </p>
                                 </div>
                               )
                             })}
@@ -568,6 +584,20 @@ export function TyreStrategyPanel({
                                 >
                                   {cmp.totalS != null ? formatEstimatedTime(cmp.totalS) : '—'}
                                 </span>
+                                {cmp.totalS != null && (
+                                  <span
+                                    className={`text-[8px] font-mono shrink-0 ${
+                                      cmp.degradacaoMedida ? 'text-emerald-400' : 'text-amber-500'
+                                    }`}
+                                    title={
+                                      cmp.degradacaoMedida
+                                        ? 'Inclui a degradação medida no treino'
+                                        : 'Só ritmo: falta curva de degradação medida'
+                                    }
+                                  >
+                                    {cmp.degradacaoMedida ? 'c/ degrad.' : 'só ritmo'}
+                                  </span>
+                                )}
                               </div>
                             ))}
                           </div>
