@@ -570,10 +570,14 @@ export async function loadEstudoPneus(options?: LoadOptions): Promise<EstudoPneu
       const { medido, voltas } = medirDosStints(stints)
       const inventory = progress?.tyreInventory?.[driverId] || []
 
+      // NOME, nunca o código do piloto (o dono vetou código na tela).
+      // Aqui o cockpit pode vir vazio e o driverId é a chave do inventário de
+      // pneus (`driver_0001`) — usar ela como nome imprimia o código técnico.
+      const canonCarro = findCanonicalDriver(driverId)
       carros.push({
         carIndex,
         driverId,
-        driverName: doCockpit?.driverName || driverId,
+        driverName: doCockpit?.driverName || canonCarro?.nome || canonCarro?.sigla || 'Piloto',
         medido,
         voltasMedidas: voltas,
         sessoesComDado,
