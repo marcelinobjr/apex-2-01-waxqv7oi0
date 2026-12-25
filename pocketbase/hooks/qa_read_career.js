@@ -18,50 +18,54 @@
 // - É SOMENTE LEITURA: nenhum set/save/delete de carreira, evento ou piloto.
 // - Sem `careerId`, devolve apenas a LISTA (id, nome, equipe, dono) para
 //   localizar a carreira; com `careerId`, devolve o retrato do fim de semana.
-// - Não devolve e-mail completo do dono: só o domínio, para identificação.
+// - Não devolve e-mail completo do dono: só o início + domínio.
+//
+// TUDO INLINE: PocketBase executa cada callback numa VM separada, então
+// funções declaradas no topo do arquivo não existem em tempo de execução.
 
-function tokenOk(c) {
+routerAdd('POST', '/backend/v1/qa/rd-read-career', (c) => {
   const esperado = String(
     $os.getenv('QA_SELFTEST_TOKEN') || $os.getenv('APEX_QA_TOKEN') || '',
   ).trim()
   const recebido = String(c.request.header.get('x-apex-qa-token') || '').trim()
-  return Boolean(esperado) && Boolean(recebido) && esperado === recebido
-}
-
-function jsonDe(bruto, padrao) {
-  if (bruto === null || bruto === undefined) return padrao
-  if (typeof bruto === 'string') {
-    try {
-      return JSON.parse(bruto)
-    } catch (_) {
-      return padrao
-    }
+  if (!esperado || !recebido || esperado !== recebido) {
+    return c.json(403, { error: 'forbidden', envPresent: esperado.length > 0 })
   }
-  if (Array.isArray(bruto)) {
-    let ehBytes = bruto.length > 0
-    for (let i = 0; i < bruto.length; i++) {
-      const n = Number(bruto[i])
-      if (!(n >= 0 && n <= 255)) {
-        ehBytes = false
-        break
-      }
-    }
-    if (ehBytes) {
-      let dec = ''
-      for (let i = 0; i < bruto.length; i++) dec += String.fromCharCode(Number(bruto[i]))
+
+  // Decodificador de campo json: no goja o campo chega como ARRAY DE BYTES e
+  // `Array.isArray` responde true para ele. Sem decodificar, a leitura devolve
+  // lista de números (o primeiro é o byte 91 = '[').
+  const decodifica = (bruto, padrao) => {
+    if (bruto === null || bruto === undefined) return padrao
+    if (typeof bruto === 'string') {
       try {
-        return JSON.parse(dec)
+        return JSON.parse(bruto)
       } catch (_) {
         return padrao
       }
     }
-    return bruto
+    if (Array.isArray(bruto)) {
+      let ehBytes = bruto.length > 0
+      for (let i = 0; i < bruto.length; i++) {
+        const n = Number(bruto[i])
+        if (!(n >= 0 && n <= 255)) {
+          ehBytes = false
+          break
+        }
+      }
+      if (ehBytes) {
+        let dec = ''
+        for (let i = 0; i < bruto.length; i++) dec += String.fromCharCode(Number(bruto[i]))
+        try {
+          return JSON.parse(dec)
+        } catch (_) {
+          return padrao
+        }
+      }
+      return bruto
+    }
+    return padrao
   }
-  return padrao
-}
-
-routerAdd('POST', '/backend/v1/qa/rd-read-career', (c) => {
-  if (!tokenOk(c)) return c.json(403, { error: 'forbidden' })
 
   const body = c.requestInfo().body || {}
   const careerId = String(body.careerId || '').trim()
@@ -78,16 +82,14 @@ routerAdd('POST', '/backend/v1/qa/rd-read-career', (c) => {
     for (let i = 0; i < carreiras.length; i++) {
       const r = carreiras[i]
       const dono = String(r.getString('user_id') || '')
-      let donoDesc = ''
+      let donoDesc = '?'
       try {
         const u = $app.findRecordById('users', dono)
         const email = String(u.getString('email') || '')
         const partes = email.split('@')
-        donoDesc = (partes[0] || '').slice(0, 3) + '***@' + (partes[1] || '')
-      } catch (_) {
-        donoDesc = '?'
-      }
-      const tf = jsonDe(r.get('teams_config_frozen'), [])
+        donoDesc = String(partes[0] || '').slice(0, 3) + '***@' + String(partes[1] || '')
+      } catch (_) {}
+      const tf = decodifica(r.get('teams_config_frozen'), [])
       lista.push({
         id: r.id,
         name: String(r.getString('name') || ''),
@@ -110,11 +112,10 @@ routerAdd('POST', '/backend/v1/qa/rd-read-career', (c) => {
     return c.json(404, { ok: false, error: 'career_not_found' })
   }
 
-  const tf = jsonDe(career.get('teams_config_frozen'), [])
+  const tf = decodifica(career.get('teams_config_frozen'), [])
   const managed = String(career.getString('managed_team_id') || '')
   const minhaEquipe = (Array.isArray(tf) ? tf : []).find((t) => String(t.teamId || '') === managed)
 
-  // Eventos da temporada corrente, com o estágio do fim de semana
   let eventos = []
   try {
     eventos = $app.findRecordsByFilter('season_events', 'career_id = {:c}', 'round', 60, 0, {
@@ -125,7 +126,7 @@ routerAdd('POST', '/backend/v1/qa/rd-read-career', (c) => {
   const resumoEventos = []
   for (let i = 0; i < eventos.length; i++) {
     const ev = eventos[i]
-    const res = jsonDe(ev.get('results'), {}) || {}
+    const res = decodifica(ev.get('results'), {}) || {}
     const wp = res.weekendProgress || {}
     const grid = Array.isArray(wp.officialGrid) ? wp.officialGrid : []
     const cl = (res.homologatedResult && res.homologatedResult.classification) || []
