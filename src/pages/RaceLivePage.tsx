@@ -374,55 +374,6 @@ export const StandaloneRaceLivePage: React.FC<StandaloneRaceLiveWrapperProps> = 
     }
   }, [eventId])
 
-  // SESSION-PERSIST-01 (25/12/2026) — A CORRIDA PASSA A SOBREVIVER.
-  //
-  // DEFEITO MEDIDO na rodada 2 (Xangai, Sprint): o motor sabe LER
-  // `interactiveSessionState`/`sprintInteractiveState`, o endpoint
-  // `/backend/v1/race/save-session-state` existe e o cliente
-  // (`raceCommandService.saveInteractiveSessionState`) também — mas NINGUÉM
-  // CHAMAVA. O estado da corrida vivia só em memória: recarregar a página
-  // apagava tudo, ordens de equipe não chegavam ao save e o descontentamento
-  // do piloto morria junto.
-  //
-  // Agora cada avanço de estado é gravado, com debounce de 1,5s para não
-  // disparar uma requisição por clique de botão. A desmontagem da tela força
-  // a gravação pendente, para não perder o último estado ao sair.
-  useEffect(() => {
-    if (!interactiveState || !career?.id || !event?.id) return
-    if (typeof interactiveState.currentSimulatedLap !== 'number') return
-
-    if (persistTimer.current) window.clearTimeout(persistTimer.current)
-    persistTimer.current = window.setTimeout(() => {
-      const tipo = interactiveState.isSprintRace ? 'SPRINT' : 'RACE'
-      raceCommandService
-        .saveInteractiveSessionState(career.id, event.id, interactiveState, tipo)
-        .catch((e) => console.warn('[SESSION-PERSIST-01] falha ao gravar checkpoint:', e))
-    }, 1500)
-
-    return () => {
-      if (persistTimer.current) window.clearTimeout(persistTimer.current)
-    }
-  }, [career?.id, event?.id])
-
-  // Ao sair da tela, grava o que estiver pendente — o cleanup acima só cancela
-  // o timer, então a última alteração precisa de um empurrão final.
-  useEffect(() => {
-    return () => {
-      const st = interactiveStateRef.current
-      if (st && career?.id && event?.id) {
-        const tipo = st.isSprintRace ? 'SPRINT' : 'RACE'
-        raceCommandService
-          .saveInteractiveSessionState(career.id, event.id, st, tipo)
-          .catch(() => {})
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // SESSION-PERSIST-01: mantém a ref apontando para o estado vivo, para a
-  // gravação de desmontagem enxergar sempre a última versão.
-  interactiveStateRef.current = interactiveState
-
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
@@ -700,11 +651,29 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
   // BUG-WEATHER-DNF-LOCK: resultado da reconciliação aplicada no initializer
   // (carregamento/retomada do checkpoint). Preenchido pelo initializer; consumido
   // pelo efeito de montagem que persiste o estado reconciliado — nunca durante o render.
+  // SESSION-PERSIST-01 (25/12/2026) — A CORRIDA PASSA A SOBREVIVER.
+  //
+  // DEFEITO MEDIDO na rodada 2 (Xangai, Sprint): o motor sabe LER
+  // `interactiveSessionState`/`sprintInteractiveState` e o cliente
+  // (`raceCommandService.saveInteractiveSessionState`) existia — mas NINGUÉM
+  // CHAMAVA. O estado da corrida vivia só em memória: sair da tela apagava
+  // tudo, e ordens de equipe nunca chegavam ao save.
+  const persistTimer = useRef<number | null>(null)
+  const interactiveStateRef = useRef<InteractiveRaceSessionState | null>(null)
+
   const loadReconcileRef = useRef<{ changed: boolean } | null>(null)
 
+  // SESSION-PERSIST-01 (25/12/2026) — A CORRIDA PASSA A SOBREVIVER.
+  //
+  // DEFEITO MEDIDO na rodada 2 (Xangai, Sprint): o motor sabe LER
+  // `interactiveSessionState`/`sprintInteractiveState` e o cliente
+  // (`raceCommandService.saveInteractiveSessionState`) existia — mas NINGUÉM
+  // CHAMAVA. O estado da corrida vivia só em memória: recarregar a página
+  // apagava tudo, e ordens de equipe nunca chegavam ao save.
+  //
   // === Estado interativo incremental (RACE-LIVE-02A / RACE-STRATEGY-01 / BUG-RACE-SESSION-CONTAMINATION-01) ===
   // SESSION-PERSIST-01: timer do checkpoint (debounce) e ref do último estado,
-  // para que a desmontagem da tela possa gravar o que ficou pendente.
+  // para a desmontagem da tela gravar o que ficou pendente.
   const persistTimer = useRef<number | null>(null)
   const interactiveStateRef = useRef<InteractiveRaceSessionState | null>(null)
 
@@ -835,20 +804,34 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
   // da retomada — sem isso a decisão inválida de piloto DNF sobreviveria no banco
   // até o próximo checkpoint automático. Idempotente: reabrir a página não gera
   // novas mensagens de rádio (reconciliar um estado já reconciliado é no-op).
+  //
+  // SESSION-PERSIST-01 (25/12/2026): antes este efeito saía na PRIMEIRA linha
+  // quando `loadReconcileRef.current?.changed` era falso — ou seja, salvava
+  // apenas quando a reconciliação de retomada alterava algo. Na prática o
+  // checkpoint quase nunca era gravado: medi na rodada 2 (Xangai, Sprint) que
+  // `sprintInteractiveState` continuava ausente no banco com a corrida aberta
+  // na tela. Agora TODO avanço de estado grava, com debounce de 1,5s.
   useEffect(() => {
-    if (!loadReconcileRef.current?.changed) return
     loadReconcileRef.current = { changed: false }
-    raceCommandService
-      .saveInteractiveSessionState(
-        career.id,
-        liveEvent.id,
-        interactiveState,
-        isSprintRace ? 'SPRINT' : 'RACE',
-      )
-      .catch(() => {})
-    // Executa apenas na montagem/retomada do checkpoint restaurado.
+    if (!interactiveState || typeof interactiveState.currentSimulatedLap !== 'number') return
+
+    if (persistTimer.current) window.clearTimeout(persistTimer.current)
+    persistTimer.current = window.setTimeout(() => {
+      raceCommandService
+        .saveInteractiveSessionState(
+          career.id,
+          liveEvent.id,
+          interactiveState,
+          isSprintRace ? 'SPRINT' : 'RACE',
+        )
+        .catch((e) => console.warn('[SESSION-PERSIST-01] falha ao gravar checkpoint:', e))
+    }, 1500)
+
+    return () => {
+      if (persistTimer.current) window.clearTimeout(persistTimer.current)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [interactiveState])
 
   // PITSTOP-INTEGRATION-01: o nível do Centro de Pit-Stop de cada equipe precisa chegar ao
   // motor. Carrega o facilities_state uma vez e injeta no estado da corrida; enquanto não
