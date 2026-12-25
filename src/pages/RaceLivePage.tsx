@@ -943,7 +943,13 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
       : null
     if (!d)
       return [] as Array<{ setId: string; compound: string; setNumber: number; wearPct: number }>
-    const composto = d.suggestedCompound || d.options?.find((o) => o.compound)?.compound
+    // PLAYER-TYRE-CHOICE-02: quando o motor já informou os compostos
+    // disponíveis (chooseCompoundList), o painel NÃO filtra por um único
+    // composto — mostra todos os jogos do estoque para o jogador escolher.
+    const composto =
+      d.chooseCompoundList && d.chooseCompoundList.length > 0
+        ? undefined
+        : d.suggestedCompound || d.options?.find((o) => o.compound)?.compound
     const inv = interactiveState.playerTyreInventory[d.driverId] || []
     const proprio = interactiveState.drivers.find((x) => x.driverId === d.driverId)
     const outro = interactiveState.drivers.find(
