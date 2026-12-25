@@ -1200,18 +1200,20 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
     setTyrePlanBlockReason(null)
   }, [liveEvent, isSprintRace])
 
-  // Abre automaticamente a configuração obrigatória antes da largada (Sprint e GP)
+  // APEX-UX-PNEUS-STRAT-01 (24/12/2026) — A ESTRATÉGIA NÃO ABRE MAIS AQUI.
+  //
+  // Decisão do dono: "quero que isto seja definido na engenharia dos pneus. tem
+  // que aparecer antes da corrida e definir as paradas com a engenharia dos
+  // pneus." A definição das paradas mora na etapa Strategy do fim de semana
+  // (WeekendHubPage → TyreStrategyPanel), ANTES da largada.
+  //
+  // Este evento continua existindo para UM caso: quando o jogador chega na
+  // corrida sem plano (ou com o jogo de pneus da largada inválido), a tela NÃO
+  // abre editor nenhum — ela mostra o aviso e o caminho de volta à engenharia
+  // de pneus, logo abaixo. Assim não há duas telas de estratégia concorrentes.
   useEffect(() => {
-    if ((!strategyConfirmed || tyrePlanBlockReason) && !strategyDialogOpen && !strategyPreview) {
-      buildAndOpenStrategy()
-    }
-  }, [
-    strategyConfirmed,
-    tyrePlanBlockReason,
-    strategyDialogOpen,
-    strategyPreview,
-    buildAndOpenStrategy,
-  ])
+    // sem auto-open: a corrida não abre mais o editor de estratégia
+  }, [])
 
   // ===== RACE-STRATEGY-01: alterações do configurador =====
   const handleStrategyChange = useCallback((carIndex: 1 | 2, patch: Partial<CarSetupConfig>) => {
@@ -1456,6 +1458,12 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
   )
 
   // ===== RACE-STRATEGY-01: confirmação e persistência do plano canônico =====
+  // APEX-UX-PNEUS-STRAT-01 — leva o jogador de volta à etapa que define as
+  // paradas, no fim de semana do evento. É o único caminho quando falta plano.
+  const goToTyreEngineering = useCallback(() => {
+    navigate(`/temporada/fim-de-semana/${liveEvent.id}`)
+  }, [navigate, liveEvent.id])
+
   const handleStrategyConfirm = useCallback(async () => {
     if (isPersistingTransition || strategyConfirming) return
     if (!strategyPreview || !strategyDraft) return
@@ -3106,10 +3114,10 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
               </div>
               <Button
                 size="sm"
-                onClick={buildAndOpenStrategy}
+                onClick={goToTyreEngineering}
                 className="shrink-0 bg-amber-500 hover:bg-amber-600 text-black font-bold text-xs h-8"
               >
-                Configurar Estratégia
+                Ir para a Engenharia de Pneus
               </Button>
             </div>
           )}
@@ -3136,10 +3144,10 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
               </div>
               <Button
                 size="sm"
-                onClick={buildAndOpenStrategy}
+                onClick={goToTyreEngineering}
                 className="shrink-0 bg-red-500 hover:bg-red-600 text-white font-bold text-xs h-8 shadow-md"
               >
-                Revisar Estratégia
+                Ir para a Engenharia de Pneus
               </Button>
             </div>
           )}

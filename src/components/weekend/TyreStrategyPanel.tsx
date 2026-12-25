@@ -1,24 +1,36 @@
 /**
  * APEX-UX-PNEUS-STRAT-01 — ENGENHARIA DE PNEUS DO FIM DE SEMANA
  *
- * Esta é a tela da etapa `Strategy` da sequência canônica do fim de semana
- * (weekendStateService.getWeekendStagesSequence). Ela existe porque a etapa
- * estava NA SEQUÊNCIA e SEM BLOCO no WeekendHubPage: o fluxo saltava de `Grid`
- * para `Corrida`, e a única forma de mexer em estratégia era o painel que abre
- * dentro da corrida ao vivo — tarde demais para estudar.
+ * É a tela da etapa `Strategy` da sequência canônica do fim de semana
+ * (weekendStateService.getWeekendStagesSequence). A etapa já existia na
+ * sequência entre `Grid` e `Corrida` e NÃO tinha bloco no WeekendHubPage — o
+ * fluxo saltava de Grid para Corrida e a estratégia só podia ser mexida dentro
+ * da corrida ao vivo, tarde demais para estudar e decidir.
  *
- * O que ela faz, e só isso:
- *   1. MOSTRA o que o Treino Livre mediu: melhor volta por composto, por carro,
- *      a partir das voltas realmente registradas (stintsHistory). Composto não
- *      testado aparece como não medido.
- *   2. COMPARA as estratégias (A/B/C automáticas + personalizadas) com o tempo
- *      total calculado sobre as voltas medidas e a perda de pit-stop do
- *      circuito. Estratégia com composto não medido NÃO recebe número.
- *   3. DEFINE a estratégia de cada carro e grava no plano canônico do evento
- *      (results.strategyPlan) — o mesmo que a corrida usa na largada.
+ * O QUE ESTA TELA DEFINE (pedido do dono, 24/12/2026):
+ *   "quero que isto seja definido na engenharia dos pneus. tem que aparecer
+ *    antes da corrida e definir as paradas com a engenharia dos pneus."
  *
- * Não é o painel antigo de estratégia (StrategyEditorPanel): não edita stint a
- * stint, não mexe em motor/física e não abre a corrida. É estudo e decisão.
+ *   - as PARADAS de cada carro: quantos stints, em que volta cada um começa e
+ *     termina, com que composto e com QUAL JOGO FÍSICO (conjunto do estoque);
+ *   - o que o TREINO mediu (melhor volta por composto, por carro), para a
+ *     decisão não ser no escuro;
+ *   - a comparação de tempo entre os planos, calculada sobre as voltas medidas
+ *     e a perda de pit-stop do circuito;
+ *   - e grava o resultado como o PLANO DA CORRIDA (results.strategyPlan), que é
+ *     o mesmo registro que o gate de largada lê.
+ *
+ * O que NÃO se perdeu:
+ *   - o editor A/B/C + personalizadas continua sendo o mesmo serviço
+ *     (`useStrategyEditor` / `strategyEditorService`): criar, duplicar,
+ *     renomear, alterar voltas/composto e excluir;
+ *   - a validação regulamentar (2 compostos secos) e a operacional (jogo
+ *     indisponível, dupla alocação, voltas inválidas);
+ *   - a persistência da biblioteca no evento (strategyEditorLibrary /
+ *     strategyEditorSelection), que já era a fonte de verdade.
+ *
+ * Regras: não altera motor, física, algoritmos de acerto, inventário nem
+ * consumo; indisponível é dito com motivo, nunca com zero inventado.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -44,7 +56,7 @@ import { toast } from 'sonner'
 import type { SeasonEventRecord } from '@/services/teamManagement'
 import type { CareerRecord } from '@/services/career'
 import type { Circuit } from '@/data/game'
-import type { TyreCompoundExtended } from '@/services/raceInteractiveModel'
+import type { RaceStrategyPlan, TyreCompoundExtended } from '@/services/raceInteractiveModel'
 import type { WeekendProgressState } from '@/services/weekendModel'
 import {
   COMPOUND_NAME,
@@ -56,6 +68,13 @@ import {
   type EstudoCarro,
   type EstudoPneus,
 } from '@/services/tyreStrategyStudyService'
+import { StrategyEditorPanel } from '@/components/weekend/StrategyEditorPanel'
+import {
+  buildStrategyPreview,
+  type DriverStrategyPreview,
+  type RaceStrategyPreview,
+} from '@/services/raceStrategyService'
+import type { CarSetupConfig } from '@/services/raceEngine'
 import { TYRE_HEX, TYRE_SHORT } from '@/design-system/sportColors'
 
 interface Props {
@@ -69,12 +88,12 @@ interface Props {
   onAdvanceToRace: () => Promise<void> | void
 }
 
-const SELO: Record<string, { texto: string; classe: string }> = {
-  SOFT: { texto: 'S', classe: 'bg-red-500 text-white' },
-  MEDIUM: { texto: 'M', classe: 'bg-yellow-400 text-slate-950' },
-  HARD: { texto: 'H', classe: 'bg-slate-200 text-slate-900' },
-  INTERMEDIATE: { texto: 'I', classe: 'bg-emerald-500 text-white' },
-  WET: { texto: 'W', classe: 'bg-blue-600 text-white' },
+const SELO: Record<string, string> = {
+  SOFT: 'bg-red-500 text-white',
+  MEDIUM: 'bg-yellow-400 text-slate-950',
+  HARD: 'bg-slate-200 text-slate-900',
+  INTERMEDIATE: 'bg-emerald-500 text-white',
+  WET: 'bg-blue-600 text-white',
 }
 
 function fmtVolta(s: number | null | undefined): string {
@@ -83,6 +102,12 @@ function fmtVolta(s: number | null | undefined): string {
   const seg = Math.floor(s % 60)
   const ms = Math.round((s % 1) * 1000)
   return `${m}:${seg.toString().padStart(2, '0')}.${ms.toString().padStart(3, '0')}`
+}
+
+/** Setups neutros só para o motor montar a prévia (não é acerto de carro). */
+const SETUPS_NEUTROS: { car1: CarSetupConfig; car2: CarSetupConfig } = {
+  car1: { startingTyre: 'SOFT', secondTyre: 'MEDIUM', plannedStopLap: 15, aggression: 'BALANCED' },
+  car2: { startingTyre: 'MEDIUM', secondTyre: 'HARD', plannedStopLap: 22, aggression: 'BALANCED' },
 }
 
 export function TyreStrategyPanel({
@@ -96,47 +121,120 @@ export function TyreStrategyPanel({
   const [estudo, setEstudo] = useState<EstudoPneus | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [definindo, setDefinindo] = useState(false)
-  // Erro da definição fica VISÍVEL na tela, não só no toast: um toast some e
-  // esconde a causa. Foi assim que um `strategyPlan` vazio passou despercebido.
   const [erroDefinir, setErroDefinir] = useState<string | null>(null)
-  const [escolha, setEscolha] = useState<{ car1: string | null; car2: string | null }>({
-    car1: null,
-    car2: null,
-  })
+  const [aba, setAba] = useState<'paradas' | 'estudo'>('paradas')
 
   const isSprint = event.weekend_format === 'SPRINT'
 
   const carregar = useCallback(async () => {
     setCarregando(true)
-    // As A/B/C nascem dentro do estudo (construirDrafts), a partir do estoque
-    // REAL do evento — a prévia do motor pode voltar sem o cockpit do jogador.
-    // O circuito vai já resolvido pelo hub: é o mesmo que o cabeçalho mostra.
     const dados = await loadEstudoPneus({ eventId: event.id, isSprint, circuit })
     setEstudo(dados)
-    // Pré-seleção: o que já está definido no plano, senão a mais rápida comparável.
-    const pre: { car1: string | null; car2: string | null } = { car1: null, car2: null }
-    for (const carIndex of [1, 2] as const) {
-      const doPlano = dados.planoDefinido?.drivers?.find((d) => d.carIndex === carIndex)
-      if (doPlano) {
-        const stintsPlano = doPlano.stints.map((s) => s.compound).join('|')
-        const bate = (carIndex === 1 ? dados.library.car1 : dados.library.car2).find(
-          (e) => e.stints.map((s) => s.compound).join('|') === stintsPlano,
-        )
-        if (bate) {
-          pre[carIndex === 1 ? 'car1' : 'car2'] = bate.id
-          continue
-        }
-      }
-      const melhor = dados.comparacoes.find((c) => c.carIndex === carIndex && c.totalS != null)
-      if (melhor) pre[carIndex === 1 ? 'car1' : 'car2'] = melhor.entry.id
-    }
-    setEscolha(pre)
     setCarregando(false)
-  }, [event.id, isSprint, career, circuit])
+  }, [event.id, isSprint, circuit])
 
   useEffect(() => {
     void carregar()
   }, [carregar])
+
+  /**
+   * Prévia canônica do motor. Precisa dela o editor de estratégia (que trabalha
+   * sobre `RaceStrategyPreview` + o draft dos dois pilotos). Se o motor não
+   * devolver os dois carros do jogador, montamos o fallback com o inventário
+   * REAL do evento — sem isso a tela de definição ficaria sem carros.
+   */
+  const [preview, setPreview] = useState<RaceStrategyPreview | null>(null)
+  const [draft, setDraft] = useState<DriverStrategyPreview[] | null>(null)
+
+  useEffect(() => {
+    if (!estudo || estudo.drafts.length === 0) {
+      setPreview(null)
+      setDraft(null)
+      return
+    }
+    // O draft vem do próprio estudo (estoque real do evento). A prévia é a
+    // canônica quando ela traz os carros; senão é montada sobre esse draft.
+    let canonica: RaceStrategyPreview | null = null
+    try {
+      canonica = buildStrategyPreview(career, event, SETUPS_NEUTROS, isSprint)
+    } catch {
+      canonica = null
+    }
+    const temDois = (canonica?.drivers?.length || 0) >= 2
+    const drivers = temDois ? (canonica as RaceStrategyPreview).drivers : estudo.drafts
+    const base: RaceStrategyPreview = {
+      totalLaps: canonica?.totalLaps || estudo.totalLaps || circuit?.voltas || 50,
+      circuitName: canonica?.circuitName || circuit?.nome || event.track_name || 'GP',
+      drivers,
+      weather:
+        canonica?.weather ||
+        ({
+          baseCondition: (event.weather?.condition || 'SECO') as
+            | 'SECO'
+            | 'NUBLADO'
+            | 'CHUVA_LEVE'
+            | 'CHUVA_FORTE',
+          conditionLabel: event.weather?.condition || 'Seco',
+          rainIntensityPct: 0,
+          airTempC: event.weather?.airTempC ?? 24,
+          trackTempC: event.weather?.trackTempC ?? 34,
+          expectedRainLaps: 0,
+          expectedRainTurnPoints: [],
+        } as RaceStrategyPreview['weather']),
+    }
+    setPreview(base)
+    setDraft(drivers)
+  }, [estudo, career, event, isSprint, circuit])
+
+  const plameDefinido: RaceStrategyPlan | null = estudo?.planoDefinido || null
+
+  const handleDefinir = useCallback(async () => {
+    if (definindo) return
+    if (!draft || draft.length === 0) {
+      setErroDefinir('Os carros desta equipe ainda não estão identificados. Nada foi gravado.')
+      return
+    }
+    setDefinindo(true)
+    setErroDefinir(null)
+    try {
+      const res = await definirEstrategia({
+        event,
+        career,
+        carros: estudo?.carros,
+        draft,
+        // O plano sai do DRAFT: é nele que o editor aplicou a escolha por carro
+        // (applyEntryToPreview). Passar `null` aqui manteria o que está no draft.
+        escolhida: { car1: null, car2: null },
+        totalLaps: preview?.totalLaps || estudo?.totalLaps || circuit?.voltas || 50,
+        isSprint,
+      })
+      if (!res.ok) {
+        setErroDefinir(res.erro || 'Não foi possível definir a estratégia.')
+        toast.error(res.erro || 'Não foi possível definir a estratégia.')
+        return
+      }
+      toast.success('Estratégia definida', {
+        description: 'As paradas foram gravadas no evento e são o plano que a corrida vai usar.',
+      })
+      const atualizado = { ...event, results: { ...(event.results || {}), strategyPlan: res.plan } }
+      onPlanDefined(atualizado as SeasonEventRecord)
+      await carregar()
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Falha ao definir a estratégia.'
+      setErroDefinir(msg)
+      toast.error(msg)
+    } finally {
+      setDefinindo(false)
+    }
+  }, [definindo, draft, event, career, estudo, preview, circuit, isSprint, onPlanDefined, carregar])
+
+  const handleIniciarCorrida = useCallback(async () => {
+    if (!plameDefinido) {
+      toast.error('Defina as paradas antes de iniciar a corrida.')
+      return
+    }
+    await onAdvanceToRace()
+  }, [plameDefinido, onAdvanceToRace])
 
   const porCarro = useMemo(() => {
     const map: Record<1 | 2, ComparacaoEstrategia[]> = { 1: [], 2: [] }
@@ -148,100 +246,6 @@ export function TyreStrategyPanel({
     (n: 1 | 2): EstudoCarro | undefined => estudo?.carros.find((c) => c.carIndex === n),
     [estudo],
   )
-
-  const entryEscolhida = useCallback(
-    (n: 1 | 2) => {
-      const id = n === 1 ? escolha.car1 : escolha.car2
-      if (!id) return null
-      const lista = n === 1 ? estudo?.library.car1 : estudo?.library.car2
-      return lista?.find((e) => e.id === id) || null
-    },
-    [escolha, estudo],
-  )
-
-  /**
-   * Draft base do plano: o do PRÓPRIO estudo, montado sobre o estoque real do
-   * evento. A prévia do motor entra só como reforço — quando ela volta sem os
-   * carros do jogador, é o draft do estudo que sustenta o plano.
-   */
-  const construirDraft = useCallback(async () => {
-    if (estudo && estudo.drafts.length > 0) return estudo.drafts
-    const { buildStrategyPreview } = await import('@/services/raceStrategyService')
-    const setups = {
-      car1: {
-        startingTyre: 'SOFT',
-        secondTyre: 'MEDIUM',
-        plannedStopLap: 15,
-        aggression: 'BALANCED',
-      },
-      car2: {
-        startingTyre: 'MEDIUM',
-        secondTyre: 'HARD',
-        plannedStopLap: 22,
-        aggression: 'BALANCED',
-      },
-    } as Parameters<typeof buildStrategyPreview>[2]
-    const preview = buildStrategyPreview(career, event, setups, isSprint)
-    return preview.drivers
-  }, [career, event, isSprint])
-
-  const handleDefinir = useCallback(async () => {
-    if (definindo) return
-    if (!escolha.car1 && !escolha.car2) {
-      toast.error('Escolha a estratégia de pelo menos um carro.')
-      return
-    }
-    setDefinindo(true)
-    setErroDefinir(null)
-    try {
-      const draft = await construirDraft()
-      const res = await definirEstrategia({
-        event,
-        career,
-        draft,
-        carros: estudo?.carros,
-        escolhida: { car1: entryEscolhida(1), car2: entryEscolhida(2) },
-        totalLaps: estudo?.totalLaps || circuit?.voltas || 50,
-        isSprint,
-      })
-      if (!res.ok) {
-        setErroDefinir(res.erro || 'Não foi possível definir a estratégia.')
-        toast.error(res.erro || 'Não foi possível definir a estratégia.')
-        return
-      }
-      setErroDefinir(null)
-      toast.success('Estratégia definida', {
-        description: 'O plano foi gravado no evento e é o que a corrida vai usar na largada.',
-      })
-      const atualizado = { ...event, results: { ...(event.results || {}), strategyPlan: res.plan } }
-      onPlanDefined(atualizado as SeasonEventRecord)
-      await carregar()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Falha ao definir a estratégia.')
-    } finally {
-      setDefinindo(false)
-    }
-  }, [
-    definindo,
-    escolha,
-    construirDraft,
-    event,
-    career,
-    entryEscolhida,
-    estudo,
-    circuit,
-    isSprint,
-    onPlanDefined,
-    carregar,
-  ])
-
-  const handleIniciarCorrida = useCallback(async () => {
-    if (!estudo?.planoDefinido) {
-      toast.error('Defina a estratégia antes de iniciar a corrida.')
-      return
-    }
-    await onAdvanceToRace()
-  }, [estudo, onAdvanceToRace])
 
   /* ------------------------------------------------------------- render */
 
@@ -257,7 +261,12 @@ export function TyreStrategyPanel({
   }
 
   const estado = estudo?.status || 'erro'
-  const bloqueado = estado === 'sem-treino' || estado === 'sem-estoque' || estado === 'erro'
+  const semTreino = estado === 'sem-treino'
+  const semDados =
+    estado === 'sem-estoque' ||
+    estado === 'erro' ||
+    estado === 'sem-evento' ||
+    estado === 'sem-carreira'
 
   return (
     <div className="space-y-4 max-w-[1700px] mx-auto pb-12">
@@ -276,8 +285,8 @@ export function TyreStrategyPanel({
               </span>
             </h1>
             <p className="text-[11px] text-slate-400">
-              Estude as voltas medidas no treino, compare as estratégias e defina a que a corrida
-              vai usar.
+              Defina os stints, as voltas de parada e os jogos de pneu dos dois carros. É esta
+              definição que a corrida usa na largada.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -295,20 +304,20 @@ export function TyreStrategyPanel({
               size="sm"
               className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs"
               onClick={() => void handleDefinir()}
-              disabled={definindo || bloqueado}
+              disabled={definindo || semDados}
             >
               {definindo ? (
                 <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
               ) : (
                 <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" />
               )}
-              Definir estratégia
+              Definir as paradas
             </Button>
             <Button
               size="sm"
               className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
               onClick={() => void handleIniciarCorrida()}
-              disabled={!estudo?.planoDefinido}
+              disabled={!plameDefinido}
             >
               Iniciar corrida
               <ArrowRight className="h-3.5 w-3.5 ml-1" />
@@ -316,7 +325,7 @@ export function TyreStrategyPanel({
           </div>
         </div>
 
-        {/* Faixa de condições — mesmo padrão do TL e da Central de Corrida */}
+        {/* Faixa de condições */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-3 mt-3 border-t border-slate-800 text-[11px] font-mono">
           <span className="flex items-center gap-1.5">
             <Gauge className="h-3.5 w-3.5 text-cyan-400" />
@@ -347,19 +356,19 @@ export function TyreStrategyPanel({
             <span className="text-slate-400">Clima</span>
             <span className="text-white font-bold">{event.weather?.condition || 'SECO'}</span>
           </span>
-          {estudo?.planoDefinido && (
+          {plameDefinido && (
             <>
               <span className="text-slate-700">|</span>
               <span className="flex items-center gap-1.5 text-emerald-400 font-bold">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Plano definido
+                Paradas definidas
               </span>
             </>
           )}
         </div>
       </div>
 
-      {/* Falha ao definir: mensagem persistente na tela */}
+      {/* Erro persistente na tela */}
       {erroDefinir && (
         <div className="rounded-xl border border-red-500/60 bg-red-950/30 p-3 flex gap-2 items-start">
           <AlertTriangle className="h-4 w-4 text-red-400 shrink-0 mt-0.5" />
@@ -367,241 +376,233 @@ export function TyreStrategyPanel({
         </div>
       )}
 
-      {/* Bloqueios declarados com motivo */}
-      {bloqueado && estudo?.motivo && (
+      {/* Bloqueio sem estoque/erro: declara o motivo e para aqui */}
+      {semDados && estudo?.motivo && (
         <div className="rounded-xl border border-amber-500/50 bg-amber-950/25 p-4 flex gap-3">
           <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <p className="text-sm font-bold text-amber-200">
-              {estado === 'sem-treino'
-                ? 'O comparador precisa do treino'
-                : estado === 'sem-estoque'
-                  ? 'Estoque de pneus indisponível'
-                  : 'Não foi possível carregar o estudo'}
-            </p>
+            <p className="text-sm font-bold text-amber-200">Não há como definir as paradas ainda</p>
             <p className="text-xs text-amber-100/80">{estudo.motivo}</p>
-            {estado === 'sem-treino' && (
-              <p className="text-[11px] text-amber-100/60">
-                Rode um stint no Treino Livre deste fim de semana. A comparação usa as voltas
-                realmente registradas — nenhum tempo é estimado.
-              </p>
-            )}
           </div>
         </div>
       )}
 
-      {/* Cards dos dois carros: o que o treino mediu */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {([1, 2] as const).map((n) => {
-          const c = carro(n)
-          if (!c) return null
-          const escolhidaId = n === 1 ? escolha.car1 : escolha.car2
-          const medidos = COMPOUND_ORDER.filter((comp) => c.medido[comp])
-          return (
-            <Card
-              key={n}
-              className={`bg-slate-900/90 border-slate-800 ${
-                escolhidaId ? 'ring-1 ring-cyan-500/40' : ''
+      {/* Aviso quando não há treino: a definição continua possível, o cálculo não */}
+      {semTreino && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-3 flex gap-2 items-start">
+          <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-xs font-bold text-amber-200">
+              Sem medição de treino neste fim de semana
+            </p>
+            <p className="text-[11px] text-amber-100/70">
+              Você pode definir as paradas normalmente — o que não aparece é a comparação de tempo,
+              que precisa das voltas medidas. Rode um stint no Treino Livre para vê-la.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Abas: Paradas (definição) | Estudo (o que o treino mediu) */}
+      {!semDados && (
+        <>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAba('paradas')}
+              className={`flex-1 rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${
+                aba === 'paradas'
+                  ? 'border-cyan-500 bg-cyan-500/10 text-cyan-300'
+                  : 'border-slate-800 bg-slate-900/60 text-slate-400'
               }`}
             >
-              <CardHeader className="pb-2 border-b border-slate-800">
-                <CardTitle className="text-sm font-bold text-white flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2">
-                    <span className="text-[10px] font-mono font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-500 text-slate-950">
-                      Carro #{n}
-                    </span>
-                    {c.driverName}
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-500 font-normal">
-                    {c.voltasMedidas} voltas medidas
-                  </span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-3 space-y-3">
-                {/* Tempo por composto medido */}
-                <div>
-                  <p className="text-[9px] font-mono uppercase tracking-wider text-slate-500 mb-1.5">
-                    Melhor volta por composto (medida no treino)
-                  </p>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {COMPOUND_ORDER.map((comp) => {
-                      const m = c.medido[comp]
-                      return (
-                        <div
-                          key={comp}
-                          className={`rounded border px-1 py-1.5 text-center ${
-                            m
-                              ? 'border-slate-700 bg-slate-950/70'
-                              : 'border-slate-800/60 bg-slate-950/30 opacity-50'
-                          }`}
-                          title={m ? `${m.laps} voltas` : 'Não testado neste treino'}
-                        >
-                          <span
-                            className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-black ${SELO[comp].classe}`}
-                            style={{ backgroundColor: m ? TYRE_HEX[comp] : undefined }}
-                          >
-                            {TYRE_SHORT[comp]}
-                          </span>
-                          <p className="text-[10px] font-mono text-slate-200 font-bold mt-1">
-                            {m ? fmtVolta(m.bestLapS) : '—'}
-                          </p>
-                          <p className="text-[8px] font-mono text-slate-500">
-                            {m ? `${m.laps}v` : 'sem dado'}
-                          </p>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
+              Definir as paradas
+            </button>
+            <button
+              type="button"
+              onClick={() => setAba('estudo')}
+              className={`flex-1 rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${
+                aba === 'estudo'
+                  ? 'border-cyan-500 bg-cyan-500/10 text-cyan-300'
+                  : 'border-slate-800 bg-slate-900/60 text-slate-400'
+              }`}
+            >
+              Estudo do treino
+            </button>
+          </div>
 
-                {/* Estratégias comparadas deste carro */}
-                <div>
-                  <p className="text-[9px] font-mono uppercase tracking-wider text-slate-500 mb-1.5">
-                    Comparação de estratégias
-                  </p>
-                  <div className="space-y-1.5">
-                    {(porCarro[n] || []).length === 0 && (
-                      <p className="text-[10px] font-mono text-slate-500">
-                        Nenhuma estratégia disponível para este carro.
-                      </p>
-                    )}
-                    {(porCarro[n] || []).map((cmp) => {
-                      const ativa = escolhidaId === cmp.entry.id
-                      return (
-                        <button
-                          key={cmp.entry.id}
-                          type="button"
-                          onClick={() =>
-                            setEscolha((p) => ({ ...p, [n === 1 ? 'car1' : 'car2']: cmp.entry.id }))
-                          }
-                          className={`w-full text-left rounded-lg border px-2 py-1.5 transition-colors ${
-                            ativa
-                              ? 'border-cyan-500/70 bg-cyan-500/10'
-                              : 'border-slate-800 bg-slate-950/50 hover:border-slate-700'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-1.5 min-w-0">
-                              <span
-                                className={`text-[9px] font-mono font-black px-1 rounded ${
-                                  ativa
-                                    ? 'bg-cyan-500 text-slate-950'
-                                    : 'bg-slate-800 text-slate-400'
-                                }`}
-                              >
-                                {cmp.entry.letter}
-                              </span>
-                              <span className="text-[11px] text-slate-200 font-medium truncate">
-                                {cmp.entry.name}
-                              </span>
-                            </span>
-                            <span
-                              className={`text-[11px] font-mono font-bold shrink-0 ${
-                                cmp.totalS != null ? 'text-cyan-300' : 'text-slate-500'
-                              }`}
-                            >
-                              {cmp.totalS != null ? formatEstimatedTime(cmp.totalS) : '—'}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1 mt-1">
-                            {cmp.entry.stints.map((s, i) => (
-                              <span
-                                key={`${cmp.entry.id}-${i}`}
-                                className="inline-flex items-center gap-0.5"
-                              >
-                                <span
-                                  className="w-2.5 h-2.5 rounded-full"
-                                  style={{ backgroundColor: TYRE_HEX[s.compound] }}
-                                />
-                                <span className="text-[8px] font-mono text-slate-500">
-                                  {s.plannedStartLap}
-                                </span>
-                                {i < cmp.entry.stints.length - 1 && (
-                                  <span className="text-[8px] text-slate-600">·</span>
-                                )}
-                              </span>
-                            ))}
-                            <span className="text-[8px] font-mono text-slate-600 ml-auto">
-                              {cmp.entry.plannedStops}{' '}
-                              {cmp.entry.plannedStops === 1 ? 'parada' : 'paradas'}
-                            </span>
-                          </div>
-                          {cmp.motivo && (
-                            <p className="text-[9px] font-mono text-amber-400/90 mt-1 leading-snug">
-                              {cmp.motivo}
-                            </p>
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
+          {aba === 'paradas' && (
+            <>
+              {preview && draft ? (
+                <Card className="bg-slate-900/90 border-slate-800">
+                  <CardHeader className="pb-2 border-b border-slate-800">
+                    <CardTitle className="text-[11px] font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                      <Clock className="h-3.5 w-3.5 text-cyan-400" />
+                      Stints, paradas e jogos de pneu — os dois carros
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="pt-3">
+                    <StrategyEditorPanel
+                      preview={preview}
+                      event={event}
+                      isSprint={isSprint}
+                      draft={draft}
+                      onApply={(atualizado) => setDraft(atualizado)}
+                    />
+                  </CardContent>
+                </Card>
+              ) : (
+                <Card className="bg-slate-900/90 border-slate-800">
+                  <CardContent className="py-8 text-center space-y-2">
+                    <Info className="h-6 w-6 text-slate-500 mx-auto" />
+                    <p className="text-xs text-slate-400">
+                      Não foi possível montar a prévia de estratégia para os dois carros.
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      O estoque deste fim de semana precisa existir para o editor abrir.
+                    </p>
+                  </CardContent>
+                </Card>
+              )}
+            </>
+          )}
 
-                {/* Estratégia escolhida, em detalhe */}
-                {(() => {
-                  const entry = entryEscolhida(n)
-                  if (!entry) return null
+          {aba === 'estudo' && (
+            <div className="space-y-3">
+              {/* Cards dos dois carros: o que o treino mediu + comparação */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {([1, 2] as const).map((n) => {
+                  const c = carro(n)
+                  if (!c) return null
                   return (
-                    <div className="rounded-lg border border-cyan-500/40 bg-cyan-950/20 p-2 space-y-1.5">
-                      <p className="text-[9px] font-mono uppercase tracking-wider text-cyan-300">
-                        Escolhida: {entry.name}
-                      </p>
-                      {entry.stints.map((s) => (
-                        <div
-                          key={`${entry.id}-d-${s.stintIndex}`}
-                          className="flex items-center justify-between text-[10px] font-mono"
-                        >
-                          <span className="flex items-center gap-1.5 text-slate-200">
-                            <span
-                              className="w-3 h-3 rounded-full"
-                              style={{ backgroundColor: TYRE_HEX[s.compound] }}
-                            />
-                            {COMPOUND_NAME[s.compound]}
-                            {s.tyreSetLabel && (
-                              <span className="text-slate-500">{s.tyreSetLabel}</span>
-                            )}
+                    <Card key={n} className="bg-slate-900/90 border-slate-800">
+                      <CardHeader className="pb-2 border-b border-slate-800">
+                        <CardTitle className="text-sm font-bold text-white flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2">
+                            <span className="text-[10px] font-mono font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-cyan-500 text-slate-950">
+                              Carro #{n}
+                            </span>
+                            {c.driverName}
                           </span>
-                          <span className="text-slate-400">
-                            volta {s.plannedStartLap}
-                            {s.endLap ? ` → ${s.endLap}` : ''}
+                          <span className="text-[10px] font-mono text-slate-500 font-normal">
+                            {c.voltasMedidas} voltas medidas
                           </span>
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="pt-3 space-y-3">
+                        <div>
+                          <p className="text-[9px] font-mono uppercase tracking-wider text-slate-500 mb-1.5">
+                            Melhor volta por composto (medida no treino)
+                          </p>
+                          <div className="grid grid-cols-5 gap-1.5">
+                            {COMPOUND_ORDER.map((comp) => {
+                              const m = c.medido[comp]
+                              return (
+                                <div
+                                  key={comp}
+                                  className={`rounded border px-1 py-1.5 text-center ${
+                                    m
+                                      ? 'border-slate-700 bg-slate-950/70'
+                                      : 'border-slate-800/60 bg-slate-950/30 opacity-50'
+                                  }`}
+                                  title={m ? `${m.laps} voltas` : 'Não testado neste treino'}
+                                >
+                                  <span
+                                    className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-black ${SELO[comp]}`}
+                                    style={{ backgroundColor: m ? TYRE_HEX[comp] : undefined }}
+                                  >
+                                    {TYRE_SHORT[comp]}
+                                  </span>
+                                  <p className="text-[10px] font-mono text-slate-200 font-bold mt-1">
+                                    {m ? fmtVolta(m.bestLapS) : '—'}
+                                  </p>
+                                  <p className="text-[8px] font-mono text-slate-500">
+                                    {m ? `${m.laps}v` : 'sem dado'}
+                                  </p>
+                                </div>
+                              )
+                            })}
+                          </div>
                         </div>
-                      ))}
-                      {entry.regulationOk ? (
-                        <p className="text-[9px] font-mono text-emerald-400 flex items-center gap-1">
-                          <CheckCircle2 className="h-2.5 w-2.5" /> Regulamento atendido
-                        </p>
-                      ) : (
-                        <p className="text-[9px] font-mono text-amber-400 flex items-start gap-1">
-                          <AlertTriangle className="h-2.5 w-2.5 mt-0.5 shrink-0" />
-                          {entry.regulationIssues.join(' ')}
-                        </p>
-                      )}
-                      {entry.operationalIssues.length > 0 && (
-                        <p className="text-[9px] font-mono text-red-400">
-                          {entry.operationalIssues.join(' ')}
-                        </p>
-                      )}
-                    </div>
-                  )
-                })()}
-              </CardContent>
-            </Card>
-          )
-        })}
-      </div>
 
-      {/* Plano definido */}
+                        <div>
+                          <p className="text-[9px] font-mono uppercase tracking-wider text-slate-500 mb-1.5">
+                            Tempo total por estratégia
+                          </p>
+                          <div className="space-y-1">
+                            {(porCarro[n] || []).length === 0 && (
+                              <p className="text-[10px] font-mono text-slate-500">
+                                Nenhuma estratégia disponível para este carro.
+                              </p>
+                            )}
+                            {(porCarro[n] || []).slice(0, 6).map((cmp) => (
+                              <div
+                                key={cmp.entry.id}
+                                className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-slate-950/50 px-2 py-1"
+                              >
+                                <span className="flex items-center gap-1.5 min-w-0">
+                                  <span className="text-[9px] font-mono font-black px-1 rounded bg-slate-800 text-slate-400">
+                                    {cmp.entry.letter}
+                                  </span>
+                                  <span className="text-[10px] text-slate-200 truncate">
+                                    {cmp.entry.name}
+                                  </span>
+                                </span>
+                                <span
+                                  className={`text-[10px] font-mono font-bold shrink-0 ${
+                                    cmp.totalS != null ? 'text-cyan-300' : 'text-slate-500'
+                                  }`}
+                                  title={cmp.motivo || undefined}
+                                >
+                                  {cmp.totalS != null ? formatEstimatedTime(cmp.totalS) : '—'}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between text-[10px] font-mono mb-1">
+                            <span className="text-slate-400">
+                              Cobertura: {COMPOUND_ORDER.filter((x) => c.medido[x]).length} de 5
+                              compostos
+                            </span>
+                            <span className="text-slate-500">
+                              {c.sessoesComDado.length > 0
+                                ? c.sessoesComDado.join(' · ')
+                                : 'sem stint'}
+                            </span>
+                          </div>
+                          <Progress
+                            value={(COMPOUND_ORDER.filter((x) => c.medido[x]).length / 5) * 100}
+                            className="h-1.5"
+                          />
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )
+                })}
+              </div>
+              <p className="text-[10px] font-mono text-slate-500 text-center">
+                O comparador só calcula tempo para estratégia cujos compostos foram medidos no
+                treino. Composto sem volta medida aparece como “—”, nunca com número estimado.
+              </p>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Plano definido: o que a corrida vai usar */}
       <Card className="bg-slate-900/90 border-slate-800">
         <CardHeader className="pb-2 border-b border-slate-800">
           <CardTitle className="text-[11px] font-bold text-white uppercase tracking-wider flex items-center gap-2">
-            <Clock className="h-3.5 w-3.5 text-cyan-400" /> Plano que a corrida vai usar
+            <Clock className="h-3.5 w-3.5 text-cyan-400" /> Paradas que a corrida vai usar
           </CardTitle>
         </CardHeader>
         <CardContent className="pt-3">
-          {estudo?.planoDefinido ? (
+          {plameDefinido ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {estudo.planoDefinido.drivers.map((d) => (
+              {plameDefinido.drivers.map((d) => (
                 <div
                   key={d.driverId}
                   className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5"
@@ -619,83 +620,49 @@ export function TyreStrategyPanel({
                     </Badge>
                   </p>
                   <div className="space-y-1">
-                    {d.stints.map((s) => (
-                      <div
-                        key={`${d.driverId}-${s.stintIndex}`}
-                        className="flex items-center justify-between text-[10px] font-mono"
-                      >
-                        <span className="flex items-center gap-1.5 text-slate-200">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full"
-                            style={{ backgroundColor: TYRE_HEX[s.compound] }}
-                          />
-                          {COMPOUND_NAME[s.compound]}
-                        </span>
-                        <span className="text-slate-500">
-                          {s.plannedStartLap}
-                          {s.tyreSetId ? ` · ${s.tyreSetId.slice(-4)}` : ''}
-                        </span>
-                      </div>
-                    ))}
+                    {d.stints.map((s, i) => {
+                      const proximo = d.stints[i + 1]
+                      return (
+                        <div
+                          key={`${d.driverId}-${s.stintIndex}`}
+                          className="flex items-center justify-between text-[10px] font-mono"
+                        >
+                          <span className="flex items-center gap-1.5 text-slate-200">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full"
+                              style={{ backgroundColor: TYRE_HEX[s.compound] }}
+                            />
+                            {COMPOUND_NAME[s.compound]}
+                            {s.tyreSetId && (
+                              <span className="text-slate-500">
+                                {s.tyreSetId.replace(/[^0-9]/g, '').slice(-2)}
+                              </span>
+                            )}
+                          </span>
+                          <span className="text-slate-500">
+                            V{s.plannedStartLap}
+                            {proximo ? ` → V${proximo.plannedStartLap}` : ''}
+                          </span>
+                        </div>
+                      )
+                    })}
                   </div>
+                  <p className="text-[9px] font-mono text-slate-500 mt-1.5">
+                    {d.stints.length} stints · {d.stints.length - 1}{' '}
+                    {d.stints.length - 1 === 1 ? 'parada' : 'paradas'}
+                  </p>
                 </div>
               ))}
             </div>
           ) : (
             <div className="flex items-start gap-2 text-[11px] text-slate-400 font-mono">
               <Info className="h-3.5 w-3.5 text-slate-500 mt-0.5 shrink-0" />
-              Nenhuma estratégia definida ainda. Escolha uma acima e use “Definir estratégia”.
+              Nenhuma parada definida ainda. Ajuste os stints em “Definir as paradas” e use “Definir
+              as paradas” no topo.
             </div>
           )}
         </CardContent>
       </Card>
-
-      {/* Cobertura de testes do treino */}
-      <Card className="bg-slate-900/90 border-slate-800">
-        <CardHeader className="pb-2 border-b border-slate-800">
-          <CardTitle className="text-[11px] font-bold text-white uppercase tracking-wider flex items-center gap-2">
-            <Info className="h-3.5 w-3.5 text-cyan-400" /> Cobertura do treino
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="pt-3 space-y-2">
-          {([1, 2] as const).map((n) => {
-            const c = carro(n)
-            if (!c) return null
-            const medidos = COMPOUND_ORDER.filter((comp) => c.medido[comp]).length
-            const pct = Math.round((medidos / COMPOUND_ORDER.length) * 100)
-            return (
-              <div key={n}>
-                <div className="flex items-center justify-between text-[10px] font-mono mb-1">
-                  <span className="text-slate-400">
-                    Carro #{n} · {medidos} de {COMPOUND_ORDER.length} compostos com volta medida
-                  </span>
-                  <span className="text-slate-500">
-                    {c.sessoesComDado.length > 0
-                      ? c.sessoesComDado.join(' · ')
-                      : 'nenhum treino com stint'}
-                  </span>
-                </div>
-                <Progress value={pct} className="h-1.5" />
-              </div>
-            )
-          })}
-          <p className="text-[10px] font-mono text-slate-500 pt-1">
-            O comparador só calcula tempo para estratégia cujos compostos foram medidos no treino.
-          </p>
-        </CardContent>
-      </Card>
-
-      <div className="text-center pt-2">
-        <Button
-          variant="outline"
-          size="sm"
-          className="border-slate-700 bg-slate-800 text-slate-200 text-xs"
-          onClick={() => window.open('/equipe/pneus', '_blank')}
-        >
-          Abrir a Engenharia de Pneus completo
-          <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
-        </Button>
-      </div>
     </div>
   )
 }
