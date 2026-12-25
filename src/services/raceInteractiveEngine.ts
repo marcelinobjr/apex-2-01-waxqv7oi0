@@ -3753,12 +3753,42 @@ export function stepInteractiveRaceLap(
     }
     // (desgaste por clima aplicado mais abaixo, junto à fitness composto x pista)
 
-    // Perda de tempo por pneu desgastado (cliff após 70%)
+    // Perda de tempo por pneu desgastado — CURVA DE CLIFF.
+    //
+    // TYRE-PACE-CLIFF-01 (25/12/2026) — ESTA CONTA ESTAVA ERRADA E O EFEITO ERA
+    // O CONTRÁRIO DO ESPERADO.
+    //
+    // A intenção, escrita no próprio código, era: até 30% não perde nada; de 30%
+    // a 70% perde devagar; depois de 70% o pneu "desaba" (cliff). O segundo
+    // trecho, porém, era calculado ISOLADO — `(desgaste - 70) * 0.06` — sem somar
+    // o que já se perdia antes dos 70%. Resultado medido na virada:
+    //
+    //   desgaste 70%  ->  (70-70)*0.06   = 0,00s  ... ou  (70-30)*0.015 = 0,60s
+    //   desgaste 75%  ->  (75-70)*0.06   = 0,30s
+    //   desgaste 100% ->  (100-70)*0.06  = 1,80s
+    //
+    // Ou seja: o pneu com 75% de desgaste era MAIS RÁPIDO que o de 70%. A curva
+    // caía no cliff em vez de acelerar. Consequência prática: correr com pneu
+    // muito gasto compensava, e a estratégia de troca perdia o sentido — o
+    // oposto do que o jogo quer ensinar.
+    //
+    // Correção: o trecho do cliff ACUMULA o que já se perdia até 70%
+    //   base até 70% = (70 - 30) * 0.015 = 0,60s
+    //   acima de 70% = 0,60 + (desgaste - 70) * 0.06
+    // Agora 100% custa 2,40s por volta e a curva é monotônica, como tem de ser.
+    const TYRE_CLIFF_START = 70
+    const TYRE_WEAR_FREE_UNTIL = 30
+    const TYRE_WEAR_RATE_GENTLE = 0.015 // s por ponto, de 30% a 70%
+    const TYRE_WEAR_RATE_CLIFF = 0.06 // s por ponto, acima de 70%
+    const TYRE_PENALTY_AT_CLIFF = (TYRE_CLIFF_START - TYRE_WEAR_FREE_UNTIL) * TYRE_WEAR_RATE_GENTLE // 0,60s
+
     let tyrePacePenalty = 0
-    if (d.tyreWearPct > 70) {
-      tyrePacePenalty = (d.tyreWearPct - 70) * 0.06
-    } else if (d.tyreWearPct > 30) {
-      tyrePacePenalty = (d.tyreWearPct - 30) * 0.015
+    if (d.tyreWearPct > TYRE_CLIFF_START) {
+      // Cliff: acumula a base dos 30-70% E o trecho acima de 70%.
+      tyrePacePenalty =
+        TYRE_PENALTY_AT_CLIFF + (d.tyreWearPct - TYRE_CLIFF_START) * TYRE_WEAR_RATE_CLIFF
+    } else if (d.tyreWearPct > TYRE_WEAR_FREE_UNTIL) {
+      tyrePacePenalty = (d.tyreWearPct - TYRE_WEAR_FREE_UNTIL) * TYRE_WEAR_RATE_GENTLE
     }
 
     // RACE-STRATEGY-01: clima real influencia ritmo, desgaste e risco por adequação composto x pista
