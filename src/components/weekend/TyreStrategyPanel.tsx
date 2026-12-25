@@ -96,6 +96,9 @@ export function TyreStrategyPanel({
   const [estudo, setEstudo] = useState<EstudoPneus | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [definindo, setDefinindo] = useState(false)
+  // Erro da definição fica VISÍVEL na tela, não só no toast: um toast some e
+  // esconde a causa. Foi assim que um `strategyPlan` vazio passou despercebido.
+  const [erroDefinir, setErroDefinir] = useState<string | null>(null)
   const [escolha, setEscolha] = useState<{ car1: string | null; car2: string | null }>({
     car1: null,
     car2: null,
@@ -189,6 +192,7 @@ export function TyreStrategyPanel({
       return
     }
     setDefinindo(true)
+    setErroDefinir(null)
     try {
       const draft = await construirDraft()
       const res = await definirEstrategia({
@@ -201,9 +205,11 @@ export function TyreStrategyPanel({
         isSprint,
       })
       if (!res.ok) {
+        setErroDefinir(res.erro || 'Não foi possível definir a estratégia.')
         toast.error(res.erro || 'Não foi possível definir a estratégia.')
         return
       }
+      setErroDefinir(null)
       toast.success('Estratégia definida', {
         description: 'O plano foi gravado no evento e é o que a corrida vai usar na largada.',
       })
@@ -352,6 +358,14 @@ export function TyreStrategyPanel({
           )}
         </div>
       </div>
+
+      {/* Falha ao definir: mensagem persistente na tela */}
+      {erroDefinir && (
+        <div className="rounded-xl border border-red-500/60 bg-red-950/30 p-3 flex gap-2 items-start">
+          <AlertTriangle className="h-4 w-4 text-red-400 shrink-0 mt-0.5" />
+          <p className="text-xs text-red-100 font-mono">{erroDefinir}</p>
+        </div>
+      )}
 
       {/* Bloqueios declarados com motivo */}
       {bloqueado && estudo?.motivo && (
