@@ -117,6 +117,18 @@ routerAdd('POST', '/backend/v1/qa/rd-read-career', (c) => {
       porEquipe,
       temPlano: Boolean(res.strategyPlan),
       estrategia: res.strategyPlan || null,
+      estadoCorrida: res.interactiveSessionState
+        ? {
+            pilotoNoEstado: Array.isArray(res.interactiveSessionState.drivers)
+              ? res.interactiveSessionState.drivers.length
+              : 0,
+            volta: Number(res.interactiveSessionState.currentSimulatedLap || 0),
+            terminou: Boolean(res.interactiveSessionState.isFinished),
+            oficializado: Boolean(res.interactiveSessionState.isOfficialized),
+          }
+        : null,
+      inventarioPneus: Object.keys(wp.tyreInventory || {}).length,
+      splitsDaQuaili: Object.keys(wp.qualifyingData || {}).length,
     })
   }
 
