@@ -3549,10 +3549,34 @@ export function stepInteractiveRaceLap(
       driverId: d.driverId,
       driverShort: d.driverShort,
       teamId: d.teamId,
-      previousCompound: prevComp,
-      previousWearPct: wearNaTroca,
-      previousStintLaps: voltasNoStint,
-      previousTyreSetId: setQueSaiu,
+      // TYRE-WEAR-LEDGER-02 fix (25/12/2026) — ESTE BLOCO DERRUBAVA A CORRIDA.
+      //
+      // DEFEITO MEDIDO: as quatro variáveis abaixo (`prevComp`, `wearNaTroca`,
+      // `voltasNoStint`, `setQueSaiu`) eram declaradas DENTRO do laço anterior
+      // — o que aplica o composto e fecha o stint — e usadas AQUI, no laço dos
+      // tempos de pit-stop, que é OUTRO escopo. Em JavaScript isso é
+      // `ReferenceError: prevComp is not defined`.
+      //
+      // Consequência real: a corrida morria na PRIMEIRA parada de qualquer carro,
+      // com a tela ao vivo em branco (o React desmonta a árvore inteira). Foi
+      // exatamente na volta 6 da Sprint de Xangai, quando o primeiro carro parou.
+      // Não era problema de gravação nem de rede: era este erro.
+      //
+      // O TypeError que isto gerava nem chegava a aparecer no console porque a
+      // árvore toda caía antes. Corrigido lendo o estado do próprio piloto, que
+      // é onde a informação verdadeira deste laço está.
+      //
+      // `previousCompound`: o composto que ele usava ANTES desta parada. Como o
+      // laço anterior já trocou `d.currentCompound`, comparamos com o composto
+      // instalado: se mudou, o anterior é o último de `tyresUsed` antes do atual;
+      // se não mudou, é o próprio atual.
+      previousCompound:
+        d.tyresUsed.length > 1 && d.tyresUsed[d.tyresUsed.length - 1] === d.currentCompound
+          ? d.tyresUsed[d.tyresUsed.length - 2] || d.currentCompound
+          : d.currentCompound,
+      previousWearPct: Math.round(d.tyreWearPct * 10) / 10,
+      previousStintLaps: d.tyreAgeLaps,
+      previousTyreSetId: d.currentTyreSetId,
       installedCompound: d.currentCompound,
       tyreSetId: d.currentTyreSetId,
       crewTimeS: baseCrewTime,
