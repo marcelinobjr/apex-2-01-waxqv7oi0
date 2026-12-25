@@ -89,21 +89,33 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
   // Verifica se nossos pilotos participam desta fase
   const isSprint = stageCode === 'SQ1' || stageCode === 'SQ2' || stageCode === 'SQ3'
 
+  // Elegibilidade por fase. A lista de avanço é gravada com o id do GRID
+  // (`pil_0001`), mas o cockpit do jogador chega aqui como `driver_0001`: o
+  // `includes` por string devolvia false e os dois carros apareciam como
+  // "Eliminado na fase anterior" no Q2, tendo avançado em P2 e P4. Compara pelo
+  // id canônico — o mesmo helper que já resolve `driver_0001` -> `pil_0001`.
+  const canonId = (id: string | null | undefined): string =>
+    !id ? '' : findCanonicalDriver(id)?.id || id
+  const avancou = (fase: 'Q1' | 'Q2' | 'SQ1' | 'SQ2', id: string): boolean =>
+    (weekendState.qualifyingData?.[fase]?.advancingDriverIds || []).some(
+      (x) => x === id || canonId(x) === canonId(id),
+    )
+
   const isCar1Eligible =
     stageCode === 'Q1' ||
     stageCode === 'SQ1' ||
-    (stageCode === 'SQ2' && weekendState.qualifyingData?.SQ1?.advancingDriverIds.includes(d1Id)) ||
-    (stageCode === 'SQ3' && weekendState.qualifyingData?.SQ2?.advancingDriverIds.includes(d1Id)) ||
-    (stageCode === 'Q2' && weekendState.qualifyingData?.Q1?.advancingDriverIds.includes(d1Id)) ||
-    (stageCode === 'Q3' && weekendState.qualifyingData?.Q2?.advancingDriverIds.includes(d1Id))
+    (stageCode === 'SQ2' && avancou('SQ1', d1Id)) ||
+    (stageCode === 'SQ3' && avancou('SQ2', d1Id)) ||
+    (stageCode === 'Q2' && avancou('Q1', d1Id)) ||
+    (stageCode === 'Q3' && avancou('Q2', d1Id))
 
   const isCar2Eligible =
     stageCode === 'Q1' ||
     stageCode === 'SQ1' ||
-    (stageCode === 'SQ2' && weekendState.qualifyingData?.SQ1?.advancingDriverIds.includes(d2Id)) ||
-    (stageCode === 'SQ3' && weekendState.qualifyingData?.SQ2?.advancingDriverIds.includes(d2Id)) ||
-    (stageCode === 'Q2' && weekendState.qualifyingData?.Q1?.advancingDriverIds.includes(d2Id)) ||
-    (stageCode === 'Q3' && weekendState.qualifyingData?.Q2?.advancingDriverIds.includes(d2Id))
+    (stageCode === 'SQ2' && avancou('SQ1', d2Id)) ||
+    (stageCode === 'SQ3' && avancou('SQ2', d2Id)) ||
+    (stageCode === 'Q2' && avancou('Q1', d2Id)) ||
+    (stageCode === 'Q3' && avancou('Q2', d2Id))
 
   // Carro selecionado no box (1 ou 2)
   const [activeCar, setActiveCar] = useState<1 | 2>(() => {
