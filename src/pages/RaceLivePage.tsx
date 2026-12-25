@@ -1492,7 +1492,23 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
   // APEX-UX-PNEUS-STRAT-01 — leva o jogador de volta à etapa que define as
   // paradas, no fim de semana do evento. É o único caminho quando falta plano.
   const goToTyreEngineering = useCallback(() => {
-    navigate(`/temporada/fim-de-semana/${liveEvent.id}`)
+    // WEEKEND-STRATEGY-DEEPLINK-01 (25/12/2026) — ESTE BOTÃO NÃO FAZIA NADA.
+    //
+    // Ele navegava para `/temporada/fim-de-semana/{id}` — exatamente a URL em que
+    // o jogador JÁ ESTAVA. O painel de Engenharia de Pneus só renderiza quando
+    // `currentStage === 'Strategy'`, e o clique não pedia etapa nenhuma: a URL
+    // não mudava e a tela ficava idêntica.
+    //
+    // PIOR: na Sprint isso é um IMPASSE DE ORDEM, não um botão quebrado. A
+    // sequência canônica do fim de semana Sprint é
+    //   SQ3 -> GridSprint -> Sprint -> Resultado -> Q1 -> Q2 -> Q3 -> Grid -> Strategy -> Corrida
+    // ou seja, `Strategy` vem DEPOIS da Sprint — e é o único lugar que grava
+    // `results.sprintStrategyPlan`. O portão da Sprint exige justamente esse
+    // plano para largar. Sem um atalho, o portão é impossível de satisfazer.
+    //
+    // Agora o botão pede a etapa explicitamente; o hub lê `?etapa=Strategy` e
+    // renderiza o painel mesmo com o fim de semana parado em outra etapa.
+    navigate(`/temporada/fim-de-semana/${liveEvent.id}?etapa=Strategy`)
   }, [navigate, liveEvent.id])
 
   const handleStrategyConfirm = useCallback(async () => {

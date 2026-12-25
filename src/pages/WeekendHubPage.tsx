@@ -474,8 +474,26 @@ export const WeekendHubPage: React.FC = () => {
   // O parâmetro NÃO reescreve estado nenhum: apenas decide qual painel abre. Quem
   // grava a etapa continua sendo `advanceStage`.
   const etapaParam = searchParams.get('etapa')
+  // WEEKEND-SPRINT-STRATEGY-DEADLOCK-01 (25/12/2026) — ESTA LISTA CRIAVA UM IMPASSE.
+  //
+  // A condição abaixo só aceitava a etapa vinda por parâmetro quando o fim de
+  // semana já estava em `Strategy`, `Grid` ou `Corrida` — a ordem do fim de
+  // semana NORMAL. Mas no fim de semana SPRINT a sequência canônica é
+  //   SQ3 -> GridSprint -> Sprint -> Resultado -> Q1 -> Q2 -> Q3 -> Grid -> Strategy -> Corrida
+  // e o estado do jogador estava em `Sprint`.
+  //
+  // Consequência medida na Sprint de Xangai: o portão da largada exige
+  // `results.sprintStrategyPlan`, esse plano só é gravado pelo painel da etapa
+  // `Strategy`, e a etapa `Strategy` só é alcançável DEPOIS da Sprint — que não
+  // larga sem o plano. Um ciclo fechado, sem saída possível pela interface.
+  //
+  // Incluir as etapas do fim de semana Sprint abre o atalho que faltava. O
+  // parâmetro continua sem reescrever estado: ele só decide qual painel abre.
   const pedeEstrategia =
-    etapaParam === 'Strategy' && ['Strategy', 'Grid', 'Corrida'].includes(weekendState.currentStage)
+    etapaParam === 'Strategy' &&
+    ['Strategy', 'Grid', 'Corrida', 'Sprint', 'GridSprint', 'Q3', 'SQ3'].includes(
+      weekendState.currentStage,
+    )
 
   const currentStage: WeekendStageCode = pedeEstrategia ? 'Strategy' : weekendState.currentStage
 
