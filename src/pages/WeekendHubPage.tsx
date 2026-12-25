@@ -536,12 +536,21 @@ export const WeekendHubPage: React.FC = () => {
         .collection('season_events')
         .getOne<SeasonEventRecord>(event.id)
       setEvent(refreshedEvent)
-      if (atualizado) setWeekendState(atualizado)
+      const progressoAtualizado = refreshedEvent.results?.weekendProgress as
+        | WeekendProgressState
+        | undefined
+      if (progressoAtualizado) setWeekendState(progressoAtualizado)
       setIsPersistingTransition(false)
+      // A LARGADA ACONTECE NA TELA AO VIVO.
+      //
+      // Sem esta navegação o estado virava 'Corrida' mas a tela ficava no hub,
+      // mostrando o painel "Grid homologado" — o jogador via a etapa mudar na
+      // esteira e nada acontecer. É o mesmo tipo de falha que o laço anterior.
+      navigate(`/temporada/corrida-live/${eventId || event.id}`)
     } catch (err) {
       setIsPersistingTransition(false)
-      console.error('Erro ao avançar do Grid para a Estratégia:', err)
-      toast.error('Erro ao iniciar a etapa de estratégia. Tente novamente.')
+      console.error('Erro ao largar do Grid para a Corrida:', err)
+      toast.error('Não foi possível iniciar a corrida. Tente novamente.')
     }
   }
 
