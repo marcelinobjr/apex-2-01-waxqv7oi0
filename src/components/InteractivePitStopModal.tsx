@@ -7,7 +7,15 @@ import type {
 } from '@/services/raceInteractiveModel'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { CheckCircle2, AlertTriangle, Timer, Disc3, ShieldAlert, ArrowRight } from 'lucide-react'
+import {
+  CheckCircle2,
+  AlertTriangle,
+  Timer,
+  Disc3,
+  ShieldAlert,
+  ArrowRight,
+  Users,
+} from 'lucide-react'
 import { selectBestAvailableTyreSet } from '@/services/tyreBoxService'
 import pitBackground from '@/assets/base-parada-de-formula-1-no-pit-lane-032cd.jpg'
 import tyreWetImg from '@/assets/pneus/tyre-wet.jpg'
@@ -301,10 +309,29 @@ export const InteractivePitStopModal: React.FC<InteractivePitStopModalProps> = (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
       <div className="relative w-full max-w-5xl rounded-2xl overflow-hidden border border-amber-500/40 bg-slate-950 shadow-2xl flex flex-col max-h-[94vh]">
         {/* Fundo fotográfico canônico de F1 sem pneus nos suportes */}
-        <div
-          className="relative w-full h-[220px] md:h-[300px] bg-cover bg-center shrink-0 border-b border-border/40"
-          style={{ backgroundImage: `url(${pitBackground})` }}
-        >
+        {/* PIT-IMAGE-CROP-01 (25/12/2026) — A FOTO DO BOX ESTAVA SENDO CORTADA.
+            MEDIDO: a arte é 1672×941 (16:9, razão 1,78). O contêiner era
+            `h-[300px]` numa largura de 1024 — razão 3,41. Com `bg-cover` isso
+            descarta ~48% da altura da foto: sumiam os pés dos mecânicos, a base
+            do carro e o assoalho, que é justamente o que dá a leitura da cena.
+
+            Correção em duas camadas, sem reduzir a arte:
+              1. `bg-contain` mostra a FOTO INTEIRA — contain nunca corta;
+              2. uma cópia borrada atrás (`scale-110 blur-xl`) preenche as
+                 laterais que sobram, então não aparecem faixas vazias.
+            Vale em qualquer largura, porque contain independe da proporção. */}
+        <div className="relative w-full h-[42vh] min-h-[170px] max-h-[380px] shrink-0 overflow-hidden border-b border-border/40 bg-slate-950">
+          {/* Camada de preenchimento: a mesma foto, ampliada e desfocada */}
+          <div
+            className="absolute inset-0 scale-110 bg-cover bg-center opacity-70 blur-xl"
+            style={{ backgroundImage: `url(${pitBackground})` }}
+            aria-hidden
+          />
+          {/* A foto, inteira e sem corte */}
+          <div
+            className="absolute inset-0 bg-contain bg-center bg-no-repeat"
+            style={{ backgroundImage: `url(${pitBackground})` }}
+          />
           {/* Overlay gradiente escurecendo a foto para legibilidade */}
           <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-black/60" />
 
@@ -380,6 +407,50 @@ export const InteractivePitStopModal: React.FC<InteractivePitStopModalProps> = (
                   </span>
                 </div>
               </div>
+
+              {/*
+                DOUBLE-STACK-VISIBLE-01 (25/12/2026) — A ESPERA DO COMPANHEIRO
+                PASSA A SER EXPLÍCITA.
+
+                PEDIDO DO DONO: "a parada dupla, um carro tem que esperar o outro".
+
+                O motor JÁ cobrava o atraso (`doubleStackDelayForLevel`: 3,80s no
+                nível 1 caindo para 2,48s no nível 5, somado ao tempo de troca).
+                O que faltava era o jogador VER de onde vinha aquele tempo: a tela
+                só escrevia "+Double Stack", sem dizer quantos segundos foram de
+                espera nem por quê.
+
+                Aqui a conta fica aberta: tempo de troca + espera do companheiro =
+                o que efetivamente custou. É o mesmo número que o motor usou em
+                `waitingTimeS`, não uma estimativa da tela.
+              */}
+              {pitStopRecord.isDoubleStack && (
+                <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-2.5 mt-1">
+                  <p className="text-[10px] font-bold text-amber-300 flex items-center gap-1.5">
+                    <Users className="w-3 h-3" /> Parada dupla — o companheiro estava no box
+                  </p>
+                  <div className="mt-1.5 font-mono text-[11px] text-slate-200 space-y-0.5">
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Tempo de troca</span>
+                      <span>{pitStopRecord.crewTimeS.toFixed(2)}s</span>
+                    </div>
+                    <div className="flex justify-between text-amber-200">
+                      <span>Espera do companheiro</span>
+                      <span>+{(pitStopRecord.waitingTimeS ?? 0).toFixed(2)}s</span>
+                    </div>
+                    <div className="flex justify-between border-t border-amber-500/30 pt-0.5 font-bold">
+                      <span>Total no box</span>
+                      <span>
+                        {(pitStopRecord.crewTimeS + (pitStopRecord.waitingTimeS ?? 0)).toFixed(2)}s
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-[9px] text-amber-200/70 mt-1 leading-snug">
+                    Dois carros da mesma equipe na mesma volta: a equipe atende um de cada vez.
+                    Investir no Centro de Pit-Stop reduz essa espera.
+                  </p>
+                </div>
+              )}
 
               {/*
                 PIT-EXIT-ALWAYS-01 (22/11/2026) — SAÍDA DE EMERGÊNCIA DO BOX.

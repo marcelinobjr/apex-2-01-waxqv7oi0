@@ -443,6 +443,13 @@ export interface InteractiveRaceSessionState {
   // INJURY-PAUSE-01: roster de lesões vigentes injetado pelo chamador (o motor
   // não fala com o banco) — driverId -> registro de lesão do injuryService.
   injuryRoster?: Record<string, unknown>
+  /**
+   * RACE-PROCEDURE-01 (25/12/2026): pilotos que entraram nos boxes antes da
+   * volta de apresentação e por isso largam do pit lane, atrás de todo o grid.
+   * Guardado no estado para a tela e o relatório poderem auditar a decisão
+   * depois da largada — não é dado temporário de UI.
+   */
+  pitLaneStarters?: string[]
   isSprintRace?: boolean // Indica se esta sessão interativa é a Corrida Sprint
   strategyPlan?: RaceStrategyPlan // Estratégia confirmada pré-corrida (estado inicial canônico)
   pitCenterLevels?: Record<string, number> // teamId -> nível do Centro de Pit-Stop (1..5)

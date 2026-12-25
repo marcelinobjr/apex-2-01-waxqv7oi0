@@ -918,6 +918,21 @@ export function initializeInteractiveRaceState(
      * o `injuryLedger` tem. Sem isto o box de pausa não tem o que mostrar.
      */
     injuryRoster?: Record<string, unknown>
+    /**
+     * RACE-PROCEDURE-01 (25/12/2026) — QUEM LARGA DO PIT LANE.
+     *
+     * Pedido do dono: "se vc quiser parar nos boxes para novos ajustes ou troca
+     * de pneus vc larga dos boxes, por ultimo".
+     *
+     * Lista de `driverId` que optaram por entrar nos boxes antes da volta de
+     * apresentação. Regra esportiva (FIA, regulamento desportivo art. 44): quem
+     * larga do pit lane sai SEMPRE atrás de todo o grid, nunca no meio dele.
+     *
+     * A aplicação é feita aqui, na inicialização, porque é o único momento em
+     * que a ordem de largada pode ser definida sem reescrever resultado: a
+     * classificação já está homologada e o grid é montado a partir dela.
+     */
+    pitLaneStarters?: string[]
   },
 ): InteractiveRaceSessionState {
   const isSprintRace = Boolean(options?.isSprintRace)
@@ -1705,6 +1720,63 @@ export function initializeInteractiveRaceState(
     })
   }
 
+  // ==========================================================================
+  // RACE-PROCEDURE-01 (25/12/2026) — QUEM LARGA DO PIT LANE SAI POR ÚLTIMO.
+  //
+  // Pedido do dono: "se vc quiser parar nos boxes para novos ajustes ou troca de
+  // pneus vc larga dos boxes, por ultimo".
+  //
+  // MOTIVO DE ESTAR AQUI, E NÃO NA TELA: a ordem de largada é do MOTOR. Se a
+  // tela apenas desenhasse o carro no fim, o primeiro `advanceInteractiveLap`
+  // recalcularia as posições pelo grid original (`startGridPos`) e a escolha
+  // sumiria na volta 1 — o jogador pagaria o preço de ir aos boxes e não
+  // receberia o benefício da troca. Aqui a posição de grid é reescrita de
+  // verdade, e tudo o que vem depois herda a decisão.
+  //
+  // REGRA (FIA, regulamento desportivo art. 44): o carro que larga do pit lane
+  // entra na pista DEPOIS de todo o grid, em qualquer circunstância.
+  // ==========================================================================
+  const pitLaneStarters = Array.isArray(options?.pitLaneStarters)
+    ? options.pitLaneStarters.filter(Boolean)
+    : []
+  if (pitLaneStarters.length > 0) {
+    const canon = (id: string) => findCanonicalDriver(id)?.id || id
+    const alvo = new Set(pitLaneStarters.map((id) => canon(String(id))))
+
+    const doPitLane = driversState.filter((d) => alvo.has(canon(String(d.driverId))))
+    const doGrid = driversState.filter((d) => !alvo.has(canon(String(d.driverId))))
+
+    if (doPitLane.length > 0) {
+      // O grid mantém a ordem de classificação; quem sai do box vai atrás de
+      // todos, na ordem de classificação ENTRE SI (não em ordem alfabética).
+      doGrid.sort((a, b) => (Number(a.startGridPos) || 99) - (Number(b.startGridPos) || 99))
+      doPitLane.sort((a, b) => (Number(a.startGridPos) || 99) - (Number(b.startGridPos) || 99))
+
+      const reordenado = [...doGrid, ...doPitLane]
+      for (let i = 0; i < reordenado.length; i++) {
+        const d = reordenado[i]
+        const posicaoFinal = i + 1
+        d.startGridPos = posicaoFinal
+        d.currentPosition = posicaoFinal
+        // Viajou do pit lane: a mensagem de rádio diz o preço, em português claro.
+        if (alvo.has(canon(String(d.driverId))) && d.isPlayerTeam) {
+          initialRadio.push({
+            id: `rad_${eventId}_pitlane_${d.driverId}`,
+            lap: 0,
+            channel: d.carIndex === 1 ? 'driver1' : 'driver2',
+            speaker: 'ENGINEER',
+            text:
+              `${d.driverShort}, saímos do pit lane: você larga em ${posicaoFinal}º, ` +
+              `atrás de todo o grid. O acerto foi feito — agora é recuperar na pista.`,
+            severity: 'info',
+            timestamp: new Date().toISOString(),
+          })
+        }
+      }
+      driversState.splice(0, driversState.length, ...reordenado)
+    }
+  }
+
   return {
     version: 2,
     careerId,
@@ -1713,6 +1785,9 @@ export function initializeInteractiveRaceState(
     seed,
     totalLaps,
     currentSimulatedLap: 0,
+    // RACE-PROCEDURE-01: registra no estado quem saiu do box, para a tela e o
+    // relatório poderem auditar a decisão muito depois da largada.
+    pitLaneStarters: pitLaneStarters.length > 0 ? pitLaneStarters : undefined,
     // INJURY-PAUSE-01: roster de lesões viaja com a sessão para o box de pausa
     // conseguir dizer "lesionado · retorna na etapa X" no corpo do incidente.
     injuryRoster: options?.injuryRoster || undefined,
