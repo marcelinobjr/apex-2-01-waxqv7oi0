@@ -44,6 +44,7 @@ import {
   CheckCircle2,
   CircleDot,
   Clock,
+  ExternalLink,
   Fuel,
   Gauge,
   Info,
@@ -286,7 +287,8 @@ export function TyreStrategyPanel({
             </h1>
             <p className="text-[11px] text-slate-400">
               Defina os stints, as voltas de parada e os jogos de pneu dos dois carros. É esta
-              definição que a corrida usa na largada.
+              definição que a corrida usa na largada. Estudo e dados vêm do Treino Livre, ao vivo,
+              durante o fim de semana.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -299,6 +301,16 @@ export function TyreStrategyPanel({
             >
               <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${carregando ? 'animate-spin' : ''}`} />
               Reler treino
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-cyan-700/60 bg-cyan-950/40 text-cyan-200 text-xs"
+              onClick={() => window.open(`/equipe/pneus?event=${event.id}`, '_blank')}
+              title="Abre a Engenharia de Pneus em outra aba, já neste fim de semana"
+            >
+              <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
+              Abrir engenharia em outra aba
             </Button>
             <Button
               size="sm"

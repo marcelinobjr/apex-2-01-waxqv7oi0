@@ -17,7 +17,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -72,12 +72,19 @@ export default function TyreEngineeringPage() {
   const [carregando, setCarregando] = useState(true)
   const [selecionado, setSelecionado] = useState<string | null>(null)
 
+  // Evento da URL: permite abrir a engenharia DENTRO de um fim de semana
+  // específico (vindo da etapa Strategy do hub). Sem isso a página sempre
+  // pegava o "próximo evento não concluído" e, com a corrida em andamento,
+  // mostrava outro GP — nunca o que o jogador estava disputando.
+  const [searchParams] = useSearchParams()
+  const eventoDaUrl = searchParams.get('event') || searchParams.get('eventId') || undefined
+
   const carregar = useCallback(async () => {
     setCarregando(true)
-    const next = await loadTyrePageContext({ carIndex })
+    const next = await loadTyrePageContext({ carIndex, eventId: eventoDaUrl })
     setCtx(next)
     setCarregando(false)
-  }, [carIndex])
+  }, [carIndex, eventoDaUrl])
 
   useEffect(() => {
     void carregar()
