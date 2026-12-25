@@ -1999,14 +1999,12 @@ export function registerPlayerCommand(
       yielder.weekendResentment = decisao.resentment
 
       if (decisao.swapped) {
-        // Troca REAL de posição: o carro que cede passa a acumular o tempo do
-        // companheiro mais 1 milésimo. A ordem na pista é derivada do tempo
-        // acumulado, então isto inverte os dois sem inventar um atalho.
+        const posCedida = yielder.currentPosition
+        const posGanha = beneficiary.currentPosition
+        yielder.currentPosition = posGanha
+        beneficiary.currentPosition = posCedida
         yielder.totalAccumulatedTimeS = beneficiary.totalAccumulatedTimeS + 0.001
-        yielder.currentPosition = beneficiary.currentPosition
-        beneficiary.currentPosition = yielder.currentPosition - 1
       }
-
       newCmd.status = 'EXECUTED'
       newCmd.params = { ...newCmd.params, orderOutcome: decisao.outcome } as typeof newCmd.params
       const canal: LiveRadioMessage['channel'] = yielder.carIndex === 1 ? 'driver1' : 'driver2'
