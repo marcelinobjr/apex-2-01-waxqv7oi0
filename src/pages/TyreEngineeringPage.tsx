@@ -584,7 +584,16 @@ function AbaJogos({
                             width={44}
                             height={44}
                           />
-                          <span className="apxtp-num apxtp-row-id">{s.id}</span>
+                          {/* Regra do dono (25/12/2026): o código técnico do jogo
+                              (`tyre_pil_0069_SOFT_1`) NÃO aparece. Mostra a
+                              identificação do conjunto no padrão da prancha: S-01. */}
+                          <span className="apxtp-num apxtp-row-id">
+                            {TYRE_SHORT[s.compound]}-
+                            {String(s.setNumber ?? s.id.replace(/\D/g, '').slice(-2)).padStart(
+                              2,
+                              '0',
+                            )}
+                          </span>
                           <span className="apxtp-row apxtp-comp-cell">
                             <span
                               className="apxtp-compound-badge apxtp-compound-badge--xs"
@@ -634,7 +643,11 @@ function AbaJogos({
           <section className="apxtp-card apxtp-card--raised">
             <p className="apxtp-card-eyebrow">Jogo selecionado</p>
             <h2 className="apxtp-card-title" id="jogo-detalhe">
-              {jogoSelecionado ? jogoSelecionado.id : 'Nenhum'}
+              {jogoSelecionado
+                ? `${TYRE_SHORT[jogoSelecionado.compound]}-${String(
+                    jogoSelecionado.setNumber ?? jogoSelecionado.id.replace(/\D/g, '').slice(-2),
+                  ).padStart(2, '0')}`
+                : 'Nenhum'}
             </h2>
             {jogoSelecionado ? (
               <DetalheJogo jogo={jogoSelecionado} carIndex={ctx.carIndex} onIrPara={onIrPara} />
@@ -742,6 +755,14 @@ function DetalheJogo({
 function AbaTestes({ ctx, onIrPara }: { ctx: TyrePageContext; onIrPara: (a: AbaId) => void }) {
   const contagem = useMemo(() => contarPorComposto(ctx.inventory), [ctx.inventory])
   const carro = ctx.cockpit.find((c) => c.carIndex === ctx.carIndex)
+  // O que o TREINO realmente mediu (estilo do dono, 25/12): a aba lia zero fixo.
+  const carIndex = ctx.carIndex
+  const medido = ctx.practice.medido[carIndex] || {}
+  const voltas = ctx.practice.voltas[carIndex] || 0
+  const stints = ctx.practice.stints[carIndex] || 0
+  const sessoes = ctx.practice.sessoes[carIndex] || []
+  const cobertos = ORDEM_COMPOSTO.filter((c) => medido[c]).length
+  const temTreino = voltas > 0
 
   return (
     <div
@@ -753,14 +774,26 @@ function AbaTestes({ ctx, onIrPara }: { ctx: TyrePageContext; onIrPara: (a: AbaI
     >
       <div className="apxtp-stats">
         <Stat
-          label="Sessão"
-          value="Treino Livre"
+          label="Sessões com dado"
+          value={sessoes.length > 0 ? sessoes.join(' · ') : '—'}
           hint={carro ? `Carro ${carro.carIndex} · ${carro.driverName}` : ''}
           small
         />
-        <Stat label="Stints concluídos" value="0" hint="Nenhum teste registrado" />
-        <Stat label="Voltas analisadas" value="0" hint="Voltas rápidas" />
-        <Stat label="Cobertura" value="0 de 5" hint="Compostos testados" />
+        <Stat
+          label="Stints registrados"
+          value={String(stints)}
+          hint={stints === 0 ? 'Nenhum stint deste carro' : 'Treino Livre'}
+        />
+        <Stat
+          label="Voltas medidas"
+          value={String(voltas)}
+          hint={voltas === 0 ? 'Sem volta válida' : 'Voltas cronometradas'}
+        />
+        <Stat
+          label="Cobertura"
+          value={`${cobertos} de ${ORDEM_COMPOSTO.length}`}
+          hint="Compostos com volta medida"
+        />
       </div>
 
       <div className="apxtp-grid-2">
@@ -776,9 +809,12 @@ function AbaTestes({ ctx, onIrPara }: { ctx: TyrePageContext; onIrPara: (a: AbaI
           <div className="apxtp-note apxtp-note--info">
             <AlertTriangle size={16} aria-hidden="true" />
             <div>
-              <span className="apxtp-note-title">Coleta de stint ainda não conectada</span>
-              A gravação do stint no Treino Livre entra nesta missão no bloco P3. Até lá, esta aba
-              não mostra curva desenhada para preencher a tela.
+              <span className="apxtp-note-title">
+                {temTreino ? 'Treino conectado' : 'Ainda sem stint neste fim de semana'}
+              </span>
+              {temTreino
+                ? `Este carro tem ${voltas} voltas medidas em ${sessoes.join(', ')}. A comparação de estratégias usa exatamente esses tempos.`
+                : 'Rode um stint no Treino Livre para a cobertura e a comparação de estratégias passarem a usar tempo real.'}
             </div>
           </div>
 
@@ -818,13 +854,24 @@ function AbaTestes({ ctx, onIrPara }: { ctx: TyrePageContext; onIrPara: (a: AbaI
                   </span>
                   {TYRE_LABEL[comp]}
                 </span>
-                <span className="apxtp-tag apxtp-tag--muted">Sem teste</span>
+                {medido[comp] ? (
+                  <span className="apxtp-tag apxtp-tag--ok">
+                    {medido[comp].laps} voltas · {Math.floor(medido[comp].bestLapS / 60)}:
+                    {String(Math.floor(medido[comp].bestLapS % 60)).padStart(2, '0')}.
+                    {String(Math.round((medido[comp].bestLapS % 1) * 1000)).padStart(3, '0')}
+                  </span>
+                ) : (
+                  <span className="apxtp-tag apxtp-tag--muted">Sem teste</span>
+                )}
               </div>
             ))}
           </div>
           <p className="apxtp-sub">
-            Cobertura zero é dita como zero. {contagem.SOFT ?? 0} jogo(s) macio no estoque,{' '}
-            {contagem.MEDIUM ?? 0} médio(s), {contagem.HARD ?? 0} duro(s).
+            {temTreino
+              ? `Medido nos Treinos Livres: ${sessoes.join(', ')}. Composto sem volta registrada aparece como "Sem teste" — nunca com tempo estimado.`
+              : 'Nenhum stint deste carro registrado nos Treinos Livres deste fim de semana.'}{' '}
+            Estoque: {contagem.SOFT ?? 0} macio(s), {contagem.MEDIUM ?? 0} médio(s),{' '}
+            {contagem.HARD ?? 0} duro(s).
           </p>
         </section>
       </div>
@@ -835,6 +882,74 @@ function AbaTestes({ ctx, onIrPara }: { ctx: TyrePageContext; onIrPara: (a: AbaI
 /* ============================================================== aba 4 */
 
 function AbaComparador({ ctx, onIrPara }: { ctx: TyrePageContext; onIrPara: (a: AbaId) => void }) {
+  // Comparador REAL (25/12/2026): antes esta aba era um placeholder ("entra no
+  // P3") e dizia "sem dados" mesmo com os três TL concluídos. Agora ele usa as
+  // voltas MEDIDAS no treino deste carro + a perda de pit-stop do circuito, que
+  // são os mesmos insumos do painel da etapa Strategy. Estratégia com composto
+  // sem medição NÃO recebe número — mostra o motivo.
+  const carIndex = ctx.carIndex
+  const medido = ctx.practice.medido[carIndex] || {}
+  const voltasMedidas = ctx.practice.voltas[carIndex] || 0
+  const totalLaps = ctx.circuit?.voltas || 0
+  const pitLossS = typeof ctx.circuit?.perdaPitStopS === 'number' ? ctx.circuit.perdaPitStopS : null
+
+  const lapSecondsByCompound: Partial<Record<TyreCompound, number>> = {}
+  for (const [comp, m] of Object.entries(medido)) {
+    if (m) lapSecondsByCompound[comp as TyreCompound] = m.bestLapS
+  }
+
+  // Planos clássicos de 1, 2 e 3 paradas, distribuídos na prova.
+  const planos: Array<{
+    nome: string
+    paradas: number
+    stints: Array<{ compound: TyreCompound; inicio: number; fim: number; laps: number }>
+  }> = []
+  if (totalLaps > 0) {
+    const construir = (nome: string, fracs: number[], compostos: TyreCompound[]) => {
+      const paradas = fracs.map((f) =>
+        Math.max(2, Math.min(totalLaps - 1, Math.round(totalLaps * f))),
+      )
+      const stints: Array<{ compound: TyreCompound; inicio: number; fim: number; laps: number }> =
+        []
+      stints.push({
+        compound: compostos[0],
+        inicio: 1,
+        fim: paradas[0] ?? totalLaps,
+        laps: Math.max(1, (paradas[0] ?? totalLaps) - 1),
+      })
+      for (let i = 0; i < paradas.length; i++) {
+        const inicio = paradas[i]
+        const fim = i < paradas.length - 1 ? paradas[i + 1] : totalLaps
+        stints.push({
+          compound: compostos[i + 1] || 'MEDIUM',
+          inicio,
+          fim,
+          laps: Math.max(1, fim - inicio),
+        })
+      }
+      planos.push({ nome, paradas: paradas.length, stints })
+    }
+    construir('Plano A · 3 paradas', [0.24, 0.5, 0.74], ['SOFT', 'SOFT', 'MEDIUM', 'MEDIUM'])
+    construir('Plano B · 2 paradas', [0.35, 0.68], ['MEDIUM', 'HARD', 'MEDIUM'])
+    construir('Plano C · 1 parada', [0.5], ['MEDIUM', 'HARD'])
+  }
+
+  const calcular = (stints: Array<{ compound: TyreCompound; laps: number }>, idx: number) => {
+    let total = 0
+    for (const s of stints) {
+      const perLap = lapSecondsByCompound[s.compound]
+      if (typeof perLap !== 'number')
+        return {
+          total: null as number | null,
+          motivo: `Sem volta medida para ${TYRE_LABEL[s.compound]}`,
+        }
+      total += perLap * s.laps
+      if (s !== stints[0]) total += pitLossS ?? 0
+    }
+    void idx
+    return { total, motivo: null as string | null }
+  }
+
   return (
     <div
       id="painel-comparador"
@@ -854,34 +969,61 @@ function AbaComparador({ ctx, onIrPara }: { ctx: TyrePageContext; onIrPara: (a: 
           value={ctx.circuit ? `${ctx.circuit.perdaPitStopS.toFixed(0)} s` : '—'}
         />
         <Stat label="Cenário" value="Pista seca" />
-        <Stat label="Base da previsão" value="Sem dados" hint="Nenhum stint registrado" small />
+        <Stat
+          label="Base da previsão"
+          value={voltasMedidas > 0 ? `${voltasMedidas} voltas` : 'Sem dados'}
+          hint={voltasMedidas > 0 ? 'Medido no treino' : 'Nenhum stint registrado'}
+          small
+        />
       </div>
 
-      <div className="apxtp-note apxtp-note--warn">
-        <AlertTriangle size={16} aria-hidden="true" />
-        <div>
-          <span className="apxtp-note-title">Comparador entra no P3</span>
-          Os planos serão calculados pelo mesmo núcleo físico que decide a corrida. Enquanto essa
-          ligação não existe, esta aba não inventa tempo total nem vencedor.
+      {voltasMedidas === 0 ? (
+        <div className="apxtp-note apxtp-note--warn">
+          <AlertTriangle size={16} aria-hidden="true" />
+          <div>
+            <span className="apxtp-note-title">Sem medição de treino</span>
+            A comparação usa as voltas registradas no Treino Livre. Sem stint deste carro não há
+            tempo total a comparar — e esta aba não inventa número.
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className="apxtp-grid-3">
-        {['Plano A', 'Plano B', 'Plano C'].map((nome) => (
-          <section className="apxtp-plan" key={nome} aria-label={`${nome} indisponível`}>
-            <div className="apxtp-plan-head">
-              <span className="apxtp-plan-name">{nome}</span>
-              <span className="apxtp-tag apxtp-tag--muted">Sem plano</span>
-            </div>
-            <p className="apxtp-sub">
-              Nenhum plano criado para este fim de semana. Janela de previsão vazia — não há tempo
-              total a comparar.
-            </p>
-            <div className="apxtp-plan-total" aria-label="Tempo total indisponível">
-              —
-            </div>
-          </section>
-        ))}
+        {planos.map((plano) => {
+          const r = calcular(plano.stints, 0)
+          return (
+            <section className="apxtp-plan" key={plano.nome} aria-label={plano.nome}>
+              <div className="apxtp-plan-head">
+                <span className="apxtp-plan-name">{plano.nome}</span>
+                <span className="apxtp-tag apxtp-tag--muted">
+                  {plano.paradas} {plano.paradas === 1 ? 'parada' : 'paradas'}
+                </span>
+              </div>
+              <div className="apxtp-stack" style={{ gap: 4 }}>
+                {plano.stints.map((s, i) => (
+                  <span className="apxtp-row" key={`${plano.nome}-${i}`} style={{ gap: 6 }}>
+                    <span
+                      className="apxtp-compound-badge apxtp-compound-badge--xs"
+                      style={{ background: TYRE_HEX[s.compound] }}
+                      aria-hidden="true"
+                    >
+                      {TYRE_SHORT[s.compound]}
+                    </span>
+                    <span className="apxtp-sub" style={{ margin: 0 }}>
+                      V{s.inicio}→V{s.fim} · {s.laps} voltas
+                    </span>
+                  </span>
+                ))}
+              </div>
+              <div className="apxtp-plan-total" aria-label="Tempo total estimado">
+                {r.total != null
+                  ? `${Math.floor(r.total / 3600) > 0 ? `${Math.floor(r.total / 3600)}:` : ''}${String(Math.floor((r.total % 3600) / 60)).padStart(2, '0')}:${String(Math.round(r.total % 60)).padStart(2, '0')}`
+                  : '—'}
+              </div>
+              {r.motivo ? <p className="apxtp-sub">{r.motivo}</p> : null}
+            </section>
+          )
+        })}
       </div>
 
       <div className="apxtp-row">

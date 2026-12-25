@@ -23,6 +23,23 @@ import type { SeasonRecord } from '@/services/teamManagement'
 import type { PhysicalTyreSet } from '@/services/raceInteractiveModel'
 import { resolveCircuitTyreProfile, type CircuitTyreProfile } from '@/services/tyrePhysicsConfig'
 import { circuitHistory, circuitPhotoUrl } from '@/data/circuitCalendarData'
+import { findCanonicalDriver } from '@/data/game'
+
+/**
+ * Nome exibível de um piloto. Regra do dono (25/12/2026): o código técnico
+ * (`pil_0069`) NUNCA aparece — ou sai o nome completo, ou a sigla de 3 letras.
+ * Se nem o registro canônico existir, é melhor não ter nome do que vazar id.
+ */
+export function nomeDoPiloto(driverId: string): string {
+  if (!driverId) return ''
+  const d = findCanonicalDriver(driverId)
+  if (d?.nome) return d.nome
+  if (d?.sigla) return d.sigla
+  // Sem registro: derivar do id é melhor que expor o id inteiro, mas só se ele
+  // não parecer um id técnico (pil_0069 / driver_0001).
+  if (/^(pil_|driver_)/i.test(driverId)) return ''
+  return driverId
+}
 
 export type TyrePageStatus =
   | 'carregando'
@@ -37,6 +54,30 @@ export interface TyrePageCockpit {
   driverId: string
   driverName: string
   carIndex: 1 | 2
+}
+
+/** Medição de um composto, vinda do Treino Livre (stint real). */
+export interface TyreMeasureTest {
+  compound: string
+  bestLapS: number
+  laps: number
+  session: string
+}
+
+/**
+ * O que o TREINO mediu, por carro. É a razão de existir desta página: sem isto
+ * a "cobertura dos testes" era um zero fixo mesmo com TL1/TL2/TL3 concluídos
+ * (defeito relatado pelo dono em 25/12/2026).
+ */
+export interface TyrePagePractice {
+  /** Composto -> melhor volta medida, por carro. */
+  medido: Record<1 | 2, Record<string, TyreMeasureTest>>
+  /** Voltas válidas por carro. */
+  voltas: Record<1 | 2, number>
+  /** Sessões de treino que tinham stint deste carro. */
+  sessoes: Record<1 | 2, string[]>
+  /** Quantos stints cada carro rodou no total. */
+  stints: Record<1 | 2, number>
 }
 
 export interface TyrePageContext {
@@ -56,6 +97,70 @@ export interface TyrePageContext {
   cockpit: TyrePageCockpit[]
   carIndex: 1 | 2
   inventory: PhysicalTyreSet[]
+  /** O que os Treinos Livres mediram — alimenta a cobertura e a comparação. */
+  practice: TyrePagePractice
+}
+
+/**
+ * Lê os stints reais do Treino Livre (TL1/TL2/TL3) e devolve, por carro, o
+ * melhor tempo de cada composto, as voltas válidas e as sessões com dado.
+ *
+ * Fonte: `weekendProgress.freePracticeData[TLx].stintsHistory.car1|car2` — o
+ * MESMO registro que o FreePracticeSessionPage grava. Nada é estimado.
+ */
+function medirTreino(
+  progress: {
+    freePracticeData?: Record<string, unknown>
+    freePractice?: Record<string, unknown>
+  } | null,
+): TyrePagePractice {
+  const out: TyrePagePractice = {
+    medido: { 1: {}, 2: {} },
+    voltas: { 1: 0, 2: 0 },
+    sessoes: { 1: [], 2: [] },
+    stints: { 1: 0, 2: 0 },
+  }
+  if (!progress) return out
+  // Onde os treinos ficam: `freePracticeData` é o canônico; alguns estados
+  // antigos gravam em `freePractice`. Lemos os dois para não perder histórico.
+  const fonte = progress.freePracticeData || progress.freePractice
+  if (!fonte || typeof fonte !== 'object') return out
+
+  for (const code of ['TL1', 'TL2', 'TL3']) {
+    const sessao = (fonte as Record<string, unknown>)[code] as
+      | { stintsHistory?: { car1?: unknown[]; car2?: unknown[] } }
+      | undefined
+    if (!sessao?.stintsHistory) continue
+    for (const carIndex of [1, 2] as const) {
+      const lista = carIndex === 1 ? sessao.stintsHistory.car1 : sessao.stintsHistory.car2
+      if (!Array.isArray(lista) || lista.length === 0) continue
+      out.sessoes[carIndex].push(code)
+      out.stints[carIndex] += lista.length
+      for (const raw of lista) {
+        const stint = raw as { compound?: string; laps?: Array<{ lapTimeS?: number }> }
+        const composto = String(stint?.compound || '')
+        const tempos = (Array.isArray(stint?.laps) ? stint.laps : [])
+          .map((l) => (typeof l?.lapTimeS === 'number' ? l.lapTimeS : 0))
+          .filter((v) => Number.isFinite(v) && v > 0)
+        if (!composto || tempos.length === 0) continue
+        out.voltas[carIndex] += tempos.length
+        const melhor = Math.min(...tempos)
+        const atual = out.medido[carIndex][composto]
+        if (!atual) {
+          out.medido[carIndex][composto] = {
+            compound: composto,
+            bestLapS: melhor,
+            laps: tempos.length,
+            session: code,
+          }
+        } else {
+          atual.bestLapS = Math.min(atual.bestLapS, melhor)
+          atual.laps += tempos.length
+        }
+      }
+    }
+  }
+  return out
 }
 
 export const EMPTY_CONTEXT: TyrePageContext = {
@@ -73,6 +178,12 @@ export const EMPTY_CONTEXT: TyrePageContext = {
   cockpit: [],
   carIndex: 1,
   inventory: [],
+  practice: {
+    medido: { 1: {}, 2: {} },
+    voltas: { 1: 0, 2: 0 },
+    sessoes: { 1: [], 2: [] },
+    stints: { 1: 0, 2: 0 },
+  },
 }
 
 /**
@@ -179,7 +290,9 @@ export async function loadTyrePageContext(options?: {
       const chaves = Object.keys(progress.tyreInventory)
       cockpit = chaves.slice(0, 2).map((driverId, i) => ({
         driverId,
-        driverName: driverId,
+        // NOME, nunca o código técnico do piloto: `pil_0069` não pode chegar à tela
+        // (regra do dono, 25/12). Sem registro canônico, mostra a sigla derivada.
+        driverName: nomeDoPiloto(driverId),
         carIndex: (i === 0 ? 1 : 2) as 1 | 2,
       }))
     }
@@ -208,6 +321,7 @@ export async function loadTyrePageContext(options?: {
       cockpit,
       carIndex,
       inventory,
+      practice: medirTreino(progress as never),
     }
   } catch (err) {
     return {
@@ -237,7 +351,7 @@ async function loadCockpit(career: CareerRecord): Promise<TyrePageCockpit[]> {
       if (!driverId) continue
       cockpit.push({
         driverId,
-        driverName: String(rec.driver_name || driverId),
+        driverName: String(rec.driver_name) || nomeDoPiloto(driverId),
         carIndex: role === 'PRIMARY_1' ? 1 : 2,
       })
     }
