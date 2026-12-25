@@ -20,6 +20,7 @@ import { CircuitBriefingPage } from '@/components/weekend/CircuitBriefingPage'
 import { FreePracticeSessionPage } from '@/components/weekend/FreePracticeSessionPage'
 import { QualifyingQ1SessionPage } from '@/components/weekend/QualifyingQ1SessionPage'
 import { QualifyingStageSessionPage } from '@/components/weekend/QualifyingStageSessionPage'
+import { TyreStrategyPanel } from '@/components/weekend/TyreStrategyPanel'
 import { OfficialGridPage } from '@/components/weekend/OfficialGridPage'
 import { RaceGridHomologatedPanel } from '@/components/weekend/RaceGridHomologatedPanel'
 
@@ -500,7 +501,39 @@ export const WeekendHubPage: React.FC = () => {
   }
 
   // Avançar do Grid Oficial do GP para a Estratégia Pré-Corrida / Corrida Principal
+  // APEX-UX-PNEUS-STRAT-01 — O GRID LEVA À ENGENHARIA DE PNEUS, NÃO À CORRIDA.
+  //
+  // A sequência canônica do fim de semana tem a etapa `Strategy` entre `Grid` e
+  // `Corrida`. Antes, este botão avançava direto para `Corrida` e a etapa
+  // Strategy ficava sem uso — a estratégia só podia ser mexida dentro da
+  // corrida ao vivo, que é tarde para estudar.
+  //
+  // Agora: Grid -> Strategy (estudo/definição) -> Corrida, que é a ordem que o
+  // dono pediu. `handleAdvanceToRace` (usado pelo painel de estratégia) é quem
+  // faz o pulo final.
   const handleAdvanceFromGrid = async () => {
+    if (isPersistingTransition || !event || !career) return
+    setIsPersistingTransition(true)
+    setTransitionErrorMessage(null)
+    try {
+      // Recarrega evento + progresso: a etapa Strategy é renderizada a partir
+      // de weekendState.currentStage, então o estado local precisa acompanhar.
+      const atualizado = await weekendStateService.advanceStage(event, career, 'Strategy')
+      const refreshedEvent = await pb
+        .collection('season_events')
+        .getOne<SeasonEventRecord>(event.id)
+      setEvent(refreshedEvent)
+      if (atualizado) setWeekendState(atualizado)
+      setIsPersistingTransition(false)
+    } catch (err) {
+      setIsPersistingTransition(false)
+      console.error('Erro ao avançar do Grid para a Estratégia:', err)
+      toast.error('Erro ao iniciar a etapa de estratégia. Tente novamente.')
+    }
+  }
+
+  // Botão "Iniciar corrida" do painel de estratégia: Strategy -> Corrida.
+  const handleAdvanceToRace = async () => {
     if (isPersistingTransition || !event || !career) return
     setIsPersistingTransition(true)
     setTransitionErrorMessage(null)
@@ -1185,6 +1218,23 @@ export const WeekendHubPage: React.FC = () => {
           circuit={circuit}
           initialWeekendState={weekendState}
           onCompleteStage={handleQualifyingStageCompleted}
+        />
+      )}
+
+      {/* APEX-UX-PNEUS-STRAT-01 — ETAPA `Strategy` DO FIM DE SEMANA.
+          A etapa já existia na sequência canônica (getWeekendStagesSequence,
+          entre Grid e Corrida) mas NÃO tinha bloco aqui: o fluxo saltava de Grid
+          para Corrida e só dava para mexer em estratégia dentro da corrida ao
+          vivo, tarde demais para estudar. Este é o estudo e a definição da
+          estratégia antes da largada. */}
+      {currentStage === 'Strategy' && (
+        <TyreStrategyPanel
+          event={event}
+          career={career}
+          circuit={circuit}
+          weekendState={weekendState}
+          onPlanDefined={(ev) => setEvent(ev)}
+          onAdvanceToRace={handleAdvanceFromGrid}
         />
       )}
 

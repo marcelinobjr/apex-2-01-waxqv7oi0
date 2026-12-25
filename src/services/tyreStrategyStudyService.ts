@@ -1,0 +1,565 @@
+/**
+ * APEX-PNEUS-01 / P5 — PONTE ENTRE O TREINO E A ESTRATÉGIA DE CORRIDA
+ *
+ * O que este serviço resolve:
+ *
+ *   1. LEITURA REAL DO TREINO. Pega as voltas efetivamente registradas nos
+ *      Treinos Livres (weekendProgress.freePracticeData[TL1|TL2|TL3].stintsHistory)
+ *      e deriva, POR CARRO E POR COMPOSTO, o melhor tempo e o número de voltas.
+ *      Nada é estimado aqui: se um composto não foi testado, ele aparece como
+ *      não medido — nunca com um tempo inventado.
+ *
+ *   2. COMPARADOR. Para cada estratégia da biblioteca (A/B/C automáticas +
+ *      personalizadas) calcula o tempo total usando SÓ os tempos medidos no
+ *      treino e a perda de pit-stop canônica do circuito (circuit.perdaPitStopS,
+ *      a mesma constante do motor de corrida). Composto sem volta medida torna
+ *      a estratégia NÃO COMPARÁVEL — e a UI mostra o motivo, em vez de um número.
+ *
+ *   3. DEFINIÇÃO. Aplica a estratégia escolhida ao PLANO CANÔNICO do evento
+ *      (raceStrategyService.buildPlanFromPreview + persistStrategyPlan) — o
+ *      MESMO results.strategyPlan que a corrida lê no gate de largada. Ou seja:
+ *      o que o jogador define aqui é o que a corrida usa.
+ *
+ * Regras respeitadas:
+ *   - não cria coleção, campo, endpoint nem migração;
+ *   - não consome pneu, não avança relógio, não escreve durante a leitura;
+ *   - não altera motor, física, algoritmos de acerto nem cálculo de sweet spot;
+ *   - indisponível é dito com motivo, nunca com zero inventado.
+ */
+
+import pb from '@/lib/pocketbase/client'
+import type { SeasonEventRecord, SeasonRecord } from '@/services/teamManagement'
+import type { CareerRecord } from '@/services/career'
+import type { Circuit } from '@/data/game'
+import { circuits } from '@/data/game'
+import type {
+  PhysicalTyreSet,
+  RaceStrategyPlan,
+  TyreCompoundExtended,
+} from '@/services/raceInteractiveModel'
+import type { PracticeStint, PracticeSessionData } from '@/services/weekendModel'
+import {
+  buildPlanFromPreview,
+  loadPersistedStrategyPlan,
+  persistStrategyPlan,
+  type DriverStrategyPreview,
+} from '@/services/raceStrategyService'
+import {
+  estimateStrategyTime,
+  formatEstimatedTime,
+  loadStrategyLibrary,
+  strategyEntryToStintPlans,
+  type StrategyEntry,
+  type StrategyLibrary,
+  type StrategySelection,
+} from '@/services/strategyEditorService'
+import type { CarSetupConfig } from '@/services/raceEngine'
+
+/** Ordem canônica de exibição dos compostos. */
+export const COMPOUND_ORDER: TyreCompoundExtended[] = [
+  'SOFT',
+  'MEDIUM',
+  'HARD',
+  'INTERMEDIATE',
+  'WET',
+]
+
+export const COMPOUND_NAME: Record<TyreCompoundExtended, string> = {
+  SOFT: 'Soft',
+  MEDIUM: 'Medium',
+  HARD: 'Hard',
+  INTERMEDIATE: 'Intermediário',
+  WET: 'Chuva',
+}
+
+/** Um composto medido no treino para um carro. */
+export interface MedicaoComposto {
+  compound: TyreCompoundExtended
+  /** Melhor volta registrada com este composto (s). */
+  bestLapS: number
+  /** Voltas válidas contabilizadas (lapTimeS > 0). */
+  laps: number
+  /** Stint em que foi medido. */
+  stintId: string
+}
+
+/** Estudo de um carro: o que o treino realmente mediu. */
+export interface EstudoCarro {
+  carIndex: 1 | 2
+  driverId: string
+  driverName: string
+  /** Melhor volta por composto medido. Composto ausente = não medido. */
+  medido: Partial<Record<TyreCompoundExtended, MedicaoComposto>>
+  /** Quantas voltas limpas entraram na medição. */
+  voltasMedidas: number
+  /** Sessões de treino que tinham stint deste carro. */
+  sessoesComDado: string[]
+  inventory: PhysicalTyreSet[]
+}
+
+/** Comparação de uma estratégia para um carro. */
+export interface ComparacaoEstrategia {
+  entry: StrategyEntry
+  carIndex: 1 | 2
+  /** Tempo total calculado (s) ou null quando não é comparável. */
+  totalS: number | null
+  /** Motivo declarado quando não há número. */
+  motivo: string | null
+  /** Compostos usados pela estratégia que o treino NÃO mediu. */
+  compostosSemMedicao: TyreCompoundExtended[]
+  /** Perda de pit-stop aplicada (s). */
+  pitLossS: number | null
+  voltas: number
+}
+
+export interface EstudoPneus {
+  status:
+    | 'carregando'
+    | 'sem-carreira'
+    | 'sem-evento'
+    | 'sem-treino'
+    | 'sem-estoque'
+    | 'ok'
+    | 'erro'
+  motivo?: string
+  career: CareerRecord | null
+  event: SeasonEventRecord | null
+  season: SeasonRecord | null
+  circuit: Circuit | null
+  totalLaps: number
+  isSprint: boolean
+  carros: EstudoCarro[]
+  library: StrategyLibrary
+  selection: StrategySelection
+  /** Plano já definido (o que a corrida vai usar). */
+  planoDefinido: RaceStrategyPlan | null
+  comparacoes: ComparacaoEstrategia[]
+}
+
+export const ESTUDO_VAZIO: EstudoPneus = {
+  status: 'carregando',
+  career: null,
+  event: null,
+  season: null,
+  circuit: null,
+  totalLaps: 0,
+  isSprint: false,
+  carros: [],
+  library: { car1: [], car2: [] },
+  selection: { car1: null, car2: null },
+  planoDefinido: null,
+  comparacoes: [],
+}
+
+/* ------------------------------------------------------------------ leitura */
+
+function voltasDoStint(stint: PracticeStint): number[] {
+  const arr = Array.isArray(stint.laps) ? stint.laps : []
+  return arr
+    .map((l) => (typeof l?.lapTimeS === 'number' ? l.lapTimeS : 0))
+    .filter((v) => Number.isFinite(v) && v > 0)
+}
+
+/**
+ * Lê o treino do fim de semana e devolve, por carro, o melhor tempo medido em
+ * cada composto. Fonte: stintsHistory registrado pelo motor do TL — a mesma
+ * estrutura que o FreePracticeSessionPage grava. Nada é recalculado aqui.
+ */
+function medirDosStints(stints: PracticeStint[]): {
+  medido: Partial<Record<TyreCompoundExtended, MedicaoComposto>>
+  voltas: number
+} {
+  const medido: Partial<Record<TyreCompoundExtended, MedicaoComposto>> = {}
+  let voltas = 0
+  for (const stint of stints) {
+    const tempos = voltasDoStint(stint)
+    if (tempos.length === 0) continue
+    voltas += tempos.length
+    const melhor = Math.min(...tempos)
+    const comp = stint.compound as TyreCompoundExtended
+    const atual = medido[comp]
+    if (!atual) {
+      medido[comp] = { compound: comp, bestLapS: melhor, laps: tempos.length, stintId: stint.id }
+    } else {
+      medido[comp] = {
+        ...atual,
+        bestLapS: Math.min(atual.bestLapS, melhor),
+        laps: atual.laps + tempos.length,
+      }
+    }
+  }
+  return { medido, voltas }
+}
+
+/** Total de voltas da prova (mesma regra do buildStrategyPreview). */
+function totalLapsDoEvento(circuit: Circuit | null, isSprint: boolean): number {
+  const base = circuit?.voltas || 50
+  return isSprint ? Math.max(10, Math.round(base * 0.3)) : base
+}
+
+/* ----------------------------------------------------------------- comparação */
+
+/**
+ * Compara uma estratégia usando SÓ o que o treino mediu.
+ * Composto sem volta medida = estratégia não comparável (motivo declarado).
+ */
+export function compararEstrategia(
+  entry: StrategyEntry,
+  estudo: EstudoCarro,
+  pitLossS: number | null,
+  totalLaps: number,
+): ComparacaoEstrategia {
+  const compostos = Array.from(new Set(entry.stints.map((s) => s.compound)))
+  const semMedicao = compostos.filter((c) => !estudo.medido[c])
+
+  const lapSecondsByCompound: Partial<Record<TyreCompoundExtended, number>> = {}
+  for (const [comp, m] of Object.entries(estudo.medido)) {
+    if (m) lapSecondsByCompound[comp as TyreCompoundExtended] = m.bestLapS
+  }
+
+  // Recalcula as voltas de cada stint a partir da janela de parada (a mesma
+  // regra que o editor usa), para o total refletir a estratégia exibida.
+  const stints = entry.stints.map((s, idx) => {
+    const inicio = s.plannedStartLap
+    const fim = idx === entry.stints.length - 1 ? totalLaps : (s.endLap ?? inicio)
+    return { ...s, laps: Math.max(1, fim - inicio) }
+  })
+
+  if (semMedicao.length > 0) {
+    return {
+      entry,
+      carIndex: estudo.carIndex,
+      totalS: null,
+      motivo: `Sem volta medida no treino para: ${semMedicao
+        .map((c) => COMPOUND_NAME[c])
+        .join(', ')}.`,
+      compostosSemMedicao: semMedicao,
+      pitLossS,
+      voltas: totalLaps,
+    }
+  }
+
+  const total = estimateStrategyTime(stints, lapSecondsByCompound, pitLossS ?? undefined)
+  if (total == null) {
+    return {
+      entry,
+      carIndex: estudo.carIndex,
+      totalS: null,
+      motivo:
+        pitLossS == null
+          ? 'O circuito não informa perda de pit-stop — não há como comparar tempo total.'
+          : 'Faltam tempos medidos para os compostos da estratégia.',
+      compostosSemMedicao: [],
+      pitLossS,
+      voltas: totalLaps,
+    }
+  }
+
+  return {
+    entry,
+    carIndex: estudo.carIndex,
+    totalS: total,
+    motivo: null,
+    compostosSemMedicao: [],
+    pitLossS,
+    voltas: totalLaps,
+  }
+}
+
+/** Ordena as comparações: as comparáveis primeiro, da mais rápida para a mais lenta. */
+export function ordenarComparacoes(lista: ComparacaoEstrategia[]): ComparacaoEstrategia[] {
+  return [...lista].sort((a, b) => {
+    if (a.totalS != null && b.totalS != null) return a.totalS - b.totalS
+    if (a.totalS != null) return -1
+    if (b.totalS != null) return 1
+    return a.entry.letter.localeCompare(b.entry.letter)
+  })
+}
+
+export { formatEstimatedTime }
+
+/* -------------------------------------------------------------------- carga */
+
+interface LoadOptions {
+  eventId?: string
+  /** Estratégias A/B/C já geradas pelo chamador (mesma fonte do editor). */
+  autoByCar?: { car1: StrategyEntry[]; car2: StrategyEntry[] }
+  setups?: { car1: CarSetupConfig; car2: CarSetupConfig }
+  isSprint?: boolean
+}
+
+/**
+ * Carrega o estudo. Nunca lança: erro vira `status: 'erro'` com a mensagem real.
+ * Só LÊ — nenhuma escrita acontece aqui.
+ */
+export async function loadEstudoPneus(options?: LoadOptions): Promise<EstudoPneus> {
+  let career: CareerRecord | null = null
+  try {
+    const { careerService } = await import('@/services/career')
+    career = await careerService.getActiveCareer()
+  } catch (err) {
+    return {
+      ...ESTUDO_VAZIO,
+      status: 'erro',
+      motivo: `Falha ao ler a carreira ativa: ${String(err)}`,
+    }
+  }
+  if (!career) {
+    return {
+      ...ESTUDO_VAZIO,
+      status: 'sem-carreira',
+      motivo: 'Nenhuma carreira ativa selecionada.',
+    }
+  }
+
+  try {
+    let season: SeasonRecord | null = null
+    try {
+      season = await pb
+        .collection('seasons')
+        .getFirstListItem<SeasonRecord>(
+          `career_id = "${career.id}" && year = ${career.current_year}`,
+        )
+    } catch {
+      season = null
+    }
+
+    // Evento: o pedido, ou o próximo ainda não concluído.
+    let event: SeasonEventRecord | null = null
+    if (options?.eventId) {
+      event = await pb.collection('season_events').getOne<SeasonEventRecord>(options.eventId)
+    } else if (season) {
+      const open = await pb
+        .collection('season_events')
+        .getList(1, 1, {
+          filter: `season_id = "${season.id}" && status != "COMPLETED"`,
+          sort: 'round',
+        })
+        .catch(() => null)
+      event = (open?.items?.[0] as SeasonEventRecord) ?? null
+    }
+    if (!event) {
+      return {
+        ...ESTUDO_VAZIO,
+        career,
+        season,
+        status: 'sem-evento',
+        motivo: season
+          ? 'Todos os eventos da temporada estão concluídos.'
+          : 'A temporada atual ainda não tem calendário publicado.',
+      }
+    }
+
+    // Recarrega o evento para ter o weekendProgress mais recente.
+    const ev = await pb.collection('season_events').getOne<SeasonEventRecord>(event.id)
+    const results = (ev.results || {}) as Record<string, unknown>
+    const progress = (results.weekendProgress || null) as {
+      tyreInventory?: Record<string, PhysicalTyreSet[]>
+      freePracticeData?: Record<string, PracticeSessionData>
+    } | null
+
+    const circuit = ev.circuit_id ? (circuits.find((c) => c.id === ev.circuit_id) ?? null) : null
+    const isSprint = options?.isSprint ?? ev.weekend_format === 'SPRINT'
+    const totalLaps = totalLapsDoEvento(circuit, isSprint)
+    const pitLossS = typeof circuit?.perdaPitStopS === 'number' ? circuit.perdaPitStopS : null
+
+    // Cockpit canônico: driver_contracts ACTIVE PRIMARY_1/2 do ano corrente.
+    const cockpit = await loadCockpit(career)
+    const fallbackIds = Object.keys(progress?.tyreInventory || {})
+    const carros: EstudoCarro[] = []
+
+    for (const carIndex of [1, 2] as const) {
+      const doCockpit = cockpit.find((c) => c.carIndex === carIndex)
+      const driverId = doCockpit?.driverId || fallbackIds[carIndex - 1] || ''
+      if (!driverId) continue
+
+      // Stints registrados nos três treinos para este CARRO.
+      const stints: PracticeStint[] = []
+      const sessoesComDado: string[] = []
+      for (const code of ['TL1', 'TL2', 'TL3'] as const) {
+        const sessao = progress?.freePracticeData?.[code]
+        const lista = carIndex === 1 ? sessao?.stintsHistory?.car1 : sessao?.stintsHistory?.car2
+        if (Array.isArray(lista) && lista.length > 0) {
+          stints.push(...lista)
+          sessoesComDado.push(code)
+        }
+      }
+
+      const { medido, voltas } = medirDosStints(stints)
+      const inventory = progress?.tyreInventory?.[driverId] || []
+
+      carros.push({
+        carIndex,
+        driverId,
+        driverName: doCockpit?.driverName || driverId,
+        medido,
+        voltasMedidas: voltas,
+        sessoesComDado,
+        inventory,
+      })
+    }
+
+    if (carros.length === 0) {
+      return {
+        ...ESTUDO_VAZIO,
+        career,
+        season,
+        event: ev,
+        circuit,
+        totalLaps,
+        isSprint,
+        status: 'sem-estoque',
+        motivo: 'O cockpit desta equipe ainda não tem piloto contratado para este ano.',
+      }
+    }
+
+    const semEstoque = carros.every((c) => c.inventory.length === 0)
+    if (semEstoque) {
+      return {
+        ...ESTUDO_VAZIO,
+        career,
+        season,
+        event: ev,
+        circuit,
+        totalLaps,
+        isSprint,
+        carros,
+        status: 'sem-estoque',
+        motivo:
+          'O estoque deste fim de semana ainda não foi gerado — ele nasce ao abrir o Treino Livre ou o GP.',
+      }
+    }
+
+    const treinou = carros.some((c) => c.voltasMedidas > 0)
+    const { library, selection } = loadStrategyLibrary({ id: ev.id, results: ev.results })
+
+    // Biblioteca combinada: automáticas do chamador + personalizadas do evento.
+    const libraryCompleta: StrategyLibrary = {
+      car1: [...(options?.autoByCar?.car1 || []), ...library.car1],
+      car2: [...(options?.autoByCar?.car2 || []), ...library.car2],
+    }
+
+    const comparacoes: ComparacaoEstrategia[] = []
+    for (const carro of carros) {
+      const lista = carro.carIndex === 1 ? libraryCompleta.car1 : libraryCompleta.car2
+      for (const entry of lista) {
+        comparacoes.push(compararEstrategia(entry, carro, pitLossS, totalLaps))
+      }
+    }
+
+    const planoDefinido = loadPersistedStrategyPlan(ev, isSprint) ?? null
+
+    return {
+      status: treinou ? 'ok' : 'sem-treino',
+      motivo: treinou
+        ? undefined
+        : 'Nenhuma volta foi registrada nos Treinos Livres deste fim de semana — o comparador precisa da medição real para calcular.',
+      career,
+      event: ev,
+      season,
+      circuit,
+      totalLaps,
+      isSprint,
+      carros,
+      library: libraryCompleta,
+      selection,
+      planoDefinido,
+      comparacoes: ordenarComparacoes(comparacoes),
+    }
+  } catch (err) {
+    return {
+      ...ESTUDO_VAZIO,
+      career,
+      status: 'erro',
+      motivo: `Falha ao carregar o estudo de pneus: ${String(err)}`,
+    }
+  }
+}
+
+async function loadCockpit(
+  career: CareerRecord,
+): Promise<Array<{ driverId: string; driverName: string; carIndex: 1 | 2 }>> {
+  try {
+    const year = career.current_year
+    const list = await pb.collection('driver_contracts').getFullList({
+      filter: `career_id = "${career.id}" && contract_status = "ACTIVE" && start_season <= ${year} && end_season >= ${year}`,
+      sort: 'role',
+    })
+    const out: Array<{ driverId: string; driverName: string; carIndex: 1 | 2 }> = []
+    for (const role of ['PRIMARY_1', 'PRIMARY_2'] as const) {
+      const rec = list.find((r) => String(r.role) === role)
+      const driverId = rec ? String(rec.driver_id || '') : ''
+      if (!driverId) continue
+      out.push({
+        driverId,
+        driverName: String(rec?.driver_name || driverId),
+        carIndex: role === 'PRIMARY_1' ? 1 : 2,
+      })
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
+/* ------------------------------------------------------------------ definição */
+
+/**
+ * Define a estratégia escolhida COMO O PLANO DA CORRIDA.
+ *
+ * Constrói o plano pelo caminho canônico (`buildPlanFromPreview`) e grava em
+ * results.strategyPlan pelo `persistStrategyPlan` — exatamente o registro que
+ * o gate de largada de RaceLivePage lê. Não há plano paralelo.
+ */
+export async function definirEstrategia(params: {
+  event: SeasonEventRecord
+  career: CareerRecord
+  /** Draft base do motor (dá grid, paceMode e inventário de cada carro). */
+  draft: DriverStrategyPreview[]
+  /** Estratégia escolhida por carro (null = manter a do draft). */
+  escolhida: { car1: StrategyEntry | null; car2: StrategyEntry | null }
+  totalLaps: number
+  isSprint: boolean
+}): Promise<{ ok: boolean; plan?: RaceStrategyPlan; erro?: string }> {
+  const { event, career, draft, escolhida, totalLaps, isSprint } = params
+  try {
+    const aplicado = draft.map((drv) => {
+      const entry = drv.carIndex === 1 ? escolhida.car1 : escolhida.car2
+      if (!entry) return drv
+      const stints = entry.stints.map((s) => ({
+        stintIndex: s.stintIndex,
+        plannedStartLap: s.plannedStartLap,
+        endLap:
+          s.stintIndex === entry.stints.length - 1 ? totalLaps : (s.endLap ?? s.plannedStartLap),
+        compound: s.compound,
+        tyreSetId: s.tyreSetId,
+        tyreSetLabel: s.tyreSetLabel,
+        lifePct: s.lifePct,
+        condition: s.condition,
+      }))
+      const primeiro = entry.stints[0]
+      return {
+        ...drv,
+        plannedStops: entry.stints.length - 1,
+        stints,
+        startingCompound: primeiro?.compound || drv.startingCompound,
+        startingTyreSetId: primeiro?.tyreSetId,
+        startingTyreSetLifePct: primeiro?.lifePct,
+      }
+    })
+
+    const plan = buildPlanFromPreview(career, event, aplicado)
+    const gravou = await persistStrategyPlan(event, plan, isSprint)
+    if (!gravou) {
+      return { ok: false, erro: 'Não foi possível gravar o plano no evento. Tente novamente.' }
+    }
+    return { ok: true, plan }
+  } catch (err) {
+    return { ok: false, erro: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+/** Converte uma entrada da biblioteca em stints do plano (para exibição). */
+export function stintsDoPlano(entry: StrategyEntry, totalLaps: number) {
+  return strategyEntryToStintPlans(entry, totalLaps)
+}
