@@ -82,6 +82,16 @@ export interface MedicaoComposto {
   laps: number
   /** Stint em que foi medido. */
   stintId: string
+  /**
+   * DEGRADAÇÃO MEDIDA (s por volta) — a queda de rendimento dentro do stint,
+   * calculada das voltas reais deste composto.
+   *
+   * 0 (zero) é MEDIÇÃO VÁLIDA: significa que o pneu não perdeu rendimento no
+   * stint. Só `null` quer dizer "não há base para medir".
+   */
+  degradacaoSPerLap: number | null
+  /** Voltas limpas usadas no cálculo da degradação. */
+  baseDegradacaoLaps: number
 }
 
 /** Estudo de um carro: o que o treino realmente mediu. */
@@ -111,6 +121,10 @@ export interface ComparacaoEstrategia {
   /** Perda de pit-stop aplicada (s). */
   pitLossS: number | null
   voltas: number
+  /** Total só com ritmo (sem curva de degradação), para comparação. */
+  totalSemDegradacaoS: number | null
+  /** true quando todos os stints tinham degradação MEDIDA no treino. */
+  degradacaoMedida: boolean
 }
 
 export interface EstudoPneus {
@@ -173,6 +187,31 @@ function voltasDoStint(stint: PracticeStint): number[] {
  * cada composto. Fonte: stintsHistory registrado pelo motor do TL — a mesma
  * estrutura que o FreePracticeSessionPage grava. Nada é recalculado aqui.
  */
+/**
+ * DEGRADAÇÃO MEDIDA dentro de UM stint, em segundos por volta.
+ *
+ * Compara a média das 2 primeiras voltas limpas com a das 2 últimas e divide
+ * pela distância entre as janelas. Só devolve número com pelo menos 4 voltas
+ * limpas: abaixo disso a "queda" seria ruído de uma volta.
+ *
+ * Nada de coeficiente fixo por composto — a curva vem do stint real.
+ * Devolve 0 quando o pneu NÃO perdeu rendimento: zero é medição, não ausência.
+ */
+export function degradacaoDoStint(tempos: number[]): { sPerLap: number | null; baseLaps: number } {
+  const limpos = tempos.filter((t) => Number.isFinite(t) && t > 0)
+  if (limpos.length < 4) return { sPerLap: null, baseLaps: limpos.length }
+  const janela = Math.min(2, Math.floor(limpos.length / 2))
+  const inicio = limpos.slice(0, janela)
+  const fim = limpos.slice(limpos.length - janela)
+  const mediaInicio = inicio.reduce((a, b) => a + b, 0) / inicio.length
+  const mediaFim = fim.reduce((a, b) => a + b, 0) / fim.length
+  const distancia = limpos.length - janela
+  if (distancia <= 0) return { sPerLap: null, baseLaps: limpos.length }
+  const sPerLap = (mediaFim - mediaInicio) / distancia
+  // Melhora ao longo do stint não é degradação: normaliza para 0.
+  return { sPerLap: Math.max(0, sPerLap), baseLaps: limpos.length }
+}
+
 function medirDosStints(stints: PracticeStint[]): {
   medido: Partial<Record<TyreCompoundExtended, MedicaoComposto>>
   voltas: number
@@ -186,13 +225,25 @@ function medirDosStints(stints: PracticeStint[]): {
     const melhor = Math.min(...tempos)
     const comp = stint.compound as TyreCompoundExtended
     const atual = medido[comp]
+    const deg = degradacaoDoStint(tempos)
     if (!atual) {
-      medido[comp] = { compound: comp, bestLapS: melhor, laps: tempos.length, stintId: stint.id }
+      medido[comp] = {
+        compound: comp,
+        bestLapS: melhor,
+        laps: tempos.length,
+        stintId: stint.id,
+        degradacaoSPerLap: deg.sPerLap,
+        baseDegradacaoLaps: deg.baseLaps,
+      }
     } else {
+      // Fica com a curva medida em mais voltas limpas (mais confiável).
+      const usarNova = deg.sPerLap != null && deg.baseLaps > (atual.baseDegradacaoLaps ?? 0)
       medido[comp] = {
         ...atual,
         bestLapS: Math.min(atual.bestLapS, melhor),
         laps: atual.laps + tempos.length,
+        degradacaoSPerLap: usarNova ? deg.sPerLap : atual.degradacaoSPerLap,
+        baseDegradacaoLaps: usarNova ? deg.baseLaps : atual.baseDegradacaoLaps,
       }
     }
   }
@@ -244,6 +295,8 @@ export function compararEstrategia(
       compostosSemMedicao: semMedicao,
       pitLossS,
       voltas: totalLaps,
+      totalSemDegradacaoS: null,
+      degradacaoMedida: false,
     }
   }
 
@@ -260,17 +313,52 @@ export function compararEstrategia(
       compostosSemMedicao: [],
       pitLossS,
       voltas: totalLaps,
+      totalSemDegradacaoS: null,
+      degradacaoMedida: false,
     }
   }
 
+  // DEGRADAÇÃO MEDIDA: cada stint paga a queda do seu composto volta a volta.
+  //
+  // Antes o total era `melhor volta × voltas`: o carro corria o stint inteiro no
+  // melhor tempo, o que nunca acontece — e isso favorecia sempre o plano com
+  // menos paradas (stints longos custavam o mesmo que curtos). Agora a volta k
+  // do stint custa `k × degradação`, medida no treino.
+  //
+  // Degradação 0 é MEDIÇÃO VÁLIDA (pneu que não caiu no stint). Só `null` conta
+  // como "sem curva" — eu tratei 0 como ausência e o comparador dizia "só
+  // ritmo" com o stint inteiro medido.
+  let totalComDegradacao = 0
+  let algumStintSemDegradacao = false
+  for (const stint of stints) {
+    const m = estudo.medido[stint.compound]
+    if (!m) {
+      algumStintSemDegradacao = true
+      break
+    }
+    totalComDegradacao += m.bestLapS * stint.laps
+    if (m.degradacaoSPerLap != null) {
+      const somaLaps = (stint.laps * (stint.laps + 1)) / 2
+      totalComDegradacao += m.degradacaoSPerLap * somaLaps
+    } else {
+      algumStintSemDegradacao = true
+    }
+    if (stint !== stints[0]) totalComDegradacao += pitLossS ?? 0
+  }
+
+  const usaDegradacao = !algumStintSemDegradacao
   return {
     entry,
     carIndex: estudo.carIndex,
-    totalS: total,
-    motivo: null,
+    totalS: usaDegradacao ? totalComDegradacao : total,
+    motivo: usaDegradacao
+      ? null
+      : 'Ao menos um composto desta estratégia não tem curva de degradação medida no treino: o tempo considera só o ritmo.',
     compostosSemMedicao: [],
     pitLossS,
     voltas: totalLaps,
+    totalSemDegradacaoS: total,
+    degradacaoMedida: usaDegradacao,
   }
 }
 
