@@ -271,6 +271,24 @@ export function OfficialResultPage() {
     return raceResults.slice(0, 3)
   }, [raceResults])
 
+  /**
+   * Existe resultado homologado PARA ESTE EVENTO?
+   *
+   * Não basta a lista de linhas estar preenchida: a página pode renderizar com o
+   * payload da corrida sem que a homologação tenha sido gravada no ledger. O selo
+   * do topo usa este booleano, para não carimbar "OFICIALIZADO" num GP que nunca
+   * foi homologado — foi o que aconteceu depois de uma corrida encerrada sem
+   * oficialização.
+   */
+  const temResultadoOficial = Boolean(
+    (resultsPayload as any)?.homologatedResult?.classification?.length ||
+    (resultsPayload as any)?.weekendProgress?.homologatedResult?.classification?.length ||
+    (isSprintMode
+      ? (resultsPayload as any)?.homologatedSprintResult?.classification?.length ||
+        (resultsPayload as any)?.weekendProgress?.homologatedSprintResult?.classification?.length
+      : false),
+  )
+
   // Replay persistido (se houver dados suficientes)
   const replayData: RaceReplayData | null = useMemo(() => {
     if (!event || !resultsPayload?.replay) return null
@@ -434,15 +452,27 @@ export function OfficialResultPage() {
                 <ChevronLeft className="w-4 h-4" /> Temporada
               </Button>
             </Link>
+            {/* Este selo dizia OFICIALIZADO sempre, sem condição nenhuma: um GP que
+                nunca foi homologado aparecia com o carimbo de oficial. Agora ele
+                só é verde quando existe classificação homologada de fato; sem ela,
+                o selo declara o que aconteceu em vez de mentir. */}
             <Badge
               variant="outline"
               className={
-                isSprintMode
-                  ? 'border-cyan-500/50 text-cyan-400 bg-cyan-500/10 font-mono'
-                  : 'border-emerald-500/50 text-emerald-400 bg-emerald-500/10 font-mono'
+                !temResultadoOficial
+                  ? 'border-red-500/50 text-red-300 bg-red-500/10 font-mono'
+                  : isSprintMode
+                    ? 'border-cyan-500/50 text-cyan-400 bg-cyan-500/10 font-mono'
+                    : 'border-emerald-500/50 text-emerald-400 bg-emerald-500/10 font-mono'
               }
             >
-              {isSprintMode ? 'SPRINT OFICIALIZADA · LEDGER FIA' : 'OFICIALIZADO · LEDGER FIA'}
+              {!temResultadoOficial
+                ? isSprintMode
+                  ? 'SPRINT NÃO HOMOLOGADA'
+                  : 'GP SEM RESULTADO HOMOLOGADO'
+                : isSprintMode
+                  ? 'SPRINT OFICIALIZADA · LEDGER FIA'
+                  : 'OFICIALIZADO · LEDGER FIA'}
             </Badge>
             <span className="text-xs font-mono text-muted-foreground">
               {isSprintMode
