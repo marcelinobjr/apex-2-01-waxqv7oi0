@@ -94,35 +94,48 @@ export const raceCommandService = {
     sessionType?: 'RACE' | 'SPRINT',
   ): Promise<boolean> {
     const resolvedType = sessionType || (sessionState.isSprintRace ? 'SPRINT' : 'RACE')
+    const patchKey =
+      resolvedType === 'SPRINT' ? 'sprintInteractiveState' : 'interactiveSessionState'
+
+    // SESSION-PERSIST-02 (25/12/2026) — ORDEM INVERTIDA, E COM MOTIVO.
+    //
+    // Antes o endpoint `/backend/v1/race/save-session-state` era a primeira
+    // tentativa. MEDIDO em 25/12, no evento de Xangai: depois de gravar pelo
+    // endpoint, o `results` ficou SÓ com `sprintInteractiveState` — o
+    // `weekendProgress` inteiro (121 KB, com as etapas TL1/SQ1/SQ2/SQ3 e o
+    // inventário de pneus) foi APAGADO. O hook tenta reler `event.get('results')`
+    // para mesclar, e nessa versão do PocketBase esse get não devolve o objeto
+    // JSON como esperado, então o merge parte de um objeto vazio.
+    //
+    // Agora o caminho canônico é `mergeSeasonEventResults`: ele faz getOne,
+    // aplica `deepMergeSeasonEventResults` — que trata `interactiveSessionState`
+    // e `sprintInteractiveState` como substituição atômica da sessão e PRESERVA
+    // todas as chaves irmãs (weekendProgress, tyreInventory, qualifyingData...).
+    // O endpoint do servidor fica como reserva, para o caso de o merge falhar.
     try {
-      await pb.send('/backend/v1/race/save-session-state', {
-        method: 'POST',
-        body: {
-          career_id: careerId,
-          event_id: eventId,
-          session_type: resolvedType,
-          session_state: sessionState,
-        },
+      const { mergeSeasonEventResults } = await import('./seasonEventResultsService')
+      await mergeSeasonEventResults(eventId, {
+        [patchKey]: sessionState,
       })
       return true
-    } catch (err) {
+    } catch (mergeErr) {
       console.warn(
-        'Endpoint de checkpoint do backend falhou, tentando fallback canônico via mergeSeasonEventResults:',
-        err,
+        '[SESSION-PERSIST-02] merge canônico falhou, tentando endpoint do servidor:',
+        mergeErr,
       )
       try {
-        const { mergeSeasonEventResults } = await import('./seasonEventResultsService')
-        const patchKey =
-          resolvedType === 'SPRINT' ? 'sprintInteractiveState' : 'interactiveSessionState'
-        await mergeSeasonEventResults(eventId, {
-          [patchKey]: sessionState,
+        await pb.send('/backend/v1/race/save-session-state', {
+          method: 'POST',
+          body: {
+            career_id: careerId,
+            event_id: eventId,
+            session_type: resolvedType,
+            session_state: sessionState,
+          },
         })
         return true
-      } catch (fallbackErr) {
-        console.error(
-          'Falha crítica ao persistir checkpoint de corrida via fallback canônico:',
-          fallbackErr,
-        )
+      } catch (err) {
+        console.error('Falha crítica ao persistir checkpoint de corrida:', err)
         return false
       }
     }
