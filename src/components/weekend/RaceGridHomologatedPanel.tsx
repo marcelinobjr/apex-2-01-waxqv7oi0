@@ -11,6 +11,18 @@
  * Este painel NÃO reescreve estado algum: o grid já está homologado; a
  * única ação é navegar para a corrida live, onde o gate de estratégia
  * (StrategyEditorPanel no RaceLivePage) cuida do plano antes da largada.
+ *
+ * ORDEM CORRIGIDA (25/12/2026, pedido do dono):
+ *
+ *   classificação homologada -> ENGENHARIA DE PNEUS -> grid -> corrida
+ *
+ * ANTES este painel mandava direto para a corrida ao vivo, que exigia plano de
+ * estratégia e, sem ele, oferecia "Ir para a Engenharia de Pneus" — que voltava
+ * para cá. Era um laço fechado: o jogador não conseguia largar.
+ *
+ * AGORA ele manda para a ENGENHARIA DE PNEUS, que é a etapa seguinte de fato. O
+ * painel antigo continua servindo de resumo do estado quando o fim de semana já
+ * passou pela engenharia.
  */
 
 import React from 'react'
@@ -55,12 +67,12 @@ export const RaceGridHomologatedPanel: React.FC<RaceGridHomologatedPanelProps> =
             )}
           </div>
           <h2 className="text-xl sm:text-2xl font-bold text-white">
-            Grid homologado — próxima etapa: estratégia e corrida
+            Classificação homologada — próxima etapa: engenharia de pneus
           </h2>
           <p className="text-sm text-slate-400 max-w-xl mx-auto">
             A classificação do GP de {trackName} foi concluída e o grid oficial de largada está
-            homologado. Antes da largada, defina a estratégia dos dois carros — compostos, janelas
-            de pit stop e plano de corrida — na tela ao vivo.
+            montado. A ordem do fim de semana é: classificação, engenharia de pneus, grid e corrida
+            — defina a estratégia dos dois carros na engenharia antes de ir ao grid.
           </p>
         </div>
 
@@ -71,16 +83,16 @@ export const RaceGridHomologatedPanel: React.FC<RaceGridHomologatedPanelProps> =
           </span>
           <span className="flex items-center gap-1.5 text-amber-300">
             <Flag className="h-4 w-4 shrink-0" />
-            O gate de estratégia aparece na tela da corrida, antes da largada.
+            Estratégia ainda não definida — o plano é feito na engenharia de pneus.
           </span>
         </div>
 
         <Button
           size="lg"
           className="w-full sm:w-auto bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold px-8 shadow-lg shadow-amber-900/30"
-          onClick={() => navigate(`/temporada/corrida-live/${eventId}`)}
+          onClick={() => navigate(`/temporada/fim-de-semana/${eventId}?etapa=Strategy`)}
         >
-          Definir estratégia e largar
+          Ir para a Engenharia de Pneus
           <ChevronRight className="h-5 w-5 ml-2" />
         </Button>
       </CardContent>

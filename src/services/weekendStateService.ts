@@ -1757,7 +1757,22 @@ export const weekendStateService = {
                   ? 'Q3'
                   : 'Q2'
 
-    state.currentStage = nextStage
+    // ORDEM CORRETA DO FIM DE SEMANA (definida pelo dono):
+    //
+    //   classificação homologada -> ENGENHARIA DE PNEUS (definição) -> grid -> corrida
+    //
+    // Antes a sequência era Grid -> Strategy -> Corrida. O resultado era um laço
+    // fechado: a Q3 levava ao Grid, o Grid levava à Estratégia, e a corrida tinha um
+    // gate de "Estratégia Pré-Largada Obrigatória" cujo botão devolvia ao fim de
+    // semana. O jogador não saía do ciclo.
+    //
+    // Agora a Q3 continua montando o grid oficial (o dado precisa existir para a
+    // engenharia e para a corrida), mas a PRÓXIMA TELA é a engenharia de pneus.
+    // O grid é o dado; a ordem de apresentação é esta abaixo.
+    const proximaEtapaDeApresentacao =
+      stageCode === 'Q3' ? ('Strategy' as WeekendStageCode) : nextStage
+
+    state.currentStage = proximaEtapaDeApresentacao
     if (!state.stagesHistory.some((s) => s.stage === stageCode)) {
       state.stagesHistory.push({
         stage: stageCode,
@@ -3050,8 +3065,8 @@ export const weekendStateService = {
         'Q1',
         'Q2',
         'Q3',
-        'Grid',
         'Strategy',
+        'Grid',
         'Corrida',
         'Podium',
       ]
@@ -3064,8 +3079,8 @@ export const weekendStateService = {
       'Q1',
       'Q2',
       'Q3',
-      'Grid',
       'Strategy',
+      'Grid',
       'Corrida',
       'Podium',
     ]

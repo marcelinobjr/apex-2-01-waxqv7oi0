@@ -209,7 +209,7 @@ export const OfficialGridPage: React.FC<OfficialGridPageProps> = ({
                   : undefined
               }
             >
-              <span>Definir Estratégia de Corrida</span>
+              <span>LARGAR CORRIDA</span>
               <ChevronRight className="h-5 w-5" />
             </Button>
           )}

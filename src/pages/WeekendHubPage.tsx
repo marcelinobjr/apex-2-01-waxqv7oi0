@@ -247,7 +247,12 @@ export const WeekendHubPage: React.FC = () => {
           // falhar, o fim de semana ainda tem de abrir — antes, um erro aqui
           // derrubava o load inteiro e a tela virava "Erro no Fim de Semana".
           try {
-            if (wkState.currentStage === 'Grid') {
+            // O grid precisa existir JÁ na engenharia de pneus: é a etapa que
+            // antecede o grid na ordem correta (classificação -> engenharia ->
+            // grid -> corrida), e a tela da engenharia mostra a formação. Se a
+            // montagem só acontecesse na etapa 'Grid', quem entrasse na engenharia
+            // veria grid vazio.
+            if (wkState.currentStage === 'Grid' || wkState.currentStage === 'Strategy') {
               if (!wkState.officialGrid || wkState.officialGrid.length !== expectedTotal) {
                 weekendStateService.buildOfficialGrid(ev, car, wkState)
                 stateNeedsPersist = true
@@ -518,7 +523,15 @@ export const WeekendHubPage: React.FC = () => {
     try {
       // Recarrega evento + progresso: a etapa Strategy é renderizada a partir
       // de weekendState.currentStage, então o estado local precisa acompanhar.
-      const atualizado = await weekendStateService.advanceStage(event, career, 'Strategy')
+      // O GRID É A ÚLTIMA PARADA ANTES DA LARGADA.
+      //
+      // Antes este botão avançava Grid -> Strategy, o que fechava o laço: a Q3
+      // levava ao Grid, o Grid devolvia à Estratégia, e a corrida exigia
+      // estratégia confirmada. Agora a ordem é a que o dono definiu:
+      // classificação -> engenharia de pneus -> grid -> corrida.
+      // O botão do grid larga; se por algum motivo o plano não estiver definido,
+      // a própria corrida mostra o gate com o motivo — não voltamos em silêncio.
+      await weekendStateService.advanceStage(event, career, 'Corrida')
       const refreshedEvent = await pb
         .collection('season_events')
         .getOne<SeasonEventRecord>(event.id)
@@ -532,15 +545,18 @@ export const WeekendHubPage: React.FC = () => {
     }
   }
 
-  // Botão "Iniciar corrida" do painel de estratégia: Strategy -> Corrida.
+  // Botão "Iniciar corrida" do painel de estratégia: Strategy -> Grid -> Corrida.
+  //
+  // A ordem do fim de semana é: classificação homologada -> engenharia de pneus ->
+  // grid -> corrida. Este botão da engenharia leva ao GRID (revisão da formação de
+  // largada com o plano já definido); é o botão do grid que larga.
   const handleAdvanceToRace = async () => {
     if (isPersistingTransition || !event || !career) return
     setIsPersistingTransition(true)
     setTransitionErrorMessage(null)
     try {
-      await weekendStateService.advanceStage(event, career, 'Corrida')
+      await weekendStateService.advanceStage(event, career, 'Grid')
       setIsPersistingTransition(false)
-      navigate(`/temporada/corrida-live/${eventId || event.id}`)
     } catch (err) {
       console.error('Erro ao avançar do Grid para Corrida:', err)
       setIsPersistingTransition(false)

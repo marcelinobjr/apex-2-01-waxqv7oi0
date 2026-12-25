@@ -85,7 +85,11 @@ interface Props {
   weekendState: WeekendProgressState
   /** Recebe o evento atualizado (results.strategyPlan gravado). */
   onPlanDefined: (event: SeasonEventRecord) => void
-  /** Avança a etapa do fim de semana para a corrida. */
+  /**
+   * Avança para o GRID DE LARGADA (a etapa seguinte na ordem correta:
+   * classificação homologada -> engenharia de pneus -> grid -> corrida).
+   * Quem larga é o botão do grid.
+   */
   onAdvanceToRace: () => Promise<void> | void
 }
 
@@ -331,7 +335,7 @@ export function TyreStrategyPanel({
               onClick={() => void handleIniciarCorrida()}
               disabled={!plameDefinido}
             >
-              Iniciar corrida
+              Ir para o Grid de Largada
               <ArrowRight className="h-3.5 w-3.5 ml-1" />
             </Button>
           </div>
