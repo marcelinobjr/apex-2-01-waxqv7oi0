@@ -156,8 +156,13 @@ export function TyreStrategyPanel({
     [escolha, estudo],
   )
 
-  /** Draft base do motor: dá grid, paceMode e inventário para o plano canônico. */
+  /**
+   * Draft base do plano: o do PRÓPRIO estudo, montado sobre o estoque real do
+   * evento. A prévia do motor entra só como reforço — quando ela volta sem os
+   * carros do jogador, é o draft do estudo que sustenta o plano.
+   */
   const construirDraft = useCallback(async () => {
+    if (estudo && estudo.drafts.length > 0) return estudo.drafts
     const { buildStrategyPreview } = await import('@/services/raceStrategyService')
     const setups = {
       car1: {

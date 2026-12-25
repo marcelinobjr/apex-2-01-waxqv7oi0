@@ -135,6 +135,12 @@ export interface EstudoPneus {
   /** Plano já definido (o que a corrida vai usar). */
   planoDefinido: RaceStrategyPlan | null
   comparacoes: ComparacaoEstrategia[]
+  /**
+   * Draft canônico montado sobre o estoque REAL do evento. É daqui que sai o
+   * plano — a prévia do motor pode voltar sem o cockpit do jogador e gerar
+   * `strategyPlan` vazio.
+   */
+  drafts: DriverStrategyPreview[]
 }
 
 export const ESTUDO_VAZIO: EstudoPneus = {
@@ -150,6 +156,7 @@ export const ESTUDO_VAZIO: EstudoPneus = {
   selection: { car1: null, car2: null },
   planoDefinido: null,
   comparacoes: [],
+  drafts: [],
 }
 
 /* ------------------------------------------------------------------ leitura */
@@ -569,6 +576,7 @@ export async function loadEstudoPneus(options?: LoadOptions): Promise<EstudoPneu
       selection,
       planoDefinido,
       comparacoes: ordenarComparacoes(comparacoes),
+      drafts: local.drafts,
     }
   } catch (err) {
     return {
@@ -652,7 +660,20 @@ export async function definirEstrategia(params: {
       }
     })
 
-    const plan = buildPlanFromPreview(career, event, aplicado)
+    // GRAVAÇÃO COM DRIVERS VAZIOS É PROIBIDA.
+    //
+    // Aconteceu: o plano foi gravado com `drivers: []` porque o draft veio da
+    // prévia do motor, que devolve `drivers` vazio quando não encontra o cockpit
+    // do jogador. O resultado era um `results.strategyPlan` presente e inútil —
+    // a corrida via "plano existe", o gate de largada passava, e não havia
+    // estratégia nenhuma. Melhor falhar alto do que gravar um plano vazio.
+    if (!Array.isArray(plan.drivers) || plan.drivers.length === 0) {
+      return {
+        ok: false,
+        erro: 'O plano ficou sem carros: não foi possível montar a estratégia para os pilotos desta equipe. Nada foi gravado.',
+      }
+    }
+
     const gravou = await persistStrategyPlan(event, plan, isSprint)
     if (!gravou) {
       return { ok: false, erro: 'Não foi possível gravar o plano no evento. Tente novamente.' }
