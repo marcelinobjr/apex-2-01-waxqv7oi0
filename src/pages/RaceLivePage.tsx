@@ -663,19 +663,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
 
   const loadReconcileRef = useRef<{ changed: boolean } | null>(null)
 
-  // SESSION-PERSIST-01 (25/12/2026) — A CORRIDA PASSA A SOBREVIVER.
-  //
-  // DEFEITO MEDIDO na rodada 2 (Xangai, Sprint): o motor sabe LER
-  // `interactiveSessionState`/`sprintInteractiveState` e o cliente
-  // (`raceCommandService.saveInteractiveSessionState`) existia — mas NINGUÉM
-  // CHAMAVA. O estado da corrida vivia só em memória: recarregar a página
-  // apagava tudo, e ordens de equipe nunca chegavam ao save.
-  //
   // === Estado interativo incremental (RACE-LIVE-02A / RACE-STRATEGY-01 / BUG-RACE-SESSION-CONTAMINATION-01) ===
-  // SESSION-PERSIST-01: timer do checkpoint (debounce) e ref do último estado,
-  // para a desmontagem da tela gravar o que ficou pendente.
-  const persistTimer = useRef<number | null>(null)
-  const interactiveStateRef = useRef<InteractiveRaceSessionState | null>(null)
 
   const [interactiveState, setInteractiveState] = useState<InteractiveRaceSessionState>(() => {
     // BUG-RACE-SESSION-CONTAMINATION-01:
