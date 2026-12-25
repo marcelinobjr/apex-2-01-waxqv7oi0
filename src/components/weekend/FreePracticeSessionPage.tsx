@@ -1011,13 +1011,14 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                   </div>
 
                   {/* Vista superior do carro */}
-                  <div className="rounded-lg border border-slate-800 bg-gradient-to-b from-slate-950 to-slate-900/40 flex items-center justify-center py-3 px-2 order-first lg:order-last">
+                  <div className="rounded-lg border border-slate-800 bg-gradient-to-b from-slate-950 to-slate-900/40 flex items-center justify-center p-2 relative overflow-hidden">
+                    <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(6,182,212,0.10),transparent_70%)] pointer-events-none" />
                     <img
                       src={assetsResolver.teamTopView(
                         managedConfig?.teamId || career.managed_team_id,
                       )}
                       alt={`Vista superior — ${managedConfig?.teamName || 'carro da equipe'}`}
-                      className="w-full max-w-[180px] object-contain drop-shadow-[0_0_18px_rgba(6,182,212,0.15)]"
+                      className="w-full max-w-[190px] object-contain drop-shadow-[0_0_22px_rgba(6,182,212,0.22)] relative"
                       onError={(e) => {
                         e.currentTarget.style.display = 'none'
                       }}
