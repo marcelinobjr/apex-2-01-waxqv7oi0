@@ -69,6 +69,56 @@ routerAdd('POST', '/backend/v1/qa/rd-read-career', (c) => {
 
   const body = c.requestInfo().body || {}
   const careerId = String(body.careerId || '').trim()
+  const eventId = String(body.eventId || '').trim()
+
+  // ---------- MODO GRID DE UM EVENTO ----------
+  if (eventId) {
+    let ev = null
+    try {
+      ev = $app.findRecordById('season_events', eventId)
+    } catch (e) {
+      return c.json(404, { ok: false, error: 'event_not_found' })
+    }
+    const res = decodifica(ev.get('results'), {}) || {}
+    const wp = res.weekendProgress || {}
+    const grid = Array.isArray(wp.officialGrid) ? wp.officialGrid : []
+    const linhas = []
+    for (let i = 0; i < grid.length; i++) {
+      const g = grid[i]
+      linhas.push({
+        pos: Number(g.gridPosition || i + 1),
+        driverId: String(g.driverId || ''),
+        nome: String(g.driverName || ''),
+        equipe: String(g.teamName || ''),
+        carIndex: g.carIndex === undefined ? null : Number(g.carIndex),
+        isPlayerTeam: Boolean(g.isPlayerTeam),
+        fase: String(g.phaseReached || ''),
+      })
+    }
+    // Contagem por equipe, para revelar cockpit vazio
+    const porEquipe = {}
+    for (let i = 0; i < linhas.length; i++) {
+      const t = linhas[i].equipe || '?'
+      if (!porEquipe[t]) porEquipe[t] = []
+      porEquipe[t].push(linhas[i].driverId)
+    }
+    return c.json(200, {
+      ok: true,
+      event: {
+        id: ev.id,
+        round: Number(ev.get('round')),
+        track: String(ev.getString('track_name') || ''),
+        status: String(ev.getString('status') || ''),
+        etapa: String(wp.currentStage || ''),
+        formato: String(ev.getString('weekend_format') || ''),
+      },
+      gridSize: linhas.length,
+      grid: linhas,
+      porEquipe,
+      temPlano: Boolean(res.strategyPlan),
+      estrategia: res.strategyPlan || null,
+    })
+  }
 
   // ---------- MODO LISTA ----------
   if (!careerId) {
