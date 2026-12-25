@@ -46,7 +46,7 @@ import {
   Activity,
 } from 'lucide-react'
 import { StintEngineeringAnalysisPanel } from '@/components/weekend/StintEngineeringAnalysisPanel'
-import { assetsResolver } from '@/services/assetsResolver'
+import { assetsResolver, TEAM_PLACEHOLDER } from '@/services/assetsResolver'
 import { camberLevelToDegrees } from '@/services/camberPhysicalModel'
 import { weekendStateService } from '@/services/weekendStateService'
 import type {
@@ -135,6 +135,22 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
   const managedConfig =
     career.teams_config_frozen?.find((tc) => tc.teamId === career.managed_team_id) ||
     career.teams_config_frozen?.[0]
+
+  // Arte do carro no painel de acerto.
+  //
+  // `teamTopView` (vista superior) só existe para as 33 equipes do mapa canônico.
+  // Para qualquer outra — a do fixture de QA, por exemplo — as duas funções caíam
+  // no TEAM_PLACEHOLDER, que é o LOGO da marca: a área do carro mostrava um
+  // emblema como se fosse o carro. Aqui preferimos a vista LATERAL, que é a arte
+  // de carro real disponível, e quando NÃO existe arte de carro nós não fingimos:
+  // o quadro fica vazio, em vez de exibir um logo no lugar de um monoposto.
+  const equipeId = managedConfig?.teamId || career.managed_team_id
+  const carroLateral = assetsResolver.teamCar(equipeId)
+  const carroUrl =
+    carroLateral && carroLateral !== TEAM_PLACEHOLDER
+      ? carroLateral
+      : assetsResolver.teamTopView(equipeId)
+  const temArteDeCarro = Boolean(carroUrl) && carroUrl !== TEAM_PLACEHOLDER
 
   // APEX-UX-TL-01: MESMO fallback do weekendStateService.getWeekendState —
   // a config congelada pode não trazer os ids, e o inventário de pneus é
@@ -1013,29 +1029,19 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                   {/* Vista superior do carro */}
                   <div className="rounded-lg border border-slate-800 bg-gradient-to-b from-slate-950 to-slate-900/40 flex items-center justify-center p-2 relative overflow-hidden">
                     <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(6,182,212,0.10),transparent_70%)] pointer-events-none" />
-                    <img
-                      src={assetsResolver.teamTopView(
-                        managedConfig?.teamId || career.managed_team_id,
-                      )}
-                      alt={`Vista superior — ${managedConfig?.teamName || 'carro da equipe'}`}
-                      className="w-full max-w-[190px] object-contain drop-shadow-[0_0_22px_rgba(6,182,212,0.22)] relative"
-                      onError={(e) => {
-                        // A vista SUPERIOR só existe para as 33 equipes do mapa canônico.
-                        // Equipe fora desse mapa (a do fixture de QA, por exemplo) caía no
-                        // TEAM_PLACEHOLDER — que é o logo da marca, não um carro — e a área
-                        // do carro aparecia com o emblema. Agora tenta a vista LATERAL real
-                        // antes de desistir.
-                        const alvo = e.currentTarget
-                        const fallback = assetsResolver.teamCar(
-                          managedConfig?.teamId || career.managed_team_id,
-                        )
-                        if (alvo.src !== fallback) {
-                          alvo.src = fallback
-                        } else {
-                          alvo.style.display = 'none'
-                        }
-                      }}
-                    />
+                    {temArteDeCarro ? (
+                      <img
+                        src={carroUrl}
+                        alt={`Carro — ${managedConfig?.teamName || 'carro da equipe'}`}
+                        className="w-full max-w-[190px] object-contain drop-shadow-[0_0_22px_rgba(6,182,212,0.22)] relative"
+                      />
+                    ) : (
+                      <span className="text-[9px] font-mono uppercase tracking-wider text-slate-600 text-center leading-tight">
+                        Sem arte de carro
+                        <br />
+                        para esta equipe
+                      </span>
+                    )}
                   </div>
                 </div>
 
