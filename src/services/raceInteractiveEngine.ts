@@ -94,6 +94,13 @@ import {
 } from './raceDecisionReconciliation'
 import type { CarMechanicalSetup } from './weekendModel'
 import {
+  decideTeamOrder,
+  frontWingLapDeltaS,
+  frontWingDriverFeedback,
+  FRONT_WING_ADJUST_SERVICE_S,
+  idealFrontWingFlap,
+} from './teamOrdersService'
+import {
   calculateEngineFailureRiskPerLap,
   calculateEffectiveEnginePower,
   calculateEffectiveEngineReliability,
@@ -1275,6 +1282,20 @@ export function initializeInteractiveRaceState(
     })
     const camberNetLapDeltaS = camberEffects.netLapTimeDeltaS
 
+    // FRONT-WING-ADJUST-01 (25/12/2026): o grau de asa do setup do fim de semana.
+    // A asa é o ÚNICO acerto que a FIA 2026 permite mexer em corrida (Apêndice
+    // B2, 2.1), e o motor de corrida nunca a usou — só a cambagem. Sem esta
+    // leitura, o ajuste no box não teria efeito nenhum no tempo de volta.
+    const asaInicial = (() => {
+      const mech = isPlayer
+        ? comp.carIndex === 1
+          ? mechanicalSetups?.car1
+          : mechanicalSetups?.car2
+        : null
+      const v = Number(mech?.aeroWingAngle)
+      return Number.isFinite(v) && v > 0 ? Math.round(v) : 5
+    })()
+
     return {
       driverId: comp.driverId,
       driverName: comp.driverName,
@@ -1305,6 +1326,11 @@ export function initializeInteractiveRaceState(
       pitStopsDone: 0,
       pitStopsHistory: [],
       stintLedger: [],
+      // TEAM-ORDERS-01: começa sem ressentimento, com a asa do setup.
+      weekendResentment: 0,
+      activeFrontWingFlap: asaInicial,
+      frontWingFlap: asaInicial,
+      frontWingIdeal: idealFrontWingFlap(circuit),
       plannedStopsLaps: [plannedStop],
       plannedCompounds: [nextCompound],
       currentPaceMode: aggression,
@@ -1878,6 +1904,8 @@ export function registerPlayerCommand(
   } else if (command.type === 'CANCEL_BOX') {
     if (driver.pendingPitStop) {
       driver.pendingPitStop = undefined
+      // A posição na pista é derivada de `totalAccumulatedTimeS`, então esta é
+      // a única forma de trocar ordem sem inventar um atalho.
       newRadioMessages.push(
         {
           id: `rad_${cmdId}_eng`,
@@ -1942,6 +1970,116 @@ export function registerPlayerCommand(
         timestamp: new Date().toISOString(),
       },
     )
+  } else if (command.type === 'TEAM_ORDER') {
+    // TEAM-ORDERS-01 (25/12/2026): ordem para o companheiro deixar passar.
+    // A decisão é do piloto (teamOrdersService), não do jogador: ele pode
+    // cumprir, cumprir resmungando ou RECUSAR. Recusa não troca posição.
+    const yieldId = command.params.yieldDriverId
+    const benefitId = command.params.benefitDriverId
+    const yielder = updatedDrivers.find((x) => x.driverId === yieldId)
+    const beneficiary = updatedDrivers.find((x) => x.driverId === benefitId)
+
+    if (!yielder || !beneficiary) {
+      newCmd.status = 'REJECTED'
+      newCmd.rejectionReason = 'Pilotos da ordem não encontrados'
+    } else if (
+      yielder.status !== 'FINISHED' ||
+      beneficiary.status !== 'FINISHED' ||
+      yielder.teamId !== beneficiary.teamId
+    ) {
+      newCmd.status = 'REJECTED'
+      newCmd.rejectionReason = 'Ordem só vale entre carros da mesma equipe, ambos na prova'
+    } else if (yielder.currentPosition < beneficiary.currentPosition) {
+      const decisao = decideTeamOrder({
+        yielder,
+        beneficiary,
+        lap: effectiveLap,
+        seed: state.seed,
+      })
+      yielder.weekendResentment = decisao.resentment
+
+      if (decisao.swapped) {
+        // Troca REAL de posição: o carro que cede passa a acumular o tempo do
+        // companheiro mais 1 milésimo. A ordem na pista é derivada do tempo
+        // acumulado, então isto inverte os dois sem inventar um atalho.
+        yielder.totalAccumulatedTimeS = beneficiary.totalAccumulatedTimeS + 0.001
+        yielder.currentPosition = beneficiary.currentPosition
+        beneficiary.currentPosition = yielder.currentPosition - 1
+      }
+
+      newCmd.status = 'EXECUTED'
+      newCmd.params = { ...newCmd.params, orderOutcome: decisao.outcome } as typeof newCmd.params
+      const canal: LiveRadioMessage['channel'] = yielder.carIndex === 1 ? 'driver1' : 'driver2'
+      newRadioMessages.push(
+        {
+          id: `rad_${cmdId}_eng`,
+          lap: effectiveLap,
+          channel: canal,
+          driverId: yielder.driverId,
+          speaker: 'ENGINEER',
+          text: decisao.engineerText,
+          severity: 'warn',
+          timestamp: new Date().toISOString(),
+        },
+        {
+          id: `rad_${cmdId}_drv`,
+          lap: effectiveLap,
+          channel: canal,
+          driverId: yielder.driverId,
+          speaker: 'DRIVER',
+          text: decisao.driverText,
+          severity: decisao.swapped ? 'info' : 'error',
+          timestamp: new Date().toISOString(),
+        },
+      )
+      // O rádio acima já registra a decisão na íntegra. registerPlayerCommand não
+      // tem canal de "eventos da volta" — quem alimenta isso é stepInteractiveRaceLap.
+    }
+  } else if (command.type === 'SET_FRONT_WING') {
+    // FRONT-WING-ADJUST-01 (25/12/2026): o ÚNICO acerto permitido em corrida pela
+    // FIA 2026 (Apêndice B2, 2.1). Vale da PRÓXIMA parada em diante — nunca
+    // retroativo — e custa 1,5s de serviço no box.
+    const pedido = Number(command.params.frontWingFlap)
+    if (!Number.isFinite(pedido) || pedido < 1 || pedido > 10) {
+      newCmd.status = 'REJECTED'
+      newCmd.rejectionReason = 'Grau de asa deve ser de 1 a 10'
+    } else {
+      const flapAtual = driver.activeFrontWingFlap ?? driver.frontWingFlap ?? 5
+      driver.frontWingFlap = Math.round(pedido)
+      newCmd.status = 'EXECUTED'
+
+      const fb = frontWingDriverFeedback({
+        flapAtual,
+        flapPedido: Math.round(pedido),
+        ideal: driver.frontWingIdeal ?? 5,
+        resentment: driver.weekendResentment || 0,
+        driverShort: driver.driverShort,
+      })
+      driver.weekendResentment = Math.min(100, (driver.weekendResentment || 0) + fb.extraResentment)
+
+      newRadioMessages.push(
+        {
+          id: `rad_${cmdId}_eng`,
+          lap: state.currentSimulatedLap,
+          channel,
+          driverId: driver.driverId,
+          speaker: 'ENGINEER',
+          text: `${driver.driverShort}, asa dianteira para ${Math.round(pedido)} na próxima parada.`,
+          severity: 'info',
+          timestamp: new Date().toISOString(),
+        },
+        {
+          id: `rad_${cmdId}_drv`,
+          lap: state.currentSimulatedLap,
+          channel,
+          driverId: driver.driverId,
+          speaker: 'DRIVER',
+          text: fb.text,
+          severity: fb.extraResentment > 0 ? 'warn' : 'info',
+          timestamp: new Date().toISOString(),
+        },
+      )
+    }
   } else if (command.type === 'RESOLVE_DECISION') {
     // RACE-STRATEGY-01: resolução de decisão pendente pelo painel do jogador
     const decisionId = command.params.decisionId
@@ -3347,6 +3485,12 @@ export function stepInteractiveRaceLap(
         },
       ]
       d.pitStopsDone++
+      // FRONT-WING-ADJUST-01 (25/12/2026): o flap pedido no rádio só passa a valer
+      // AGORA, na parada — nunca retroativo. A FIA 2026 (Apêndice B2, 2.1) permite
+      // mexer na posição dos perfis da asa dianteira usando as MESMAS peças.
+      if (typeof d.frontWingFlap === 'number' && d.frontWingFlap !== d.activeFrontWingFlap) {
+        d.activeFrontWingFlap = d.frontWingFlap
+      }
       const prevComp = d.currentCompound
       d.currentCompound = newCompound
       d.tyreAgeLaps = isAbortedChange ? d.tyreAgeLaps : 0
@@ -3976,6 +4120,15 @@ export function stepInteractiveRaceLap(
     // SETUP-CAMBER-01E2A1: Aplicação da penalidade de cambagem UMA ÚNICA VEZ por volta
     const camberLapDeltaS = d.camberNetLapDeltaS ?? 0
 
+    // FRONT-WING-ADJUST-01 (25/12/2026): penalidade de asa fora da janela ideal.
+    // O motor nunca usou `aeroWingAngle` na corrida — só a cambagem. Aqui a asa
+    // vira tempo: 0,05s por grau de erro, teto de 0,45s. É o que dá sentido ao
+    // ajuste de flap no pit stop.
+    const asaAtual = d.activeFrontWingFlap ?? 5
+    const asaLapDeltaS = frontWingLapDeltaS({
+      flap: asaAtual,
+      ideal: idealFrontWingFlap(circuit),
+    })
     let lapTime =
       baseLap +
       baseDelta +
@@ -3991,8 +4144,10 @@ export function stepInteractiveRaceLap(
       ongoingDamagePaceLoss +
       aeroWearLapPenaltyS +
       camberLapDeltaS +
-      yellowFlagLapPenaltyS
-
+      yellowFlagLapPenaltyS +
+      // FRONT-WING-ADJUST-01 (25/12/2026): grau de asa fora da janela ideal custa
+      // tempo por volta. Único lugar do motor onde `aeroWingAngle` tem efeito.
+      asaLapDeltaS
     // RACE-CONTROL-01B: Aplicação do ritmo reduzido regulamentar de neutralização (SC / VSC)
     if (activeNeut && (activeNeut.phase === 'DEPLOYED' || activeNeut.phase === 'ACTIVE')) {
       if (activeNeut.type === 'VSC') {

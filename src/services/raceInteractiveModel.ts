@@ -254,7 +254,35 @@ export const CANONICAL_WEATHER_TYRE_WEAR_CONFIG = {
 
 export type PaceMode = 'CONSERVATIVE' | 'BALANCED' | 'AGGRESSIVE'
 
-export type CommandType = 'CALL_BOX' | 'CANCEL_BOX' | 'SET_PACE' | 'RESOLVE_DECISION'
+export type CommandType =
+  | 'CALL_BOX'
+  | 'CANCEL_BOX'
+  | 'SET_PACE'
+  | 'RESOLVE_DECISION'
+  /**
+   * TEAM-ORDERS-01 (25/12/2026) — ORDEM DE EQUIPE PELO RÁDIO.
+   *
+   * O jogador pede que o companheiro deixe o outro carro passar. Não é uma
+   * ordem que sempre se cumpre: o piloto decide na hora, a partir do que está
+   * sentindo naquele momento (posição, desgaste, se está mais rápido) e do
+   * quanto ele tolera obedecer. Pode cumprir, cumprir reclamando ou RECUSAR.
+   *
+   * Recusa é aceitável pela regra do dono (25/12/2026): «pode desobedecer na
+   * pista». Quando recusa, o carro não troca de posição — e o jogador fica
+   * sabendo pelo rádio, não pela classificação.
+   */
+  | 'TEAM_ORDER'
+  /**
+   * FRONT-WING-ADJUST-01 (25/12/2026) — AJUSTE DE ASA DIANTEIRA NA PARADA.
+   *
+   * A FIA 2026 (Apêndice B2, item 2.1) permite UMA única intervenção de acerto
+   * durante a corrida: a posição dos perfis da asa dianteira, usando as mesmas
+   * peças. Suspensão, altura, barras e cambagem estão proibidas sob parc fermé.
+   *
+   * O comando muda o `frontWingFlap` do carro e passa a valer da próxima parada
+   * em diante — nunca retroativamente. Aplicar no box custa 1,5s de serviço.
+   */
+  | 'SET_FRONT_WING'
 
 export type CommandStatus = 'PENDING' | 'EXECUTED' | 'REJECTED' | 'CANCELLED'
 
@@ -276,6 +304,15 @@ export interface DriverCommand {
     tyreSetId?: string
     decisionId?: string
     decisionOptionId?: string
+    /** TEAM-ORDERS-01: piloto que deve CEDER a posição (quem recebe a ordem). */
+    yieldDriverId?: string
+    /** TEAM-ORDERS-01: piloto que deve PASSAR (o beneficiado pela ordem). */
+    benefitDriverId?: string
+    /**
+     * FRONT-WING-ADJUST-01: novo grau de flap da asa dianteira (1 a 10).
+     * 1 = pouquíssima carga (velocidade máxima); 10 = muita carga (curva).
+     */
+    frontWingFlap?: number
   }
   timestamp: string
 }
@@ -326,6 +363,28 @@ export interface InteractiveDriverRuntimeState {
   /** TYRE-WEAR-LEDGER-01: um registro por stint rodado, para auditar a corrida
    *  depois da bandeirada (composto, jogo físico, voltas e desgaste final). */
   stintLedger?: StintLedgerEntry[]
+  /**
+   * TEAM-ORDERS-01 (25/12/2026) — RÁDIO DE MÃO DUPLA E ORDEM DE EQUIPE.
+   *
+   * `weekendResentment` é o descontentamento do piloto NESTA CORRIDA (0 a 100).
+   * Nasce de ordem de equipe que ele cumpriu a contragosto, de ordem que ele
+   * recusou e de batida; morre com o fim de semana. Não toca na moral de
+   * temporada (`driverMoraleService`), que decide renovação de contrato.
+   *
+   * `frontWingFlap` guarda o grau de asa que o carro VAI usar da próxima
+   * parada em diante. É o único acerto permitido em corrida pela FIA 2026
+   * (Apêndice B2, 2.1). Ausente = usa o grau do setup do fim de semana.
+   */
+  weekendResentment?: number
+  frontWingFlap?: number
+  /** Grau de asa efetivamente em uso (aplicado no box, vale daí em diante). */
+  activeFrontWingFlap?: number
+  /**
+   * Grau de asa IDEAL para o circuito, calculado na abertura da sessão.
+   * Guardado no piloto para o rádio do ajuste não precisar do objeto `circuit`
+   * dentro de `registerPlayerCommand`, que não o recebe.
+   */
+  frontWingIdeal?: number
   pendingPitStop?: {
     scheduledLap: number
     targetCompound: TyreCompoundExtended
