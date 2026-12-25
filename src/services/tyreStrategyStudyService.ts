@@ -31,7 +31,7 @@ import pb from '@/lib/pocketbase/client'
 import type { SeasonEventRecord, SeasonRecord } from '@/services/teamManagement'
 import type { CareerRecord } from '@/services/career'
 import type { Circuit } from '@/data/game'
-import { circuits } from '@/data/game'
+import { circuits, findCanonicalDriver } from '@/data/game'
 import type {
   PhysicalTyreSet,
   RaceStrategyPlan,
@@ -690,9 +690,18 @@ async function loadCockpit(
       const rec = list.find((r) => String(r.role) === role)
       const driverId = rec ? String(rec.driver_id || '') : ''
       if (!driverId) continue
+      // NOME, nunca o código do piloto.
+      //
+      // Antes: `rec?.driver_name || driverId`. Quando o contrato não trazia o
+      // nome, caía no ID técnico (`driver_0001`) — e esse código ia para o draft,
+      // para o plano gravado e para a tela de estratégia. O dono já vetou código
+      // de piloto aparecendo. Ordem de resolução: nome do contrato -> nome
+      // canônico do catálogo -> sigla de 3 letras -> genérico. Nunca o ID.
+      const canon = findCanonicalDriver(driverId)
+      const nome = String(rec?.driver_name || '').trim() || canon?.nome || canon?.sigla || 'Piloto'
       out.push({
         driverId,
-        driverName: String(rec?.driver_name || driverId),
+        driverName: nome,
         carIndex: role === 'PRIMARY_1' ? 1 : 2,
       })
     }

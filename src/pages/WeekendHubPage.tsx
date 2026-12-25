@@ -1234,7 +1234,12 @@ export const WeekendHubPage: React.FC = () => {
           circuit={circuit}
           weekendState={weekendState}
           onPlanDefined={(ev) => setEvent(ev)}
-          onAdvanceToRace={handleAdvanceFromGrid}
+          // DEFEITO CORRIGIDO: aqui estava `handleAdvanceFromGrid`, que avança
+          // Grid -> Strategy. O painel JÁ está na etapa Strategy, então o botão
+          // "Iniciar corrida" re-gravava Strategy e parava na mesma tela — a
+          // corrida nunca começava. Quem faz Strategy -> Corrida é
+          // `handleAdvanceToRace`.
+          onAdvanceToRace={handleAdvanceToRace}
         />
       )}
 
