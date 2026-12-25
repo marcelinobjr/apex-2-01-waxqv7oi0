@@ -127,7 +127,19 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
   }
 
   // Parâmetros da tentativa cronometrada (Qualifying Run)
-  const [selectedTyreSetId, setSelectedTyreSetId] = useState<string>('')
+  // APEX-UX-QL-01 — JOGO DE PNEU POR CARRO (0.0.725)
+  //
+  // Antes havia UM `selectedTyreSetId` só: escolher o pneu do carro 1 mexia na
+  // seleção do carro 2, e a tentativa do outro carro usava um jogo deduzido por
+  // heurística. Agora cada carro tem a sua seleção, como no Treino Livre.
+  const [car1TyreSetId, setCar1TyreSetId] = useState<string>('')
+  const [car2TyreSetId, setCar2TyreSetId] = useState<string>('')
+
+  const selectedTyreSetId = activeCar === 1 ? car1TyreSetId : car2TyreSetId
+  const setSelectedTyreSetId = (id: string) => {
+    if (activeCar === 1) setCar1TyreSetId(id)
+    else setCar2TyreSetId(id)
+  }
   const [isRunningRun, setIsRunningRun] = useState(false)
   const [liveSectorProgress, setLiveSectorProgress] = useState<number>(0)
   const [lastAttemptResult, setLastAttemptResult] = useState<QualifyingAttemptLap | null>(null)
@@ -148,14 +160,22 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
   const outroInventory = outroCarValue === 1 ? driverInventoryOfCar1 : driverInventoryOfCar2
 
   // Auto-selecionar primeiro jogo com boa condição (preferência por SOFT se disponível)
+  // Roda para OS DOIS carros: cada um escolhe dentro do seu próprio inventário.
   useEffect(() => {
-    const availableSoft = driverInventory.find((s) => s.compound === 'SOFT' && s.lifePct > 50)
-    const availableAny = driverInventory.find((s) => s.lifePct > 40)
-    const pick = availableSoft || availableAny
-    if (pick && !selectedTyreSetId) {
-      setSelectedTyreSetId(pick.id)
+    const escolher = (
+      inventario: typeof driverInventoryOfCar1,
+      atual: string,
+      aplicar: (id: string) => void,
+    ) => {
+      const availableSoft = inventario.find((s) => s.compound === 'SOFT' && s.lifePct > 50)
+      const availableAny = inventario.find((s) => s.lifePct > 40) || inventario[0]
+      const pick = availableSoft || availableAny
+      if (pick && !atual) aplicar(pick.id)
     }
-  }, [activeCar, driverInventory, selectedTyreSetId])
+    escolher(driverInventoryOfCar1, car1TyreSetId, setCar1TyreSetId)
+    escolher(driverInventoryOfCar2, car2TyreSetId, setCar2TyreSetId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [driverInventoryOfCar1, driverInventoryOfCar2, car1TyreSetId, car2TyreSetId])
 
   // Meteorologia da sessão
   const sessionWeather = event.weather || null
@@ -191,35 +211,33 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
   //
   // Regra de elegibilidade preservada: no Q2/Q3 só vai para a pista quem
   // avançou da fase anterior.
-  const handleLaunchQualiAttempt = () => {
-    if (!selectedTyreSetId || !isActiveCarEligible) return
+  const handleLaunchQualiAttempt = (quais: 'ativo' | 'ambos') => {
+    if (quais === 'ativo' && (!selectedTyreSetId || !isActiveCarEligible)) return
     setIsRunningRun(true)
     setLiveSectorProgress(0)
     setRunError(null)
 
     try {
-      // Carros que vão à pista nesta ação: o ativo sempre; o outro quando é
-      // elegível e tem jogo de pneu próprio selecionado. Nos TL/Q1 largam os
-      // dois; do Q2 em diante, só quem avançou.
+      // Carros que vão à pista nesta ação: um comando manda SÓ o carro do box;
+      // outro manda os dois. Cada um leva o SEU jogo de pneu — nunca o do outro.
       const outroCar: 1 | 2 = activeCar === 1 ? 2 : 1
       const outroElegivel = outroCar === 1 ? isCar1Eligible : isCar2Eligible
-      // Jogo de pneu do carro que não está ativo no box: reusa a seleção do
-      // inventário unificado quando ela pertence ao outro piloto; caso
-      // contrário, auto-seleciona o melhor jogo disponível do próprio carro.
-      const outroSetId = (() => {
-        if (selectedTyreSetId && outroInventory.some((s) => s.id === selectedTyreSetId)) {
-          return selectedTyreSetId
-        }
-        const soft = outroInventory.find((s) => s.compound === 'SOFT' && s.lifePct > 50)
-        const any = outroInventory.find((s) => s.lifePct > 40)
-        return (soft || any)?.id || ''
-      })()
-      const outrosetup = outroCar === 1 ? car1Setup : car2Setup
-      const ids: Array<{ car: 1 | 2; setId: string; setup: CarMechanicalSetup }> = [
-        { car: activeCar, setId: selectedTyreSetId, setup: activeSetup },
-      ]
-      if (outroElegivel && outroSetId) {
-        ids.push({ car: outroCar, setId: outroSetId, setup: outrosetup })
+      const outroSetId = outroCar === 1 ? car1TyreSetId : car2TyreSetId
+
+      const ids: Array<{ car: 1 | 2; setId: string; setup: CarMechanicalSetup }> = []
+      if (selectedTyreSetId && isActiveCarEligible) {
+        ids.push({ car: activeCar, setId: selectedTyreSetId, setup: activeSetup })
+      }
+      if (quais === 'ambos' && outroElegivel && outroSetId) {
+        ids.push({
+          car: outroCar,
+          setId: outroSetId,
+          setup: outroCar === 1 ? car1Setup : car2Setup,
+        })
+      }
+      if (ids.length === 0) {
+        setIsRunningRun(false)
+        return
       }
 
       let estado = weekendState
@@ -913,31 +931,53 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
                   </CardHeader>
                   <CardContent className="pt-4 space-y-4">
                     {/* Botão de Envio de Carro para a Pista */}
-                    <Button
-                      size="lg"
-                      className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-sm h-12 shadow-md"
-                      onClick={handleLaunchQualiAttempt}
-                      disabled={
-                        isRunningRun ||
-                        !selectedTyreSetId ||
-                        sessionData.timeElapsedMinutes >= sessionData.durationMinutes
-                      }
-                    >
-                      {isRunningRun ? (
-                        <>
-                          <Timer className="h-5 w-5 mr-2 animate-spin" />
-                          Volta em Andamento...
-                        </>
-                      ) : (
-                        <>
-                          <Play className="h-5 w-5 mr-2 fill-current" />
-                          {(activeCar === 2 ? isCar1Eligible : isCar2Eligible) &&
-                          (activeCar === 2 ? hasTyreSetCar1 : hasTyreSetCar2)
-                            ? 'Enviar os dois carros para a Pista'
-                            : `Enviar Carro #${activeCar} para a Pista`}
-                        </>
-                      )}
-                    </Button>
+                    {/* APEX-UX-QL-01 — UM CARRO OU OS DOIS.
+                        Dois comandos explícitos: o do box manda SÓ o carro ativo;
+                        o segundo manda os dois elegíveis, cada um com o seu pneu. */}
+                    <div className="space-y-2">
+                      <Button
+                        size="lg"
+                        className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-sm h-12 shadow-md"
+                        onClick={() => handleLaunchQualiAttempt('ativo')}
+                        disabled={
+                          isRunningRun ||
+                          !selectedTyreSetId ||
+                          !isActiveCarEligible ||
+                          sessionData.timeElapsedMinutes >= sessionData.durationMinutes
+                        }
+                      >
+                        {isRunningRun ? (
+                          <>
+                            <Timer className="h-5 w-5 mr-2 animate-spin" />
+                            Volta em Andamento...
+                          </>
+                        ) : (
+                          <>
+                            <Play className="h-5 w-5 mr-2 fill-current" />
+                            Enviar Carro #{activeCar} para a Pista
+                          </>
+                        )}
+                      </Button>
+
+                      <Button
+                        size="lg"
+                        variant="outline"
+                        className="w-full border-purple-500/60 bg-purple-950/30 text-purple-100 hover:bg-purple-900/40 font-bold text-sm h-11"
+                        onClick={() => handleLaunchQualiAttempt('ambos')}
+                        disabled={
+                          isRunningRun ||
+                          !isCar1Eligible ||
+                          !isCar2Eligible ||
+                          !car1TyreSetId ||
+                          !car2TyreSetId ||
+                          sessionData.timeElapsedMinutes >= sessionData.durationMinutes
+                        }
+                        title="Cada carro usa o jogo de pneu selecionado para ele"
+                      >
+                        <Play className="h-4 w-4 mr-2 fill-current" />
+                        Enviar os dois carros para a Pista
+                      </Button>
+                    </div>
                     {/* Telemetria de Setores ao Vivo */}
                     {isRunningRun && (
                       <div className="space-y-2 bg-slate-950 p-3.5 rounded-lg border border-purple-500/40">
