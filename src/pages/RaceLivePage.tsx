@@ -109,6 +109,8 @@ import { StrategyEditorPanel } from '@/components/weekend/StrategyEditorPanel'
 import { applyEntryToPreview as strategyApplyEntryToPreview } from '@/services/strategyEditorService'
 import { InteractivePitStopModal, TYRE_COMPOUND_IMAGES } from '@/components/InteractivePitStopModal'
 import { LiveStrategyPanel } from '@/components/race/LiveStrategyPanel'
+import { StartLightsPanel } from '@/components/race/StartLightsPanel'
+import type { FormationLapState } from '@/services/raceStartProcedureService'
 import { SessionSaveOverlay } from '@/components/weekend/SessionSaveOverlay'
 import { RaceGridView, type RaceGridSlot } from '@/components/weekend/RaceGridView'
 import { resolveDriverTeamStatus } from '@/services/lineupResolver'
@@ -921,6 +923,15 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
 
   // Controles de reprodução visual
   const [playing, setPlaying] = useState(false)
+
+  // RACE-PROCEDURE-01 (25/12/2026): estado da volta de apresentação e da escolha
+  // de ir aos boxes antes dela. Vive na tela porque é decisão do jogador, não do
+  // motor — o motor só recebe `pitLaneStarters` na inicialização da sessão.
+  const [startFormation, setStartFormation] = useState<FormationLapState>({
+    formationLapStarted: false,
+    pitted: false,
+    action: 'NONE',
+  })
   const [speed, setSpeed] = useState<Speed>(1)
   const [visualLapProgress, setVisualLapProgress] = useState<number>(
     interactiveState.currentSimulatedLap,
@@ -3231,6 +3242,44 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                 Ir para a Engenharia de Pneus
               </Button>
             </div>
+          )}
+
+          {/* RACE-PROCEDURE-01 (25/12/2026) — PROCEDIMENTO DE LARGADA.
+              O semáforo, a volta de apresentação e a escolha dos boxes só fazem
+              sentido ANTES da primeira volta. Depois disso, some: reaparecer numa
+              corrida em andamento confundiria e poderia reexecutar a largada. */}
+          {interactiveState.currentSimulatedLap === 0 && !interactiveState.isFinished && (
+            <StartLightsPanel
+              seed={String(interactiveState.seed || liveEvent.id)}
+              qualifyingPosition={
+                interactiveState.drivers.find((d) => d.isPlayerTeam && d.carIndex === 1)
+                  ?.startGridPos || 1
+              }
+              driverShort={
+                interactiveState.drivers.find((d) => d.isPlayerTeam && d.carIndex === 1)
+                  ?.driverShort || 'PIL'
+              }
+              formation={startFormation}
+              pitLaneCount={startFormation.pitted ? 1 : 0}
+              gridSize={interactiveState.drivers.length || 22}
+              onLightsOut={() => {
+                setStartFormation((f) => ({ ...f, formationLapStarted: true }))
+                setPlaying(true)
+              }}
+              onPitForSetup={(action) => {
+                const piloto = interactiveState.drivers.find(
+                  (d) => d.isPlayerTeam && d.carIndex === 1,
+                )
+                setStartFormation((f) => ({ ...f, pitted: true, action }))
+                toast.success(
+                  `Boxes: ${action === 'FRONT_WING' ? 'asa ajustada' : action === 'TYRES' ? 'pneus trocados' : 'dano reparado'}. ` +
+                    `${piloto?.driverShort || 'Seu carro'} larga por último, do pit lane.`,
+                )
+              }}
+              onStartFormationLap={() =>
+                setStartFormation((f) => ({ ...f, formationLapStarted: true }))
+              }
+            />
           )}
 
           {/* CONTROLES PLAY | PAUSE | VELOCIDADE | FIM */}
