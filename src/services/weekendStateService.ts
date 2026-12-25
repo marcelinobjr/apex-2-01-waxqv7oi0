@@ -1565,7 +1565,20 @@ export const weekendStateService = {
     )
 
     // Atualiza entrada do piloto no leaderboard
-    const leaderEntry = session.leaderboard.find((e) => e.driverId === driverId)
+    //
+    // O piloto do jogador chega aqui como `driver_0001` (o cockpit do fim de
+    // semana), mas o leaderboard é montado com os ids do grid (`pil_0001`).
+    // A comparação direta de string nunca casava: a tentativa era gravada em
+    // attemptsHistory, o pneu era consumido, e a tela seguia dizendo "Sem tempo
+    // aferido", porque o tempo nunca entrava na entrada do piloto.
+    // Compara pelo id canônico — a mesma normalização que a montagem do grid usa.
+    const canon = (id: string | null | undefined): string => {
+      if (!id) return ''
+      return findCanonicalDriver(id)?.id || id
+    }
+    const leaderEntry = session.leaderboard.find(
+      (e) => e.driverId === driverId || canon(e.driverId) === canon(driverId),
+    )
     if (leaderEntry) {
       leaderEntry.attemptsCount++
       leaderEntry.bestCompound = tyreSet.compound
