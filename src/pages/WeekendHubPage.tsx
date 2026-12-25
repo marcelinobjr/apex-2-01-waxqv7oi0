@@ -495,7 +495,29 @@ export const WeekendHubPage: React.FC = () => {
       weekendState.currentStage,
     )
 
-  const currentStage: WeekendStageCode = pedeEstrategia ? 'Strategy' : weekendState.currentStage
+  // RACE-PROCEDURE-02 (25/12/2026) — A CORRIDA EM ANDAMENTO NÃO PODE SER SUBSTITUÍDA.
+  //
+  // DEFEITO MEDIDO (relato do dono): "estou travado na volta 6, fui pra engenharia
+  // de pneus e nao consegui retornar a prova".
+  //
+  // O que acontecia: com o fim de semana em `Corrida` e o GP salvo na volta 6/56,
+  // `pedeEstrategia` virava verdadeiro e `currentStage` passava a ser `Strategy`.
+  // O painel da ETAPA — ou seja, a tela ao vivo da corrida — deixava de ser
+  // renderizado e a Engenharia de Pneus tomava o lugar. Não havia caminho de
+  // volta: o jogador ficava fora da própria corrida.
+  //
+  // Regra correta: a engenharia de pneus é ferramenta de ANTES da largada. Se o
+  // fim de semana já está numa etapa de CORRIDA (`Corrida` ou `Sprint`) e há
+  // sessão salva em andamento, o atalho mostra a engenharia como bloco ADICIONAL,
+  // e a corrida continua logo abaixo. Só quando não há corrida em andamento o
+  // painel substitui a etapa — como sempre foi para quem está em Grid/Q3.
+  const etapaAtual = weekendState.currentStage
+  const corridaEmAndamento =
+    etapaAtual === 'Corrida' || etapaAtual === 'Sprint' || etapaAtual === 'Resultado Sprint'
+  const estrategiaComoBloco = pedeEstrategia && corridaEmAndamento
+
+  const currentStage: WeekendStageCode =
+    pedeEstrategia && !estrategiaComoBloco ? 'Strategy' : etapaAtual
 
   // Avançar após o Briefing
   const handleBriefingCompleted = (updatedState?: WeekendProgressState) => {
@@ -1311,20 +1333,61 @@ export const WeekendHubPage: React.FC = () => {
           para Corrida e só dava para mexer em estratégia dentro da corrida ao
           vivo, tarde demais para estudar. Este é o estudo e a definição da
           estratégia antes da largada. */}
-      {currentStage === 'Strategy' && (
-        <TyreStrategyPanel
-          event={event}
-          career={career}
-          circuit={circuit}
-          weekendState={weekendState}
-          onPlanDefined={(ev) => setEvent(ev)}
-          // DEFEITO CORRIGIDO: aqui estava `handleAdvanceFromGrid`, que avança
-          // Grid -> Strategy. O painel JÁ está na etapa Strategy, então o botão
-          // "Iniciar corrida" re-gravava Strategy e parava na mesma tela — a
-          // corrida nunca começava. Quem faz Strategy -> Corrida é
-          // `handleAdvanceToRace`.
-          onAdvanceToRace={handleAdvanceToRace}
-        />
+      {/*
+        WEEKEND-STRATEGY-DEEPLINK-01 / RACE-PROCEDURE-02 (25/12/2026)
+
+        DEFEITO MEDIDO — E FOI EU QUE INTRODUZI HOJE.
+
+        O atalho "Ir para a Engenharia de Pneus" navega para este hub com
+        `?etapa=Strategy`, e a condição acima transforma isso em
+        `currentStage = 'Strategy'`. Ao ampliar essa condição (para destravar a
+        Sprint, cujo portão de largada exigia um plano que só esta etapa grava),
+        criei um efeito colateral que o dono sentiu na pele:
+
+          "veja que estou travado na volta 6, fui pra engenharia de pneus e nao
+           consegui retornar a prova."
+
+        O fim de semana dele estava em `Corrida`, com o GP parado na volta 6/56.
+        Ao abrir a engenharia, o painel da ETAPA (a tela de corrida) deixava de
+        ser renderizado e a Engenharia de Pneus tomava o lugar — sem nenhum
+        caminho de volta. A corrida em andamento ficava inacessível.
+
+        A engenharia de pneus é ferramenta de ANTES da largada. Com a corrida em
+        andamento, ela tem de aparecer ACIMA da tela ao vivo, e não no lugar
+        dela. Correção: quando o fim de semana está numa etapa de corrida, o
+        painel de estratégia é um bloco adicional, e a tela da corrida continua
+        logo abaixo.
+      */}
+      {(currentStage === 'Strategy' || estrategiaComoBloco) && (
+        <>
+          {estrategiaComoBloco && (
+            <div className="rounded-xl border border-sky-500/50 bg-sky-500/10 p-3 flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-sky-400 mt-0.5 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-sky-200">
+                  Engenharia de Pneus — a corrida continua logo abaixo
+                </p>
+                <p className="text-[11px] text-sky-100/80">
+                  O que você definir aqui vale para as próximas paradas. A corrida em andamento não
+                  foi interrompida e está aberta nesta mesma página.
+                </p>
+              </div>
+            </div>
+          )}
+          <TyreStrategyPanel
+            event={event}
+            career={career}
+            circuit={circuit}
+            weekendState={weekendState}
+            onPlanDefined={(ev) => setEvent(ev)}
+            // O botão "Iniciar corrida" do painel: aqui estava
+            // `handleAdvanceFromGrid`, que avança Grid -> Strategy. O painel JÁ
+            // está na etapa Strategy, então o botão re-gravava Strategy e parava
+            // na mesma tela — a corrida nunca começava. Quem faz Strategy ->
+            // Corrida é `handleAdvanceToRace`.
+            onAdvanceToRace={handleAdvanceToRace}
+          />
+        </>
       )}
 
       {/* Sessão interativa de Classificação Q3 (GP) */}

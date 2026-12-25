@@ -3188,31 +3188,44 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
             />
           </div>
 
-          {/* BANNER DE ALERTA: ESTRATÉGIA PRÉ-LARGADA OBRIGATÓRIA (Sprint ou GP) */}
-          {!strategyConfirmed && !tyrePlanBlockReason && (
-            <div className="rounded-2xl border border-amber-500/60 bg-amber-500/10 p-3.5 flex items-center justify-between gap-3 shadow-lg">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-amber-300">
-                    Estratégia Pré-Largada Obrigatória
-                  </p>
-                  <p className="text-[11px] font-mono text-amber-200/80 truncate">
-                    {isSprintRace
-                      ? 'Confirme a estratégia dos dois pilotos antes de iniciar a Sprint.'
-                      : 'Confirme a estratégia dos dois pilotos antes de iniciar o GP.'}
-                  </p>
+          {/* BANNER DE ALERTA: ESTRATÉGIA PRÉ-LARGADA OBRIGATÓRIA (Sprint ou GP)
+              RACE-PROCEDURE-02 (25/12/2026): SÓ ANTES DA LARGADA.
+              Relato do dono: "veja que estou travado na volta 6, fui pra engenharia
+              de pneus e nao consegui retornar a prova. nao deveria ter que ir para
+              engenharia de pneus neste caso."
+              A corrida já estava em andamento (volta 6/56), o `strategyConfirmed`
+              deu falso — o plano do GP nunca tinha sido definido — e o banner
+              mandava o jogador de volta para a Engenharia de Pneus, que é uma tela
+              do fim de semana: sair dela significava abandonar a corrida em curso.
+              Depois da largada não há mais "estratégia pré-largada" a confirmar;
+              o que existe é corrida, e o jogador tem de poder continuar nela. */}
+          {!strategyConfirmed &&
+            !tyrePlanBlockReason &&
+            interactiveState.currentSimulatedLap === 0 &&
+            !interactiveState.isFinished && (
+              <div className="rounded-2xl border border-amber-500/60 bg-amber-500/10 p-3.5 flex items-center justify-between gap-3 shadow-lg">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-amber-300">
+                      Estratégia Pré-Largada Obrigatória
+                    </p>
+                    <p className="text-[11px] font-mono text-amber-200/80 truncate">
+                      {isSprintRace
+                        ? 'Confirme a estratégia dos dois pilotos antes de iniciar a Sprint.'
+                        : 'Confirme a estratégia dos dois pilotos antes de iniciar o GP.'}
+                    </p>
+                  </div>
                 </div>
+                <Button
+                  size="sm"
+                  onClick={goToTyreEngineering}
+                  className="shrink-0 bg-amber-500 hover:bg-amber-600 text-black font-bold text-xs h-8"
+                >
+                  Ir para a Engenharia de Pneus
+                </Button>
               </div>
-              <Button
-                size="sm"
-                onClick={goToTyreEngineering}
-                className="shrink-0 bg-amber-500 hover:bg-amber-600 text-black font-bold text-xs h-8"
-              >
-                Ir para a Engenharia de Pneus
-              </Button>
-            </div>
-          )}
+            )}
 
           {/* TYRE-START-BUG-01: BLOQUEIO EXPLÍCITO DE JOGO FÍSICO DE LARGADA */}
           {tyrePlanBlockReason && (
@@ -3322,7 +3335,12 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                   }}
                   disabled={
                     Boolean(tyrePlanBlockReason) ||
-                    !strategyConfirmed ||
+                    // RACE-PROCEDURE-02 (25/12/2026): o plano pré-largada só pode
+                    // barrar antes da largada. Com a corrida em andamento, exigi-lo
+                    // travava o jogador dentro da prova (relato da volta 6) — e
+                    // levar a exigência a sério empurrava para a Engenharia de
+                    // Pneus, que abandonava a corrida em curso.
+                    (!strategyConfirmed && interactiveState.currentSimulatedLap === 0) ||
                     isFinished ||
                     hasBlockingDecision ||
                     Boolean(terminationReceipt)
@@ -3339,7 +3357,9 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                       onClick={() => setSpeed(s)}
                       disabled={
                         Boolean(tyrePlanBlockReason) ||
-                        !strategyConfirmed ||
+                        // RACE-PROCEDURE-02: mesmo critério do Play — o plano
+                        // pré-largada só barra antes da largada.
+                        (!strategyConfirmed && interactiveState.currentSimulatedLap === 0) ||
                         isFinished ||
                         hasBlockingDecision ||
                         Boolean(terminationReceipt)
