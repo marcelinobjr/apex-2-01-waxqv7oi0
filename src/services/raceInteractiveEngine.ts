@@ -2053,12 +2053,22 @@ export function registerPlayerCommand(
           timestamp: new Date().toISOString(),
         })
       } else if (action === 'DELAY_ONE_LAP') {
-        driver.pendingPitStop = {
-          scheduledLap: effectiveLap + 1,
-          targetCompound: option?.compound || updatedDecision.suggestedCompound || 'MEDIUM',
-          // TYRE-PICK-JOGO-01: a escolha do jogador sobrevive ao adiamento.
-          targetTyreSetId: jogoEscolhido || option?.tyreSetId,
-          commandId: cmdId,
+        // PIT-DEFER-FIX-01 (25/12/2026) — ADIAR NÃO É PARAR.
+        //
+        // DEFEITO MEDIDO (Albert Park, 25/12): ao clicar "ADIAR PARADA" na janela
+        // prevista, o box executava o composto do plano na volta seguinte — o
+        // jogador adiava justamente para ESCAPAR daquele composto e recebia ele
+        // de qualquer forma. Causa: esta opção criava `pendingPitStop` com
+        // `scheduledLap = effectiveLap + 1`, ou seja, transformava o adiamento em
+        // uma ORDEM DE PARADA mandatória para a volta seguinte, com o composto
+        // `updatedDecision.suggestedCompound` (o do plano, ignorando a pista).
+        //
+        // Correção: ADIAR apenas empurra a JANELA/REAVALIAÇÃO para a volta
+        // seguinte e NÃO cria ordem de parada. Nada é montado no carro; a janela
+        // reabre na próxima volta com a recomendação recalculada pelo clima.
+        driver.pendingPitStop = undefined
+        if (Array.isArray(driver.plannedStopsLaps) && driver.plannedStopsLaps.length > 0) {
+          driver.plannedStopsLaps[0] = effectiveLap + 1
         }
         newRadioMessages.push({
           id: `rad_${cmdId}_dec`,
@@ -2066,7 +2076,7 @@ export function registerPlayerCommand(
           channel,
           driverId: driver.driverId,
           speaker: 'ENGINEER',
-          text: `${driver.driverShort}, parada adiada em uma volta. Mantenha o ritmo.`,
+          text: `${driver.driverShort}, entendido: seguimos na pista. Reavaliamos a parada na volta ${effectiveLap + 1}.`,
           severity: 'warn',
           timestamp: new Date().toISOString(),
         })
@@ -2443,6 +2453,10 @@ export function stepInteractiveRaceLap(
         currentCompound: decTargetDriver.currentCompound,
         currentWearPct: Math.round(decTargetDriver.tyreWearPct * 10) / 10,
         suggestedCompound: suggestedTarget,
+        chooseCompoundList: computeAvailableCompounds(
+          { ...state, playerTyreInventory: updatedPlayerTyreInventory },
+          decTargetDriver.driverId,
+        ),
         availableCompounds: computeAvailableCompounds(
           { ...state, playerTyreInventory: updatedPlayerTyreInventory },
           decTargetDriver.driverId,
@@ -2455,6 +2469,18 @@ export function stepInteractiveRaceLap(
             compound: suggestedTarget,
             action: 'BOX_NOW',
           },
+          ...computeAvailableCompounds(
+            { ...state, playerTyreInventory: updatedPlayerTyreInventory },
+            decTargetDriver.driverId,
+          )
+            .filter((comp) => comp !== suggestedTarget)
+            .map((comp) => ({
+              id: `box_immediate_${comp}`,
+              label: `ANTECIPAR PARADA PARA ${newCompoundName(comp).toUpperCase()}`,
+              description: `Ordena entrada nos boxes nesta passagem para calçar ${newCompoundName(comp)}.`,
+              compound: comp,
+              action: 'BOX_NOW' as const,
+            })),
           {
             id: 'delay_one_lap',
             label: 'AGUARDAR MAIS UMA VOLTA',
@@ -2996,6 +3022,10 @@ export function stepInteractiveRaceLap(
           currentWearPct: Math.round(d.tyreWearPct * 10) / 10,
           suggestedCompound: d.plannedCompounds[0] || 'HARD',
           availableCompounds: availableNow,
+          // PLAYER-TYRE-CHOICE-02: uma opção BOX_NOW por composto REALMENTE
+          // disponível no inventário do piloto — o jogador escolhe o pneu da
+          // parada em vez de receber só o do plano pré-corrida.
+          chooseCompoundList: availableNow,
           options: [
             {
               id: 'enter_box',
@@ -3004,6 +3034,13 @@ export function stepInteractiveRaceLap(
               compound: d.plannedCompounds[0] || 'HARD',
               action: 'BOX_NOW',
             },
+            ...availableNow.map((comp) => ({
+              id: `enter_box_${comp}` as const,
+              label: `ENTRAR E CALÇAR ${newCompoundName(comp).toUpperCase()}`,
+              description: `Para agora e monta ${newCompoundName(comp)}.`,
+              compound: comp,
+              action: 'BOX_NOW' as const,
+            })),
             {
               id: 'delay_stop',
               label: 'ADIAR PARADA',
@@ -3091,6 +3128,10 @@ export function stepInteractiveRaceLap(
           currentCompound: d.currentCompound,
           currentWearPct: Math.round(d.tyreWearPct * 10) / 10,
           suggestedCompound: suggestion,
+          chooseCompoundList: computeAvailableCompounds(
+            { ...state, playerTyreInventory: updatedPlayerTyreInventory },
+            d.driverId,
+          ),
           availableCompounds: computeAvailableCompounds(
             { ...state, playerTyreInventory: updatedPlayerTyreInventory },
             d.driverId,
@@ -3103,6 +3144,18 @@ export function stepInteractiveRaceLap(
               compound: suggestion,
               action: 'BOX_NOW',
             },
+            ...computeAvailableCompounds(
+              { ...state, playerTyreInventory: updatedPlayerTyreInventory },
+              d.driverId,
+            )
+              .filter((comp) => comp !== suggestion)
+              .map((comp) => ({
+                id: `authorize_box_${comp}`,
+                label: `APROVAR PARADA (${comp})`,
+                description: `Autoriza a entrada nos boxes e monta ${newCompoundName(comp)}.`,
+                compound: comp,
+                action: 'BOX_NOW' as const,
+              })),
             {
               id: 'postpone',
               label: 'ADIAR',

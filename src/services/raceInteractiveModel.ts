@@ -136,6 +136,19 @@ export interface PendingPlayerDecision {
     tyreSetId?: string
     action: 'BOX_NOW' | 'DELAY_ONE_LAP' | 'CANCEL_OR_REJECT' | 'CHANGE_STRATEGY'
   }>
+  /**
+   * PLAYER-TYRE-CHOICE-02 (25/12/2026) — O JOGADOR ESCOLHE O PNEU DA PARADA.
+   *
+   * Antes, o composto da parada vinha SEMPRE do plano pré-corrida (d.c.plannedCompounds[0]
+   * ou a sugestão calculada). Em pista que mudou de condição, o painel oferecia
+   * um único composto — o errado — e o jogador não tinha como pedir outro.
+   *
+   * Agora a decisão carrega a LISTA de compostos realmente disponíveis no
+   * inventário físico do piloto (`chooseCompoundList`), com o sugerido destacado,
+   * e o painel deixa escolher. `suggestedCompound` segue existindo como a
+   * recomendação padrão (retrocompatível com todo o resto do motor).
+   */
+  chooseCompoundList?: TyreCompoundExtended[]
   resolved: boolean
   resolvedAt?: string
   chosenOptionId?: string
