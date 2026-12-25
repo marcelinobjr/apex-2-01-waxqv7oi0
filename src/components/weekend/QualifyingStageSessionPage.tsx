@@ -400,8 +400,47 @@ export const QualifyingStageSessionPage: React.FC<QualifyingStageSessionPageProp
   }
 
   // Status dos dois carros da equipe gerenciada
-  const p1Entry = sessionData.leaderboard.find((e) => e.driverId === d1Id)
-  const p2Entry = sessionData.leaderboard.find((e) => e.driverId === d2Id)
+  //
+  // O piloto do jogador aqui vem como `driver_0001` (cockpit do fim de semana),
+  // enquanto a entrada no leaderboard usa o id do grid (`pil_0001`). A busca por
+  // igualdade de string devolvia undefined e a tela mostrava "Sem tempo aferido"
+  // mesmo com a tentativa gravada. Casa pelos três caminhos: id direto, id
+  // canônico, e o próprio lançamento em attemptsHistory deste carro.
+  const entradaDoCarro = (
+    carIdx: 1 | 2,
+    driverId: string,
+  ): (typeof sessionData.leaderboard)[number] | undefined => {
+    const canon = (id: string | null | undefined): string =>
+      !id ? '' : findCanonicalDriver(id)?.id || id
+    const direto = sessionData.leaderboard.find((e) => e.driverId === driverId)
+    if (direto) return direto
+    const porCanon = sessionData.leaderboard.find((e) => canon(e.driverId) === canon(driverId))
+    if (porCanon) return porCanon
+    // Último recurso declarado: o lançamento existe, mas o grid não tem a entrada.
+    // Mostra o que foi cronometrado e marca que o piloto não foi reconhecido no
+    // grid — nunca "sem tempo" com tempo gravado.
+    const historico =
+      carIdx === 1 ? sessionData.attemptsHistory?.car1 : sessionData.attemptsHistory?.car2
+    const validos = (historico || []).filter((a) => a.isValid !== false)
+    if (validos.length > 0) {
+      const melhor = Math.min(...validos.map((a) => a.lapTimeS))
+      return {
+        driverId,
+        driverName: findCanonicalDriver(driverId)?.nome || driverId,
+        driverShort: '',
+        position: validos.length,
+        bestTimeS: melhor,
+        gapToLeaderS: null,
+        attemptsCount: validos.length,
+        bestCompound: validos[validos.length - 1]?.compound,
+        status: 'NO_BOX',
+      } as (typeof sessionData.leaderboard)[number]
+    }
+    return undefined
+  }
+
+  const p1Entry = entradaDoCarro(1, d1Id)
+  const p2Entry = entradaDoCarro(2, d2Id)
 
   // Rótulos dinâmicos da fase e identidade visual
   const isPoleStage = stageCode === 'Q3' || stageCode === 'SQ3'
