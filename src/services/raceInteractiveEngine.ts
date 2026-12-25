@@ -6788,6 +6788,11 @@ export function finalizeInteractiveRaceResult(
       hasFastestLapBonus: hasFastestBonus,
       pitStopsCount: d.pitStopsDone,
       tyresUsed: d.tyresUsed,
+      // TYRE-WEAR-LEDGER-02 (25/12/2026): o livro de pneus da corrida segue junto.
+      // Cada entrada é um stint fechado pelo motor (PIT, DNF ou BANDEIRADA), com
+      // composto, jogo físico, voltas e desgaste final. Sem isto, ao oficializar o
+      // GP o `interactiveSessionState` é limpo e a auditoria do desgaste se perde.
+      stintLedger: d.stintLedger || [],
     }
   })
 

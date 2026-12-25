@@ -27,6 +27,7 @@ import {
 } from '@/services/scoringPolicyService'
 import type { CareerRecord, CareerStateRecord, FrozenTeamConfig } from '@/services/career'
 import type { CarComponentRecord } from '@/services/teamManagement'
+import type { StintLedgerEntry } from '@/services/raceInteractiveModel'
 import { getTeamCurrentCarBaseline } from '@/services/aiTeamAnnualDevService'
 import {
   calculateAeroComponentLapPenalty,
@@ -57,7 +58,6 @@ export function createRNG(seedStr: string) {
 }
 
 export type TyreCompound = 'SOFT' | 'MEDIUM' | 'HARD' | 'INTERMEDIATE' | 'WET'
-
 export interface CarSetupConfig {
   startingTyre: TyreCompound
   plannedStopLap: number
@@ -167,6 +167,19 @@ export interface RaceDriverResult {
   hasFastestLapBonus: boolean
   pitStopsCount: number
   tyresUsed: TyreCompound[]
+  /**
+   * TYRE-WEAR-LEDGER-02 (25/12/2026) — O LIVRO DE PNEUS DA CORRIDA VAI PARA O SAVE.
+   *
+   * O motor interativo já fecha um stint por troca (PIT), por abandono (DNF) e por
+   * bandeirada, gravando composto, jogo físico, voltas e desgaste final. Esse livro
+   * vivia só na sessão em memória: ao oficializar, `interactiveSessionState` é limpo
+   * e a auditoria se perdia — não havia como responder depois «com quantos % o pneu
+   * saiu em cada parada».
+   *
+   * Aqui ele passa a viajar do motor → homologação → `results`, sem interferir em
+   * pontuação, checksum nem ordem: é dado de auditoria, não de classificação.
+   */
+  stintLedger?: StintLedgerEntry[]
 }
 
 export interface RaceSimulationResult {

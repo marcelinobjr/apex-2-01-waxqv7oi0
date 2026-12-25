@@ -2999,6 +2999,8 @@ export const teamManagementService = {
         fastestLapS: r.fastestLapS,
         pitStopsCount: r.pitStopsCount,
         tyresUsed: r.tyresUsed,
+        // TYRE-WEAR-LEDGER-02: livro de pneus da corrida segue para a homologação.
+        stintLedger: r.stintLedger,
       })),
       fastestLap: simResult.race.fastestLap,
       existingResult: existingHomologated,
@@ -3522,6 +3524,8 @@ export const teamManagementService = {
         fastestLapS: r.fastestLapS,
         pitStopsCount: r.pitStopsCount,
         tyresUsed: r.tyresUsed,
+        // TYRE-WEAR-LEDGER-02: livro de pneus da corrida segue para a homologação.
+        stintLedger: r.stintLedger,
       })),
       fastestLap: simResult.race.fastestLap,
       existingResult: activeExistingHomologated,

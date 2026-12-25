@@ -19,6 +19,7 @@ import {
   FIA_2026_SCORING_POLICY,
   type ScoringPolicy,
 } from './scoringPolicyService'
+import type { StintLedgerEntry } from './raceInteractiveModel'
 
 export type OfficialHomologationStatus = 'PENDING' | 'OFFICIAL' | 'HOMOLOGATED' | 'VOIDED'
 
@@ -109,6 +110,11 @@ export interface HomologationInputEntry {
   fastestLapS?: number
   pitStopsCount?: number
   tyresUsed?: string[]
+  /**
+   * TYRE-WEAR-LEDGER-02 (25/12/2026): livro de pneus da corrida, por stint.
+   * Dado de AUDITORIA — não entra no checksum, na ordem nem na pontuação.
+   */
+  stintLedger?: StintLedgerEntry[]
   penalties?: OfficialPenaltyApplication[]
 }
 
@@ -431,6 +437,9 @@ export function homologateOfficialResult(params: HomologationParams): {
       hasFastestLapBonus: hasFastestBonus,
       pitStopsCount: item.pitStopsCount ?? 0,
       tyresUsed: item.tyresUsed || [],
+      // TYRE-WEAR-LEDGER-02: livro de pneus da corrida preservado no resultado
+      // oficial. Dado de auditoria: fora do checksum, da ordem e da pontuação.
+      stintLedger: item.stintLedger || [],
       penaltiesApplied: item.penalties || [],
     }
 
