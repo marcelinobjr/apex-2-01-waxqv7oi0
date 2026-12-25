@@ -2094,7 +2094,41 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
       .catch((e) => console.warn('Erro ao sincronizar ritmo no servidor:', e))
   }
 
-  // RACE-STRATEGY-01 ETAPA 4: resolução da decisão pendente via comando canônico RESOLVE_DECISION
+  // TEAM-ORDERS-01 (25/12/2026): ordem de equipe pelo rádio. O piloto que cede
+  // DECIDE — pode cumprir, resmungar ou recusar. A resposta chega pelo rádio.
+  const handleTeamOrder = async (yieldDriverId: string, benefitDriverId: string) => {
+    const curLap = interactiveState.currentSimulatedLap
+    const registered = registerPlayerCommand(interactiveState, {
+      careerId: career.id,
+      eventId: event.id,
+      driverId: yieldDriverId,
+      type: 'TEAM_ORDER',
+      createdLap: curLap,
+      targetLap: curLap,
+      params: { yieldDriverId, benefitDriverId },
+    })
+    setInteractiveState(registered.state)
+    if (registered.error) toast.error(registered.error)
+    else toast.info('Ordem enviada pelo rádio. O piloto vai responder.')
+  }
+
+  // FRONT-WING-ADJUST-01 (25/12/2026): único acerto permitido em corrida pela FIA
+  // 2026 (Apêndice B2, 2.1). Vale da próxima parada em diante.
+  const handleSetFrontWing = async (driverId: string, flap: number) => {
+    const curLap = interactiveState.currentSimulatedLap
+    const registered = registerPlayerCommand(interactiveState, {
+      careerId: career.id,
+      eventId: event.id,
+      driverId,
+      type: 'SET_FRONT_WING',
+      createdLap: curLap,
+      targetLap: curLap,
+      params: { frontWingFlap: flap },
+    })
+    setInteractiveState(registered.state)
+    if (registered.error) toast.error(registered.error)
+    else toast.success(`Asa dianteira para ${flap} na próxima parada.`)
+  }
   const handleResolveDecision = useCallback(
     (decision: PendingPlayerDecision, optionId: string, tyreSetId?: string | null) => {
       const option = decision.options?.find((o) => o.id === optionId)
