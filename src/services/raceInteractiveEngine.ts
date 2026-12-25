@@ -3499,6 +3499,13 @@ export function stepInteractiveRaceLap(
             if (foundSet) {
               // 1. Devolver o jogo anterior ao banco com desgaste real preservado
               const prevSetId = d.currentTyreSetId
+              // TYRE-LEDGER-SETID-01: guarda o jogo que SAIU para o ledger do
+              // stint, que é escrito mais abaixo — quando `currentTyreSetId` já
+              // aponta para o pneu novo.
+              if (prevSetId) {
+                ;(d as unknown as { lastPitPreviousTyreSetId?: string }).lastPitPreviousTyreSetId =
+                  prevSetId
+              }
               if (prevSetId) {
                 const prevSet = inv.find((s) => s.id === prevSetId)
                 if (prevSet) {
@@ -3543,12 +3550,30 @@ export function stepInteractiveRaceLap(
       // o desgaste EXATO no momento da troca e as voltas rodadas naquele stint.
       const wearNaTroca = Math.round(d.tyreWearPct * 10) / 10
       const voltasNoStint = d.tyreAgeLaps
-      const setQueSaiu = d.currentTyreSetId
+      // TYRE-LEDGER-SETID-01 (25/12/2026): `d.currentTyreSetId` neste ponto JÁ É
+      // O PNEU NOVO.
+      //
+      // DEFEITO MEDIDO (GP da China): o stint V1-20 do Russell, que rodou de
+      // SOFT, aparecia no ledger com o jogo `tyre_pil_0069_MEDIUM_1` — o pneu
+      // instalado na parada. O bloco de troca (que monta o jogo novo) roda ANTES
+      // deste registro; ler `currentTyreSetId` aqui rotulava o stint que acabou
+      // com o pneu do stint que começou.
+      //
+      // O jogo correto é o que o PRÓPRIO piloto guardou ao receber o pneu: o
+      // ledger não consegue reconstruir isso depois, então usa o que existe e,
+      // na falta, deixa claro que o jogo não foi registrado — nunca o do próximo
+      // stint.
+      const setQueSaiu =
+        (d as unknown as { lastPitPreviousTyreSetId?: string }).lastPitPreviousTyreSetId || ''
+      // O composto do stint é o que estava na pista, não o recém-instalado.
+      const compostoDoStint =
+        (d as unknown as { lastPitPreviousCompound?: string }).lastPitPreviousCompound ||
+        d.currentCompound
       // Fecha o stint no livro de pneus (composto que saiu, voltas e desgaste)
       d.stintLedger = [
         ...(d.stintLedger || []),
         {
-          compound: d.currentCompound,
+          compound: compostoDoStint,
           tyreSetId: setQueSaiu,
           startLap: Math.max(1, nextLap - voltasNoStint),
           endLap: nextLap,
@@ -3568,6 +3593,27 @@ export function stepInteractiveRaceLap(
       d.currentCompound = newCompound
       d.tyreAgeLaps = isAbortedChange ? d.tyreAgeLaps : 0
       d.tyreWearPct = initialWear
+
+      // PIT-RECORD-COMPOUND-01 (25/12/2026) — guarda o composto que SAIU para o
+      // registro da parada, que roda em OUTRO laço mais abaixo.
+      //
+      // DEFEITO MEDIDO (GP da China): o registro da parada dizia
+      // `previousCompound = MEDIUM` para um carro que largou de SOFT, e
+      // `previousCompound = HARD` para quem estava de MEDIUM. Ou seja, gravava o
+      // composto NOVO nos dois campos.
+      //
+      // CAUSA: o registro da parada é montado no laço seguinte, e o único
+      // `prevComp` visível ali era declarado aqui — num escopo que termina antes.
+      // Para o código compilar, o campo passou a ser lido do estado do piloto,
+      // `tyresUsed[length-2]`, que nem sempre acompanha a troca (um composto
+      // repetido não entra de novo no array). O `installedCompound` usava
+      // `d.currentCompound`, que aqui JÁ é o novo — então os dois campos saíam
+      // iguais e nenhum dos dois era confiável.
+      //
+      // Correção: o composto que saiu é capturado AQUI, antes da troca, e viaja
+      // no próprio piloto até o laço do registro. Um campo a mais, uma verdade a
+      // menos inventada.
+      ;(d as unknown as { lastPitPreviousCompound?: string }).lastPitPreviousCompound = prevComp
 
       // SETUP-CAMBER-01E2A1: Recalcular sensibilidade da cambagem com o novo composto instalado
       const circuitRef = circuit
@@ -3645,13 +3691,29 @@ export function stepInteractiveRaceLap(
       // laço anterior já trocou `d.currentCompound`, comparamos com o composto
       // instalado: se mudou, o anterior é o último de `tyresUsed` antes do atual;
       // se não mudou, é o próprio atual.
+      // PIT-RECORD-COMPOUND-01: o composto que SAIU vem de
+      // `lastPitPreviousCompound`, capturado no laço anterior ANTES da troca.
+      // Ler `tyresUsed[length-2]` produzia o composto NOVO em ambos os campos
+      // (um composto repetido não entra de novo no array, então os dois índices
+      // apontavam para o mesmo valor), e o resumo da corrida herdava a mentira.
       previousCompound:
-        d.tyresUsed.length > 1 && d.tyresUsed[d.tyresUsed.length - 1] === d.currentCompound
-          ? d.tyresUsed[d.tyresUsed.length - 2] || d.currentCompound
-          : d.currentCompound,
-      previousWearPct: Math.round(d.tyreWearPct * 10) / 10,
-      previousStintLaps: d.tyreAgeLaps,
-      previousTyreSetId: d.currentTyreSetId,
+        (d as unknown as { lastPitPreviousCompound?: string }).lastPitPreviousCompound ||
+        d.currentCompound,
+      // O desgaste que SAIU foi zerado por `d.tyreWearPct = initialWear` na
+      // troca. O valor verdadeiro está no último stint do ledger, fechado no
+      // laço anterior com o desgaste exato do momento da parada.
+      previousWearPct:
+        (d.stintLedger && d.stintLedger.length > 0
+          ? Number(d.stintLedger[d.stintLedger.length - 1].wearAtEndPct)
+          : null) ?? Math.round(d.tyreWearPct * 10) / 10,
+      previousStintLaps:
+        (d.stintLedger && d.stintLedger.length > 0
+          ? Number(d.stintLedger[d.stintLedger.length - 1].laps)
+          : null) ?? d.tyreAgeLaps,
+      previousTyreSetId:
+        (d.stintLedger && d.stintLedger.length > 0
+          ? String(d.stintLedger[d.stintLedger.length - 1].tyreSetId || '')
+          : '') || d.currentTyreSetId,
       installedCompound: d.currentCompound,
       tyreSetId: d.currentTyreSetId,
       crewTimeS: baseCrewTime,
