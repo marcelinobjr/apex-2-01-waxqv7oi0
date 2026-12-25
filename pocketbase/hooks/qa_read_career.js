@@ -1,0 +1,158 @@
+// pocketbase/hooks/qa_read_career.js
+// APEX 2.01 — LEITURA DIAGNÓSTICA DE CARREIRA (SOMENTE LEITURA).
+//
+// POST /backend/v1/qa/rd-read-career
+//   header: x-apex-qa-token
+//   body:   { careerId?: string }
+//
+// POR QUE EXISTE
+// --------------
+// `careers` tem RLS `user_id = @request.auth.id`. O assistente entra como
+// usuário de fixture de QA, então só enxerga a carreira de fixture — e não
+// consegue investigar uma carreira real do dono (elenco, grid, classificação).
+// Esta rota lê pelo `$app`, que NÃO passa pelas regras de API.
+//
+// SEGURANÇA
+// ---------
+// - Exige o token de QA (mesmo esquema das outras rotas /qa/*).
+// - É SOMENTE LEITURA: nenhum set/save/delete de carreira, evento ou piloto.
+// - Sem `careerId`, devolve apenas a LISTA (id, nome, equipe, dono) para
+//   localizar a carreira; com `careerId`, devolve o retrato do fim de semana.
+// - Não devolve e-mail completo do dono: só o domínio, para identificação.
+
+function tokenOk(c) {
+  const esperado = String(
+    $os.getenv('QA_SELFTEST_TOKEN') || $os.getenv('APEX_QA_TOKEN') || '',
+  ).trim()
+  const recebido = String(c.request.header.get('x-apex-qa-token') || '').trim()
+  return Boolean(esperado) && Boolean(recebido) && esperado === recebido
+}
+
+function jsonDe(bruto, padrao) {
+  if (bruto === null || bruto === undefined) return padrao
+  if (typeof bruto === 'string') {
+    try {
+      return JSON.parse(bruto)
+    } catch (_) {
+      return padrao
+    }
+  }
+  if (Array.isArray(bruto)) {
+    let ehBytes = bruto.length > 0
+    for (let i = 0; i < bruto.length; i++) {
+      const n = Number(bruto[i])
+      if (!(n >= 0 && n <= 255)) {
+        ehBytes = false
+        break
+      }
+    }
+    if (ehBytes) {
+      let dec = ''
+      for (let i = 0; i < bruto.length; i++) dec += String.fromCharCode(Number(bruto[i]))
+      try {
+        return JSON.parse(dec)
+      } catch (_) {
+        return padrao
+      }
+    }
+    return bruto
+  }
+  return padrao
+}
+
+routerAdd('POST', '/backend/v1/qa/rd-read-career', (c) => {
+  if (!tokenOk(c)) return c.json(403, { error: 'forbidden' })
+
+  const body = c.requestInfo().body || {}
+  const careerId = String(body.careerId || '').trim()
+
+  // ---------- MODO LISTA ----------
+  if (!careerId) {
+    let carreiras = []
+    try {
+      carreiras = $app.findRecordsByFilter('careers', '', '-updated', 200, 0, {})
+    } catch (e) {
+      return c.json(500, { ok: false, error: String(e) })
+    }
+    const lista = []
+    for (let i = 0; i < carreiras.length; i++) {
+      const r = carreiras[i]
+      const dono = String(r.getString('user_id') || '')
+      let donoDesc = ''
+      try {
+        const u = $app.findRecordById('users', dono)
+        const email = String(u.getString('email') || '')
+        const partes = email.split('@')
+        donoDesc = (partes[0] || '').slice(0, 3) + '***@' + (partes[1] || '')
+      } catch (_) {
+        donoDesc = '?'
+      }
+      const tf = jsonDe(r.get('teams_config_frozen'), [])
+      lista.push({
+        id: r.id,
+        name: String(r.getString('name') || ''),
+        managedTeamId: String(r.getString('managed_team_id') || ''),
+        universe: String(r.getString('universe_type') || ''),
+        currentYear: Number(r.getNumber('current_year')),
+        equipesCongeladas: Array.isArray(tf) ? tf.length : 0,
+        dono: donoDesc,
+        updated: String(r.getString('updated') || ''),
+      })
+    }
+    return c.json(200, { ok: true, total: lista.length, carreiras: lista })
+  }
+
+  // ---------- MODO RETRATO DO FIM DE SEMANA ----------
+  let career = null
+  try {
+    career = $app.findRecordById('careers', careerId)
+  } catch (e) {
+    return c.json(404, { ok: false, error: 'career_not_found' })
+  }
+
+  const tf = jsonDe(career.get('teams_config_frozen'), [])
+  const managed = String(career.getString('managed_team_id') || '')
+  const minhaEquipe = (Array.isArray(tf) ? tf : []).find((t) => String(t.teamId || '') === managed)
+
+  // Eventos da temporada corrente, com o estágio do fim de semana
+  let eventos = []
+  try {
+    eventos = $app.findRecordsByFilter('season_events', 'career_id = {:c}', 'round', 60, 0, {
+      c: careerId,
+    })
+  } catch (_) {}
+
+  const resumoEventos = []
+  for (let i = 0; i < eventos.length; i++) {
+    const ev = eventos[i]
+    const res = jsonDe(ev.get('results'), {}) || {}
+    const wp = res.weekendProgress || {}
+    const grid = Array.isArray(wp.officialGrid) ? wp.officialGrid : []
+    const cl = (res.homologatedResult && res.homologatedResult.classification) || []
+    resumoEventos.push({
+      id: ev.id,
+      round: Number(ev.getNumber('round')),
+      track: String(ev.getString('track_name') || ''),
+      status: String(ev.getString('status') || ''),
+      etapa: String(wp.currentStage || ''),
+      formato: String(ev.getString('weekend_format') || ''),
+      gridSize: grid.length,
+      classificados: Array.isArray(cl) ? cl.length : 0,
+      temPlanoEstrategia: Boolean(res.strategyPlan),
+    })
+  }
+
+  return c.json(200, {
+    ok: true,
+    career: {
+      id: career.id,
+      name: String(career.getString('name') || ''),
+      universe: String(career.getString('universe_type') || ''),
+      currentYear: Number(career.getNumber('current_year')),
+      managedTeamId: managed,
+    },
+    minhaEquipe: minhaEquipe || null,
+    equipesCongeladas: Array.isArray(tf) ? tf.length : 0,
+    eventos: resumoEventos,
+  })
+})
