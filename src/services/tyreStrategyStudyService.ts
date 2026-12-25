@@ -424,7 +424,20 @@ export async function loadEstudoPneus(options?: LoadOptions): Promise<EstudoPneu
       freePracticeData?: Record<string, PracticeSessionData>
     } | null
 
-    const circuit = ev.circuit_id ? (circuits.find((c) => c.id === ev.circuit_id) ?? null) : null
+    // O `circuit_id` do evento nem sempre casa com a lista de `circuits` (eventos
+    // de QA usam ids próprios, e um calendário importado pode trazer outro id).
+    // Sem circuito não há voltas nem perda de pit-stop, e o comparador diria
+    // "não há como comparar" mesmo com o treino medido. Por isso o fallback:
+    // id canônico -> nome da pista -> nada (e aí o motivo é declarado).
+    const circuit =
+      (ev.circuit_id ? circuits.find((c) => c.id === ev.circuit_id) : undefined) ??
+      (ev.track_name
+        ? circuits.find(
+            (c) =>
+              c.nome.localeCompare(ev.track_name || '', undefined, { sensitivity: 'base' }) === 0,
+          )
+        : undefined) ??
+      null
     const isSprint = options?.isSprint ?? ev.weekend_format === 'SPRINT'
     const totalLaps = totalLapsDoEvento(circuit, isSprint)
     const pitLossS = typeof circuit?.perdaPitStopS === 'number' ? circuit.perdaPitStopS : null
