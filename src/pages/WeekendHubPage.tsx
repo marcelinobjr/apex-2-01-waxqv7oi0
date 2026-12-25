@@ -91,6 +91,10 @@ export const WeekendHubPage: React.FC = () => {
   const { eventId } = useParams<{ eventId: string }>()
   const navigate = useNavigate()
   const { user } = useAuth()
+  // Lido no TOPO do componente: hooks não podem ser chamados depois de um
+  // `return` antecipado (o lint acusa "called conditionally" e o React quebra
+  // a ordem entre renders). O valor só é USADO mais abaixo, na escolha do painel.
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -469,7 +473,6 @@ export const WeekendHubPage: React.FC = () => {
   //
   // O parâmetro NÃO reescreve estado nenhum: apenas decide qual painel abre. Quem
   // grava a etapa continua sendo `advanceStage`.
-  const [searchParams, setSearchParams] = useSearchParams()
   const etapaParam = searchParams.get('etapa')
   const pedeEstrategia =
     etapaParam === 'Strategy' && ['Strategy', 'Grid', 'Corrida'].includes(weekendState.currentStage)
