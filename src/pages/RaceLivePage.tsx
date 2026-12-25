@@ -4788,6 +4788,50 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                     <Zap className="w-3 h-3 text-red-400" /> Ataque
                   </Button>
                 </div>
+
+                {/* TEAM-ORDERS-01 / FRONT-WING-ADJUST-01 (25/12/2026) */}
+                <div
+                  className="pt-1.5 grid grid-cols-2 gap-1.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-[10px] font-mono px-1 gap-1"
+                    onClick={() => {
+                      const outro = interactiveState.drivers.find(
+                        (x) =>
+                          x.teamId === runtime.teamId &&
+                          x.driverId !== runtime.driverId &&
+                          x.status === 'FINISHED',
+                      )
+                      if (!outro) {
+                        toast.error('Companheiro fora da prova: não há ordem possível.')
+                        return
+                      }
+                      // Manda quem está ATRÁS ceder para quem está na frente.
+                      const atras =
+                        runtime.currentPosition > outro.currentPosition ? runtime : outro
+                      const frente = atras === runtime ? outro : runtime
+                      handleTeamOrder(atras.driverId, frente.driverId)
+                    }}
+                  >
+                    <Radio className="w-3 h-3 text-amber-400" /> Ordem
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-[10px] font-mono px-1 gap-1"
+                    onClick={() => {
+                      const atual = runtime.activeFrontWingFlap ?? 5
+                      const novo = atual >= 10 ? 1 : atual + 1
+                      handleSetFrontWing(runtime.driverId, novo)
+                    }}
+                  >
+                    <Wrench className="w-3 h-3 text-blue-400" /> Asa{' '}
+                    {runtime.activeFrontWingFlap ?? 5}
+                  </Button>
+                </div>
               </div>
             )
           })}
