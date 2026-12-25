@@ -4809,11 +4809,13 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                         toast.error('Companheiro fora da prova: não há ordem possível.')
                         return
                       }
-                      // Manda quem está ATRÁS ceder para quem está na frente.
-                      const atras =
-                        runtime.currentPosition > outro.currentPosition ? runtime : outro
-                      const frente = atras === runtime ? outro : runtime
-                      handleTeamOrder(atras.driverId, frente.driverId)
+                      // TEAM-ORDERS-01: quem está NA FRENTE é que cede a posição para o
+                      // companheiro que vem atrás. O botão manda o carro deste card ceder
+                      // para o outro, e o motor só aceita se quem cede está à frente.
+                      const frente =
+                        runtime.currentPosition < outro.currentPosition ? runtime : outro
+                      const atras = frente === runtime ? outro : runtime
+                      handleTeamOrder(frente.driverId, atras.driverId)
                     }}
                   >
                     <Radio className="w-3 h-3 text-amber-400" /> Ordem
