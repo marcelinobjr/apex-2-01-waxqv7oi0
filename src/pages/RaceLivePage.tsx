@@ -3328,7 +3328,21 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                         }
                       }
                       toast.error(errorMsg)
-                      setStrategyDialogOpen(true)
+                      // STRATEGY-STUCK-LOADING-01 (25/12/2026) — O PAINEL ABRIA VAZIO.
+                      //
+                      // DEFEITO MEDIDO (print do dono): o diálogo mostrava para
+                      // sempre "Carregando previsão estratégica dos pilotos...".
+                      //
+                      // CAUSA: aqui só se abria o diálogo (`setStrategyDialogOpen`),
+                      // sem montar `strategyPreview`/`strategyDraft`. O corpo do
+                      // diálogo só renderiza o editor quando
+                      // `strategyDriver1 && strategyDriver2 && strategyPreview` são
+                      // verdadeiros — e `strategyDriver1/2` derivam JUSTAMENTE de
+                      // `strategyDraft`. Sem ninguém semear a prévia, as três
+                      // condições ficavam falsas e caía no texto de carregamento.
+                      // Como o `buildAndOpenStrategy` é quem monta a prévia, a
+                      // saída é chamar a função de verdade em vez de abrir a caixa.
+                      buildAndOpenStrategy()
                       return
                     }
                     setPlaying((p) => !p)
