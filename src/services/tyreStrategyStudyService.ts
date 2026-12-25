@@ -47,6 +47,7 @@ import {
 import {
   estimateStrategyTime,
   formatEstimatedTime,
+  generateAutoStrategies,
   loadStrategyLibrary,
   strategyEntryToStintPlans,
   type StrategyEntry,
@@ -266,6 +267,71 @@ export function compararEstrategia(
   }
 }
 
+/**
+ * Monta um draft mínimo de `DriverStrategyPreview` a partir do estoque REAL e das
+ * estratégias A/B/C, para o gerador do editor ter sobre o que trabalhar.
+ *
+ * Por que existe: `buildStrategyPreview` (o caminho canônico) monta o preview a
+ * partir de `buildCompetitorsList(career)`, e quando o cockpit do jogador não é
+ * encontrado ali ele devolve `drivers` vazio — o gerador então devolve zero
+ * estratégias e o comparador fica sem o que comparar. O inventário e o piloto
+ * que este serviço já leu do evento são a fonte mais confiável neste ponto do
+ * fim de semana, então é deles que o draft nasce. Nada é inventado: sem
+ * inventário, não há draft e o comparador declara o motivo.
+ */
+export function construirDrafts(
+  carros: EstudoCarro[],
+  totalLaps: number,
+  rainLikely: boolean,
+  isSprint: boolean,
+): {
+  drafts: DriverStrategyPreview[]
+  autoByCar: { car1: StrategyEntry[]; car2: StrategyEntry[] }
+} {
+  const drafts: DriverStrategyPreview[] = []
+  const autoByCar: { car1: StrategyEntry[]; car2: StrategyEntry[] } = { car1: [], car2: [] }
+
+  for (const carro of carros) {
+    if (carro.inventory.length === 0) continue
+
+    // Composto de largada: prefere o que o treino MEDIU (é o que o jogador
+    // conhece); sem medição, cai para o primeiro composto seco disponível.
+    const secos: TyreCompoundExtended[] = ['SOFT', 'MEDIUM', 'HARD']
+    const medidosSecos = secos.filter((c) => carro.medido[c])
+    const ordemLargada: TyreCompoundExtended[] = [
+      ...medidosSecos,
+      ...secos.filter((c) => !carro.medido[c]),
+    ]
+    const startingCompound =
+      ordemLargada.find((c) =>
+        carro.inventory.some((s) => s.compound === c && s.isAvailable !== false),
+      ) || 'MEDIUM'
+
+    const drv: DriverStrategyPreview = {
+      driverId: carro.driverId,
+      driverName: carro.driverName,
+      driverShort: carro.driverName.slice(0, 3).toUpperCase(),
+      carIndex: carro.carIndex,
+      gridPosition: carro.carIndex === 1 ? 1 : 2,
+      startingCompound,
+      startingTyreSetId: carro.inventory.find(
+        (s) => s.compound === startingCompound && s.isAvailable !== false,
+      )?.id,
+      plannedStops: isSprint ? 0 : 1,
+      paceMode: 'BALANCED' as DriverStrategyPreview['paceMode'],
+      stints: [],
+      inventory: carro.inventory,
+    }
+    drafts.push(drv)
+
+    const geradas = generateAutoStrategies(drv, totalLaps, { isSprint, rainLikely })
+    if (carro.carIndex === 1) autoByCar.car1 = geradas
+    else autoByCar.car2 = geradas
+  }
+
+  return { drafts, autoByCar }
+}
+
 /** Ordena as comparações: as comparáveis primeiro, da mais rápida para a mais lenta. */
 export function ordenarComparacoes(lista: ComparacaoEstrategia[]): ComparacaoEstrategia[] {
   return [...lista].sort((a, b) => {
@@ -433,10 +499,27 @@ export async function loadEstudoPneus(options?: LoadOptions): Promise<EstudoPneu
     const treinou = carros.some((c) => c.voltasMedidas > 0)
     const { library, selection } = loadStrategyLibrary({ id: ev.id, results: ev.results })
 
-    // Biblioteca combinada: automáticas do chamador + personalizadas do evento.
+    // A/B/C derivadas do estoque REAL deste serviço. O chamador pode fornecer as
+    // dele (mesmo gerador), mas se vierem vazias — o caso em que
+    // `buildStrategyPreview` não encontra o cockpit do jogador — geramos aqui,
+    // a partir do inventário do evento. Sem isso o comparador ficava sem nada.
+    const rainLikely = (ev.weather?.condition || 'SECO') !== 'SECO'
+    const local = construirDrafts(carros, totalLaps, rainLikely, isSprint)
+    const auto = {
+      car1:
+        options?.autoByCar?.car1 && options.autoByCar.car1.length > 0
+          ? options.autoByCar.car1
+          : local.autoByCar.car1,
+      car2:
+        options?.autoByCar?.car2 && options.autoByCar.car2.length > 0
+          ? options.autoByCar.car2
+          : local.autoByCar.car2,
+    }
+
+    // Biblioteca combinada: automáticas + personalizadas do evento.
     const libraryCompleta: StrategyLibrary = {
-      car1: [...(options?.autoByCar?.car1 || []), ...library.car1],
-      car2: [...(options?.autoByCar?.car2 || []), ...library.car2],
+      car1: [...auto.car1, ...library.car1],
+      car2: [...auto.car2, ...library.car2],
     }
 
     const comparacoes: ComparacaoEstrategia[] = []
