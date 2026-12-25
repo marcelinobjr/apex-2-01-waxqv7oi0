@@ -195,6 +195,7 @@ export function TyreStrategyPanel({
         event,
         career,
         draft,
+        carros: estudo?.carros,
         escolhida: { car1: entryEscolhida(1), car2: entryEscolhida(2) },
         totalLaps: estudo?.totalLaps || circuit?.voltas || 50,
         isSprint,

@@ -626,6 +626,11 @@ async function loadCockpit(
 export async function definirEstrategia(params: {
   event: SeasonEventRecord
   career: CareerRecord
+  /**
+   * Carros do estudo (piloto + inventário real + o que o treino mediu).
+   * É daqui que o draft é montado quando o chamador não traz um utilizável.
+   */
+  carros?: EstudoCarro[]
   /** Draft base do motor (dá grid, paceMode e inventário de cada carro). */
   draft: DriverStrategyPreview[]
   /** Estratégia escolhida por carro (null = manter a do draft). */
@@ -633,9 +638,25 @@ export async function definirEstrategia(params: {
   totalLaps: number
   isSprint: boolean
 }): Promise<{ ok: boolean; plan?: RaceStrategyPlan; erro?: string }> {
-  const { event, career, draft, escolhida, totalLaps, isSprint } = params
+  const { event, career, draft, escolhida, totalLaps, isSprint, carros } = params
   try {
-    const aplicado = draft.map((drv) => {
+    // Draft utilizável: o do chamador, ou um montado dos carros do estudo.
+    // A prévia do motor pode voltar sem o cockpit do jogador, e aí `drafts` vem
+    // vazio — foi assim que um `strategyPlan` com `drivers: []` chegou a ser
+    // gravado. Aqui o plano NUNCA sai de uma lista vazia.
+    let base = draft
+    if (!Array.isArray(base) || base.length === 0) {
+      if (carros && carros.length > 0) {
+        base = construirDrafts(carros, totalLaps, false, isSprint).drafts
+      }
+    }
+    if (!Array.isArray(base) || base.length === 0) {
+      return {
+        ok: false,
+        erro: 'Não foi possível identificar os carros desta equipe para montar a estratégia. Nada foi gravado.',
+      }
+    }
+    const aplicado = base.map((drv) => {
       const entry = drv.carIndex === 1 ? escolhida.car1 : escolhida.car2
       if (!entry) return drv
       const stints = entry.stints.map((s) => ({
