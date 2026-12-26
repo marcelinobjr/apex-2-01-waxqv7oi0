@@ -2910,6 +2910,12 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
               season_year: career.current_year || 0,
               round: event.round,
               // O catálogo de nomes não existe no banco: quem tem é a tela.
+              team_name:
+                career.teams_config_frozen?.find((tc) => tc.teamId === career.managed_team_id)
+                  ?.teamName ||
+                career.teams_config_frozen?.find((tc) => tc.teamId === career.managed_team_id)
+                  ?.nome ||
+                undefined,
               driver_names: (() => {
                 const mapa: Record<string, string> = {}
                 try {

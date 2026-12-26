@@ -588,6 +588,11 @@ routerAdd('POST', '/backend/v1/relations/publish-news', (c) => {
         if (typeof v === 'string' && v) nomesPiloto[k] = v
       }
     }
+    // O nome da equipe vai pelo mesmo caminho: `career.get('teams_config_frozen')`
+    // não entrega o JSON utilizável neste PocketBase (medido três vezes).
+    if (typeof body.team_name === 'string' && body.team_name) {
+      nomesEquipe[managedTeamId] = body.team_name
+    }
   } catch (e) {
     /* segue */
   }
