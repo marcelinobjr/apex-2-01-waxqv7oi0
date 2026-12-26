@@ -274,6 +274,125 @@ routerAdd('POST', '/backend/v1/relations/apply', (c) => {
 })
 
 // ============================================================================
+// 1b. POST /backend/v1/relations/purge — remove eventos de TESTE
+// ============================================================================
+//
+// POR QUE EXISTE: durante a homologação eu gravei eventos de fumaça
+// (`event_key` começando com `REL01_SMOKE_`) na carreira REAL do dono. Isso não
+// pode ficar: o critério de aceite diz "não modificar carreira legítima".
+//
+// Só apaga o que casa com o prefixo informado, e recalcula o `score` da relação
+// a partir dos eventos que restarem (ou volta ao neutro 50 se não sobrar nada).
+// Nunca apaga por relação inteira sem prefixo — é limpeza cirúrgica, não reset.
+routerAdd('POST', '/backend/v1/relations/purge', (c) => {
+  const authRecord = c.auth
+  if (!authRecord) throw new UnauthorizedError('Usuário não autenticado.')
+  const userId = authRecord.id
+
+  const body = c.requestInfo().body || {}
+  const careerId = String(body.career_id || '').trim()
+  const prefix = String(body.event_key_prefix || '').trim()
+  const confirm = body.confirm === true
+
+  if (!careerId || !prefix || prefix.length < 8) {
+    throw new BadRequestError('career_id e event_key_prefix (>=8 chars) são obrigatórios.')
+  }
+  if (!confirm) {
+    throw new BadRequestError('Confirme com confirm: true. Esta ação apaga histórico.')
+  }
+
+  let career
+  try {
+    career = $app.findRecordById('careers', careerId)
+  } catch (e) {
+    throw new NotFoundError('Carreira não encontrada.')
+  }
+  const role = String(authRecord.get('role') || '')
+  const isAdmin = role === 'SUPERADMIN' || role === 'admin'
+  if (!isAdmin && String(career.get('user_id') || '') !== userId) {
+    throw new ForbiddenError('Acesso não autorizado a esta carreira.')
+  }
+
+  const removidos = []
+  $app.runInTransaction((txApp) => {
+    const evts = txApp.findRecordsByFilter(
+      'driver_relation_events',
+      'career_id = {:cid}',
+      '',
+      500,
+      0,
+      { cid: careerId },
+    )
+    const pares = {}
+    for (const e of evts) {
+      const key = String(e.getString('event_key') || '')
+      if (key.indexOf(prefix) !== 0) continue
+      const from = e.getString('from_driver_id')
+      const to = e.getString('to_driver_id')
+      pares[from + '|' + to] = true
+      removidos.push(key)
+      txApp.delete(e)
+    }
+
+    // Recalcula cada relação tocada a partir do que sobrou.
+    for (const pairKey of Object.keys(pares)) {
+      const parts = pairKey.split('|')
+      const from = parts[0]
+      const to = parts[1]
+      const restantes = txApp.findRecordsByFilter(
+        'driver_relation_events',
+        'career_id = {:cid} && from_driver_id = {:f} && to_driver_id = {:t}',
+        '-created',
+        200,
+        0,
+        { cid: careerId, f: from, t: to },
+      )
+      const rels = txApp.findRecordsByFilter(
+        'driver_relations',
+        'career_id = {:cid} && from_driver_id = {:f} && to_driver_id = {:t}',
+        '',
+        1,
+        0,
+        { cid: careerId, f: from, t: to },
+      )
+      if (rels.length === 0) continue
+      const rel = rels[0]
+
+      if (restantes.length === 0) {
+        rel.set('score', 50)
+        rel.set('state', 'NEUTRAL')
+        rel.set('last_reason', '')
+        rel.set('last_reason_label', '')
+        rel.set('last_event_key', '')
+        rel.set('last_delta', 0)
+      } else {
+        // o mais recente carrega o score final já calculado
+        const latest = restantes[0]
+        const score = Number(latest.get('score_after') || 50)
+        rel.set('score', score)
+        rel.set(
+          'state',
+          score >= 80
+            ? 'ALLY'
+            : score >= 65
+              ? 'GOOD'
+              : score >= 45
+                ? 'NEUTRAL'
+                : score >= 30
+                  ? 'TENSION'
+                  : score >= 15
+                    ? 'RIVALRY'
+                    : 'HOSTILE',
+        )
+      }
+      txApp.save(rel)
+    }
+  })
+
+  return c.json(200, { success: true, removed: removidos.length, event_keys: removidos })
+})
+
+// ============================================================================
 // 2. GET /backend/v1/relations/list — painel e pré-carga (UMA chamada)
 // ============================================================================
 routerAdd('GET', '/backend/v1/relations/list', (c) => {
