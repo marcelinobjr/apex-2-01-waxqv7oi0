@@ -427,21 +427,33 @@ routerAdd('POST', '/backend/v1/relations/process-gp', (c) => {
     function seasonPointsPair(idA, idB) {
       const totals = { a: 0, b: 0 }
       let events = []
+      // REL-SCHEMA-01 (26/12/2026) — A CONSULTA ESTAVA SEMPRE VAZIA.
+      //
+      // MEDIDO: a coleção `season_events` NÃO TEM campo `year`. Ela tem
+      // `season_id`. O filtro `year = {:y}` recebia `undefined`, voltava zero
+      // linhas, e por isso `pts1`/`pts2` davam 0 em toda chamada — mesmo depois
+      // de corrigir o caminho da classificação.
+      //
+      // Agora: filtra por `career_id` (que existe) e separa a temporada pelo
+      // `season_id` em memória, que é o vínculo real.
       try {
-        events = $app.findRecordsByFilter(
-          'season_events',
-          'career_id = {:cid} && year = {:y}',
-          '',
-          60,
-          0,
-          { cid: careerId, y: seasonYear },
-        )
+        events = $app.findRecordsByFilter('season_events', 'career_id = {:cid}', '', 200, 0, {
+          cid: careerId,
+        })
       } catch (e) {
         return totals
+      }
+      // season_id do evento que está sendo processado — só ele conta.
+      let seasonIdAtual = ''
+      try {
+        seasonIdAtual = String($app.findRecordById('season_events', eventId).get('season_id') || '')
+      } catch (e) {
+        seasonIdAtual = ''
       }
       for (const ev of events) {
         const st = String(ev.get('status') || '')
         if (st !== 'COMPLETED' && st !== 'RECOVERABLE') continue
+        if (seasonIdAtual && String(ev.get('season_id') || '') !== seasonIdAtual) continue
         let res = null
         try {
           res = ev.get('results')
