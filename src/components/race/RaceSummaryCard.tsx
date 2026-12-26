@@ -311,8 +311,8 @@ export const RaceSummaryCard: React.FC<RaceSummaryCardProps> = ({
         <p className="text-[10px] font-mono text-muted-foreground flex items-start gap-1.5 pt-1">
           <CheckCircle2 className="w-3 h-3 mt-0.5 shrink-0 text-emerald-400/70" />
           Até 30% de desgaste o pneu não custa tempo. De 30% a {TYRE_CLIFF_START_PCT}% a perda é de
-          0,015s por ponto; acima de {TYRE_CLIFF_START_PCT}% ela quadruplica (0,06s por ponto) — é o
-          cliff.
+          0,015s por ponto. A partir de {TYRE_CLIFF_START_PCT}% — que já é o primeiro ponto caro —
+          ela quadruplica (0,06s por ponto): é o cliff.
         </p>
       </div>
     </div>
