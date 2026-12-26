@@ -507,21 +507,41 @@ routerAdd('POST', '/backend/v1/relations/publish-news', (c) => {
   }
 
   // --- nomes para o texto ---------------------------------------------------
+  // MEDIDO EM 26/12: `findRecordById('drivers', 'pil_0069')` FALHA — `pil_0069`
+  // é o identificador do catálogo (campo `driver_id`), não o `id` do registro.
+  // A primeira versão publicou "Tensão na team_0001: pil_0069 e pil_0003",
+  // com IDs na manchete. Corrigido: busca pelo CAMPO, com o `id` como último
+  // recurso; se nada casar, devolve o próprio id (nunca um nome inventado).
   function driverNome(driverId) {
     try {
-      const d = $app.findRecordById('drivers', driverId)
-      return d.getString('nome') || d.getString('name') || driverId
+      const found = $app.findRecordsByFilter(
+        'drivers',
+        'driver_id = {:did} || id = {:did}',
+        '',
+        1,
+        0,
+        { did: driverId },
+      )
+      if (found.length > 0) {
+        return found[0].getString('nome') || found[0].getString('name') || driverId
+      }
     } catch (e) {
-      return driverId
+      /* segue */
     }
+    return driverId
   }
   function teamNome(teamId) {
     try {
-      const t = $app.findRecordById('teams', teamId)
-      return t.getString('nome') || teamId
+      const found = $app.findRecordsByFilter('teams', 'team_id = {:tid} || id = {:tid}', '', 1, 0, {
+        tid: teamId,
+      })
+      if (found.length > 0) {
+        return found[0].getString('nome') || found[0].getString('name') || teamId
+      }
     } catch (e) {
-      return teamId
+      /* segue */
     }
+    return teamId
   }
 
   // --- as duas direções internas -------------------------------------------
