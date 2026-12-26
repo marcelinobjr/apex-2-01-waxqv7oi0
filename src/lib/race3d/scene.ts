@@ -354,6 +354,33 @@ export function criarCena(options: Race3DSceneOptions): Race3DSceneHandle {
     const maior = Math.max(tamanho.x, tamanho.z) || 1
     modelo.scale.setScalar(modelo.scale.x * (5.5 / maior))
 
+    // 3D-UM-CARRO-01 (26/12/2026) — A CENA NUNCA REMOVIA UM CARRO.
+    //
+    // MEDIDO no print do dono (20:06): ele pediu UM carro e a tela mostrou
+    // vários. A causa não era o filtro do React — era aqui: este laço só
+    // ADICIONAVA clones. Quando a lista `visuais` encolhia (de 22 para 1), os
+    // 21 clones antigos continuavam na cena, dirigindo sozinhos.
+    //
+    // Agora: todo visual que não está mais na lista sai da cena e é descartado.
+    const idsAtuais = new Set(visuais.map((v) => v.driverId))
+    for (const [id, raiz] of raizes) {
+      if (idsAtuais.has(id)) continue
+      if (raiz) {
+        cena.remove(raiz)
+        raiz.traverse((no) => {
+          const mesh = no as THREE.Mesh
+          if (mesh.isMesh) {
+            mesh.geometry?.dispose?.()
+            const mat = mesh.material
+            if (Array.isArray(mat)) mat.forEach((m) => m.dispose?.())
+            else mat?.dispose?.()
+          }
+        })
+      }
+      raizes.delete(id)
+      rodas.delete(id)
+    }
+
     for (const v of visuais) {
       const clone = modelo.clone(true)
       // material tem de ser clonado ANTES de pintar: sem isso todos os carros

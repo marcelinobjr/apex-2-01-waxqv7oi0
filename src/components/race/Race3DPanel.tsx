@@ -197,10 +197,17 @@ export function Race3DPanel({
   }, [selectedDriverId, liveOrder, meusPilotos])
 
   // 3D-UM-CARRO-01: o campo que vai para a TELA. Com `apenasDriverId`, só ele.
+  // 3D-UM-CARRO-01: com UM carro, a tela mostra um só — nunca 22.
+  // Se o piloto pedido não estiver no frame, cai para o primeiro carro do
+  // jogador e, na falta dele, para o líder. Cair no campo completo seria o
+  // oposto do pedido ("tira todos os carro e so deixa 1").
   const campoVisivel = useMemo(() => {
     if (!apenasDriverId) return liveOrder
     const so = liveOrder.filter((i) => i.car.driverId === apenasDriverId)
-    return so.length > 0 ? so : liveOrder
+    if (so.length > 0) return so
+    const meu = liveOrder.find((i) => i.res.isPlayerTeam)
+    if (meu) return [meu]
+    return liveOrder.slice(0, 1)
   }, [liveOrder, apenasDriverId])
 
   // Visual de cada carro: cor REAL da equipe + destaque nos carros do jogador.
@@ -265,9 +272,11 @@ export function Race3DPanel({
       cenaRef.current?.dispose()
       cenaRef.current = null
     }
-    // recria só quando a pista muda; posições e câmera vão por atualização
+    // recria quando a pista muda OU quando o número de carros muda (22 → 1).
+    // A cena também remove quem sobrou, mas recriar com a lista certa é o
+    // caminho mais seguro: nenhum clone antigo sobrevive de um modo para outro.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [track, visuais.length])
+  }, [track, visuais.length, visuais.map((v) => v.driverId).join(',')])
 
   // 3a) 3D-MOVIMENTO-01: relógio da volta.
   //
