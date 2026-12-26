@@ -1,0 +1,282 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Camera, Car, LoaderCircle } from 'lucide-react'
+import { carregarPista, type Track } from '@/lib/race3d/track'
+import { calcularPosicoes, progressoDoLider, type CarroAoVivo } from '@/lib/race3d/livePositions'
+import {
+  criarCena,
+  type CameraMode,
+  type CarVisual,
+  type Race3DSceneHandle,
+} from '@/lib/race3d/scene'
+
+/**
+ * Corrida 3D ao vivo — substitui o bloco do mapa 2D na tela de corrida.
+ *
+ * RECEBE EXATAMENTE O QUE O MAPA 2D RECEBE (`CircuitLiveMap`), para poder ficar
+ * no mesmo lugar sem mudar a página: o circuito, a ordem ao vivo (carro + piloto
+ * + resultado), a volta atual e o tempo de referência.
+ *
+ * É SÓ LEITURA: não grava resultado, não altera classificação, não toca no banco.
+ *
+ * Câmeras: cockpit (a visão de dentro, que o dono pediu), perseguição, torre e
+ * beira da pista — com botão para alternar entre os DOIS pilotos do jogador.
+ */
+
+/** Formato que a página de corrida já usa (igual ao CircuitLiveMap). */
+export interface LiveOrderItem {
+  car: {
+    driverId: string
+    position: number
+    gapToLeaderS: number
+    lapTimeS: number
+    status: string
+  }
+  drv: {
+    id: string
+    nome: string
+    sigla: string
+  }
+  res: {
+    isPlayerTeam: boolean
+    teamColor: string
+    teamId?: string
+  }
+}
+
+export interface Race3DPanelProps {
+  /** Objeto do circuito — precisa de `id` (para achar o SVG) e `nome`. */
+  circuito: { id: string | number; nome: string }
+  liveOrder: LiveOrderItem[]
+  /** Volta atual, com fração (ex.: 12,35). */
+  currentLap: number
+  totalLaps: number
+  /** Tempo de volta de referência, em segundos. */
+  referenceLapTimeS?: number
+  /** Piloto selecionado na página (sincroniza com o resto da tela). */
+  selectedDriverId?: string | null
+  onSelectDriver?: (driverId: string) => void
+}
+
+const CAMERAS: Array<{ modo: CameraMode; rotulo: string }> = [
+  { modo: 'cockpit', rotulo: 'Cockpit' },
+  { modo: 'perseguição', rotulo: 'Perseguição' },
+  { modo: 'torre', rotulo: 'Torre' },
+  { modo: 'beira', rotulo: 'Beira' },
+]
+
+/** Converte o número do circuito (1..43) para o id do cadastro (CIR-0001..). */
+function idDoCadastro(circuito: { id: string | number }): string {
+  const bruto = String(circuito.id ?? '')
+  if (bruto.toUpperCase().startsWith('CIR-')) return bruto.toUpperCase()
+  const n = Number(bruto)
+  if (Number.isFinite(n) && n > 0) return `CIR-${String(n).padStart(4, '0')}`
+  // fallback: Interlagos, para nunca ficar sem pista
+  return 'CIR-0021'
+}
+
+export function Race3DPanel({
+  circuito,
+  liveOrder,
+  currentLap,
+  referenceLapTimeS = 80,
+  selectedDriverId,
+  onSelectDriver,
+}: Race3DPanelProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const cenaRef = useRef<Race3DSceneHandle | null>(null)
+
+  const [track, setTrack] = useState<Track | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [carregandoPista, setCarregandoPista] = useState(true)
+  const [carregandoCarro, setCarregandoCarro] = useState(true)
+  const [fps, setFps] = useState(0)
+  const [camera, setCamera] = useState<CameraMode>('cockpit')
+
+  // Pilotos do jogador (até 2) — são entre eles que o botão alterna.
+  const meusPilotos = useMemo(() => liveOrder.filter((item) => item.res.isPlayerTeam), [liveOrder])
+
+  // Qual piloto está sendo observado: o selecionado na página, ou o primeiro meu.
+  const foco = useMemo(() => {
+    if (selectedDriverId && liveOrder.some((i) => i.car.driverId === selectedDriverId)) {
+      return selectedDriverId
+    }
+    return meusPilotos[0]?.car.driverId ?? liveOrder[0]?.car.driverId ?? ''
+  }, [selectedDriverId, liveOrder, meusPilotos])
+
+  // Visual de cada carro: cor REAL da equipe + destaque nos carros do jogador.
+  const visuais = useMemo<CarVisual[]>(() => {
+    return liveOrder.map((item) => ({
+      driverId: item.car.driverId,
+      color: item.res.teamColor || '#c8102e',
+      accent: '#f2f2f2',
+      destaque: item.res.isPlayerTeam,
+    }))
+  }, [liveOrder])
+
+  // 1) carrega a pista do circuito
+  useEffect(() => {
+    let cancelado = false
+    setCarregandoPista(true)
+    setErro(null)
+    carregarPista(idDoCadastro(circuito))
+      .then((t) => {
+        if (cancelado) return
+        setTrack(t)
+        setCarregandoPista(false)
+      })
+      .catch((e) => {
+        if (cancelado) return
+        setErro(e instanceof Error ? e.message : String(e))
+        setCarregandoPista(false)
+      })
+    return () => {
+      cancelado = true
+    }
+  }, [circuito.id])
+
+  // 2) cria a cena quando a pista e os carros estiverem prontos
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || !track || visuais.length === 0) return
+
+    cenaRef.current?.dispose()
+    cenaRef.current = null
+    container.innerHTML = ''
+
+    try {
+      cenaRef.current = criarCena({
+        container,
+        carModelUrl: '/carro/apex_f1_2026Corrida.glb',
+        track,
+        visuais,
+        foco,
+        camera,
+        onFrame: (info) => {
+          setFps(info.fps)
+          setCarregandoCarro(info.carregando)
+        },
+      })
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e))
+    }
+
+    return () => {
+      cenaRef.current?.dispose()
+      cenaRef.current = null
+    }
+    // recria só quando a pista muda; posições e câmera vão por atualização
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [track, visuais.length])
+
+  // 3) alimenta a cena com as posições a cada mudança do estado da corrida
+  useEffect(() => {
+    if (!track || !cenaRef.current) return
+
+    const carros: CarroAoVivo[] = liveOrder.map((item) => ({
+      driverId: item.car.driverId,
+      driverShort: item.drv.sigla,
+      driverName: item.drv.nome,
+      position: item.car.position,
+      gapToLeaderS: item.car.gapToLeaderS || 0,
+      lapTimeS: item.car.lapTimeS || 0,
+      status: item.car.status,
+      teamColor: item.res.teamColor,
+      isPlayerTeam: item.res.isPlayerTeam,
+      teamId: item.res.teamId,
+    }))
+
+    // a página entrega a volta com fração; o líder está nesse ponto
+    const voltasCompletas = Math.max(0, Math.floor(currentLap))
+    const fracao = currentLap - voltasCompletas
+    const progressoLider = progressoDoLider(track, voltasCompletas, fracao)
+
+    const posicoes = calcularPosicoes(track, carros, progressoLider, referenceLapTimeS, {
+      carrosNoBox: new Set(
+        liveOrder.filter((i) => i.car.status === 'PIT').map((i) => i.car.driverId),
+      ),
+    })
+    cenaRef.current.atualizar(posicoes)
+  }, [track, liveOrder, currentLap, referenceLapTimeS])
+
+  // 4) câmera e foco
+  useEffect(() => {
+    cenaRef.current?.setCamera(camera, foco)
+  }, [camera, foco])
+
+  const alternarPiloto = () => {
+    if (meusPilotos.length < 2) return
+    const atual = meusPilotos.findIndex((p) => p.car.driverId === foco)
+    const proximo = meusPilotos[(atual + 1) % meusPilotos.length]
+    if (proximo) onSelectDriver?.(proximo.car.driverId)
+  }
+
+  const pilotoObservado = liveOrder.find((i) => i.car.driverId === foco)
+
+  return (
+    <div className="relative h-[320px] w-full overflow-hidden rounded-xl sm:h-[380px]">
+      <div ref={containerRef} className="absolute inset-0" />
+
+      {carregandoPista && (
+        <div className="absolute inset-0 grid place-items-center bg-black/80 text-white">
+          <div className="flex items-center gap-2 text-sm">
+            <LoaderCircle className="size-4 animate-spin" />
+            Lendo o traçado de {circuito.nome}…
+          </div>
+        </div>
+      )}
+
+      {erro && (
+        <div className="absolute inset-0 grid place-items-center bg-black/85 p-4 text-center text-white">
+          <div className="max-w-md space-y-1">
+            <p className="text-sm font-semibold">O 3D não abriu</p>
+            <p className="text-xs text-white/70">{erro}</p>
+          </div>
+        </div>
+      )}
+
+      {!erro && !carregandoPista && (
+        <>
+          {/* Câmeras */}
+          <div className="absolute left-2 top-2 flex flex-wrap items-center gap-1">
+            <Camera className="mr-1 size-3.5 text-white/60" />
+            {CAMERAS.map((c) => (
+              <button
+                key={c.modo}
+                type="button"
+                onClick={() => setCamera(c.modo)}
+                className={`rounded px-2 py-0.5 text-[11px] backdrop-blur transition ${
+                  camera === c.modo
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-black/50 text-white/80 hover:bg-black/70'
+                }`}
+              >
+                {c.rotulo}
+              </button>
+            ))}
+          </div>
+
+          {/* Troca de piloto (só aparece com dois carros do jogador) */}
+          {meusPilotos.length > 1 && (
+            <button
+              type="button"
+              onClick={alternarPiloto}
+              className="absolute right-2 top-2 flex items-center gap-1 rounded bg-black/50 px-2 py-1 text-[11px] text-white backdrop-blur hover:bg-black/70"
+              title="Alternar entre os meus pilotos"
+            >
+              <Car className="size-3.5" />
+              {pilotoObservado ? pilotoObservado.drv.sigla : '—'}
+            </button>
+          )}
+
+          {/* Rodapé: quadros por segundo e estado */}
+          <div className="absolute bottom-2 left-2 rounded bg-black/50 px-2 py-0.5 text-[10px] tabular-nums text-white/70 backdrop-blur">
+            {fps} quadros/s
+            {carregandoCarro && <span className="ml-2 text-amber-300">carregando carro…</span>}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+export default Race3DPanel

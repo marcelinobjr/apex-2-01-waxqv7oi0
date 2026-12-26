@@ -34,6 +34,7 @@ import { CareersPage } from '@/pages/CareersPage'
 import { TeamHubPage } from '@/pages/TeamHubPage'
 import { TeamDriversPage } from '@/pages/TeamDriversPage'
 import { TeamCarPage } from '@/pages/TeamCarPage'
+import Garagem3dPage from '@/pages/Garagem3dPage'
 import TyreEngineeringPage from '@/pages/TyreEngineeringPage'
 import { TeamProjectsPage } from '@/pages/TeamProjectsPage'
 import { TeamProjectsPageWrapper } from '@/pages/TeamProjectsPageWrapper'
@@ -264,6 +265,17 @@ export default function App() {
                 element={
                   <Protected>
                     <TeamCarPage />
+                  </Protected>
+                }
+              />
+              {/* GARAGEM-3D-201: ver os carros 3D com a pintura real de cada equipe. */}
+              <Route
+                path="/garagem"
+                element={
+                  <Protected>
+                    <PageErrorBoundary label="Garagem 3D">
+                      <Garagem3dPage />
+                    </PageErrorBoundary>
                   </Protected>
                 }
               />
