@@ -85,11 +85,37 @@ routerAdd('POST', '/backend/v1/relations/process-gp', (c) => {
   const seasonYear = Number(event.get('year') || career.get('current_year') || 0)
   const round = Number(event.get('round') || 0)
 
+  // LIMITAÇÃO CONHECIDA DO POCKETBASE NESTE PROJETO (medida em 25/12/2026):
+  // `record.get('campo_json')` NÃO devolve o JSON em hooks — devolve null ou o
+  // JSON explodido em array de caracteres. É a mesma armadilha que já quebrou o
+  // `/race/save-session-state` (que apagava o `weekendProgress`).
+  //
+  // Tentamos os três acessores, do mais bruto ao mais alto nível, e ficamos com
+  // o primeiro que der um objeto:
+  //   1. event.getRaw('results')   -> valor cru da coluna
+  //   2. event.getString('results')-> texto JSON da coluna
+  //   3. event.get('results')      -> último recurso
   let results = null
   try {
-    results = event.get('results')
+    const raw = event.getRaw('results')
+    if (raw != null) results = raw
   } catch (e) {
-    results = null
+    /* segue */
+  }
+  if (results == null) {
+    try {
+      const txt = event.getString('results')
+      if (txt) results = txt
+    } catch (e) {
+      /* segue */
+    }
+  }
+  if (results == null) {
+    try {
+      results = event.get('results')
+    } catch (e) {
+      results = null
+    }
   }
 
   // MEDIDO NO BANCO (25/12/2026): `event.get('results')` no PocketBase 0.36
