@@ -19,6 +19,8 @@ import {
 } from 'lucide-react'
 import { careerService, CareerRecord, CareerStateRecord } from '@/services/career'
 import pb from '@/lib/pocketbase/client'
+// REL-01: painel de relacionamentos entre pilotos.
+import { RelationsPanel } from '@/components/team/RelationsPanel'
 import { listActiveInjuries } from '@/services/injuryService'
 import {
   listSubstituteOptions,
@@ -1167,6 +1169,8 @@ export function TeamDriversPage() {
                 <TabsTrigger value="futuros">Contratos futuros</TabsTrigger>
                 <TabsTrigger value="mercado">Mercado</TabsTrigger>
                 <TabsTrigger value="mercado_ia">Movimentações</TabsTrigger>
+                {/* REL-01: convivência entre os pilotos e rivalidades externas. */}
+                <TabsTrigger value="relacionamentos">Relacionamentos</TabsTrigger>
               </TabsList>
               <div className="flex items-center gap-2 shrink-0">
                 <Button
@@ -1786,6 +1790,38 @@ export function TeamDriversPage() {
                   </div>
                 )
               })()}
+            </TabsContent>
+
+            {/* ABA 6: RELACIONAMENTOS (REL-01) */}
+            <TabsContent value="relacionamentos" className="space-y-4 mt-4">
+              <RelationsPanel
+                careerId={career.id}
+                teamName={
+                  career.teams_config_frozen?.find((tc) => tc.teamId === career.managed_team_id)
+                    ?.nome
+                }
+                request={async (path, method, body) =>
+                  pb.send(path, { method, body: body as Record<string, unknown> | undefined })
+                }
+                drivers={(() => {
+                  const cfg = career.teams_config_frozen?.find(
+                    (tc) => tc.teamId === career.managed_team_id,
+                  )
+                  const ids = [cfg?.driver1Id, cfg?.driver2Id].filter(Boolean) as string[]
+                  return ids.map((id, idx) => {
+                    const doCatalogo = drivers.find((d: any) => (d.id || d.driverId) === id)
+                    const contrato = (allContracts || []).find(
+                      (c: any) => c.driver_id === id && c.contract_status === 'ACTIVE',
+                    )
+                    return {
+                      driverId: id,
+                      driverName: doCatalogo?.nome || id,
+                      driverShort: doCatalogo?.sigla || undefined,
+                      role: contrato?.role || (idx === 0 ? 'PRIMARY_1' : 'PRIMARY_2'),
+                    }
+                  })
+                })()}
+              />
             </TabsContent>
           </Tabs>
 
