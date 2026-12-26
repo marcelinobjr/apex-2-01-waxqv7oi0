@@ -504,6 +504,14 @@ export function criarCena(options: Race3DSceneOptions): Race3DSceneHandle {
       raiz.position.set(p.posicao.x, 0, p.posicao.z)
       // o GLB aponta o nariz para -X: +90° alinha com a direção da pista
       raiz.rotation.y = p.rumo + Math.PI / 2
+      // 3D-FISICA-01 — ATITUDE DA CARROCEIRA ("rotação"):
+      //   roll  = inclina para fora da curva (v² × curvatura)
+      //   pitch = nariz para cima na freada, para baixo na tração
+      // A ordem importa: XYZ usa 'YXZ' para o yaw não brigar com o roll, então
+      // aplicamos em radianos de Euler na ordem Y-X-Z (yaw, pitch, roll).
+      raiz.rotation.order = 'YXZ'
+      raiz.rotation.x = p.pitch ?? 0
+      raiz.rotation.z = p.roll ?? 0
       const listaRodas = rodas.get(p.driverId) ?? []
       const giro = (p.velocidade / 0.362) * (1 / 60)
       for (const roda of listaRodas) {

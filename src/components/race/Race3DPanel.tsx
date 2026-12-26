@@ -8,6 +8,7 @@ import {
   progressoDoLider,
   type CarroAoVivo,
 } from '@/lib/race3d/livePositions'
+import { perfilEmCache, type PerfilDaVolta } from '@/lib/race3d/carPhysics'
 import {
   criarCena,
   type CameraMode,
@@ -150,6 +151,9 @@ export function Race3DPanel({
   const carrosRef = useRef<CarroAoVivo[]>([])
   const trackRef = useRef<Track | null>(null)
   const ultimoQuadroRef = useRef<number>(0)
+  // 3D-FISICA-01: perfil de velocidade e velocidade anterior por carro.
+  const perfisRef = useRef<Map<string, PerfilDaVolta>>(new Map())
+  const velocidadeAnteriorRef = useRef<Map<string, number>>(new Map())
   const referenceLapTimeSRef = useRef<number>(referenceLapTimeS)
   referenceLapTimeSRef.current = referenceLapTimeS
   const duracaoDaVoltaMs = Math.max(
@@ -281,7 +285,7 @@ export function Race3DPanel({
       const t = trackRef.current
       const carros = carrosRef.current
       if (t && carros.length > 0) {
-        const dtSeg = (agora - ultimoQuadroRef.current) / 1000
+        const dtSeg = Math.min(0.5, (agora - ultimoQuadroRef.current) / 1000)
         ultimoQuadroRef.current = agora
         const avancados = avancarPosicoes(
           t,
@@ -289,17 +293,24 @@ export function Race3DPanel({
           progressosRef.current,
           dtSeg,
           referenceLapTimeSRef.current,
+          perfisRef.current,
         )
         progressosRef.current = avancados
-        const posicoes = carros.map((carro) =>
-          posicaoDeProgresso(
+        const velAnt = velocidadeAnteriorRef.current
+        const posicoes = carros.map((carro) => {
+          const p = posicaoDeProgresso(
             t,
             carro,
             avancados.get(carro.driverId) ?? 0,
             referenceLapTimeSRef.current,
             carro.status === 'PIT',
-          ),
-        )
+            perfisRef.current.get(carro.driverId),
+            velAnt.get(carro.driverId),
+            dtSeg,
+          )
+          velAnt.set(carro.driverId, p.velocidade)
+          return p
+        })
         cenaRef.current?.atualizar(posicoes)
       }
 
@@ -345,6 +356,22 @@ export function Race3DPanel({
     carrosRef.current = carros
     trackRef.current = track
     ultimoQuadroRef.current = performance.now()
+
+    // 3D-FISICA-01: perfil de velocidade por carro. Cada um acelera e freia
+    // conforme a CURVATURA REAL da pista, escalado para o tempo de volta dele.
+    const perfis = new Map<string, PerfilDaVolta>()
+    for (const carro of carros) {
+      perfis.set(
+        carro.driverId,
+        perfilEmCache(
+          track,
+          carro.lapTimeS > 5 ? carro.lapTimeS : referenceLapTimeS,
+          track.pista.id,
+        ),
+      )
+    }
+    perfisRef.current = perfis
+    velocidadeAnteriorRef.current = new Map()
 
     const posicoes = carros.map((carro) =>
       posicaoDeProgresso(

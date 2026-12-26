@@ -1,4 +1,5 @@
 import type { Track } from './track'
+import { atitudeDoCarro, velocidadeEm, type PerfilDaVolta } from './carPhysics'
 
 /**
  * Converte o estado da corrida AO VIVO do APEX em posições na pista.
@@ -47,6 +48,12 @@ export interface PosicaoNaPista {
   rumo: number
   /** Velocidade aparente (m/s), para a câmera e a roda. */
   velocidade: number
+  /** Inclinação lateral na curva (rad) — 3D-FISICA-01. */
+  roll?: number
+  /** Nariz para cima na freada / para baixo na tração (rad) — 3D-FISICA-01. */
+  pitch?: number
+  /** Frenando (true) ou acelerando (false) — para a luz de freio. */
+  freando?: boolean
   /** 0..1 dentro da volta atual. */
   fracaoDaVolta: number
   /** Quantas voltas completas atrás do líder. */
@@ -129,6 +136,8 @@ export function avancarPosicoes(
   progressos: Map<string, number>,
   deltaSegundos: number,
   tempoDeVoltaReferencia: number,
+  /** 3D-FISICA-01: perfil de velocidade por carro (acelera/freia na curva). */
+  perfilPorCarro?: Map<string, PerfilDaVolta>,
 ): Map<string, number> {
   const dt = Math.max(0, Math.min(0.5, deltaSegundos)) // teto: aba em segundo plano não teleporta
   const ref = tempoDeVoltaReferencia > 5 ? tempoDeVoltaReferencia : 80
@@ -136,7 +145,11 @@ export function avancarPosicoes(
   for (const carro of carros) {
     const atual = progressos.get(carro.driverId) ?? 0
     const voltaDoCarro = carro.lapTimeS > 5 ? carro.lapTimeS : ref
-    const velocidade = track.length / voltaDoCarro
+    // 3D-FISICA-01: se houver perfil, a velocidade VARIA ao longo da volta —
+    // rápida na reta, lenta na curva. Sem perfil, cai na média (comportamento
+    // antigo), para o 3D nunca ficar sem movimento.
+    const perfil = perfilPorCarro?.get(carro.driverId)
+    const velocidade = perfil ? velocidadeEm(perfil, track, atual) : track.length / voltaDoCarro
     // Parado no box desta volta: não avança.
     const avanca = carro.status === 'PIT' ? 0 : velocidade * dt
     proximos.set(carro.driverId, atual + avanca)
@@ -151,32 +164,50 @@ export function posicaoDeProgresso(
   progresso: number,
   tempoDeVolta: number,
   noBox: boolean,
+  /** 3D-FISICA-01: perfil do carro, para velocidade e atitude reais. */
+  perfil?: PerfilDaVolta,
+  /** Velocidade anterior, para derivar a aceleração (pitch). */
+  velocidadeAnterior?: number,
+  /** Intervalo desde o quadro anterior (s), para derivar a aceleração. */
+  deltaSegundos?: number,
 ): PosicaoNaPista {
   const tempoVolta = tempoDeVolta > 5 ? tempoDeVolta : 80
   const metrosPorSegundo = track.length / tempoVolta
-  {
-    const fora = carro.status === 'DNF' || carro.status === 'DNS'
-    const gap = Math.max(0, carro.gapToLeaderS || 0)
-    const fracao = (((progresso % track.length) + track.length) % track.length) / track.length
+  const fora = carro.status === 'DNF' || carro.status === 'DNS'
+  const gap = Math.max(0, carro.gapToLeaderS || 0)
+  const fracao = (((progresso % track.length) + track.length) % track.length) / track.length
 
-    const ta = track.samples.length
-    const indice = Math.min(ta - 1, Math.max(0, Math.round(fracao * ta) % ta))
-    const amostra = track.samples[indice]
+  const ta = track.samples.length
+  const indice = Math.min(ta - 1, Math.max(0, Math.round(fracao * ta) % ta))
+  const amostra = track.samples[indice]
 
-    // velocidade aparente: a partir do tempo da última volta
-    const velocidade = carro.lapTimeS > 5 ? track.length / carro.lapTimeS : metrosPorSegundo
+  // 3D-FISICA-01: a velocidade vem do PERFIL (varia na volta), não da média.
+  const velocidade = perfil
+    ? velocidadeEm(perfil, track, progresso)
+    : carro.lapTimeS > 5
+      ? track.length / carro.lapTimeS
+      : metrosPorSegundo
 
-    return {
-      driverId: carro.driverId,
-      progresso,
-      posicao: { x: amostra.position.x, z: amostra.position.z },
-      rumo: Math.atan2(amostra.tangent.x, amostra.tangent.z),
-      velocidade,
-      fracaoDaVolta: fracao,
-      voltasAtras: Math.max(0, Math.floor(gap / tempoVolta)),
-      fora,
-      noBox,
-    }
+  // Aceleração derivada do quadro anterior — é o que dá a inclinação do nariz.
+  let aceleracao = 0
+  if (velocidadeAnterior != null && deltaSegundos && deltaSegundos > 0.001) {
+    aceleracao = (velocidade - velocidadeAnterior) / deltaSegundos
+  }
+  const atitude = atitudeDoCarro(track, progresso, velocidade, aceleracao)
+
+  return {
+    driverId: carro.driverId,
+    progresso,
+    posicao: { x: amostra.position.x, z: amostra.position.z },
+    rumo: Math.atan2(amostra.tangent.x, amostra.tangent.z),
+    velocidade,
+    roll: atitude.roll,
+    pitch: atitude.pitch,
+    freando: aceleracao < -1,
+    fracaoDaVolta: fracao,
+    voltasAtras: Math.max(0, Math.floor(gap / tempoVolta)),
+    fora,
+    noBox,
   }
 }
 
