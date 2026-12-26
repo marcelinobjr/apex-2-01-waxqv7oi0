@@ -208,6 +208,11 @@ export interface RaceResultRowResumo {
   dnfLap?: number
   dnfReason?: string
   classified?: boolean
+  /**
+   * Quantas posições o piloto ganhou/perdeu (negativo = perdeu).
+   * MEDIDO: é o que o resultado guarda; a posição de largada NÃO está lá.
+   */
+  gridDelta?: number
 }
 
 export interface ResumoOpcoes {
@@ -245,11 +250,24 @@ function buildSummaryFromRaceResults(
   }
 
   const carros: ResumoCarro[] = doJogador.map((r) => {
-    const startPosition = num(r.gridPosition ?? r.startPosition)
     const finishPosition = num(r.position)
     const abandonou = String(r.status || '')
       .toUpperCase()
       .startsWith('DNF')
+
+    // POSIÇÃO DE LARGADA — MEDIDO NO GP DO JAPÃO (26/12/2026): `raceResults`
+    // NÃO guarda grid. Guarda `gridDelta` (posições ganhas). Largada =
+    // chegada + gridDelta. Sem `gridDelta`, fica `null` — e o cartão mostra
+    // "—" em vez de inventar P1.
+    const direto = num(r.gridPosition ?? r.startPosition)
+    const delta = num((r as { gridDelta?: number }).gridDelta)
+    const startPosition =
+      direto != null
+        ? direto
+        : finishPosition != null && delta != null
+          ? finishPosition + delta
+          : null
+
     return {
       driverId: String(r.driverId),
       driverShort: String(r.driverId),
