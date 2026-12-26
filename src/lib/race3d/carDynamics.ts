@@ -49,6 +49,7 @@
  */
 
 import type { Track } from './track'
+import { cargaAero, type AmbienteCorrida } from './aerodynamics'
 
 // ---------------------------------------------------------------- constantes
 /** Massa do carro (kg) — F1 com piloto e combustível. */
@@ -145,6 +146,12 @@ export function passoFisica(
   entrada: EntradaPiloto,
   track: Track,
   dt: number,
+  /** Configuração de asa, 0 (baixa carga) a 1 (alta carga). */
+  asa = 0.55,
+  /** Altitude e temperatura do circuito — muda a densidade do ar. */
+  ambiente: AmbienteCorrida = { altitudeM: 0, temperaturaC: 22 },
+  /** Ar sujo: 0 = limpo, 1 = grudado no carro da frente. */
+  arSujo = 0,
 ): EstadoCarro {
   const passo = Math.min(0.05, Math.max(0.001, dt))
   const c = Math.cos(state.heading)
@@ -156,24 +163,54 @@ export function passoFisica(
   const velocidadeAbs = Math.hypot(state.vx, state.vz)
 
   // --- carga aerodinâmica e transferência de peso (simplificadas)
-  const downforce = 0.00042 * velocidadeAbs * velocidadeAbs * 9.81 * MASSA_KG * 0.001
-  const pesoTotal = MASSA_KG * G + downforce
+  // 3D-AERO-01 — AERODINÂMICA DE VERDADE, não um número mágico.
+  //
+  // Antes: `0.00042 * v² * 9.81 * 798 * 0.001` — um coeficiente inventado que
+  // dava ~2.570 N a 250 km/h, quando a realidade são ~16.000 N. Agora usa a
+  // fórmula da engenharia (½·ρ·v²·Cl·A) com densidade do ar por altitude e
+  // temperatura, e o downforce é dividido entre os eixos.
+  const aero = cargaAero(velocidadeAbs, asa, ambiente, arSujo)
+  const pesoTotal = MASSA_KG * G + aero.downforceN
   // numa freada a frente carrega; numa acelerada a traseira carrega
   const cargaDianteira = pesoTotal * (0.47 + (entrada.freio - entrada.acelerador) * 0.12)
   const cargaTraseira = pesoTotal - cargaDianteira
 
   // --- forças longitudinais
+  // 3D-AERO-01b — O MOTOR EMPURRAVA COMO UM TRATOR.
+  //
+  // MEDIDO: o carro chegava a 208 km/h com o alvo em 121 km/h. O freio estava
+  // bom (1,6 g); o problema era o motor.
+  //
+  // O erro: `TRACAO_MAX` (7.320 N) valia como teto até 115 m/s. Ou seja, a
+  // 200 km/h o carro ainda tinha 7.320 N de tração — mais que a força que o
+  // freio aplicava. Ele acelerava enquanto freava.
+  //
+  // A física correta: a força motriz é limitada pela POTÊNCIA (P/v) e pela
+  // ADERÊNCIA. Com potência fixa, a força cai conforme a velocidade sobe:
+  //    60 km/h -> 33.000 N (a aderência corta em 13.308)
+  //   200 km/h ->  9.900 N
+  //   330 km/h ->  6.000 N  (velocidade máxima de verdade)
+  //
+  // Com o motor limitado por potência, o carro atinge a velocidade que o
+  // piloto pede e PARA de acelerar — que é o que faltava.
+  const porPotencia = POTENCIA_W / Math.max(8, Math.abs(vLong))
   let forcaMotor = 0
-  if (entrada.acelerador > 0 && vLong < 100) {
-    // potência limitada: a força cai com a velocidade
-    const porPotencia = POTENCIA_W / Math.max(6, Math.abs(vLong))
-    forcaMotor = entrada.acelerador * Math.min(TRACAO_MAX, porPotencia)
+  if (entrada.acelerador > 0) {
+    // aderência: sem downforce a baixa velocidade, a tração satura no pneu
+    const aderenciaMotora = MU * cargaTraseira
+    forcaMotor = entrada.acelerador * Math.min(aderenciaMotora, porPotencia)
   }
+  // Freio: limitado pela aderência (é o pneu que para o carro, não o pedal).
   let forcaFreio = 0
   if (entrada.freio > 0 && Math.abs(vLong) > 0.4) {
-    forcaFreio = entrada.freio * Math.min(FREIO_MAX, Math.abs(vLong) * MASSA_KG * 4)
+    forcaFreio = -entrada.freio * Math.min(FREIO_MAX, MU * (cargaDianteira + cargaTraseira))
   }
-  const forcaArrasto = -ARRASTO_K * vLong * Math.abs(vLong) - ROLAMENTO_K * vLong
+  // Arrasto REAL da aerodinâmica (½·ρ·v²·Cd·A) + rolamento dos pneus.
+  // O arrasto é sempre oposto ao movimento e cresce com o QUADRADO da velocidade:
+  // a 300 km/h são ~4.800 N puxando para trás — é o que limita a velocidade
+  // máxima e é o preço da asa de alta carga.
+  const arrastoAero = aero.arrastoN * Math.sign(vLong)
+  const forcaArrasto = -arrastoAero - ROLAMENTO_K * vLong
 
   // --- ângulo de deriva (slip) de cada eixo
   // é a DIFERENÇA entre para onde o pneu aponta e para onde ele anda.
@@ -185,8 +222,22 @@ export function passoFisica(
   const anguloTraseiro = Math.atan2(vLat - A_TRASEIRA * state.omega, Math.max(0.6, Math.abs(vLong)))
 
   // --- força lateral de cada eixo, LIMITADA pelo círculo de atrito
-  const limiteDianteiro = (MU * cargaDianteira) / 2
-  const limiteTraseiro = (MU * cargaTraseira) / 2
+  // 3D-AERO-01 — O ERRO QUE FAZIA O CARRO GIRAR SEM CONTROLE.
+  //
+  // MEDIDO no harness (26/12/2026): o carro girava em TODOS os cenários, com
+  // 155° de deriva. A causa era um `/2` aqui.
+  //
+  // `cargaDianteira` já é a carga dos DOIS pneus do eixo dianteiro — o cálculo
+  // parte do peso total do carro. Dividir por 2 de novo dava ao eixo apenas a
+  // aderência de UM pneu. Resultado medido:
+  //   força lateral disponível no carro inteiro: 6.654 N
+  //   força necessária para fazer a curva de 120 m a 161 km/h: 13.287 N
+  // Ou seja: era fisicamente IMPOSSÍVEL o carro fazer a curva. O modelo estava
+  // certo; a aderência é que estava pela metade.
+  //
+  // Agora: limite do eixo = MU × carga do eixo (os dois pneus).
+  const limiteDianteiro = MU * cargaDianteira
+  const limiteTraseiro = MU * cargaTraseira
   // CURVA DE PNEU SUAVE — 3D-DINAMICA-01.
   //
   // A primeira versão cortava a força seca no limite (`if > lim, lim`). Medido:
