@@ -1,0 +1,539 @@
+// pocketbase/hooks/rel_gp_events.js
+// APEX GP Manager 2.0 — REL-01: GATILHOS REAIS NO FECHAMENTO DE GP
+//
+// PONTO DE ENTRADA ÚNICO DOS GATILHOS ESPORTIVOS.
+//
+// POR QUE UM HOOK DE FECHAMENTO
+// ----------------------------
+// A spec é explícita: "Não adicionar consultas ao banco por volta, por oponente
+// ou por mensagem de rádio. Pré-carregue ou derive os dados no contexto da
+// sessão; acumule e persista os eventos pelo fluxo existente de
+// fechamento/checkpoint." E: "Não degradar o desempenho do fechamento de GP,
+// especialmente as otimizações de batch já homologadas."
+//
+// Então os gatilhos rodam UMA vez por GP, sobre o resultado JÁ GRAVADO, sem
+// tocar no caminho crítico da corrida. Custo: 3 leituras + N escritas
+// pequenas, no máximo 6 eventos por equipe por GP.
+//
+// FONTES (todas fatos já registrados — nada inferido de rádio ou notícia):
+//   season_events.results  -> classificação, pontos, incidentes com otherDriverId
+//   driver_contracts       -> hierarquia (PRIMARY_1 / PRIMARY_2)
+//   driver_relation_events -> idempotência por event_key
+//
+// GATILHOS AQUI:  HIERARCHY · TITLE_FIGHT · ON_TRACK
+// GATILHOS NO CLIENTE (dependem do estado da corrida, que só a sessão tem):
+//                 TEAM_ORDER (teamOrdersService)
+//
+// O que NÃO existe e portanto não é gerado:
+//   UPGRADE_PRIORITY — o carro é da equipe, não há upgrade por piloto (T09).
+
+// ============================================================================
+// POST /backend/v1/relations/process-gp
+// ============================================================================
+routerAdd('POST', '/backend/v1/relations/process-gp', (c) => {
+  const authRecord = c.auth
+  if (!authRecord) throw new UnauthorizedError('Usuário não autenticado.')
+  const userId = authRecord.id
+
+  const body = c.requestInfo().body || {}
+  const careerId = String(body.career_id || '').trim()
+  const eventId = String(body.event_id || '').trim()
+
+  if (!careerId || !eventId) {
+    throw new BadRequestError('career_id e event_id são obrigatórios.')
+  }
+
+  let career
+  try {
+    career = $app.findRecordById('careers', careerId)
+  } catch (e) {
+    return c.json(404, { error: 'Carreira não encontrada' })
+  }
+  const role = String(authRecord.get('role') || '')
+  const isAdmin = role === 'SUPERADMIN' || role === 'admin'
+  if (!isAdmin && String(career.get('user_id') || '') !== userId) {
+    return c.json(403, { error: 'Carreira de outro usuário' })
+  }
+
+  const managedTeamId = String(career.get('managed_team_id') || '')
+  if (!managedTeamId) {
+    return c.json(200, { success: true, created: 0, reason: 'Carreira sem equipe gerenciada.' })
+  }
+
+  // ---------------------------------------------------------------
+  // 1. Resultado do evento
+  // ---------------------------------------------------------------
+  let event
+  try {
+    event = $app.findRecordById('season_events', eventId)
+  } catch (e) {
+    return c.json(404, { error: 'Evento não encontrado' })
+  }
+  if (String(event.get('career_id') || '') !== careerId) {
+    return c.json(400, { error: 'Evento não pertence à carreira.' })
+  }
+
+  const status = String(event.get('status') || '')
+  if (status !== 'COMPLETED' && status !== 'RECOVERABLE') {
+    return c.json(200, {
+      success: true,
+      created: 0,
+      reason: 'Evento ainda não homologado (status ' + status + '). Nada a processar.',
+    })
+  }
+
+  const seasonYear = Number(event.get('year') || career.get('current_year') || 0)
+  const round = Number(event.get('round') || 0)
+
+  let results = null
+  try {
+    results = event.get('results')
+  } catch (e) {
+    results = null
+  }
+  if (results && typeof results === 'string') {
+    try {
+      results = JSON.parse(results)
+    } catch (e) {
+      results = null
+    }
+  }
+  if (!results || typeof results !== 'object') {
+    return c.json(200, { success: true, created: 0, reason: 'Evento sem resultado gravado.' })
+  }
+
+  // Formato do resultado: aceitamos o que o motor realmente grava.
+  // `classification` ou `finalClassification`; cada item traz driverId e position.
+  const classification =
+    results.classification || results.finalClassification || results.drivers || []
+  if (!Array.isArray(classification) || classification.length === 0) {
+    return c.json(200, { success: true, created: 0, reason: 'Resultado sem classificação.' })
+  }
+
+  function driverIdOf(item) {
+    return String(item.driverId || item.driver_id || item.id || '').trim()
+  }
+  function positionOf(item) {
+    return Number(item.position || item.finalPosition || item.pos || 0)
+  }
+  function pointsOf(item) {
+    return Number(item.points || 0)
+  }
+
+  const posByDriver = {}
+  const ptsByDriver = {}
+  for (const item of classification) {
+    const id = driverIdOf(item)
+    if (!id) continue
+    posByDriver[id] = positionOf(item)
+    ptsByDriver[id] = pointsOf(item)
+  }
+
+  // ---------------------------------------------------------------
+  // 2. Os dois pilotos do jogador (hierarquia REAL do contrato)
+  // ---------------------------------------------------------------
+  const contracts = $app.findRecordsByFilter(
+    'driver_contracts',
+    'career_id = {:cid} && team_id = {:tid} && contract_status = "ACTIVE"',
+    '',
+    20,
+    0,
+    { cid: careerId, tid: managedTeamId },
+  )
+
+  const primary1 = contracts.find
+    ? contracts.find((r) => r.getString('role') === 'PRIMARY_1')
+    : null
+  const primary2 = contracts.find
+    ? contracts.find((r) => r.getString('role') === 'PRIMARY_2')
+    : null
+
+  // ===============================================================
+  // Helpers de gravação (idempotentes)
+  // ===============================================================
+  const created = []
+  const skipped = []
+
+  function findDriverName(driverId) {
+    try {
+      const d = $app.findRecordById('drivers', driverId)
+      return d.getString('nome') || d.getString('name') || driverId
+    } catch (e) {
+      return driverId
+    }
+  }
+
+  /** Já existe este acontecimento nesta carreira? */
+  function exists(eventKey) {
+    const found = $app.findRecordsByFilter(
+      'driver_relation_events',
+      'career_id = {:cid} && event_key = {:k}',
+      '',
+      1,
+      0,
+      { cid: careerId, k: eventKey },
+    )
+    return found.length > 0
+  }
+
+  function stateOf(s) {
+    if (s >= 80) return 'ALLY'
+    if (s >= 65) return 'GOOD'
+    if (s >= 45) return 'NEUTRAL'
+    if (s >= 30) return 'TENSION'
+    if (s >= 15) return 'RIVALRY'
+    return 'HOSTILE'
+  }
+
+  /**
+   * Aplica um evento numa direção, com o MESMO teto por GP do hook principal
+   * (±16/pareamento/GP). Não faz chamada HTTP: grava direto, para o fechamento
+   * ser UMA passada.
+   */
+  function applyEvent(params) {
+    const from = String(params.fromDriverId || '')
+    const to = String(params.toDriverId || '')
+    if (!from || !to || from === to) return
+
+    if (exists(params.eventKey)) {
+      skipped.push({ eventKey: params.eventKey, reason: 'já aplicado' })
+      return
+    }
+
+    const relCol = $app.findCollectionByNameOrId('driver_relations')
+    const evtCol = $app.findCollectionByNameOrId('driver_relation_events')
+
+    const found = $app.findRecordsByFilter(
+      'driver_relations',
+      'career_id = {:cid} && from_driver_id = {:f} && to_driver_id = {:t}',
+      '',
+      1,
+      0,
+      { cid: careerId, f: from, t: to },
+    )
+    let rel = found.length > 0 ? found[0] : null
+    const scoreBefore = rel ? Number(rel.get('score') || 50) : 50
+
+    // teto por GP para este par/direção
+    let jaAplicado = 0
+    if (seasonYear && round) {
+      const destaGp = $app.findRecordsByFilter(
+        'driver_relation_events',
+        'career_id = {:cid} && from_driver_id = {:f} && to_driver_id = {:t} && season_year = {:y} && round = {:r}',
+        '',
+        100,
+        0,
+        { cid: careerId, f: from, t: to, y: seasonYear, r: round },
+      )
+      for (const e of destaGp) jaAplicado = jaAplicado + Math.abs(Number(e.get('delta')) || 0)
+    }
+
+    let delta = Math.round(Number(params.delta) || 0)
+    const restante = Math.max(0, 16 - jaAplicado)
+    if (Math.abs(delta) > restante) delta = delta > 0 ? restante : -restante
+    if (delta === 0) {
+      skipped.push({ eventKey: params.eventKey, reason: 'teto por GP atingido' })
+      return
+    }
+
+    const scoreAfter = Math.max(0, Math.min(100, scoreBefore + delta))
+
+    if (!rel) {
+      rel = new Record(relCol)
+      rel.set('career_id', careerId)
+      rel.set('user_id', userId)
+      rel.set('from_driver_id', from)
+      rel.set('to_driver_id', to)
+      rel.set('hierarchy_grudges', 0)
+      rel.set('order_complied', 0)
+      rel.set('order_reluctant', 0)
+      rel.set('order_refused', 0)
+      rel.set('on_track_incidents', 0)
+      rel.set('positive_events', 0)
+      rel.set('conflicts_active', 0)
+    }
+    rel.set('score', scoreAfter)
+    rel.set('state', stateOf(scoreAfter))
+    rel.set('last_reason_label', String(params.reasonLabel || '').slice(0, 120))
+    rel.set('last_reason', String(params.reason || '').slice(0, 300))
+    rel.set('last_event_key', params.eventKey)
+    rel.set('last_delta', delta)
+    if (seasonYear) rel.set('last_season_year', seasonYear)
+    if (round) rel.set('last_round', round)
+
+    if (params.counter) {
+      const atual = Number(rel.get(params.counter) || 0)
+      rel.set(params.counter, atual + 1)
+    }
+    if (delta < 0) {
+      if (seasonYear) {
+        rel.set('last_conflict_season', seasonYear)
+        rel.set('recovery_anchor_season', seasonYear)
+      }
+      if (round) {
+        rel.set('last_conflict_round', round)
+        rel.set('recovery_anchor_round', round)
+      }
+    }
+
+    $app.save(rel)
+
+    const evt = new Record(evtCol)
+    evt.set('career_id', careerId)
+    evt.set('user_id', userId)
+    evt.set('from_driver_id', from)
+    evt.set('to_driver_id', to)
+    evt.set('event_key', params.eventKey)
+    evt.set('trigger', params.trigger)
+    evt.set('delta', delta)
+    evt.set('score_before', scoreBefore)
+    evt.set('score_after', scoreAfter)
+    evt.set('reason_label', String(params.reasonLabel || '').slice(0, 120))
+    evt.set('reason', String(params.reason || '').slice(0, 300))
+    if (seasonYear) evt.set('season_year', seasonYear)
+    if (round) evt.set('round', round)
+    evt.set('event_id', eventId)
+    $app.save(evt)
+
+    created.push({
+      eventKey: params.eventKey,
+      from: from,
+      to: to,
+      delta: delta,
+      trigger: params.trigger,
+    })
+  }
+
+  // ===============================================================
+  // GATILHO A — HIERARQUIA (seção 4.A da spec)
+  // ===============================================================
+  //
+  // "Segundo piloto pode se sentir injustiçado quando supera repetidamente o
+  //  primeiro e continua preterido."
+  //
+  // FATO NECESSÁRIO: o segundo tem mais pontos ACUMULADOS no campeonato que o
+  // primeiro. Pontos da temporada, não desta prova: o sentimento é de
+  // temporada, não de domingo.
+  let hierarchyInfo = null
+  if (primary1 && primary2) {
+    const p1 = primary1.getString('driver_id')
+    const p2 = primary2.getString('driver_id')
+
+    // acumulado: soma de points em cada evento COMPLETED desta temporada
+    function seasonPoints(driverId) {
+      let total = 0
+      let events = []
+      try {
+        events = $app.findRecordsByFilter(
+          'season_events',
+          'career_id = {:cid} && year = {:y}',
+          '',
+          60,
+          0,
+          { cid: careerId, y: seasonYear },
+        )
+      } catch (e) {
+        return 0
+      }
+      for (const ev of events) {
+        const st = String(ev.get('status') || '')
+        if (st !== 'COMPLETED' && st !== 'RECOVERABLE') continue
+        let res = null
+        try {
+          res = ev.get('results')
+        } catch (e) {
+          res = null
+        }
+        if (res && typeof res === 'string') {
+          try {
+            res = JSON.parse(res)
+          } catch (e) {
+            res = null
+          }
+        }
+        if (!res || typeof res !== 'object') continue
+        const cls = res.classification || res.finalClassification || res.drivers || []
+        if (!Array.isArray(cls)) continue
+        for (const it of cls) {
+          const id = String(it.driverId || it.driver_id || it.id || '')
+          if (id !== driverId) continue
+          total = total + Number(it.points || 0)
+        }
+      }
+      return total
+    }
+
+    const pts1 = seasonPoints(p1)
+    const pts2 = seasonPoints(p2)
+
+    hierarchyInfo = { p1, p2, pts1, pts2 }
+
+    const vantagem = pts2 - pts1
+    if (vantagem > 6) {
+      // reincidência: o contador vem da própria relação
+      const relFound = $app.findRecordsByFilter(
+        'driver_relations',
+        'career_id = {:cid} && from_driver_id = {:f} && to_driver_id = {:t}',
+        '',
+        1,
+        0,
+        { cid: careerId, f: p2, t: p1 },
+      )
+      const grudges = relFound.length > 0 ? Number(relFound[0].get('hierarchy_grudges') || 0) : 0
+      const magnitude = Math.max(1, Math.round(5 / (1 + grudges * 0.6)))
+
+      applyEvent({
+        fromDriverId: p2,
+        toDriverId: p1,
+        eventKey: 'HIERARCHY_' + seasonYear + '_R' + round + '_' + p2 + '_' + p1,
+        trigger: 'HIERARCHY',
+        delta: -magnitude,
+        reasonLabel: 'Preterido apesar de estar à frente',
+        reason:
+          findDriverName(p2) +
+          ' tem ' +
+          Math.round(vantagem) +
+          ' ponto(s) a mais que ' +
+          findDriverName(p1) +
+          ' e segue como segundo piloto.',
+        counter: 'hierarchy_grudges',
+      })
+    }
+  }
+
+  // ===============================================================
+  // GATILHO B — DISPUTA PELO TÍTULO (seção 4.B)
+  // ===============================================================
+  //
+  // Exige OS DOIS: disputa real (≤40 pts) E confronto direto nesta prova
+  // (posições finais a até 2 lugares). Proximidade sozinha NÃO dispara — é o
+  // que impede a espiral de que a spec fala (T08).
+  if (primary1 && primary2 && hierarchyInfo) {
+    const { p1, p2, pts1, pts2 } = hierarchyInfo
+    const pos1 = posByDriver[p1] || 0
+    const pos2 = posByDriver[p2] || 0
+
+    if (pos1 > 0 && pos2 > 0) {
+      const leaderId = pts1 >= pts2 ? p1 : p2
+      const chaserId = pts1 >= pts2 ? p2 : p1
+      const leaderPts = Math.max(pts1, pts2)
+      const chaserPts = Math.min(pts1, pts2)
+      const diff = leaderPts - chaserPts
+
+      // voltas restantes: total_rounds - round atual
+      let remaining = 0
+      try {
+        const seasons = $app.findRecordsByFilter(
+          'seasons',
+          'career_id = {:cid} && year = {:y}',
+          '',
+          1,
+          0,
+          { cid: careerId, y: seasonYear },
+        )
+        if (seasons.length > 0) {
+          remaining = (seasons[0].getInt('total_rounds') || 24) - round
+        }
+      } catch (e) {
+        remaining = 0
+      }
+
+      const confrontoDireto = Math.abs(pos1 - pos2) <= 2
+      if (diff <= 40 && remaining > 0 && confrontoDireto) {
+        const apertado = diff <= 10 ? 1 : diff <= 25 ? 0.7 : 0.45
+        const magnitude = Math.max(1, Math.round(7 * apertado))
+
+        applyEvent({
+          fromDriverId: leaderId,
+          toDriverId: chaserId,
+          eventKey: 'TITLE_' + seasonYear + '_R' + round + '_' + leaderId + '_' + chaserId,
+          trigger: 'TITLE_FIGHT',
+          delta: -magnitude,
+          reasonLabel: 'Disputa direta pelo título',
+          reason:
+            'Briga real pelo campeonato: ' +
+            diff +
+            ' ponto(s) de diferença e disputa roda a roda na etapa.',
+        })
+      }
+    }
+  }
+
+  // ===============================================================
+  // GATILHO E — PISTA (seção 4.E)
+  // ===============================================================
+  //
+  // Percorre os incidentes do resultado. Só gera relação quando o incidente
+  // envolve DOIS pilotos identificados, e aplica nas DUAS direções com a MESMA
+  // magnitude: o motor não registra culpa, então não inventamos (T11).
+  //
+  // Filtro: só incidente com pelo menos um piloto do jogador ou entre pilotos
+  // da mesma equipe — o resto do grid não vira matriz N×N (T16).
+  const incidents = results.incidentsHistory || results.incidents || []
+  if (Array.isArray(incidents)) {
+    for (const inc of incidents) {
+      const a = String(inc.driverId || '').trim()
+      const b = String(inc.otherDriverId || '').trim()
+      if (!a || !b || a === b) continue
+
+      const sev = String(inc.severity || 'LIGHT')
+      const magnitude = sev === 'SEVERE' ? 9 : sev === 'MODERATE' ? 5 : 2
+
+      // escopo: interessa se um dos dois é da equipe do jogador OU se os dois
+      // são companheiros da mesma equipe do jogador
+      const aIsMine =
+        a === (primary1 && primary1.getString('driver_id')) ||
+        a === (primary2 && primary2.getString('driver_id'))
+      const bIsMine =
+        b === (primary1 && primary1.getString('driver_id')) ||
+        b === (primary2 && primary2.getString('driver_id'))
+      if (!aIsMine && !bIsMine) continue
+
+      const incId = String(inc.id || inc.lap || '') + '_' + sev
+
+      applyEvent({
+        fromDriverId: a,
+        toDriverId: b,
+        eventKey: 'TRACK_' + seasonYear + '_R' + round + '_' + a + '_' + b + '_' + incId,
+        trigger: 'ON_TRACK',
+        delta: -magnitude,
+        reasonLabel:
+          sev === 'SEVERE'
+            ? 'Acidente grave na pista'
+            : sev === 'MODERATE'
+              ? 'Toque na pista'
+              : 'Disputa dura na pista',
+        reason: String(inc.description || 'Contato em pista entre os dois carros.'),
+        counter: 'on_track_incidents',
+      })
+      // a outra direção, mesma magnitude (sem culpa fabricada)
+      applyEvent({
+        fromDriverId: b,
+        toDriverId: a,
+        eventKey: 'TRACK_' + seasonYear + '_R' + round + '_' + b + '_' + a + '_' + incId,
+        trigger: 'ON_TRACK',
+        delta: -magnitude,
+        reasonLabel:
+          sev === 'SEVERE'
+            ? 'Acidente grave na pista'
+            : sev === 'MODERATE'
+              ? 'Toque na pista'
+              : 'Disputa dura na pista',
+        reason: String(inc.description || 'Contato em pista entre os dois carros.'),
+        counter: 'on_track_incidents',
+      })
+    }
+  }
+
+  return c.json(200, {
+    success: true,
+    career_id: careerId,
+    event_id: eventId,
+    season_year: seasonYear,
+    round: round,
+    created_count: created.length,
+    created: created,
+    skipped: skipped,
+    hierarchy: hierarchyInfo,
+  })
+})

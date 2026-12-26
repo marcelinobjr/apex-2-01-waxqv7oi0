@@ -1,0 +1,412 @@
+// pocketbase/hooks/rel_relations.js
+// APEX GP Manager 2.0 — REL-01: REGISTRO E CONSULTA DE RELACIONAMENTOS
+//
+// POR QUE ESTE ARQUIVO EXISTE
+// ---------------------------
+// A política do REL-01 vive em `src/services/driverRelationService.ts` (função
+// pura, provada em harness). Ela NÃO fala com o banco. Este hook é a única
+// porta de escrita, e ele existe por três razões:
+//
+//   1. SEGURANÇA: `driver_relations` tem createRule/updateRule = null. O
+//      jogador não consegue alterar relacionamento por chamada direta à API
+//      (T20). Só passa por aqui, autenticado e com a carreira conferida.
+//   2. IDEMPOTÊNCIA: a chave do acontecimento é gravada em
+//      `driver_relation_events.event_key`, que tem índice ÚNICO
+//      (career_id, event_key). Reprocessar um GP, repetir um retry ou recarregar
+//      não aplica nada duas vezes (T04).
+//   3. ISOLAMENTO: toda leitura e escrita filtra por careers.user_id. Nenhuma
+//      carreira enxerga relação de outra (T03).
+//
+// REGRAS DE PLATAFORMA (aprendidas na marra neste projeto)
+// ------------------------------------------------------
+//   - UMA routerAdd por arquivo; NENHUM onRecord* aqui.
+//   - Cada callback roda em pool próprio: helpers declarados DENTRO dele.
+//   - Corpo de POST: c.requestInfo().body. Usuário: c.auth.
+//   - `sort` com dois campos separados por vírgula é 400: um por vez.
+//   - Responder sempre com `return c.json(status, obj)`.
+//
+// O QUE ESTE ARQUIVO **NÃO** FAZ
+// -----------------------------
+// Não decide efeito nenhum. Quem decide é o cliente (motor de corrida, mercado),
+// que chama `computeRelationEvent` e manda o delta. Aqui o delta é VALIDADO
+// (limites, autorrelação, teto por GP) e gravado. Isso mantém uma única
+// implementação da regra, sem duplicar a calibração no backend.
+
+// ============================================================================
+// 1. POST /backend/v1/relations/apply — registra UM acontecimento
+// ============================================================================
+routerAdd('POST', '/backend/v1/relations/apply', (c) => {
+  const authRecord = c.auth
+  if (!authRecord) throw new UnauthorizedError('Usuário não autenticado.')
+  const userId = authRecord.id
+
+  const body = c.requestInfo().body || {}
+  const careerId = String(body.career_id || '').trim()
+  const fromDriverId = String(body.from_driver_id || '').trim()
+  const toDriverId = String(body.to_driver_id || '').trim()
+  const eventKey = String(body.event_key || '').trim()
+
+  if (!careerId || !fromDriverId || !toDriverId || !eventKey) {
+    throw new BadRequestError(
+      'career_id, from_driver_id, to_driver_id e event_key são obrigatórios.',
+    )
+  }
+  if (fromDriverId === toDriverId) {
+    throw new BadRequestError('Um piloto não tem relação consigo mesmo.')
+  }
+  if (eventKey.length < 6) {
+    throw new BadRequestError('event_key precisa ter ao menos 6 caracteres.')
+  }
+
+  // --- posse da carreira -----------------------------------------------------
+  let career
+  try {
+    career = $app.findRecordById('careers', careerId)
+  } catch (e) {
+    throw new NotFoundError('Carreira não encontrada.')
+  }
+  const role = String(authRecord.get('role') || '')
+  const isAdmin = role === 'SUPERADMIN' || role === 'admin'
+  if (!isAdmin && String(career.get('user_id') || '') !== userId) {
+    throw new ForbiddenError('Acesso não autorizado a esta carreira.')
+  }
+
+  // --- idempotência: a chave já foi aplicada? -------------------------------
+  const jaAplicado = $app.findRecordsByFilter(
+    'driver_relation_events',
+    'career_id = {:cid} && event_key = {:key}',
+    '',
+    1,
+    0,
+    { cid: careerId, key: eventKey },
+  )
+  if (jaAplicado.length > 0) {
+    return c.json(200, {
+      success: true,
+      idempotent_replayed: true,
+      applied: false,
+      event: jaAplicado[0],
+      message: 'Acontecimento já registrado (idempotência).',
+    })
+  }
+
+  // --- validação do delta ---------------------------------------------------
+  // O cliente manda o delta JÁ calculado pelo serviço puro; aqui só barramos o
+  // absurdo. Teto de ±12 por EVENTO (magnitude máxima da spec) e nenhum zero
+  // silencioso.
+  const deltaRaw = Number(body.delta)
+  if (!Number.isFinite(deltaRaw)) {
+    throw new BadRequestError('delta inválido.')
+  }
+  const delta = Math.max(-12, Math.min(12, Math.round(deltaRaw)))
+
+  const TRIGGERS = [
+    'HIERARCHY',
+    'TITLE_FIGHT',
+    'UPGRADE_PRIORITY',
+    'TEAM_ORDER',
+    'ON_TRACK',
+    'CONTRACT',
+    'RECOVERY',
+    'COOPERATION',
+    'MANAGER_TALK',
+    'MANAGER_MEETING',
+  ]
+  const trigger = String(body.trigger || '').trim()
+  if (TRIGGERS.indexOf(trigger) === -1) {
+    throw new BadRequestError('trigger inválido: ' + trigger)
+  }
+
+  const seasonYear = Number(body.season_year) || 0
+  const round = Number(body.round) || 0
+
+  let result = null
+
+  $app.runInTransaction((txApp) => {
+    const relCol = txApp.findCollectionByNameOrId('driver_relations')
+    const evtCol = txApp.findCollectionByNameOrId('driver_relation_events')
+
+    // --- relação atual da direção (ou cria neutra) --------------------------
+    const found = txApp.findRecordsByFilter(
+      'driver_relations',
+      'career_id = {:cid} && from_driver_id = {:f} && to_driver_id = {:t}',
+      '',
+      1,
+      0,
+      { cid: careerId, f: fromDriverId, t: toDriverId },
+    )
+
+    let rel = found.length > 0 ? found[0] : null
+    const scoreBefore = rel ? Number(rel.get('score') || 50) : 50
+
+    // --- teto por GP: soma do que já foi aplicado nesta rodada neste par ----
+    // Consulta só quando temos season/round; é UMA consulta por evento, nunca
+    // por volta (o motor acumula e chama uma vez por GP).
+    let jaAplicadoNaGp = 0
+    if (seasonYear && round) {
+      const destaGp = txApp.findRecordsByFilter(
+        'driver_relation_events',
+        'career_id = {:cid} && from_driver_id = {:f} && to_driver_id = {:t} && season_year = {:y} && round = {:r}',
+        '',
+        200,
+        0,
+        { cid: careerId, f: fromDriverId, t: toDriverId, y: seasonYear, r: round },
+      )
+      for (const e of destaGp)
+        jaAplicadoNaGp = jaAplicadoNaGp + Math.abs(Number(e.get('delta')) || 0)
+    }
+
+    const RESTANTE = Math.max(0, 16 - jaAplicadoNaGp)
+    let deltaFinal = delta
+    if (Math.abs(deltaFinal) > RESTANTE) {
+      deltaFinal = deltaFinal > 0 ? RESTANTE : -RESTANTE
+    }
+    deltaFinal = Math.round(deltaFinal)
+
+    const scoreAfter = Math.max(0, Math.min(100, scoreBefore + deltaFinal))
+
+    // --- estado derivado (mesma régua do serviço puro) ----------------------
+    function stateOf(s) {
+      if (s >= 80) return 'ALLY'
+      if (s >= 65) return 'GOOD'
+      if (s >= 45) return 'NEUTRAL'
+      if (s >= 30) return 'TENSION'
+      if (s >= 15) return 'RIVALRY'
+      return 'HOSTILE'
+    }
+
+    if (!rel) {
+      rel = new Record(relCol)
+      rel.set('career_id', careerId)
+      rel.set('user_id', userId)
+      rel.set('from_driver_id', fromDriverId)
+      rel.set('to_driver_id', toDriverId)
+      rel.set('score', scoreAfter)
+      rel.set('state', stateOf(scoreAfter))
+      rel.set('hierarchy_grudges', 0)
+      rel.set('order_complied', 0)
+      rel.set('order_reluctant', 0)
+      rel.set('order_refused', 0)
+      rel.set('on_track_incidents', 0)
+      rel.set('positive_events', 0)
+      rel.set('conflicts_active', 0)
+    } else {
+      rel.set('score', scoreAfter)
+      rel.set('state', stateOf(scoreAfter))
+    }
+
+    // --- contadores de gatilho ---------------------------------------------
+    function bump(field) {
+      const atual = Number(rel.get(field) || 0)
+      rel.set(field, atual + 1)
+    }
+    if (trigger === 'HIERARCHY') bump('hierarchy_grudges')
+    if (trigger === 'TEAM_ORDER') {
+      const outcome = String(body.order_outcome || '')
+      if (outcome === 'COMPLIED') bump('order_complied')
+      else if (outcome === 'RELUCTANT') bump('order_reluctant')
+      else if (outcome === 'REFUSED') bump('order_refused')
+    }
+    if (trigger === 'ON_TRACK') bump('on_track_incidents')
+    if (deltaFinal > 0) bump('positive_events')
+
+    // --- último motivo ------------------------------------------------------
+    rel.set('last_reason_label', String(body.reason_label || '').slice(0, 120))
+    rel.set('last_reason', String(body.reason || '').slice(0, 300))
+    rel.set('last_event_key', eventKey)
+    rel.set('last_delta', deltaFinal)
+    if (seasonYear) rel.set('last_season_year', seasonYear)
+    if (round) rel.set('last_round', round)
+
+    // Âncora da recuperação gradual: só conflito (delta negativo) ancora.
+    if (deltaFinal < 0) {
+      if (seasonYear) {
+        rel.set('last_conflict_season', seasonYear)
+        rel.set('recovery_anchor_season', seasonYear)
+      }
+      if (round) {
+        rel.set('last_conflict_round', round)
+        rel.set('recovery_anchor_round', round)
+      }
+    }
+
+    txApp.save(rel)
+
+    // --- histórico append-only ---------------------------------------------
+    const evt = new Record(evtCol)
+    evt.set('career_id', careerId)
+    evt.set('user_id', userId)
+    evt.set('from_driver_id', fromDriverId)
+    evt.set('to_driver_id', toDriverId)
+    evt.set('event_key', eventKey)
+    evt.set('trigger', trigger)
+    evt.set('delta', deltaFinal)
+    evt.set('score_before', scoreBefore)
+    evt.set('score_after', scoreAfter)
+    evt.set('reason_label', String(body.reason_label || '').slice(0, 120))
+    evt.set('reason', String(body.reason || '').slice(0, 300))
+    if (seasonYear) evt.set('season_year', seasonYear)
+    if (round) evt.set('round', round)
+    if (body.event_id) evt.set('event_id', String(body.event_id).slice(0, 40))
+    if (body.context && typeof body.context === 'object') evt.set('context', body.context)
+    txApp.save(evt)
+
+    result = {
+      relation: {
+        id: rel.id,
+        from_driver_id: fromDriverId,
+        to_driver_id: toDriverId,
+        score: scoreAfter,
+        state: stateOf(scoreAfter),
+        delta_applied: deltaFinal,
+        score_before: scoreBefore,
+      },
+      event_id: evt.id,
+    }
+  })
+
+  return c.json(200, {
+    success: true,
+    idempotent_replayed: false,
+    applied: true,
+    ...result,
+  })
+})
+
+// ============================================================================
+// 2. GET /backend/v1/relations/list — painel e pré-carga (UMA chamada)
+// ============================================================================
+routerAdd('GET', '/backend/v1/relations/list', (c) => {
+  const authRecord = c.auth
+  if (!authRecord) throw new UnauthorizedError('Usuário não autenticado.')
+  const userId = authRecord.id
+
+  const info = c.requestInfo()
+  const query = (info && info.query) || {}
+  const careerId = String(query.career_id || '').trim()
+  if (!careerId) return c.json(400, { error: 'career_id é obrigatório' })
+
+  let career
+  try {
+    career = $app.findRecordById('careers', careerId)
+  } catch (e) {
+    return c.json(404, { error: 'Carreira não encontrada' })
+  }
+  const role = String(authRecord.get('role') || '')
+  const isAdmin = role === 'SUPERADMIN' || role === 'admin'
+  if (!isAdmin && String(career.get('user_id') || '') !== userId) {
+    return c.json(403, { error: 'Carreira de outro usuário' })
+  }
+
+  // Uma consulta só. Limite explícito: relação esparsa, não matriz.
+  const relations = $app.findRecordsByFilter(
+    'driver_relations',
+    'career_id = {:cid}',
+    '-updated',
+    300,
+    0,
+    { cid: careerId },
+  )
+
+  const rows = []
+  for (const r of relations) {
+    rows.push({
+      from_driver_id: r.getString('from_driver_id'),
+      to_driver_id: r.getString('to_driver_id'),
+      score: r.getInt('score'),
+      state: r.getString('state'),
+      last_reason_label: r.getString('last_reason_label'),
+      last_reason: r.getString('last_reason'),
+      last_delta: Number(r.get('last_delta') || 0),
+      last_season_year: r.getInt('last_season_year'),
+      last_round: r.getInt('last_round'),
+      hierarchy_grudges: r.getInt('hierarchy_grudges'),
+      order_complied: r.getInt('order_complied'),
+      order_reluctant: r.getInt('order_reluctant'),
+      order_refused: r.getInt('order_refused'),
+      on_track_incidents: r.getInt('on_track_incidents'),
+      positive_events: r.getInt('positive_events'),
+      last_conflict_season: r.getInt('last_conflict_season'),
+      last_conflict_round: r.getInt('last_conflict_round'),
+      updated: r.getString('updated'),
+    })
+  }
+
+  return c.json(200, {
+    success: true,
+    career_id: careerId,
+    count: rows.length,
+    relations: rows,
+  })
+})
+
+// ============================================================================
+// 3. GET /backend/v1/relations/events — histórico cronológico do painel
+// ============================================================================
+routerAdd('GET', '/backend/v1/relations/events', (c) => {
+  const authRecord = c.auth
+  if (!authRecord) throw new UnauthorizedError('Usuário não autenticado.')
+  const userId = authRecord.id
+
+  const info = c.requestInfo()
+  const query = (info && info.query) || {}
+  const careerId = String(query.career_id || '').trim()
+  if (!careerId) return c.json(400, { error: 'career_id é obrigatório' })
+
+  let career
+  try {
+    career = $app.findRecordById('careers', careerId)
+  } catch (e) {
+    return c.json(404, { error: 'Carreira não encontrada' })
+  }
+  const role = String(authRecord.get('role') || '')
+  const isAdmin = role === 'SUPERADMIN' || role === 'admin'
+  if (!isAdmin && String(career.get('user_id') || '') !== userId) {
+    return c.json(403, { error: 'Carreira de outro usuário' })
+  }
+
+  const fromDriverId = String(query.from_driver_id || '').trim()
+  const toDriverId = String(query.to_driver_id || '').trim()
+  const limit = Math.min(120, Math.max(1, Number(query.limit) || 60))
+
+  let filter = 'career_id = {:cid}'
+  const params = { cid: careerId }
+  if (fromDriverId) {
+    filter = filter + ' && from_driver_id = {:f}'
+    params.f = fromDriverId
+  }
+  if (toDriverId) {
+    filter = filter + ' && to_driver_id = {:t}'
+    params.t = toDriverId
+  }
+
+  // `sort` com um campo só (dois separados por vírgula dá 400 neste projeto).
+  const events = $app.findRecordsByFilter(
+    'driver_relation_events',
+    filter,
+    '-created',
+    limit,
+    0,
+    params,
+  )
+
+  const rows = []
+  for (const e of events) {
+    rows.push({
+      event_key: e.getString('event_key'),
+      from_driver_id: e.getString('from_driver_id'),
+      to_driver_id: e.getString('to_driver_id'),
+      trigger: e.getString('trigger'),
+      delta: Number(e.get('delta') || 0),
+      score_before: Number(e.get('score_before') || 0),
+      score_after: Number(e.get('score_after') || 0),
+      reason_label: e.getString('reason_label'),
+      reason: e.getString('reason'),
+      season_year: e.getInt('season_year'),
+      round: e.getInt('round'),
+      created: e.getString('created'),
+    })
+  }
+
+  return c.json(200, { success: true, career_id: careerId, count: rows.length, events: rows })
+})

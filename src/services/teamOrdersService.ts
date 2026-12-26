@@ -26,6 +26,11 @@
 
 import type { Circuit } from '@/data/game'
 import type { InteractiveDriverRuntimeState } from './raceInteractiveModel'
+import {
+  orderComplianceModifier,
+  relationStateOf,
+  type RelationState,
+} from './driverRelationService'
 
 /** Resultado de uma ordem de equipe, como o piloto a cumpriu. */
 export type TeamOrderOutcome = 'COMPLIED' | 'RELUCTANT' | 'REFUSED' | 'IGNORED'
@@ -83,6 +88,27 @@ export function obedienceTolerance(driver: InteractiveDriverRuntimeState): numbe
   return clamp(Math.round(tolerance), 0, 100)
 }
 
+/**
+ * REL-01 (25/12/2026) — TOLERÂNCIA AJUSTADA PELA RELAÇÃO COM O COMPANHEIRO.
+ *
+ * A relação A→B é memória interpessoal e entra AQUI, como modificador da
+ * disposição a cooperar — nunca como mudança de atributo, carro ou física.
+ *
+ * Separado de `obedienceTolerance` de propósito: ela é a personalidade, que não
+ * muda; esta é a circunstância, que muda com o histórico do par. A tela de
+ * moral e o painel de relacionamento precisam poder explicar cada uma.
+ *
+ * O modificador é limitado a ±22 pontos (ver `orderComplianceModifier`), então
+ * um piloto hostil fica MAIS propenso a recusar sem nunca tornar a recusa certa.
+ */
+export function obedienceToleranceWithRelation(
+  driver: InteractiveDriverRuntimeState,
+  state: RelationState | null | undefined,
+): number {
+  if (!state) return obedienceTolerance(driver)
+  return clamp(Math.round(obedienceTolerance(driver) + orderComplianceModifier(state)), 0, 100)
+}
+
 /** Descontentamento atual do piloto nesta corrida (0 a 100). */
 export function currentResentment(driver: InteractiveDriverRuntimeState): number {
   return clamp(Number(driver.weekendResentment) || 0, 0, 100)
@@ -135,10 +161,21 @@ export function decideTeamOrder(params: {
   beneficiary: InteractiveDriverRuntimeState
   lap: number
   seed: string
+  /**
+   * REL-01: relação do PILOTO QUE CEDE com o BENEFICIADO (A→B, direcional).
+   * Ausente = comportamento-base, exatamente como antes do REL-01.
+   */
+  relationScore?: number | null
+  /** true quando a recusa tem de ser registrada como evento de relação. */
 }): TeamOrderDecision {
   const { yielder, beneficiary, lap, seed } = params
   const resent = resentmentFromOrder({ yielder, beneficiary })
-  const tolerance = obedienceTolerance(yielder)
+  // REL-01: a relação A→B entra como circunstância, somada à personalidade.
+  // Sem `relationScore`, `relationStateOf(undefined)` devolve NEUTRAL e o
+  // modificador é 0 — o comportamento homologado fica idêntico.
+  const relState: RelationState =
+    params.relationScore == null ? 'NEUTRAL' : relationStateOf(params.relationScore)
+  const tolerance = obedienceToleranceWithRelation(yielder, relState)
   const carimbo = yielder.driverShort || yielder.driverId
   const companheiro = beneficiary.driverShort || beneficiary.driverId
 

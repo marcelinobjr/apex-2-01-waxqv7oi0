@@ -100,6 +100,7 @@ import {
   FRONT_WING_ADJUST_SERVICE_S,
   idealFrontWingFlap,
 } from './teamOrdersService'
+import { directBattleRiskMultiplier, relationStateOf } from './driverRelationService'
 import {
   calculateEngineFailureRiskPerLap,
   calculateEffectiveEnginePower,
@@ -2065,11 +2066,16 @@ export function registerPlayerCommand(
       newCmd.status = 'REJECTED'
       newCmd.rejectionReason = 'Ordem só vale entre carros da mesma equipe, ambos na prova'
     } else if (yielder.currentPosition < beneficiary.currentPosition) {
+      // REL-01: a relação A→B entra na decisão. Sem o mapa, `relationScore`
+      // fica null e o resultado é exatamente o de antes do REL-01.
+      const relKeyOrder = `${yielder.driverId}|${beneficiary.driverId}`
+      const relationScoreOrder = teammateRelationScores ? teammateRelationScores[relKeyOrder] : null
       const decisao = decideTeamOrder({
         yielder,
         beneficiary,
         lap: effectiveLap,
         seed: state.seed,
+        relationScore: relationScoreOrder,
       })
       yielder.weekendResentment = decisao.resentment
 
@@ -2333,11 +2339,26 @@ export function stepInteractiveRaceLap(
   circuit: Circuit,
   options?: {
     allowRedFlagEvaluation?: boolean
+    /**
+     * REL-01 (25/12/2026) — RELAÇÕES ENTRE COMPANHEIROS, PRÉ-CARREGADAS.
+     *
+     * Chave: `"pilotoA|pilotoB"` (direção A→B). Valor: pontuação 0–100.
+     *
+     * Por que um mapa e não consulta: a spec proíbe consulta ao banco por volta
+     * ou por oponente, e existe otimização de batch homologada no fechamento de
+     * GP. Quem chama (a tela) lê UMA vez no início da sessão e passa aqui; o
+     * motor só olha o mapa em memória.
+     *
+     * Ausente = nenhum modificador. O comportamento homologado fica idêntico,
+     * que é o que T14 exige do cenário neutro.
+     */
+    teammateRelationScores?: Record<string, number> | null
   },
 ): {
   state: InteractiveRaceSessionState
   lapFrame: ReplayLapFrame
 } {
+  const teammateRelationScores = options?.teammateRelationScores || null
   // RACE-CONTROL-01C1: Se a corrida estiver suspensa sob bandeira vermelha, suspender o avanço esportivo
   if (state.activeRedFlag?.isSuspended) {
     const replayFrame = generateCurrentReplayFrame(state, state.currentSimulatedLap, circuit, [
@@ -3972,6 +3993,32 @@ export function stepInteractiveRaceLap(
       const wetRiskMod = weatherFit.riskMultiplier
       const aquaRisk = weatherFit.aquaplaningRisk || 0
 
+      // REL-01 (25/12/2026) — RISCO EM DISPUTA DIRETA COM O COMPANHEIRO.
+      //
+      // A relação A→B só modifica o risco quando os dois carros estão
+      // EFETIVAMENTE em disputa: mesma equipe e até 1,2s de diferença. Fora
+      // disso o modificador não é aplicado — sem interação relevante, o
+      // comportamento esportivo-base fica intacto (T14).
+      //
+      // O multiplicador é limitado a 1,45x (hostil). Não força colisão nem
+      // abandono: multiplica o risco que o motor já calculava. Nenhum atributo,
+      // tempo-base, física de pneu ou potência é tocado.
+      let rivalRiskMod = 1.0
+      const companheiroEmBriga = updatedDrivers.find(
+        (o) =>
+          o.status === 'FINISHED' &&
+          o.teamId === d.teamId &&
+          o.driverId !== d.driverId &&
+          Math.abs((o.gapToLeaderS || 0) - (d.gapToLeaderS || 0)) < 1.2,
+      )
+      if (companheiroEmBriga) {
+        const relKey = `${d.driverId}|${companheiroEmBriga.driverId}`
+        const relScore = teammateRelationScores ? teammateRelationScores[relKey] : null
+        if (relScore != null) {
+          rivalRiskMod = directBattleRiskMultiplier(relationStateOf(relScore))
+        }
+      }
+
       // Piloto com maior consistência e tyre management reduz chance de erro,
       // mas fator mínimo (0.70) garante que pneu inadequado continua crítico!
       const driverConsistencyFactor = Math.max(
@@ -3985,7 +4032,8 @@ export function stepInteractiveRaceLap(
       const aquaIncidentTrigger = aquaRisk > 0.15 ? aquaRisk * 0.045 * driverConsistencyFactor : 0
       const totalIncidentChance = Math.min(
         0.85,
-        driverSkillDeficit * paceRiskMod * tyreRiskMod * wetRiskMod + aquaIncidentTrigger,
+        driverSkillDeficit * paceRiskMod * tyreRiskMod * wetRiskMod * rivalRiskMod +
+          aquaIncidentTrigger,
       )
 
       const incRoll = rng()
