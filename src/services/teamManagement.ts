@@ -1830,6 +1830,24 @@ export const teamManagementService = {
 
     const partTypes: Array<'floor' | 'diffuser'> = ['floor', 'diffuser']
 
+    // AERO-MGMT-429-01: os recibos desta rodada, carregados UMA vez.
+    // Antes: uma consulta por peça (44 consultas). Agora: uma só, com o prefixo
+    // da rodada. Se a consulta falhar, o Set fica vazio e o comportamento é o
+    // antigo (tenta, e a chave única do recibo decide) — nunca bloqueia.
+    const recibosDaIaAeroNestaRodada = new Set<string>()
+    try {
+      const prefixo = `AI_AERO_MGMT_${career.id}_${eventId}_${round}_`
+      const recibos = await pb.collection('career_receipts').getFullList<CareerReceiptRecord>({
+        filter: `career_id = "${career.id}" && idempotency_key ~ "${prefixo}"`,
+        fields: 'idempotency_key',
+      })
+      for (const r of recibos) {
+        if (r.idempotency_key) recibosDaIaAeroNestaRodada.add(r.idempotency_key)
+      }
+    } catch {
+      /* sem a lista, segue o caminho antigo: a chave única decide */
+    }
+
     for (const teamId of aiTeamIds) {
       evaluatedTeamsCount++
 
@@ -1863,19 +1881,21 @@ export const teamManagementService = {
 
           const idempotencyKey = `AI_AERO_MGMT_${career.id}_${eventId}_${round}_${teamId}_C${carIndex}_${partType}`
 
-          // Idempotência estrita: verificar se já existe recibo de decisão para este componente/rodada
-          try {
-            const existingReceipts = await pb
-              .collection('career_receipts')
-              .getFullList<CareerReceiptRecord>({
-                filter: `career_id = "${career.id}" && idempotency_key = "${idempotencyKey}"`,
-                limit: 1,
-              })
-            if (existingReceipts.length > 0) {
-              continue
-            }
-          } catch {
-            /* ignore filter issue and proceed */
+          // AERO-MGMT-429-01 (26/12/2026) — ESTA CONSULTA, NO LAÇO, ESTOURAVA O LIMITE.
+          //
+          // MEDIDO nos logs de 25/12/2026 22:52: centenas de
+          // "PATCH /api/collections/car_components/records/... -> 429 Too Many Requests".
+          // A varredura é 11 equipes x 2 carros x 2 peças = 44 itens, e CADA item
+          // fazia uma consulta de recibo AQUI + ~5 chamadas dentro de
+          // `substitutePhysicalComponent` (busca, update, 2 consultas de custo,
+          // lançamento). São ~260 requisições em sequência, sem pausa: o
+          // PocketBase responde 429 e o fechamento do GP fica minutos travado.
+          //
+          // A consulta por item virou UMA consulta por execução: os recibos desta
+          // rodada são carregados de uma vez, acima do laço, e o `Set` responde.
+          // Idempotência preservada — o critério é o mesmo `idempotency_key`.
+          if (recibosDaIaAeroNestaRodada.has(idempotencyKey)) {
+            continue
           }
 
           const activeCondition = activePart.condition_pct ?? 100
