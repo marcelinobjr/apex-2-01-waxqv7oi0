@@ -91,7 +91,29 @@ routerAdd('POST', '/backend/v1/relations/process-gp', (c) => {
   } catch (e) {
     results = null
   }
-  if (results && typeof results === 'string') {
+
+  // MEDIDO NO BANCO (25/12/2026): `event.get('results')` no PocketBase 0.36
+  // pode chegar como STRING JSON e, em alguns caminhos, como ARRAY DE
+  // CARACTERES (o JSON explodido em índices "0".."N"). O primeiro teste real
+  // devolveu `resultKeys: ["0","1",...]` — 132 caracteres, não um objeto.
+  //
+  // Normalização defensiva: string → parse; array de caracteres → join e parse;
+  // array de um objeto → primeiro item. Sem isto o hook "não acha" o resultado
+  // de um GP que existe.
+  if (Array.isArray(results)) {
+    const soString = results.every((x) => typeof x === 'string' && x.length <= 2)
+    if (soString) {
+      try {
+        results = JSON.parse(results.join(''))
+      } catch (e) {
+        results = null
+      }
+    } else if (results.length === 1 && typeof results[0] === 'object') {
+      results = results[0]
+    } else {
+      results = null
+    }
+  } else if (typeof results === 'string') {
     try {
       results = JSON.parse(results)
     } catch (e) {
