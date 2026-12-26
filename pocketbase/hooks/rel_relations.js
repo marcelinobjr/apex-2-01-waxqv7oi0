@@ -600,12 +600,80 @@ routerAdd('POST', '/backend/v1/relations/publish-news', (c) => {
     /* segue */
   }
 
-  // MEDIDO EM 26/12 (quarta tentativa, e a certa): o campo de nome na coleção
-  // `drivers` é **`display_name`** — não `nome`, não `name`. Está documentado no
-  // próprio `news_sync.js` (DRIVER-NAME-01, 14/11/2026): ler `nome` devolvia ''
-  // para os 188 pilotos. Era exatamente o que eu estava fazendo.
+  // MEDIDO EM 26/12 (quinta tentativa — e a verdade final sobre os nomes):
+  //   - `drivers` e `teams` estão VAZIAS neste banco (`totalItems: 0`);
+  //   - `driver_contracts` só guarda `driver_id`, sem nome;
+  //   - `career_state` não tem lista de pilotos;
+  //   - `career.get('teams_config_frozen')` não entrega o JSON utilizável;
+  //   - `teams_config_frozen` (via API) só tem `teamName`, sem nome de piloto.
+  //
+  // O nome existe nos RESULTADOS já gravados e nas NEGOCIAÇÕES. Então buscamos
+  // ali, que é dado real do jogo — e o mapa do cliente continua como primeira
+  // fonte (é o mais barato).
+  function nomeDeResultado(driverId) {
+    try {
+      const evs = $app.findRecordsByFilter(
+        'season_events',
+        'career_id = {:cid}',
+        '-created',
+        12,
+        0,
+        { cid: careerId },
+      )
+      for (const ev of evs) {
+        let res = null
+        try {
+          res = ev.getRaw('results')
+        } catch (e) {
+          res = null
+        }
+        if (typeof res === 'string') {
+          try {
+            res = JSON.parse(res)
+          } catch (e) {
+            res = null
+          }
+        }
+        let lista = null
+        if (res && typeof res === 'object' && !Array.isArray(res)) {
+          lista = res.raceResults || res.classification || null
+        } else if (Array.isArray(res) && res.length > 0 && typeof res[0] === 'object') {
+          lista = res
+        }
+        if (Array.isArray(lista)) {
+          for (const it of lista) {
+            const id = String(it.driverId || '')
+            const nome = String(it.driverName || '')
+            if (id === driverId && nome) return nome
+          }
+        }
+      }
+    } catch (e) {
+      /* segue */
+    }
+    try {
+      const negs = $app.findRecordsByFilter(
+        'driver_negotiations',
+        'career_id = {:cid} && driver_id = {:did}',
+        '-created',
+        1,
+        0,
+        { cid: careerId, did: driverId },
+      )
+      if (negs.length > 0) {
+        const msg = negs[0].getString('driver_response_message') || ''
+        if (msg) return null // não dá para extrair nome confiável do texto
+      }
+    } catch (e) {
+      /* segue */
+    }
+    return null
+  }
+
   function driverNome(driverId) {
     if (nomesPiloto[driverId]) return nomesPiloto[driverId]
+    const doResultado = nomeDeResultado(driverId)
+    if (doResultado) return doResultado
     try {
       let found = $app.findRecordsByFilter('drivers', 'driver_id = {:did}', '', 1, 0, {
         did: driverId,
