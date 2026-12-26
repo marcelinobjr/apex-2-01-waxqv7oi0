@@ -3844,9 +3844,16 @@ export function stepInteractiveRaceLap(
     const TYRE_WEAR_RATE_CLIFF = 0.06 // s por ponto, acima de 70%
     const TYRE_PENALTY_AT_CLIFF = (TYRE_CLIFF_START - TYRE_WEAR_FREE_UNTIL) * TYRE_WEAR_RATE_GENTLE // 0,60s
 
+    // DECISÃO DO DONO (25/12/2026): "70% ponto caro".
+    //
+    // O limite é INCLUSIVO (`>=`): 70,0% já é o primeiro ponto do cliff, não o
+    // último ponto confortável. A conta é a mesma nos dois lados — a curva é
+    // contínua, 70% custa 0,60s de qualquer forma — mas o RÓTULO muda de lado, e
+    // é o rótulo que ensina o jogador. Com `>=`, a faixa "segura" termina em
+    // 69,9%, e tudo a partir de 70% é tratado como desgaste caro.
     let tyrePacePenalty = 0
-    if (d.tyreWearPct > TYRE_CLIFF_START) {
-      // Cliff: acumula a base dos 30-70% E o trecho acima de 70%.
+    if (d.tyreWearPct >= TYRE_CLIFF_START) {
+      // Cliff: acumula a base dos 30-70% E o trecho a partir de 70%.
       tyrePacePenalty =
         TYRE_PENALTY_AT_CLIFF + (d.tyreWearPct - TYRE_CLIFF_START) * TYRE_WEAR_RATE_CLIFF
     } else if (d.tyreWearPct > TYRE_WEAR_FREE_UNTIL) {
@@ -4037,7 +4044,11 @@ export function stepInteractiveRaceLap(
           const modType =
             isCloseBattle && rng() < 0.5
               ? 'TOUCH'
-              : d.tyreWearPct > 70
+              : // RISCO DE FURO — mesmo limiar do cliff (decisão do dono,
+                // 25/12/2026: "70% ponto caro"). Com `>=`, a partir de 70,0% o
+                // pneu também passa a ser candidato a furo, coerente com a
+                // leitura de que ali começa a zona cara.
+                d.tyreWearPct >= 70
                 ? 'TYRE_PUNCTURE'
                 : 'WING_DAMAGE'
           if (modType === 'TYRE_PUNCTURE') {
