@@ -426,6 +426,31 @@ routerAdd('POST', '/backend/v1/relations/process-gp', (c) => {
     // pilotos no mesmo laço. Resposta idêntica, metade das leituras.
     function seasonPointsPair(idA, idB) {
       const totals = { a: 0, b: 0 }
+
+      // REL-STANDINGS-PAYLOAD-01 (26/12/2026) — O ACUMULADO TEM DE VIR DO CLIENTE.
+      //
+      // FATO MEDIDO: este PocketBase NÃO ENTREGA o campo JSON `results` de um
+      // `findRecordById`/`findRecordsByFilter` de outro evento — é a mesma
+      // limitação que o `process-gp` já documenta para o evento corrente (por
+      // isso ele exige `results_payload` no corpo). Consequência: qualquer
+      // varredura de temporada feita AQUI lê `results` vazio e soma 0.
+      //
+      // O cliente (a tela) LÊ todos os eventos antes de chamar esta rota. Então
+      // ele manda o acumulado pronto em `season_points` = { driverId: pontos }.
+      // Sem esse mapa, cai na varredura abaixo (que pode dar 0) — e nesse caso
+      // o gatilho de HIERARQUIA simplesmente não dispara, em vez de disparar
+      // com número inventado.
+      const mapaPontos = body.season_points
+      if (mapaPontos && typeof mapaPontos === 'object') {
+        const a = Number(mapaPontos[idA] || 0)
+        const b = Number(mapaPontos[idB] || 0)
+        if (Number.isFinite(a) && Number.isFinite(b) && (a > 0 || b > 0)) {
+          totals.a = a
+          totals.b = b
+          return totals
+        }
+      }
+
       let events = []
       // REL-SCHEMA-01 (26/12/2026) — A CONSULTA ESTAVA SEMPRE VAZIA.
       //
