@@ -1,4 +1,4 @@
-import type { Track } from './track'
+import { amostrarEm, type Track } from './track'
 import { atitudeDoCarro, velocidadeEm, type PerfilDaVolta } from './carPhysics'
 
 /**
@@ -177,9 +177,26 @@ export function posicaoDeProgresso(
   const gap = Math.max(0, carro.gapToLeaderS || 0)
   const fracao = (((progresso % track.length) + track.length) % track.length) / track.length
 
-  const ta = track.samples.length
-  const indice = Math.min(ta - 1, Math.max(0, Math.round(fracao * ta) % ta))
-  const amostra = track.samples[indice]
+  // 3D-CONTINUO-01 (26/12/2026) — O MOVIMENTO ESTAVA EM DEGRAUS.
+  //
+  // RECLAMAÇÃO DO DONO: "o movimento nao esta contínuo, acho que sao poucos
+  // quadros por segundo". MEDIDO: a cena roda a 60 quadros/s — o problema não é
+  // o desenho, é a POSIÇÃO.
+  //
+  // Aqui a amostra era escolhida com `Math.round(fracao * ta)`: o carro saltava
+  // de 4 em 4 METROS (o espaçamento do traçado), e não importava a taxa de
+  // quadros — entre um salto e outro a posição ficava idêntica. A 60 fps isso dá
+  // ~15 quadros com a MESMA posição seguidos de um pulo: parece travado.
+  //
+  // Agora interpola LINEARMENTE entre as duas amostras vizinhas (`amostrarEm`,
+  // que já existia no track.ts e nunca era usada aqui). O carro passa a andar a
+  // cada quadro, continuamente.
+  const amostrado = amostrarEm(track, progresso)
+  const amostra = {
+    position: amostrado.position,
+    tangent: amostrado.tangent,
+    normal: amostrado.normal,
+  }
 
   // 3D-FISICA-01: a velocidade vem do PERFIL (varia na volta), não da média.
   const velocidade = perfil
