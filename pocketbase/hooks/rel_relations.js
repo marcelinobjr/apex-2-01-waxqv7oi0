@@ -523,8 +523,29 @@ routerAdd('POST', '/backend/v1/relations/publish-news', (c) => {
   const nomesPiloto = {}
   const nomesEquipe = {}
   try {
-    let cfg = career.get('teams_config_frozen')
-    if (typeof cfg === 'string') {
+    // Mesma armadilha dos outros campos JSON deste PocketBase: pode vir como
+    // string, ou como ARRAY DE CARACTERES. Normalizamos antes de usar — foi por
+    // isso que a equipe saiu como "team_0001" mesmo com `teamName` no frozen.
+    let cfg = null
+    try {
+      cfg = career.getRaw('teams_config_frozen')
+    } catch (e) {
+      cfg = null
+    }
+    if (cfg == null) {
+      try {
+        cfg = career.get('teams_config_frozen')
+      } catch (e) {
+        cfg = null
+      }
+    }
+    if (Array.isArray(cfg) && cfg.length > 0 && typeof cfg[0] === 'string' && cfg[0].length <= 2) {
+      try {
+        cfg = JSON.parse(cfg.join(''))
+      } catch (e) {
+        cfg = []
+      }
+    } else if (typeof cfg === 'string') {
       try {
         cfg = JSON.parse(cfg)
       } catch (e) {
