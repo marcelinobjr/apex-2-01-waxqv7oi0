@@ -102,12 +102,30 @@ routerAdd('POST', '/backend/v1/relations/process-gp', (c) => {
     return c.json(200, { success: true, created: 0, reason: 'Evento sem resultado gravado.' })
   }
 
-  // Formato do resultado: aceitamos o que o motor realmente grava.
-  // `classification` ou `finalClassification`; cada item traz driverId e position.
-  const classification =
-    results.classification || results.finalClassification || results.drivers || []
+  // FORMATO REAL MEDIDO NO BANCO (25/12/2026): o motor grava
+  // `results.raceResults` — NÃO `classification`. Cada item traz
+  // { driverId, driverName, position, points, status, gapToWinnerS, ... }.
+  //
+  // A primeira versão deste hook procurava `classification` e recebia
+  // "Resultado sem classificação" com 22 pilotos gravados. Corrigido aqui, com
+  // os nomes conferidos no registro real do GP da China (o8oudzm4b2g62fb):
+  //   results.raceResults[0] = { driverId: 'pil_0057', position: 1, points: 25, ... }
+  //
+  // Aceitamos também `homologatedResult.classification` se existir, e o antigo
+  // `classification` como último recurso, para não quebrar formato futuro.
+  let classification =
+    results.raceResults || results.classification || results.finalClassification || []
+  if ((!classification || classification.length === 0) && results.homologatedResult) {
+    const hom = results.homologatedResult
+    classification = hom.classification || hom.raceResults || hom.results || []
+  }
   if (!Array.isArray(classification) || classification.length === 0) {
-    return c.json(200, { success: true, created: 0, reason: 'Resultado sem classificação.' })
+    return c.json(200, {
+      success: true,
+      created: 0,
+      reason: 'Resultado sem classificação (procurado em raceResults/classification).',
+      resultKeys: Object.keys(results || {}),
+    })
   }
 
   function driverIdOf(item) {
