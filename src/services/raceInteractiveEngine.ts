@@ -3877,6 +3877,87 @@ export function stepInteractiveRaceLap(
       )
     }
 
+    // TYRE-PUNCTURE-AT-100 (25/12/2026) — DECISÃO DO DONO: "pneu com 100% de
+    // desgaste = furo".
+    //
+    // ANTES: o furo só existia como SORTEIO. Ele entrava no ramo de incidente
+    // moderado e, mesmo ali, dependia do dado cair abaixo de 0,42 E do desgaste
+    // já estar alto. Na prática um pneu em 100% podia completar a corrida
+    // inteira sem furar — o limite máximo de desgaste só custava tempo
+    // (2,40s/volta). Não havia consequência final.
+    //
+    // AGORA: ao registrar 100,0% o pneu fura. É CONSEQUÊNCIA, não sorte — e por
+    // isso o pneu tem um fim previsível: ou o jogador para antes, ou o pneu
+    // estoura.
+    //
+    // Determinístico de propósito: não consome `rng()`, então uma corrida salva
+    // e retomada continua idêntica — o único acréscimo é este furo, que
+    // acontece sempre na mesma volta para a mesma seed. O setor também é
+    // derivado da volta, nunca sorteado, para não deslocar a sequência do
+    // gerador e reescrever corridas já gravadas.
+    //
+    // Furo NÃO é abandono: custa ~5s por volta (ver `ongoingDamagePaceLoss`) até
+    // o carro passar nos boxes, onde o pneu é trocado.
+    if (
+      pitTimeThisLap === 0 &&
+      d.status === 'FINISHED' &&
+      d.damage &&
+      !d.damage.hasPuncture &&
+      d.tyreWearPct >= 100
+    ) {
+      d.damage.hasPuncture = true
+      const punctSector = (1 + (nextLap % 3)) as 1 | 2 | 3
+      const punctIncident: RaceIncidentRecord = {
+        id: `inc_${d.driverId}_L${nextLap}_PUNCT`,
+        seed: state.seed,
+        lap: nextLap,
+        sector: punctSector,
+        driverId: d.driverId,
+        driverName: d.driverName,
+        driverShort: d.driverShort,
+        teamId: d.teamId,
+        teamName: d.teamName,
+        teamCode: d.teamCode,
+        type: 'TYRE_PUNCTURE',
+        severity: 'MODERATE',
+        component: 'TYRE',
+        consequence: 'BOX_FOR_REPAIR',
+        timeLossS: 5.0,
+        performancePenaltyS: 5.0,
+        description: `Pneu de ${d.driverShort} chegou a 100% de desgaste e furou no Setor ${punctSector}.`,
+        sportRestriction: 'Carro lento retornando aos boxes.',
+        yellowFlagGenerated: false,
+        yellowFlagDurationLaps: 0,
+        resolvedLap: nextLap,
+        timestamp: new Date().toISOString(),
+      }
+      generatedIncidentsThisLap.push(punctIncident)
+      eventsThisLap.push(
+        `PNEU NO LIMITE: ${d.driverShort} gastou o pneu até 100% e furou no Setor ${punctSector}`,
+      )
+
+      // IA: vai direto para os boxes; o pneu só é trocado na parada.
+      if (!d.isPlayerTeam && !d.pendingPitStop) {
+        d.pendingPitStop = {
+          scheduledLap: nextLap,
+          targetCompound: 'HARD',
+          commandId: undefined,
+        }
+      } else if (d.isPlayerTeam) {
+        const punctChannel = d.carIndex === 1 ? 'driver1' : 'driver2'
+        newRadio.push({
+          id: `rad_punc100_${d.driverId}_${nextLap}`,
+          lap: nextLap,
+          channel: punctChannel,
+          driverId: d.driverId,
+          speaker: 'DRIVER',
+          text: `O pneu estourou! Não tinha mais borracha, eu avisei. Voltando devagar para os boxes.`,
+          severity: 'warn',
+          timestamp: new Date().toISOString(),
+        })
+      }
+    }
+
     // WEATHER-TYRE-02: Avaliação física unificada de compatibilidade de pneus, aderência e incidentes.
     // Avalia:
     // - Aquaplanagem e perda severa de aderência (LOSS_OF_GRIP / LOCKUP / SPIN / OFF_TRACK / AQUAPLANING / COLLISION / DNF)
@@ -4048,7 +4129,11 @@ export function stepInteractiveRaceLap(
                 // 25/12/2026: "70% ponto caro"). Com `>=`, a partir de 70,0% o
                 // pneu também passa a ser candidato a furo, coerente com a
                 // leitura de que ali começa a zona cara.
-                d.tyreWearPct >= 70
+                //
+                // `!hasPuncture` evita furar duas vezes na mesma volta: em 100%
+                // de desgaste o furo já é CERTO (TYRE-PUNCTURE-AT-100, acima) e
+                // o sorteio viria só para duplicar o incidente.
+                d.tyreWearPct >= 70 && !d.damage.hasPuncture
                 ? 'TYRE_PUNCTURE'
                 : 'WING_DAMAGE'
           if (modType === 'TYRE_PUNCTURE') {
