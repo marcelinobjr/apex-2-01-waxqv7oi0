@@ -146,8 +146,34 @@ routerAdd('POST', '/backend/v1/relations/process-gp', (c) => {
       results = null
     }
   }
+  // FALLBACK CANÔNICO: se o hook não conseguiu ler o JSON do registro (defeito
+  // conhecido do PocketBase 0.36 com campos JSON), aceitamos o resultado vindo
+  // no corpo. A tela de fechamento de GP JÁ TEM esse objeto em memória
+  // (`interactiveState`), então ela é a fonte natural — e isso evita depender de
+  // um acessor que este ambiente não entrega.
+  //
+  // REGRA: o payload enviado é o ÚNICO caminho que funciona hoje aqui. O código
+  // de leitura acima fica como best-effort para quando o acessor funcionar.
+  if ((!results || typeof results !== 'object') && body.results_payload) {
+    let p = body.results_payload
+    if (typeof p === 'string') {
+      try {
+        p = JSON.parse(p)
+      } catch (e) {
+        p = null
+      }
+    }
+    if (p && typeof p === 'object') results = p
+  }
+
   if (!results || typeof results !== 'object') {
-    return c.json(200, { success: true, created: 0, reason: 'Evento sem resultado gravado.' })
+    return c.json(200, {
+      success: true,
+      created: 0,
+      reason:
+        'Evento sem resultado legível. Envie `results_payload` no corpo (o hook não ' +
+        'consegue ler o campo JSON `results` neste PocketBase).',
+    })
   }
 
   // FORMATO REAL MEDIDO NO BANCO (25/12/2026): o motor grava
