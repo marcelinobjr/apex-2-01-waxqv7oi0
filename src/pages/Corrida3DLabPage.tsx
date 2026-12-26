@@ -13,337 +13,217 @@ import {
 } from '@/components/ui/select'
 import { CircuitLiveMap } from '@/components/CircuitLiveMap'
 import { Race3DPanel } from '@/components/race/Race3DPanel'
-import { carregarPistas, type PistaMeta } from '@/lib/race3d/track'
-import { teams } from '@/data/game'
+import { circuits } from '@/data/game'
+import { buildCompetitorsList, simulateQualifying, simulateRace } from '@/services/raceEngine'
+import { buildRaceReplay, type RaceReplayData } from '@/services/raceReplay'
+import { careerService } from '@/services/career'
 
 /**
  * LABORATÓRIO DA CORRIDA 3D — página paralela, fora do fluxo do jogo.
  *
- * Por que existe: a tela de corrida ao vivo (`/temporada/corrida-live/:eventId`)
- * é o caminho que os jogadores usam, e no APEX o preview e a produção dividem o
- * MESMO banco. Testar o 3D lá dentro significa mexer no que está funcionando.
- * Aqui dá para errar à vontade: a página não grava nada, não lê carreira e não
- * altera classificação. É só desenho.
+ * REGRA DE OURO (pedido do dono, 26/12): o 3D tem o MESMO MOTOR e o MESMO
+ * RESULTADO do 2D. Aqui isso é literal:
  *
- * O que ela faz: simula uma corrida em memória e mostra as DUAS visões lado a
- * lado — o mapa 2D de bolinhas que já existe e o 3D novo — com os mesmos dados.
- * Mesma corrida, duas telas: é a única comparação honesta.
+ *  1. O motor é o REAL — `simulateQualifying` + `simulateRace` de
+ *     `@/services/raceEngine`, com os competidores da CARREIRA ATIVA
+ *     (`buildCompetitorsList`). Não existe simulação própria nesta página.
+ *     A primeira versão que escrevi tinha um modelo inventado; foi removida.
+ *  2. As duas visões leem o MESMO `ReplayLapFrame`, do mesmo `buildRaceReplay`.
+ *     Não há dois caminhos: o 3D não calcula posição por conta própria nem
+ *     inventa gap — ele recebe exatamente o que o mapa 2D recebe.
  *
- * COMO A SIMULAÇÃO FUNCIONA (medido, não estimado):
- * cada carro acumula DISTÂNCIA em metros, não "voltas iguais". A velocidade sai
- * do tempo de volta dele (pneu + desgaste + ritmo). Quem é mais rápido percorre
- * mais metros no mesmo intervalo, e é isso que faz a ordem mudar. Verificado em
- * work/lab/sim3.mjs: 15 voltas, ordem muda, gap do 2º em 1,8 s, 22 posições
- * distintas. A primeira versão que escrevi avançava todos os carros a mesma
- * distância e a ordem NUNCA mudava — os carros apareciam empilhados.
+ * É SÓ LEITURA: `simulateRace` é função pura em memória. Nada é gravado, nada
+ * é oficializado, nenhum recibo é criado. O fim de semana do jogador continua
+ * intacto — é por isso que esta tela existe em paralelo.
+ *
+ * LIMITE DECLARADO: a página não carrega as peças instaladas do carro
+ * (`managedComponents`), então o número pode diferir do fim de semana oficial
+ * da carreira. O MOTOR e a forma do resultado são os mesmos; a diferença é só
+ * de insumo, e está anotada na tela.
  */
 
-interface CarroLab {
-  driverId: string
-  nome: string
-  sigla: string
-  teamId: string
-  teamNome: string
-  teamColor: string
-  isPlayerTeam: boolean
-  // estado físico
-  distancia: number
-  voltaBase: number
-  ritmo: number
-  pneu: 'macio' | 'medio' | 'duro'
-  desgaste: number
-  paradas: number
-  proximaParada: number
-  tempoNoBox: number
-  voltaS: number
-  status: string
-  posicao: number
-  gap: number
-}
-
-interface EstadoCorrida {
-  carros: CarroLab[]
-  totalVoltas: number
-  pista: PistaMeta
-  comprimentoM: number
-  tempoSimulado: number
-  voltaLider: number
-  terminou: boolean
-}
-
-/** Gerador determinístico: a mesma pista e o mesmo grid dão a mesma corrida. */
-function sementeDe(texto: string): () => number {
-  let h = 2166136261
-  for (let i = 0; i < texto.length; i += 1) {
-    h ^= texto.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return () => {
-    h = Math.imul(h ^ (h >>> 15), 2246822507)
-    h = Math.imul(h ^ (h >>> 13), 3266489909)
-    return ((h ^= h >>> 16) >>> 0) / 4294967296
-  }
-}
-
-const NOMES = [
-  'M. Blasques',
-  'R. Câmara',
-  'L. Moreira',
-  'T. Ferreira',
-  'A. Silveira',
-  'J. Prado',
-  'C. Bastos',
-  'D. Nogueira',
-  'F. Aquino',
-  'G. Tavares',
-  'H. Rezende',
-  'I. Camargo',
-  'K. Andrade',
-  'L. Peixoto',
-  'N. Salgado',
-  'O. Vasques',
-  'P. Bittencourt',
-  'Q. Fontes',
-  'S. Lara',
-  'U. Machado',
-  'V. Rios',
-  'X. Coelho',
-]
-
-const SIGLAS = [
-  'MBJ',
-  'CAM',
-  'MOR',
-  'FER',
-  'SIL',
-  'PRA',
-  'BAS',
-  'NOG',
-  'AQU',
-  'TAV',
-  'REZ',
-  'CMG',
-  'AND',
-  'PEI',
-  'SAL',
-  'VAS',
-  'BIT',
-  'FON',
-  'LAR',
-  'MAC',
-  'RIO',
-  'COE',
-]
-
-/** Tempo de volta do carro: base × ritmo × pneu × desgaste. */
-function tempoDeVolta(c: {
-  voltaBase: number
-  ritmo: number
-  pneu: string
-  desgaste: number
-}): number {
-  const fatorPneu = c.pneu === 'macio' ? 0.994 : c.pneu === 'medio' ? 1.0 : 1.006
-  const fatorDesgaste = 1 + c.desgaste * 0.03
-  return c.voltaBase * c.ritmo * fatorPneu * fatorDesgaste
-}
-
-/** Monta o grid inicial. */
-function montarCorrida(pista: PistaMeta, totalVoltas: number, comprimentoM: number): EstadoCorrida {
-  const rnd = sementeDe(`${pista.id}-${comprimentoM}`)
-  const voltaRef = pista.volta_s || 80
-  const equipes = teams.filter((t) => Boolean(t.nome)).slice(0, 11)
-
-  const carros: CarroLab[] = []
-  for (let i = 0; i < 22; i += 1) {
-    const equipe = equipes[i % Math.max(1, equipes.length)]
-    const voltaBase = voltaRef * (1 + (rnd() - 0.5) * 0.014)
-    carros.push({
-      driverId: `lab-${i + 1}`,
-      nome: NOMES[i] ?? `Piloto ${i + 1}`,
-      sigla: SIGLAS[i] ?? `P${i + 1}`,
-      teamId: equipe?.id ?? 'team-01',
-      teamNome: equipe?.nome ?? 'Equipe',
-      teamColor: equipe?.corPrimaria ?? '#c8102e',
-      isPlayerTeam: i < 2, // os dois primeiros são "do jogador"
-      // grid escalonado: ~8 m entre carros
-      distancia: -i * 8,
-      voltaBase,
-      ritmo: 0.997 + rnd() * 0.006,
-      pneu: i % 3 === 0 ? 'macio' : i % 3 === 1 ? 'medio' : 'duro',
-      desgaste: 0,
-      paradas: 0,
-      proximaParada: Math.max(3, Math.round(totalVoltas * (0.3 + rnd() * 0.35))),
-      tempoNoBox: 0,
-      voltaS: voltaBase,
-      status: 'RACING',
-      posicao: i + 1,
-      gap: 0,
-    })
-  }
-
-  return {
-    carros,
-    totalVoltas,
-    pista,
-    comprimentoM,
-    tempoSimulado: 0,
-    voltaLider: 1,
-    terminou: false,
-  }
-}
-
-/** Um passo da simulação: todos avançam por DISTÂNCIA, cada um no seu ritmo. */
-function passo(estado: EstadoCorrida, dt: number): EstadoCorrida {
-  const { comprimentoM, totalVoltas } = estado
-
-  const carros = estado.carros.map((c) => {
-    let { distancia, desgaste, paradas, tempoNoBox, status, pneu, proximaParada } = c
-    const voltaAtual = Math.floor(Math.max(0, distancia) / comprimentoM) + 1
-
-    // parada programada — decide UMA vez e não repete
-    if (status === 'RACING' && voltaAtual >= proximaParada && paradas < 2) {
-      status = 'PIT'
-      paradas += 1
-      tempoNoBox = 22
-      desgaste = 0
-      pneu = paradas === 1 ? 'duro' : 'macio'
-      proximaParada = proximaParada + 9999
+/** Uma volta do replay, já com a classificação montada para as duas visões. */
+interface VoltaLab {
+  lap: number
+  liveOrder: Array<{
+    car: {
+      driverId: string
+      position: number
+      gapToLeaderS: number
+      lapTimeS: number
+      status: string
     }
-
-    const tVolta = tempoDeVolta({ ...c, desgaste, pneu })
-    const velocidadeNormal = comprimentoM / tVolta
-    // no box o carro anda igual, mas gasta mais tempo: velocidade cai
-    const velocidadeBox = comprimentoM / (tVolta + 22)
-
-    let velocidade = velocidadeNormal
-    if (tempoNoBox > 0) {
-      velocidade = velocidadeBox
-      tempoNoBox = Math.max(0, tempoNoBox - dt)
-      if (tempoNoBox === 0) status = 'RACING'
-    }
-
-    const andou = velocidade * dt
-    distancia += andou
-    desgaste = Math.min(1, desgaste + (andou / comprimentoM) * 0.55)
-
-    return {
-      ...c,
-      distancia,
-      desgaste,
-      paradas,
-      tempoNoBox,
-      status,
-      pneu,
-      proximaParada,
-      voltaS: tempoDeVolta({ ...c, desgaste, pneu }),
-    }
-  })
-
-  // posição e gap: medidos pelo LÍDER, em segundos
-  const ordenados = [...carros].sort((a, b) => b.distancia - a.distancia)
-  const lider = ordenados[0]
-  const velocidadeMedia = comprimentoM / (lider.voltaS || 80)
-  const comGap = carros.map((c) => ({
-    ...c,
-    gap: Math.max(0, (lider.distancia - c.distancia) / velocidadeMedia),
-  }))
-  ;[...comGap]
-    .sort((a, b) => b.distancia - a.distancia)
-    .forEach((c, i) => {
-      const alvo = comGap.find((x) => x.driverId === c.driverId)
-      if (alvo) alvo.posicao = i + 1
-    })
-
-  const voltaLider = Math.max(0, lider.distancia) / comprimentoM
-  return {
-    ...estado,
-    carros: comGap,
-    tempoSimulado: estado.tempoSimulado + dt,
-    voltaLider,
-    terminou: voltaLider >= totalVoltas,
-  }
+    drv: { id: string; nome: string; sigla: string }
+    res: { isPlayerTeam: boolean; teamColor: string; teamId?: string }
+  }>
+  /** Duração da volta do líder, em segundos (relógio real do motor). */
+  duracaoLiderS: number
 }
 
 export default function Corrida3DLabPage() {
   const navigate = useNavigate()
-  const [pistas, setPistas] = useState<PistaMeta[]>([])
-  const [pistaId, setPistaId] = useState('CIR-0021')
-  const [totalVoltas, setTotalVoltas] = useState(15)
+
+  const [circuitoId, setCircuitoId] = useState<string>('')
+  const [rodando, setRodando] = useState(false)
   const [velocidade, setVelocidade] = useState(1)
-  const [rodando, setRodando] = useState(true)
-  const [estado, setEstado] = useState<EstadoCorrida | null>(null)
-  const [pilotoFoco, setPilotoFoco] = useState<string | null>(null)
-  const [erro, setErro] = useState<string | null>(null)
   const [vista, setVista] = useState<'ambas' | '3d' | '2d'>('ambas')
 
-  const timerRef = useRef<number | null>(null)
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const [replay, setReplay] = useState<RaceReplayData | null>(null)
+  const [voltas, setVoltas] = useState<VoltaLab[]>([])
+  const [indice, setIndice] = useState(0)
+  const [pilotoFoco, setPilotoFoco] = useState<string | null>(null)
+  const [equipeJogador, setEquipeJogador] = useState<string>('')
 
+  const timerRef = useRef<number | null>(null)
+  const passosRef = useRef(0)
+
+  // Circuito escolhido (ou o primeiro do calendário)
   useEffect(() => {
-    carregarPistas()
-      .then((lista) => {
-        setPistas(lista)
-        if (!lista.some((p) => p.id === pistaId)) {
-          setPistaId(lista.find((p) => p.id === 'CIR-0021')?.id ?? lista[0]?.id ?? '')
+    if (!circuitoId && circuits.length > 0) setCircuitoId(String(circuits[0].id))
+  }, [circuitoId])
+
+  /**
+   * Roda o MOTOR REAL com a carreira ativa e monta o replay.
+   * Tudo em memória: nenhuma coleção é tocada.
+   */
+  const rodarMotor = useCallback(async (idCircuito: string) => {
+    setCarregando(true)
+    setErro(null)
+    setAviso(null)
+    setReplay(null)
+    setVoltas([])
+    setIndice(0)
+    setRodando(false)
+
+    try {
+      const circuito = circuits.find((c) => String(c.id) === String(idCircuito))
+      if (!circuito) throw new Error('Circuito não encontrado no calendário.')
+
+      const career = await careerService.getActiveCareer()
+      if (!career) {
+        throw new Error(
+          'Não há carreira ativa nesta conta. O laboratório usa os pilotos e equipes da carreira — sem ela não há o que simular.',
+        )
+      }
+
+      // Competidores REAIS da carreira (mesma função que o fim de semana usa).
+      // Sem componentes instalados: diferença declarada na tela.
+      const competitors = buildCompetitorsList(career, [], null)
+      if (competitors.length < 2)
+        throw new Error('A carreira não devolveu competidores suficientes.')
+
+      // Mesma seed que o fim de semana usa para este circuito.
+      const seed = `${career.master_seed || 'APEX'}_Y${circuito.ano || 2026}_R${circuito.id}`
+      const qualifying = simulateQualifying(competitors, circuito, seed)
+      const corrida = simulateRace(competitors, qualifying.startingGrid, circuito, seed)
+
+      // Replay oficial: é o MESMO que alimenta o mapa 2D do jogo.
+      const dados = buildRaceReplay(
+        {
+          circuit: circuito,
+          round: Number(circuito.id) || 1,
+          totalLaps: circuito.voltas || 50,
+          qualifying,
+          race: corrida,
+        },
+        career,
+      )
+
+      // Uma entrada por frame, com a classificação na ordem do frame.
+      const montadas: VoltaLab[] = dados.frames.map((frame) => {
+        // O mapa 2D usa a volta do LÍDER para posicionar todos; o tempo da
+        // volta do líder é o relógio real que o motor produziu.
+        const lider = frame.cars[frame.order[0]]
+        const duracao = lider?.lapTimeS || dados.referenceLapTimeS
+        return {
+          lap: frame.lap,
+          duracaoLiderS: duracao > 5 ? duracao : dados.referenceLapTimeS,
+          liveOrder: frame.order
+            .map((driverId) => {
+              const c = frame.cars[driverId]
+              if (!c) return null
+              const r = corrida.results.find((x) => x.driverId === driverId)
+              return {
+                car: {
+                  driverId,
+                  position: c.position,
+                  gapToLeaderS: c.gapToLeaderS,
+                  lapTimeS: c.lapTimeS,
+                  status: c.status,
+                },
+                drv: {
+                  id: driverId,
+                  nome: r?.driverName ?? driverId,
+                  sigla: r?.driverShort ?? driverId.slice(0, 3).toUpperCase(),
+                },
+                res: {
+                  isPlayerTeam: Boolean(r?.isPlayerTeam),
+                  teamColor: r?.teamColor ?? '#c8102e',
+                  teamId: r?.teamId,
+                },
+              }
+            })
+            .filter((x): x is VoltaLab['liveOrder'][number] => x !== null),
         }
       })
-      .catch((e) => setErro(e instanceof Error ? e.message : String(e)))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
+      const doJogador = corrida.results.find((r) => r.isPlayerTeam)
+      setEquipeJogador(doJogador?.teamName ?? '')
+      setReplay(dados)
+      setVoltas(montadas)
+      setIndice(0)
+      setAviso(
+        `${montadas.length} voltas do motor real · ${corrida.results.length} carros · vencedor: ${
+          corrida.results.find((r) => r.position === 1)?.driverName ?? '—'
+        }`,
+      )
+      setRodando(true)
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e))
+    } finally {
+      setCarregando(false)
+    }
   }, [])
 
-  const pista = useMemo(() => pistas.find((p) => p.id === pistaId) ?? null, [pistas, pistaId])
-
-  const reiniciar = useCallback(() => {
-    if (!pista) return
-    setErro(null)
-    setEstado(montarCorrida(pista, totalVoltas, pista.km * 1000))
-    setPilotoFoco(null)
-  }, [pista, totalVoltas])
-
+  // roda ao escolher circuito
   useEffect(() => {
-    if (pista) reiniciar()
-  }, [pista, reiniciar])
+    if (circuitoId) void rodarMotor(circuitoId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [circuitoId])
 
-  // relógio da simulação
+  /**
+   * Relógio: avança um frame quando o tempo real da volta do líder passa.
+   * O 3D e o 2D recebem o MESMO frame — não há relógio separado.
+   */
   useEffect(() => {
-    if (!rodando || !estado || estado.terminou) return
-    const dt = 0.5 * velocidade
-    const intervalo = 100
-    timerRef.current = window.setInterval(() => {
-      setEstado((atual) => (atual && !atual.terminou ? passo(atual, dt) : atual))
-    }, intervalo)
+    if (!rodando || voltas.length === 0) return
+    const atual = voltas[Math.min(indice, voltas.length - 1)]
+    if (!atual) return
+    if (indice >= voltas.length - 1) {
+      setRodando(false)
+      return
+    }
+    // 1 volta do motor em X segundos reais, dividido pela velocidade escolhida
+    const ms = Math.max(120, (atual.duracaoLiderS * 1000) / (8 * velocidade))
+    timerRef.current = window.setTimeout(() => {
+      setIndice((i) => Math.min(i + 1, voltas.length - 1))
+    }, ms)
     return () => {
-      if (timerRef.current) window.clearInterval(timerRef.current)
+      if (timerRef.current) window.clearTimeout(timerRef.current)
       timerRef.current = null
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rodando, velocidade, estado?.terminou, estado === null])
+  }, [rodando, indice, voltas, velocidade])
 
-  const circuitObj = useMemo(
-    () => ({ id: pista?.id ?? 'CIR-0021', nome: pista?.nome ?? 'Interlagos' }),
-    [pista],
-  )
+  const frameAtual = voltas[Math.min(indice, Math.max(0, voltas.length - 1))]
+  const circuitObj = useMemo(() => {
+    const c = circuits.find((x) => String(x.id) === String(circuitoId))
+    return { id: c?.id ?? 1, nome: c?.nome ?? 'Circuito' }
+  }, [circuitoId])
 
-  const liveOrder = useMemo(() => {
-    if (!estado) return []
-    return estado.carros
-      .slice()
-      .sort((a, b) => a.posicao - b.posicao)
-      .map((c) => ({
-        car: {
-          driverId: c.driverId,
-          position: c.posicao,
-          gapToLeaderS: c.gap,
-          lapTimeS: c.voltaS,
-          status: c.status,
-        },
-        drv: { id: c.driverId, nome: c.nome, sigla: c.sigla },
-        res: { isPlayerTeam: c.isPlayerTeam, teamColor: c.teamColor, teamId: c.teamId },
-      }))
-  }, [estado])
-
-  const referencia = pista?.volta_s ?? 80
-  // volta do líder COM fração — é o que posiciona os carros na pista
-  const currentLap = estado ? Math.max(1, estado.voltaLider) : 1
+  const currentLap = frameAtual ? frameAtual.lap : 1
 
   return (
     <div className="mx-auto w-full max-w-[1500px] space-y-3 px-4 py-5">
@@ -358,68 +238,42 @@ export default function Corrida3DLabPage() {
             Laboratório da corrida 3D
           </h1>
           <p className="text-xs text-muted-foreground">
-            Página paralela. Não grava nada, não lê carreira, não altera classificação — só desenho.
+            Mesmo motor e mesmo resultado do 2D. Página paralela: não grava nada, não oficializa
+            nada.
           </p>
         </div>
       </div>
 
       <Card>
         <CardContent className="flex flex-wrap items-end gap-3 p-3">
-          <div className="min-w-[230px] flex-1 space-y-1">
-            <Label className="text-[11px]">Pista</Label>
-            <Select
-              value={pistaId}
-              onValueChange={(v) => {
-                setPistaId(v)
-                setRodando(true)
-              }}
-            >
+          <div className="min-w-[240px] flex-1 space-y-1">
+            <Label className="text-[11px]">Circuito</Label>
+            <Select value={circuitoId} onValueChange={setCircuitoId}>
               <SelectTrigger className="h-8 text-xs">
-                <SelectValue placeholder="Escolha a pista" />
+                <SelectValue placeholder="Escolha o circuito" />
               </SelectTrigger>
               <SelectContent>
-                {pistas.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.nome} · {p.km.toFixed(3)} km
+                {circuits.map((c) => (
+                  <SelectItem key={String(c.id)} value={String(c.id)}>
+                    {c.nome}
+                    {c.voltas ? ` · ${c.voltas} voltas` : ''}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
 
-          <div className="w-[100px] space-y-1">
-            <Label className="text-[11px]">Voltas</Label>
-            <Select
-              value={String(totalVoltas)}
-              onValueChange={(v) => {
-                setTotalVoltas(Number(v))
-                setRodando(true)
-              }}
-            >
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {[5, 10, 15, 20, 30, 50].map((n) => (
-                  <SelectItem key={n} value={String(n)}>
-                    {n}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="w-[140px] space-y-1">
+          <div className="w-[130px] space-y-1">
             <Label className="text-[11px]">Velocidade</Label>
             <Select value={String(velocidade)} onValueChange={(v) => setVelocidade(Number(v))}>
               <SelectTrigger className="h-8 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="0.5">0,5× devagar</SelectItem>
+                <SelectItem value="0.5">0,5×</SelectItem>
                 <SelectItem value="1">1×</SelectItem>
                 <SelectItem value="3">3×</SelectItem>
-                <SelectItem value="10">10× (pular)</SelectItem>
+                <SelectItem value="8">8×</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -443,23 +297,67 @@ export default function Corrida3DLabPage() {
               size="sm"
               variant="outline"
               className="h-8"
+              disabled={voltas.length === 0}
               onClick={() => setRodando((r) => !r)}
             >
               {rodando ? <Pause className="mr-1 size-3.5" /> : <Play className="mr-1 size-3.5" />}
               {rodando ? 'Pausar' : 'Seguir'}
             </Button>
-            <Button size="sm" variant="outline" className="h-8" onClick={reiniciar}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8"
+              onClick={() => void rodarMotor(circuitoId)}
+            >
               <RotateCcw className="mr-1 size-3.5" />
               Reiniciar
             </Button>
           </div>
+
+          {voltas.length > 0 && (
+            <div className="flex min-w-[240px] flex-1 items-center gap-2">
+              <Label className="shrink-0 text-[11px]">Volta</Label>
+              <input
+                type="range"
+                min={0}
+                max={voltas.length - 1}
+                value={Math.min(indice, voltas.length - 1)}
+                onChange={(e) => {
+                  setRodando(false)
+                  setIndice(Number(e.target.value))
+                }}
+                className="h-1.5 w-full accent-primary"
+              />
+              <span className="w-14 shrink-0 text-right text-[11px] tabular-nums">
+                {frameAtual ? frameAtual.lap : '—'}/{voltas.length}
+              </span>
+            </div>
+          )}
         </CardContent>
       </Card>
 
+      {carregando && (
+        <Card>
+          <CardContent className="p-4 text-sm text-muted-foreground">
+            Rodando o motor real com os competidores da carreira ativa…
+          </CardContent>
+        </Card>
+      )}
+
       {erro && (
         <Card className="border-destructive/40">
-          <CardContent className="p-3 text-sm text-destructive">{erro}</CardContent>
+          <CardContent className="space-y-1 p-3 text-sm text-destructive">
+            <p className="font-semibold">O laboratório não abriu</p>
+            <p className="text-xs">{erro}</p>
+          </CardContent>
         </Card>
+      )}
+
+      {aviso && !erro && (
+        <p className="text-[11px] text-muted-foreground">
+          {aviso}
+          {equipeJogador ? ` · sua equipe: ${equipeJogador}` : ''}
+        </p>
       )}
 
       <div className={vista === 'ambas' ? 'grid gap-3 lg:grid-cols-2' : 'space-y-3'}>
@@ -471,26 +369,25 @@ export default function Corrida3DLabPage() {
                   <Car className="size-3.5" />
                   3D (novo)
                 </span>
-                {estado && (
+                {frameAtual && (
                   <span className="text-[10px] tabular-nums text-muted-foreground">
-                    volta {estado.voltaLider.toFixed(2)}/{estado.totalVoltas}
-                    {estado.terminou ? ' · BANDEIRADA' : ''}
+                    volta {frameAtual.lap} · {frameAtual.duracaoLiderS.toFixed(2)}s
                   </span>
                 )}
               </div>
-              {estado ? (
+              {frameAtual ? (
                 <Race3DPanel
                   circuito={circuitObj}
-                  liveOrder={liveOrder}
+                  liveOrder={frameAtual.liveOrder}
                   currentLap={currentLap}
-                  totalLaps={estado.totalVoltas}
-                  referenceLapTimeS={referencia}
+                  totalLaps={voltas.length}
+                  referenceLapTimeS={replay?.referenceLapTimeS ?? 80}
                   selectedDriverId={pilotoFoco}
                   onSelectDriver={setPilotoFoco}
                 />
               ) : (
                 <div className="grid h-[320px] place-items-center text-xs text-muted-foreground">
-                  Montando a corrida…
+                  Sem frame do motor.
                 </div>
               )}
             </CardContent>
@@ -505,27 +402,27 @@ export default function Corrida3DLabPage() {
                   <Users className="size-3.5" />
                   2D (o mapa de hoje)
                 </span>
-                {estado && (
+                {frameAtual && (
                   <span className="text-[10px] tabular-nums text-muted-foreground">
-                    {estado.carros.filter((c) => c.status === 'PIT').length} no box
+                    mesmo frame
                   </span>
                 )}
               </div>
-              {estado ? (
+              {frameAtual ? (
                 <div className="flex h-[320px] items-center justify-center p-2 sm:h-[380px]">
                   <CircuitLiveMap
                     circuitObj={circuitObj as never}
-                    liveOrder={liveOrder as never}
+                    liveOrder={frameAtual.liveOrder as never}
                     currentLap={currentLap}
-                    totalLaps={estado.totalVoltas}
-                    referenceLapTimeS={referencia}
+                    totalLaps={voltas.length}
+                    referenceLapTimeS={replay?.referenceLapTimeS ?? 80}
                     selectedDriverId={pilotoFoco}
                     onSelectDriver={setPilotoFoco}
                   />
                 </div>
               ) : (
                 <div className="grid h-[320px] place-items-center text-xs text-muted-foreground">
-                  Montando a corrida…
+                  Sem frame do motor.
                 </div>
               )}
             </CardContent>
@@ -533,69 +430,53 @@ export default function Corrida3DLabPage() {
         )}
       </div>
 
-      {estado && (
+      {frameAtual && (
         <Card>
           <CardContent className="p-0">
-            <div className="max-h-[280px] overflow-auto">
+            <div className="max-h-[260px] overflow-auto">
               <table className="w-full text-[11px]">
                 <thead className="sticky top-0 bg-muted/80 backdrop-blur">
                   <tr className="text-left">
                     <th className="px-2 py-1 font-medium">P</th>
                     <th className="px-2 py-1 font-medium">Piloto</th>
-                    <th className="px-2 py-1 font-medium">Equipe</th>
                     <th className="px-2 py-1 text-right font-medium">Gap</th>
                     <th className="px-2 py-1 text-right font-medium">Volta</th>
-                    <th className="px-2 py-1 font-medium">Pneu</th>
-                    <th className="px-2 py-1 text-right font-medium">Desgaste</th>
-                    <th className="px-2 py-1 text-right font-medium">Box</th>
+                    <th className="px-2 py-1 font-medium">Estado</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {estado.carros
-                    .slice()
-                    .sort((a, b) => a.posicao - b.posicao)
-                    .map((c) => (
-                      <tr
-                        key={c.driverId}
-                        onClick={() => setPilotoFoco(c.driverId)}
-                        className={`cursor-pointer border-t border-border/40 hover:bg-muted/50 ${
-                          pilotoFoco === c.driverId ? 'bg-muted/70' : ''
-                        }`}
-                      >
-                        <td className="px-2 py-0.5 tabular-nums">{c.posicao}</td>
-                        <td className="px-2 py-0.5">
-                          <span className="flex items-center gap-1.5">
-                            <span
-                              className="inline-block size-2 rounded-full"
-                              style={{ backgroundColor: c.teamColor }}
-                            />
-                            {c.nome}
-                            {c.isPlayerTeam && (
-                              <span className="rounded bg-primary/15 px-1 text-[9px] text-primary">
-                                eu
-                              </span>
-                            )}
-                            {c.status === 'PIT' && (
-                              <span className="rounded bg-amber-500/20 px-1 text-[9px] text-amber-600">
-                                box
-                              </span>
-                            )}
-                          </span>
-                        </td>
-                        <td className="px-2 py-0.5 text-muted-foreground">{c.teamNome}</td>
-                        <td className="px-2 py-0.5 text-right tabular-nums">
-                          {c.posicao === 1 ? '—' : `+${c.gap.toFixed(1)}s`}
-                        </td>
-                        <td className="px-2 py-0.5 text-right tabular-nums">
-                          {c.voltaS.toFixed(3)}
-                        </td>
-                        <td className="px-2 py-0.5">{c.pneu}</td>
-                        <td className="px-2 py-0.5 text-right tabular-nums">
-                          {Math.round(c.desgaste * 100)}%
-                        </td>
-                        <td className="px-2 py-0.5 text-right tabular-nums">{c.paradas}</td>
-                      </tr>
-                    ))}
+                  {frameAtual.liveOrder.map((item) => (
+                    <tr
+                      key={item.car.driverId}
+                      onClick={() => setPilotoFoco(item.car.driverId)}
+                      className={`cursor-pointer border-t border-border/40 hover:bg-muted/50 ${
+                        pilotoFoco === item.car.driverId ? 'bg-muted/70' : ''
+                      }`}
+                    >
+                      <td className="px-2 py-0.5 tabular-nums">{item.car.position}</td>
+                      <td className="px-2 py-0.5">
+                        <span className="flex items-center gap-1.5">
+                          <span
+                            className="inline-block size-2 rounded-full"
+                            style={{ backgroundColor: item.res.teamColor }}
+                          />
+                          {item.drv.nome}
+                          {item.res.isPlayerTeam && (
+                            <span className="rounded bg-primary/15 px-1 text-[9px] text-primary">
+                              eu
+                            </span>
+                          )}
+                        </span>
+                      </td>
+                      <td className="px-2 py-0.5 text-right tabular-nums">
+                        {item.car.position === 1 ? '—' : `+${item.car.gapToLeaderS.toFixed(1)}s`}
+                      </td>
+                      <td className="px-2 py-0.5 text-right tabular-nums">
+                        {item.car.lapTimeS.toFixed(3)}
+                      </td>
+                      <td className="px-2 py-0.5">{item.car.status}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -604,9 +485,11 @@ export default function Corrida3DLabPage() {
       )}
 
       <p className="text-[11px] text-muted-foreground">
-        A simulação desta página é própria: serve para gerar posições e conferir o desenho. A
-        corrida do jogo continua sendo a do motor do APEX — nada aqui toca nela.
-        {estado && ` Tempo simulado: ${Math.round(estado.tempoSimulado)} s.`}
+        Motor: <code>simulateQualifying</code> + <code>simulateRace</code> de{' '}
+        <code>raceEngine.ts</code>, com os competidores da carreira ativa. As duas telas leem o
+        mesmo frame de <code>buildRaceReplay</code> — não há cálculo de posição próprio no 3D.
+        Limite declarado: esta página não carrega as peças instaladas do carro, então o número pode
+        diferir do fim de semana oficial. Nada aqui grava, oficializa ou cria recibo.
       </p>
     </div>
   )
