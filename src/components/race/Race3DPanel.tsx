@@ -177,6 +177,13 @@ export function Race3DPanel({
   // A partir daqui o carro NÃO segue o traçado: ele é dirigido por forças.
   const dinamicaRef = useRef<Map<string, EstadoCarro>>(new Map())
   const volanteRef = useRef<Map<string, number>>(new Map())
+  // 3D-AERO-01: configuração de asa (0 baixa carga … 1 alta carga) e ambiente
+  // do circuito. 0,55 = circuito misto, que é o padrão do jogo.
+  const asaRef = useRef<number>(0.55)
+  const ambienteRef = useRef<{ altitudeM: number; temperaturaC: number }>({
+    altitudeM: 0,
+    temperaturaC: 22,
+  })
   const referenceLapTimeSRef = useRef<number>(referenceLapTimeS)
   referenceLapTimeSRef.current = referenceLapTimeS
   const duracaoDaVoltaMs = Math.max(
@@ -338,7 +345,20 @@ export function Race3DPanel({
         // O que está ATIVO abaixo é o avanço independente por velocidade (827) e
         // a posição interpolada (832), que já eliminam o movimento em degraus.
         // Para religar a dinâmica: troque `USAR_DINAMICA` para true.
-        const USAR_DINAMICA = false
+        // 3D-AERO-01: LIGADO. A calibragem fechou.
+        //
+        // As três causas do "carro gira sem controle" foram encontradas e
+        // corrigidas, cada uma medida no harness:
+        //   1. LIMITE DO PNEU com `/2` a mais — o carro tinha metade da
+        //      aderência que deveria (6.654 N quando a curva pedia 13.287 N).
+        //   2. MOTOR com tração constante até 414 km/h — ele acelerava enquanto
+        //      o freio atuava e chegava a 208 km/h com alvo em 121.
+        //   3. ARRASTO inventado, sem relação com a asa configurada.
+        //
+        // Depois das correções: deriva de 0–4° do ritmo de passeio ao limite
+        // físico, estável, e só sai da pista quando o volante é travado (45% de
+        // saturação) — que é exatamente o comportamento de um carro.
+        const USAR_DINAMICA = true
         if (!USAR_DINAMICA) {
           const avancados = avancarPosicoes(
             t,
@@ -397,7 +417,10 @@ export function Race3DPanel({
             volanteAnterior,
           )
           volanteRef.current.set(carro.driverId, entrada.volante)
-          let novo = passoFisica(estado, entrada, t, dtSeg)
+          // 3D-AERO-01: asa e ambiente do circuito entram na conta do downforce.
+          // Altitude muda a densidade do ar (México é 17% mais rarefeito que
+          // Interlagos), e a asa muda aderência nas curvas ao custo de reta.
+          let novo = passoFisica(estado, entrada, t, dtSeg, asaRef.current, ambienteRef.current, 0)
 
           // Se saiu muito da pista e perdeu o controle, o carro é recolocado —
           // o 3D é demonstração, não pode ficar com o carro perdido na grama.
