@@ -1373,14 +1373,14 @@ export function TeamDriversPage() {
                     >
                       <div className="flex items-start gap-3">
                         <img
-                          src={assetsResolver.driver(item.driver.id)}
-                          alt={item.driver.nome}
-                          className="w-14 h-14 rounded-lg object-cover object-top border border-border/60 bg-black/40 shrink-0 cursor-pointer hover:ring-2 hover:ring-primary transition-all"
+                          src={d1 ? assetsResolver.driver(d1.id) : assetsResolver.driver(d1RawId)}
+                          alt={d1?.nome || 'Cockpit 1'}
+                          className="w-20 h-20 rounded-xl object-cover border border-border/50 bg-black/40 cursor-pointer hover:ring-2 hover:ring-primary hover:opacity-90 transition-all shadow-md"
                           onError={(e) => {
                             e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
                           }}
                           title="Clique para ver a ficha completa com características"
-                          onClick={() => setProfileModalDriver(item.driver)}
+                          onClick={() => d1 && setProfileModalDriver(d1)}
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-1 mb-1">

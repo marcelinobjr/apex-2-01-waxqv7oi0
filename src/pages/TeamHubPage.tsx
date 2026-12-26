@@ -312,6 +312,18 @@ export function TeamHubPage() {
   const d2 = findCanonicalDriver(d2RawId)
   const reservaDriver = findCanonicalDriver(reservaContract?.driver_id)
 
+  // OVR DA EQUIPE = média do overall dos dois titulares. `null` quando não há
+  // titular identificável — a tela então mostra "— Sem titulares", nunca 0.
+  const ovrEquipe = (() => {
+    const notas: number[] = []
+    for (const d of [d1, d2]) {
+      const ovr = Number((d as { overall?: number } | undefined)?.overall)
+      if (Number.isFinite(ovr) && ovr > 0) notas.push(ovr)
+    }
+    if (notas.length === 0) return null
+    return Math.round(notas.reduce((a, b) => a + b, 0) / notas.length)
+  })()
+
   const salaryD1 =
     activeDriver1Contract?.salary_annual ??
     (temContratosDaEquipe ? undefined : state.contracts_ledger?.driver1?.salaryAnnual) ??
@@ -774,10 +786,25 @@ export function TeamHubPage() {
               <dt>Moral da equipe</dt>
               <dd className={corMoral}>{state.team_morale}%</dd>
             </div>
-            <div className="apx2ce-indicator apx2ce-ind--na">
+            {/* REL/OVR-EQUIPE (26/12/2026) — A TELA MOSTRAVA "— Indisponível".
+                O dono pediu o número: "na pagina minha equipe o ovetall da equipe
+                esta zerado". O dado SEMPRE existiu — `d1.overall` e `d2.overall`
+                vêm do catálogo. Aqui é a média dos dois titulares, arredondada,
+                que é o que "OVR da equipe" significa. Sem titular identificado,
+                continua "—": nunca inventamos nota. */}
+            <div className="apx2ce-indicator">
               <dt>OVR da equipe</dt>
               <dd>
-                — <small>Indisponível</small>
+                {ovrEquipe != null ? (
+                  <>
+                    {ovrEquipe}
+                    <small>média dos titulares</small>
+                  </>
+                ) : (
+                  <>
+                    — <small>Sem titulares</small>
+                  </>
+                )}
               </dd>
             </div>
           </div>
