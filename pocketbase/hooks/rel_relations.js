@@ -779,6 +779,32 @@ routerAdd('POST', '/backend/v1/relations/publish-news', (c) => {
   const pior = internas[0]
   const estado = stateOf(pior.score)
 
+  // NOMES: o banco deste APEX não tem catálogo de nomes utilizável (medido em 6
+  // tentativas: `drivers` e `teams` vazias, `teams_config_frozen` sem nome de
+  // piloto, `getRaw` de JSON devolvendo array de caracteres). O catálogo vive em
+  // `src/data/driversData.ts` no frontend. Se o cliente não mandou o mapa, a
+  // manchete sairia com IDs — e notícia com ID é pior que notícia nenhuma.
+  // Então: sem nome real, NÃO publica, e diz por quê.
+  const nomeAcheck = driverNome(pior.from)
+  const nomeBcheck = driverNome(pior.to)
+  const equipeCheck = teamNome(managedTeamId)
+  const temNomes =
+    nomeAcheck !== pior.from && nomeBcheck !== pior.to && equipeCheck !== managedTeamId
+  if (!temNomes) {
+    return c.json(200, {
+      success: true,
+      published: 0,
+      reason:
+        'Sem nomes reais disponíveis para a manchete (o banco não tem catálogo de nomes). ' +
+        'Envie `driver_names` e `team_name` no corpo — a tela os tem em memória.',
+      missing: {
+        driver_a: nomeAcheck === pior.from,
+        driver_b: nomeBcheck === pior.to,
+        team: equipeCheck === managedTeamId,
+      },
+    })
+  }
+
   // Só pauta quando há conflito real. Neutro/bom não vira notícia.
   if (estado === 'NEUTRAL' || estado === 'GOOD' || estado === 'ALLY') {
     return c.json(200, {
