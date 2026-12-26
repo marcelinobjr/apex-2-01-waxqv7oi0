@@ -456,8 +456,31 @@ routerAdd('POST', '/backend/v1/relations/process-gp', (c) => {
           }
         }
         if (!res || typeof res !== 'object') continue
-        const cls = res.classification || res.finalClassification || res.drivers || []
-        if (!Array.isArray(cls)) continue
+
+        // REL-CLASSIF-PATH-01 (26/12/2026) — O CAMINHO CERTO DA CLASSIFICAÇÃO.
+        //
+        // MEDIDO no GP do Japão (rodada 3): `results.classification` NÃO existe.
+        // A classificação oficial é gravada em `results.homologatedResult.classification`
+        // (22 linhas, com `points`). Lendo só a raiz, `pts1` e `pts2` voltavam
+        // SEMPRE 0, a vantagem nunca passava de 6 e o gatilho de HIERARQUIA
+        // nunca disparava — o sistema parecia pronto e não fazia nada.
+        //
+        // Aqui lemos as duas formas, sem duplicar contagem: a primeira que
+        // existir é a oficial.
+        const fontes = [
+          res.homologatedResult && res.homologatedResult.classification,
+          res.classification,
+          res.finalClassification,
+          res.drivers,
+        ]
+        let cls = null
+        for (const f of fontes) {
+          if (Array.isArray(f) && f.length > 0) {
+            cls = f
+            break
+          }
+        }
+        if (!cls) continue
         for (const it of cls) {
           const id = String(it.driverId || it.driver_id || it.id || '')
           if (id === idA) totals.a = totals.a + Number(it.points || 0)
