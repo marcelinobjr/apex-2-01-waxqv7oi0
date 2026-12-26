@@ -318,10 +318,20 @@ export function buildRaceSummary(
 
   if (furoPorDesgaste?.furo) {
     const { carro, furo } = furoPorDesgaste
-    const fraseFuro =
-      `${carro.driverShort} gastou o pneu até 100% e furou na volta ${furo.lap}` +
-      `${furo.sector ? ` (Setor ${furo.sector})` : ''} — a partir de 100% o pneu não termina a corrida.`
-    licao = licao ? `${licao} ${fraseFuro}` : fraseFuro
+    // A lição do cliff já pode ter falado deste mesmo carro e deste mesmo 100%.
+    // Repetir "esticou até 100% ... e furou em 100%" é a tela repetitiva que ele
+    // não quer, então o furo entra como CONSEQUÊNCIA na mesma frase.
+    const mesmoCarroNoCliff = comCliff.length > 0 && comCliff[0].driverShort === carro.driverShort
+    if (mesmoCarroNoCliff && licao) {
+      licao +=
+        ` O pneu não terminou a corrida: furou na volta ${furo.lap}` +
+        `${furo.sector ? ` (Setor ${furo.sector})` : ''}.`
+    } else {
+      const fraseFuro =
+        `${carro.driverShort} gastou o pneu até 100% e furou na volta ${furo.lap}` +
+        `${furo.sector ? ` (Setor ${furo.sector})` : ''} — a partir de 100% o pneu não termina a corrida.`
+      licao = licao ? `${licao} ${fraseFuro}` : fraseFuro
+    }
   }
 
   return {
