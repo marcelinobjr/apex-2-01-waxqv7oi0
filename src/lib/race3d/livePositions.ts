@@ -77,23 +77,86 @@ export function progressoDoLider(
  * ou seja: o gap em segundos vira distância pela velocidade média da volta.
  * Assim o carro uma volta atrás fica exatamente uma volta atrás.
  */
-export function calcularPosicoes(
+/**
+ * ANCORA os carros no ponto que o resultado manda, em metros.
+ *
+ * 3D-INDEPENDENTES-01 (26/12/2026) — POR QUE ESTA FUNÇÃO EXISTE.
+ *
+ * O dono olhou o 3D e disse: "fila indiana, ruim de ver. nao esta uma corrida
+ * natural. queria os 22 carros independentes".
+ *
+ * MEDIDO no vídeo: gaps 0 · 7,5 · 9,7 · 18,1 · 36,3 · 36,4 s — em Interlagos
+ * (4284 m, volta de 78,4 s) isso é 0 · 410 · 530 · 989 · 1984 m. Os carros
+ * deveriam estar espalhados por metade da pista.
+ *
+ * A causa: `progresso = progressoLider − gap × metrosPorSegundo`. O `gap` só
+ * mudava quando a VOLTA mudava. Durante a volta inteira o deslocamento de cada
+ * carro era CONSTANTE — o campo andava como um bloco rígido, todos na mesma
+ * velocidade. Era literalmente uma fila indiana: ninguém alcançava ninguém.
+ *
+ * Esta função só fornece a POSIÇÃO DE PARTIDA de cada carro na volta. Quem
+ * avança cada carro depois é `avancarPosicoes`, cada um na SUA velocidade.
+ */
+export function ancorarPosicoes(
   track: Track,
   carros: CarroAoVivo[],
   progressoLider: number,
   tempoDeVolta: number,
-  opcoes?: { carrosNoBox?: Set<string> },
-): PosicaoNaPista[] {
+): Map<string, number> {
   const tempoVolta = tempoDeVolta > 5 ? tempoDeVolta : 80
-  // metros por segundo da volta de referência: converte gap (s) em distância (m)
   const metrosPorSegundo = track.length / tempoVolta
+  const ancoras = new Map<string, number>()
+  for (const carro of carros) {
+    const gap = Math.max(0, carro.gapToLeaderS || 0)
+    ancoras.set(carro.driverId, progressoLider - gap * metrosPorSegundo)
+  }
+  return ancoras
+}
 
-  return carros.map((carro) => {
+/**
+ * AVANÇA cada carro pela SUA própria velocidade — é isto que torna os 22
+ * independentes.
+ *
+ * Cada carro percorre `track.length / lapTimeS` metros por segundo. Quem tem
+ * volta de 81,6 s anda mais devagar que quem tem 78,4 s, então os gaps ABREM e
+ * FECHAM de forma contínua, como numa corrida de verdade. O `gap` do resultado
+ * volta a mandar a cada nova volta (reancoragem), então o 3D nunca se afasta da
+ * verdade homologada: ele só anda entre uma volta e outra.
+ */
+export function avancarPosicoes(
+  track: Track,
+  carros: CarroAoVivo[],
+  progressos: Map<string, number>,
+  deltaSegundos: number,
+  tempoDeVoltaReferencia: number,
+): Map<string, number> {
+  const dt = Math.max(0, Math.min(0.5, deltaSegundos)) // teto: aba em segundo plano não teleporta
+  const ref = tempoDeVoltaReferencia > 5 ? tempoDeVoltaReferencia : 80
+  const proximos = new Map<string, number>()
+  for (const carro of carros) {
+    const atual = progressos.get(carro.driverId) ?? 0
+    const voltaDoCarro = carro.lapTimeS > 5 ? carro.lapTimeS : ref
+    const velocidade = track.length / voltaDoCarro
+    // Parado no box desta volta: não avança.
+    const avanca = carro.status === 'PIT' ? 0 : velocidade * dt
+    proximos.set(carro.driverId, atual + avanca)
+  }
+  return proximos
+}
+
+/** Posição na pista a partir de um progresso já calculado (em metros). */
+export function posicaoDeProgresso(
+  track: Track,
+  carro: CarroAoVivo,
+  progresso: number,
+  tempoDeVolta: number,
+  noBox: boolean,
+): PosicaoNaPista {
+  const tempoVolta = tempoDeVolta > 5 ? tempoDeVolta : 80
+  const metrosPorSegundo = track.length / tempoVolta
+  {
     const fora = carro.status === 'DNF' || carro.status === 'DNS'
     const gap = Math.max(0, carro.gapToLeaderS || 0)
-
-    const progresso = progressoLider - gap * metrosPorSegundo
-    const volta = Math.floor(progresso / track.length)
     const fracao = (((progresso % track.length) + track.length) % track.length) / track.length
 
     const ta = track.samples.length
@@ -112,9 +175,9 @@ export function calcularPosicoes(
       fracaoDaVolta: fracao,
       voltasAtras: Math.max(0, Math.floor(gap / tempoVolta)),
       fora,
-      noBox: Boolean(opcoes?.carrosNoBox?.has(carro.driverId)),
+      noBox,
     }
-  })
+  }
 }
 
 /**

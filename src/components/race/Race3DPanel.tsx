@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Camera, Car, LoaderCircle } from 'lucide-react'
 import { carregarPista, type Track } from '@/lib/race3d/track'
-import { calcularPosicoes, progressoDoLider, type CarroAoVivo } from '@/lib/race3d/livePositions'
+import {
+  ancorarPosicoes,
+  avancarPosicoes,
+  posicaoDeProgresso,
+  progressoDoLider,
+  type CarroAoVivo,
+} from '@/lib/race3d/livePositions'
 import {
   criarCena,
   type CameraMode,
@@ -139,6 +145,13 @@ export function Race3DPanel({
   // Espelho da fração em ref: ao pausar e retomar, o efeito precisa saber onde
   // o carro estava SEM depender de re-render (o estado só é lido no próximo render).
   const fracaoAnimadaRef = useRef<number>(0)
+  // 3D-INDEPENDENTES-01: estado do avanço por carro, lido no laço de quadro.
+  const progressosRef = useRef<Map<string, number>>(new Map())
+  const carrosRef = useRef<CarroAoVivo[]>([])
+  const trackRef = useRef<Track | null>(null)
+  const ultimoQuadroRef = useRef<number>(0)
+  const referenceLapTimeSRef = useRef<number>(referenceLapTimeS)
+  referenceLapTimeSRef.current = referenceLapTimeS
   const duracaoDaVoltaMs = Math.max(
     300,
     lapDurationMs && lapDurationMs > 0 ? lapDurationMs : referenceLapTimeS * 1000,
@@ -255,11 +268,41 @@ export function Race3DPanel({
     if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
 
     const passo = () => {
-      const decorrido = performance.now() - inicioDaVoltaRef.current
+      const agora = performance.now()
+      const decorrido = agora - inicioDaVoltaRef.current
       const fracao =
         (((decorrido % duracaoRef.current) + duracaoRef.current) % duracaoRef.current) /
         duracaoRef.current
       fracaoAnimadaRef.current = fracao
+
+      // 3D-INDEPENDENTES-01: cada carro anda pela SUA velocidade, quadro a
+      // quadro. É isto que faz o campo abrir e fechar como uma corrida de
+      // verdade, em vez de 22 carros colados andando como um bloco.
+      const t = trackRef.current
+      const carros = carrosRef.current
+      if (t && carros.length > 0) {
+        const dtSeg = (agora - ultimoQuadroRef.current) / 1000
+        ultimoQuadroRef.current = agora
+        const avancados = avancarPosicoes(
+          t,
+          carros,
+          progressosRef.current,
+          dtSeg,
+          referenceLapTimeSRef.current,
+        )
+        progressosRef.current = avancados
+        const posicoes = carros.map((carro) =>
+          posicaoDeProgresso(
+            t,
+            carro,
+            avancados.get(carro.driverId) ?? 0,
+            referenceLapTimeSRef.current,
+            carro.status === 'PIT',
+          ),
+        )
+        cenaRef.current?.atualizar(posicoes)
+      }
+
       setFracaoAnimada(fracao)
       rafRef.current = requestAnimationFrame(passo)
     }
@@ -295,14 +338,26 @@ export function Race3DPanel({
     const voltasCompletas = Math.max(0, Math.floor(currentLap))
     const progressoLider = progressoDoLider(track, voltasCompletas, fracaoAnimada)
 
-    const posicoes = calcularPosicoes(track, carros, progressoLider, referenceLapTimeS, {
-      carrosNoBox: new Set(
-        liveOrder.filter((i) => i.car.status === 'PIT').map((i) => i.car.driverId),
+    // 3D-INDEPENDENTES-01: ANCORA no ponto que o resultado manda. O avanço
+    // entre uma volta e outra é feito no laço de quadro, carro por carro.
+    const ancoras = ancorarPosicoes(track, carros, progressoLider, referenceLapTimeS)
+    progressosRef.current = ancoras
+    carrosRef.current = carros
+    trackRef.current = track
+    ultimoQuadroRef.current = performance.now()
+
+    const posicoes = carros.map((carro) =>
+      posicaoDeProgresso(
+        track,
+        carro,
+        ancoras.get(carro.driverId) ?? 0,
+        referenceLapTimeS,
+        carro.status === 'PIT',
       ),
-    })
+    )
     cenaRef.current.atualizar(posicoes)
-    // `fracaoAnimada` é intencional: é ela que move o carro quadro a quadro.
-  }, [track, liveOrder, currentLap, referenceLapTimeS, fracaoAnimada])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [track, liveOrder, currentLap, referenceLapTimeS])
 
   // 4) câmera e foco
   useEffect(() => {
