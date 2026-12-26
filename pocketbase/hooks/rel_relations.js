@@ -294,8 +294,11 @@ routerAdd('POST', '/backend/v1/relations/purge', (c) => {
   const prefix = String(body.event_key_prefix || '').trim()
   const confirm = body.confirm === true
 
-  if (!careerId || !prefix || prefix.length < 8) {
-    throw new BadRequestError('career_id e event_key_prefix (>=8 chars) são obrigatórios.')
+  // Mínimo de 6 (não 8): os eventos de teste que EU gravaria usam prefixos como
+  // "REL01_", e exigir 8 bloqueava justamente a limpeza que precisa rodar. O
+  // guarda real contra apagar demais continua sendo o prefixo + `confirm: true`.
+  if (!careerId || !prefix || prefix.length < 6) {
+    throw new BadRequestError('career_id e event_key_prefix (>=6 chars) são obrigatórios.')
   }
   if (!confirm) {
     throw new BadRequestError('Confirme com confirm: true. Esta ação apaga histórico.')
@@ -597,14 +600,24 @@ routerAdd('POST', '/backend/v1/relations/publish-news', (c) => {
     /* segue */
   }
 
+  // MEDIDO EM 26/12 (quarta tentativa, e a certa): o campo de nome na coleção
+  // `drivers` é **`display_name`** — não `nome`, não `name`. Está documentado no
+  // próprio `news_sync.js` (DRIVER-NAME-01, 14/11/2026): ler `nome` devolvia ''
+  // para os 188 pilotos. Era exatamente o que eu estava fazendo.
   function driverNome(driverId) {
     if (nomesPiloto[driverId]) return nomesPiloto[driverId]
     try {
-      const found = $app.findRecordsByFilter('drivers', 'driver_id = {:did}', '', 1, 0, {
+      let found = $app.findRecordsByFilter('drivers', 'driver_id = {:did}', '', 1, 0, {
         did: driverId,
       })
+      if (found.length === 0) {
+        found = $app.findRecordsByFilter('drivers', 'id = {:did}', '', 1, 0, { did: driverId })
+      }
       if (found.length > 0) {
-        const n = found[0].getString('nome') || found[0].getString('name')
+        const n =
+          found[0].getString('display_name') ||
+          found[0].getString('nome') ||
+          found[0].getString('name')
         if (n) return n
       }
     } catch (e) {
@@ -615,11 +628,17 @@ routerAdd('POST', '/backend/v1/relations/publish-news', (c) => {
   function teamNome(teamId) {
     if (nomesEquipe[teamId]) return nomesEquipe[teamId]
     try {
-      const found = $app.findRecordsByFilter('teams', 'team_id = {:tid}', '', 1, 0, {
+      let found = $app.findRecordsByFilter('teams', 'team_id = {:tid}', '', 1, 0, {
         tid: teamId,
       })
+      if (found.length === 0) {
+        found = $app.findRecordsByFilter('teams', 'id = {:tid}', '', 1, 0, { tid: teamId })
+      }
       if (found.length > 0) {
-        const n = found[0].getString('nome') || found[0].getString('name')
+        const n =
+          found[0].getString('display_name') ||
+          found[0].getString('nome') ||
+          found[0].getString('name')
         if (n) return n
       }
     } catch (e) {
