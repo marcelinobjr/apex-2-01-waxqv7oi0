@@ -389,6 +389,7 @@ export default function Corrida3DLabPage() {
                     120,
                     ((frameAtual.duracaoLiderS || 80) * 1000) / (8 * velocidade),
                   )}
+                  playing={rodando}
                   selectedDriverId={pilotoFoco}
                   onSelectDriver={setPilotoFoco}
                 />

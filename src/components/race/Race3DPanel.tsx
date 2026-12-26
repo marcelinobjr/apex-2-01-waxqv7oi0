@@ -83,6 +83,16 @@ export interface Race3DPanelProps {
    * avançando 0→1 na duração informada. Sem este valor, usa `referenceLapTimeS`.
    */
   lapDurationMs?: number
+  /**
+   * A corrida está rodando? Quando `false`, o carro fica PARADO.
+   *
+   * 3D-MOVIMENTO-02 (26/12/2026): o vídeo do dono mostrou a tela pausada na
+   * "volta 12 · 77.87s" por 16 segundos e o 3D continuando a girar. O relógio da
+   * volta rodava independente do estado da página. Se a tela está pausada, o
+   * carro tem de estar parado — senão o 3D conta uma corrida que não está
+   * acontecendo.
+   */
+  playing?: boolean
   /** Piloto selecionado na página (sincroniza com o resto da tela). */
   selectedDriverId?: string | null
   onSelectDriver?: (driverId: string) => void
@@ -111,6 +121,7 @@ export function Race3DPanel({
   currentLap,
   referenceLapTimeS = 80,
   lapDurationMs,
+  playing = true,
   selectedDriverId,
   onSelectDriver,
 }: Race3DPanelProps) {
@@ -125,6 +136,9 @@ export function Race3DPanel({
   const [fracaoAnimada, setFracaoAnimada] = useState(0)
   const inicioDaVoltaRef = useRef<number>(0)
   const rafRef = useRef<number | null>(null)
+  // Espelho da fração em ref: ao pausar e retomar, o efeito precisa saber onde
+  // o carro estava SEM depender de re-render (o estado só é lido no próximo render).
+  const fracaoAnimadaRef = useRef<number>(0)
   const duracaoDaVoltaMs = Math.max(
     300,
     lapDurationMs && lapDurationMs > 0 ? lapDurationMs : referenceLapTimeS * 1000,
@@ -225,12 +239,27 @@ export function Race3DPanel({
   // movimento, avança a fração de 0 a 1 na duração da volta. É isto que faz o
   // carro andar de forma contínua em vez de saltar uma volta inteira.
   useEffect(() => {
-    inicioDaVoltaRef.current = performance.now()
+    // 3D-MOVIMENTO-02: pausado = carro parado.
+    // Desligar o rAF é o que congela o carro exatamente onde ele está — a fração
+    // fica no valor atual em vez de voltar a zero (o que faria o carro "teleportar"
+    // para a linha de largada ao pausar).
+    if (!playing) {
+      if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+      return
+    }
+
+    // Retoma de onde parou: o relógio conta a partir da fração já exibida.
+    const deslocamento = fracaoAnimadaRef.current * duracaoRef.current
+    inicioDaVoltaRef.current = performance.now() - deslocamento
     if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
 
     const passo = () => {
       const decorrido = performance.now() - inicioDaVoltaRef.current
-      const fracao = (decorrido % duracaoRef.current) / duracaoRef.current
+      const fracao =
+        (((decorrido % duracaoRef.current) + duracaoRef.current) % duracaoRef.current) /
+        duracaoRef.current
+      fracaoAnimadaRef.current = fracao
       setFracaoAnimada(fracao)
       rafRef.current = requestAnimationFrame(passo)
     }
@@ -240,7 +269,9 @@ export function Race3DPanel({
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
       rafRef.current = null
     }
-  }, [chaveDaVolta])
+    // `playing` entra aqui: pausar e retomar tem de ligar/desligar o relógio.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveDaVolta, playing])
 
   // 3) alimenta a cena com as posições a cada mudança do estado da corrida
   useEffect(() => {
