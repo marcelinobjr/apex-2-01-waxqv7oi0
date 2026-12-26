@@ -535,7 +535,11 @@ routerAdd('POST', '/backend/v1/relations/publish-news', (c) => {
       for (const tc of cfg) {
         if (!tc || typeof tc !== 'object') continue
         const tId = tc.teamId || tc.team_id || ''
-        if (tId && (tc.nome || tc.name)) nomesEquipe[tId] = tc.nome || tc.name
+        // MEDIDO: o campo é `teamName`, não `nome`. A primeira versão publicou
+        // "Tensão na team_0001" por causa disso.
+        if (tId && (tc.teamName || tc.nome || tc.name)) {
+          nomesEquipe[tId] = tc.teamName || tc.nome || tc.name
+        }
         if (tc.driver1Id && tc.driver1Name) nomesPiloto[tc.driver1Id] = tc.driver1Name
         if (tc.driver2Id && tc.driver2Name) nomesPiloto[tc.driver2Id] = tc.driver2Name
         if (Array.isArray(tc.drivers)) {
@@ -549,6 +553,22 @@ routerAdd('POST', '/backend/v1/relations/publish-news', (c) => {
     }
   } catch (e) {
     /* segue com o que houver */
+  }
+
+  // O catálogo de NOMES de piloto não existe no banco (medido: `drivers` vazio,
+  // `driver_contracts` só guarda `driver_id`, `career_state` sem `drivers`). Ele
+  // vive em `src/data/driversData.ts` no frontend. Então a tela manda o mapa
+  // `driver_names` no corpo — é a única fonte real de nome — e o hook usa.
+  try {
+    const doCliente = body.driver_names
+    if (doCliente && typeof doCliente === 'object') {
+      for (const k of Object.keys(doCliente)) {
+        const v = doCliente[k]
+        if (typeof v === 'string' && v) nomesPiloto[k] = v
+      }
+    }
+  } catch (e) {
+    /* segue */
   }
 
   function driverNome(driverId) {

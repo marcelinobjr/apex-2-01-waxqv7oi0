@@ -2909,6 +2909,18 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
               event_id: liveEvent.id,
               season_year: career.current_year || 0,
               round: event.round,
+              // O catálogo de nomes não existe no banco: quem tem é a tela.
+              driver_names: (() => {
+                const mapa: Record<string, string> = {}
+                try {
+                  for (const d of interactiveState?.drivers || []) {
+                    if (d?.driverId && d?.driverName) mapa[d.driverId] = d.driverName
+                  }
+                } catch {
+                  /* segue vazio */
+                }
+                return mapa
+              })(),
             },
           })
           .catch(() => {
