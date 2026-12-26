@@ -35,6 +35,7 @@ import { TeamHubPage } from '@/pages/TeamHubPage'
 import { TeamDriversPage } from '@/pages/TeamDriversPage'
 import { TeamCarPage } from '@/pages/TeamCarPage'
 import Garagem3dPage from '@/pages/Garagem3dPage'
+import Corrida3DLabPage from '@/pages/Corrida3DLabPage'
 import TyreEngineeringPage from '@/pages/TyreEngineeringPage'
 import { TeamProjectsPage } from '@/pages/TeamProjectsPage'
 import { TeamProjectsPageWrapper } from '@/pages/TeamProjectsPageWrapper'
@@ -275,6 +276,19 @@ export default function App() {
                   <Protected>
                     <PageErrorBoundary label="Garagem 3D">
                       <Garagem3dPage />
+                    </PageErrorBoundary>
+                  </Protected>
+                }
+              />
+              {/* CORRIDA-3D-LAB: pagina PARALELA para desenvolver o 3D sem tocar
+                  na tela de corrida que os jogadores usam. Simula em memoria,
+                  nao le carreira e nao grava nada. Nao entra em menu. */}
+              <Route
+                path="/corrida-3d"
+                element={
+                  <Protected>
+                    <PageErrorBoundary label="Laboratorio da corrida 3D">
+                      <Corrida3DLabPage />
                     </PageErrorBoundary>
                   </Protected>
                 }

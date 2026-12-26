@@ -20,7 +20,24 @@ import {
  *
  * Câmeras: cockpit (a visão de dentro, que o dono pediu), perseguição, torre e
  * beira da pista — com botão para alternar entre os DOIS pilotos do jogador.
+ *
+ * CARRO: o modelo dedicado de corrida ainda não existe no repositório de assets
+ * (404 medido em 26/12). A cena tenta uma cascata e, se todas falharem, desenha
+ * um F1 simplificado por código — a corrida nunca fica sem carro.
  */
+
+/** Cascata do modelo do carro: a primeira que carregar vence. */
+const CAR_MODEL_URLS = [
+  // 1) o modelo dedicado de corrida (leve, 3 LODs) — ainda não existe; 404 hoje
+  'https://cdn.jsdelivr.net/gh/marcelinobjr/apex-gp-manager-2-assets@main/carro/apex_f1_2026Corrida.glb',
+  'https://raw.githubusercontent.com/marcelinobjr/apex-gp-manager-2-assets/main/carro/apex_f1_2026Corrida.glb',
+  // 2) o modelo leve (1,53 MB) — existe e serve bem para vários carros
+  'https://cdn.jsdelivr.net/gh/marcelinobjr/apex-gp-manager-2-assets@main/carro/apex_f1_2026.glb',
+  'https://raw.githubusercontent.com/marcelinobjr/apex-gp-manager-2-assets/main/carro/apex_f1_2026.glb',
+  // 3) a vitrine (2,44 MB) — mais pesada, último recurso de arte
+  'https://cdn.jsdelivr.net/gh/marcelinobjr/apex-gp-manager-2-assets@main/carro/apex_f1_2026_vitrine.glb',
+  'https://raw.githubusercontent.com/marcelinobjr/apex-gp-manager-2-assets/main/carro/apex_f1_2026_vitrine.glb',
+]
 
 /** Formato que a página de corrida já usa (igual ao CircuitLiveMap). */
 export interface LiveOrderItem {
@@ -89,6 +106,7 @@ export function Race3DPanel({
   const [erro, setErro] = useState<string | null>(null)
   const [carregandoPista, setCarregandoPista] = useState(true)
   const [carregandoCarro, setCarregandoCarro] = useState(true)
+  const [fonteDoCarro, setFonteDoCarro] = useState('')
   const [fps, setFps] = useState(0)
   const [camera, setCamera] = useState<CameraMode>('cockpit')
 
@@ -146,7 +164,7 @@ export function Race3DPanel({
     try {
       cenaRef.current = criarCena({
         container,
-        carModelUrl: '/carro/apex_f1_2026Corrida.glb',
+        carModelUrls: CAR_MODEL_URLS,
         track,
         visuais,
         foco,
@@ -154,6 +172,7 @@ export function Race3DPanel({
         onFrame: (info) => {
           setFps(info.fps)
           setCarregandoCarro(info.carregando)
+          if (info.fonteDoCarro) setFonteDoCarro(info.fonteDoCarro)
         },
       })
     } catch (e) {
@@ -236,7 +255,7 @@ export function Race3DPanel({
 
       {!erro && !carregandoPista && (
         <>
-          {/* Câmeras */}
+          {/* Câmeras — barra fina no topo, para não tapar a pista */}
           <div className="absolute left-2 top-2 flex flex-wrap items-center gap-1">
             <Camera className="mr-1 size-3.5 text-white/60" />
             {CAMERAS.map((c) => (
@@ -268,10 +287,13 @@ export function Race3DPanel({
             </button>
           )}
 
-          {/* Rodapé: quadros por segundo e estado */}
-          <div className="absolute bottom-2 left-2 rounded bg-black/50 px-2 py-0.5 text-[10px] tabular-nums text-white/70 backdrop-blur">
-            {fps} quadros/s
-            {carregandoCarro && <span className="ml-2 text-amber-300">carregando carro…</span>}
+          {/* Rodapé: quadros por segundo e qual modelo de carro está em uso */}
+          <div className="absolute bottom-2 left-2 flex max-w-[92%] flex-wrap items-center gap-2 rounded bg-black/50 px-2 py-0.5 text-[10px] tabular-nums text-white/70 backdrop-blur">
+            <span>{fps} quadros/s</span>
+            {carregandoCarro && <span className="text-amber-300">carregando carro…</span>}
+            {!carregandoCarro && fonteDoCarro && (
+              <span className="text-white/45">{fonteDoCarro}</span>
+            )}
           </div>
         </>
       )}

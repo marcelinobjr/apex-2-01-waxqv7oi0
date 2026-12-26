@@ -10,14 +10,14 @@ import type { PosicaoNaPista } from './livePositions'
  * altera resultado, classificação ou tempo — é a regra de segurança do projeto,
  * porque o APEX de preview usa o mesmo banco da produção.
  *
- * Câmeras:
- *  - cockpit: dentro do carro do piloto escolhido (a visão que o dono pediu)
- *  - perseguição: atrás e acima do carro escolhido
- *  - torre: alta, olhando o líder
- *  - beira da pista: fixa num ponto, o carro passando
+ * Câmeras: cockpit, perseguição, torre e beira da pista.
  *
- * Cores: usa a cor REAL da equipe quando ela vem no dado (`teamColor`) e mantém
- * as pinturas por nome de material do GLB (PINTURA_PRINCIPAL etc.).
+ * CARRO: recebe uma CASCATA de URLs. O modelo de corrida dedicado
+ * (`apex_f1_2026Corrida.glb`) ainda não existe no repositório de assets — dá
+ * 404. Enquanto ele não chega, a cascata cai no modelo leve, depois na vitrine.
+ * Quando o modelador entregar o arquivo de corrida, ele passa a ser usado sem
+ * mexer em código. Se todas as URLs falharem, o carro vira um F1 simplificado
+ * desenhado por código: a corrida nunca trava por falta de arte.
  */
 
 export type CameraMode = 'cockpit' | 'perseguição' | 'torre' | 'beira'
@@ -34,14 +34,15 @@ export interface CarVisual {
 
 export interface Race3DSceneOptions {
   container: HTMLElement
-  carModelUrl: string
+  /** Cascata de URLs do carro: a primeira que carregar vence. */
+  carModelUrls: string[]
   track: Track
   /** Um visual por piloto. */
   visuais: CarVisual[]
   /** Piloto observado no cockpit/perseguição. */
   foco: string
   camera: CameraMode
-  onFrame?: (info: { fps: number; carregando: boolean }) => void
+  onFrame?: (info: { fps: number; carregando: boolean; fonteDoCarro?: string }) => void
 }
 
 export interface Race3DSceneHandle {
@@ -193,8 +194,100 @@ function acharRodas(raiz: THREE.Object3D): THREE.Object3D[] {
   return rodas
 }
 
+/** Placa com a sigla do piloto, desenhada em canvas (sem textura externa). */
+function placaSigla(sigla: string, cor: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = 'rgba(0,0,0,0.72)'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.fillStyle = cor
+    ctx.fillRect(0, canvas.height - 12, canvas.width, 12)
+    ctx.fillStyle = '#ffffff'
+    ctx.font = 'bold 72px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(sigla, canvas.width / 2, canvas.height / 2 - 4)
+  }
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+/**
+ * Carro reserva desenhado por código: um F1 simplificado (corpo, bico, asas,
+ * quatro rodas). Entra quando nenhuma URL do GLB carrega. Nariz para −X, como o
+ * modelo real, para a mesma rotação servir.
+ */
+function carroDeReserva(cor: THREE.Color, destaque: THREE.Color): THREE.Group {
+  const g = new THREE.Group()
+
+  const corpo = new THREE.Mesh(
+    new THREE.BoxGeometry(4.2, 0.52, 0.85),
+    new THREE.MeshStandardMaterial({ color: cor, roughness: 0.42, metalness: 0.25 }),
+  )
+  corpo.position.y = 0.42
+  g.add(corpo)
+
+  const bico = new THREE.Mesh(
+    new THREE.BoxGeometry(1.6, 0.3, 0.42),
+    new THREE.MeshStandardMaterial({ color: cor, roughness: 0.42, metalness: 0.25 }),
+  )
+  bico.position.set(-2.5, 0.4, 0)
+  g.add(bico)
+
+  const asaDianteira = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.08, 1.85),
+    new THREE.MeshStandardMaterial({ color: destaque, roughness: 0.5 }),
+  )
+  asaDianteira.position.set(-3.1, 0.26, 0)
+  g.add(asaDianteira)
+
+  const asaTraseira = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.1, 1.6),
+    new THREE.MeshStandardMaterial({ color: destaque, roughness: 0.5 }),
+  )
+  asaTraseira.position.set(2.15, 0.95, 0)
+  g.add(asaTraseira)
+
+  const capaMotor = new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 0.45, 0.6),
+    new THREE.MeshStandardMaterial({ color: destaque, roughness: 0.45, metalness: 0.3 }),
+  )
+  capaMotor.position.set(1.5, 0.72, 0)
+  g.add(capaMotor)
+
+  const borracha = new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.95 })
+  const aro = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.35, metalness: 0.7 })
+  for (const x of [-1.55, 1.55]) {
+    for (const z of [-0.86, 0.86]) {
+      const pneu = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.34, 20), borracha)
+      pneu.rotation.x = Math.PI / 2
+      pneu.position.set(x, 0.36, z)
+      const roda = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.35, 12), aro)
+      roda.rotation.x = Math.PI / 2
+      roda.position.set(x, 0.36, z)
+      const no = new THREE.Group()
+      no.name = `RESERVA_${x}_${z}_Spin`
+      no.add(pneu, roda)
+      g.add(no)
+    }
+  }
+
+  g.traverse((no) => {
+    const mesh = no as THREE.Mesh
+    if (mesh.isMesh) {
+      mesh.castShadow = true
+      mesh.receiveShadow = false
+    }
+  })
+  return g
+}
+
 export function criarCena(options: Race3DSceneOptions): Race3DSceneHandle {
-  const { container, carModelUrl, track, visuais, onFrame } = options
+  const { container, carModelUrls, track, visuais, onFrame } = options
   let foco = options.foco
   let cameraModo: CameraMode = options.camera
 
@@ -235,57 +328,81 @@ export function criarCena(options: Race3DSceneOptions): Race3DSceneHandle {
   // --- carros ---
   const raizes = new Map<string, THREE.Object3D | null>()
   const rodas = new Map<string, THREE.Object3D[]>()
-  const placeholders = new Map<string, THREE.Mesh>()
+  const reservas = new Map<string, THREE.Group>()
+  const placas: THREE.CanvasTexture[] = []
+
   visuais.forEach((v) => {
-    const ph = new THREE.Mesh(
-      new THREE.BoxGeometry(1.9, 0.9, 5),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color(v.color), roughness: 0.5 }),
-    )
-    ph.position.y = 0.5
-    ph.castShadow = true
-    cena.add(ph)
-    placeholders.set(v.driverId, ph)
-    raizes.set(v.driverId, null)
-    rodas.set(v.driverId, [])
+    // carro reserva já entra em cena; se o GLB carregar, ele é escondido
+    const reserva = carroDeReserva(new THREE.Color(v.color), new THREE.Color(v.accent))
+    cena.add(reserva)
+    reservas.set(v.driverId, reserva)
+    raizes.set(v.driverId, reserva)
+    rodas.set(v.driverId, reservas.get(v.driverId) ? [] : [])
+    placas.push(new THREE.CanvasTexture(document.createElement('canvas')))
+    placas.pop()?.dispose()
   })
 
   let carregando = true
+  let fonteDoCarro = 'reserva (desenhado por código)'
   let posicoesAtuais: PosicaoNaPista[] = []
 
-  const loader = new GLTFLoader()
-  loader.load(
-    carModelUrl,
-    (gltf) => {
-      const modelo = gltf.scene
-      // normaliza para 5,5 m de comprimento (o GLB usa vértices em milímetros)
-      const caixa = new THREE.Box3().setFromObject(modelo)
-      const tamanho = caixa.getSize(new THREE.Vector3())
-      modelo.scale.setScalar(modelo.scale.x * (5.5 / Math.max(tamanho.x, tamanho.z)))
+  const instalarModelo = (modelo: THREE.Object3D, url: string) => {
+    // normaliza para 5,5 m de comprimento (o GLB usa vértices em milímetros)
+    modelo.updateMatrixWorld(true)
+    const caixa = new THREE.Box3().setFromObject(modelo)
+    const tamanho = caixa.getSize(new THREE.Vector3())
+    const maior = Math.max(tamanho.x, tamanho.z) || 1
+    modelo.scale.setScalar(modelo.scale.x * (5.5 / maior))
 
-      for (const v of visuais) {
-        const clone = modelo.clone(true)
-        // material tem de ser clonado ANTES de pintar: sem isso todos os carros
-        // ficam da mesma cor (medido: 2 carros saíram azuis)
-        clonarMateriais(clone)
-        pintarCarro(clone, new THREE.Color(v.color), new THREE.Color(v.accent))
-        clone.traverse((no) => {
-          const mesh = no as THREE.Mesh
-          if (mesh.isMesh) mesh.castShadow = true
-        })
-        cena.add(clone)
-        raizes.set(v.driverId, clone)
-        rodas.set(v.driverId, acharRodas(clone))
-        const ph = placeholders.get(v.driverId)
-        if (ph) ph.visible = false
+    for (const v of visuais) {
+      const clone = modelo.clone(true)
+      // material tem de ser clonado ANTES de pintar: sem isso todos os carros
+      // ficam da mesma cor (medido: 2 carros saíram azuis)
+      clonarMateriais(clone)
+      pintarCarro(clone, new THREE.Color(v.color), new THREE.Color(v.accent))
+      clone.traverse((no) => {
+        const mesh = no as THREE.Mesh
+        if (mesh.isMesh) mesh.castShadow = true
+      })
+      cena.add(clone)
+      raizes.set(v.driverId, clone)
+      rodas.set(v.driverId, acharRodas(clone))
+      const reserva = reservas.get(v.driverId)
+      if (reserva) {
+        cena.remove(reserva)
+        reservas.delete(v.driverId)
       }
+    }
+    fonteDoCarro = url.split('/').pop() ?? url
+    carregando = false
+  }
+
+  // CASCATA: tenta cada URL em ordem; a primeira que carregar vale.
+  const tentarCarregar = (indice: number) => {
+    const url = carModelUrls[indice]
+    if (!url) {
+      // todas falharam: fica o carro reserva, desenhado por código
       carregando = false
-    },
-    undefined,
-    () => {
-      // sem o GLB a corrida continua com os blocos: não travar por falta de arte
-      carregando = false
-    },
-  )
+      return
+    }
+    const loader = new GLTFLoader()
+    loader.load(
+      url,
+      (gltf) => {
+        try {
+          instalarModelo(gltf.scene, url)
+        } catch {
+          tentarCarregar(indice + 1)
+        }
+      },
+      undefined,
+      () => {
+        // 404/rede: cai para a próxima da cascata
+        tentarCarregar(indice + 1)
+      },
+    )
+  }
+  tentarCarregar(0)
 
   // --- câmera: suavização POR TEMPO (não por quadro) ---
   let cameraPronta = false
@@ -377,7 +494,7 @@ export function criarCena(options: Race3DSceneOptions): Race3DSceneHandle {
 
     // aplica as posições ao grafo (uma vez por quadro, não por render do React)
     for (const p of posicoesAtuais) {
-      const raiz = raizes.get(p.driverId) ?? placeholders.get(p.driverId)
+      const raiz = raizes.get(p.driverId)
       if (!raiz) continue
       if (p.fora) {
         raiz.visible = false
@@ -403,7 +520,7 @@ export function criarCena(options: Race3DSceneOptions): Race3DSceneHandle {
     }
 
     renderer.render(cena, camera)
-    onFrame?.({ fps, carregando })
+    onFrame?.({ fps, carregando, fonteDoCarro })
   }
 
   const redimensionar = () => {
@@ -442,6 +559,7 @@ export function criarCena(options: Race3DSceneOptions): Race3DSceneHandle {
           ms.forEach((m) => m?.dispose())
         }
       })
+      for (const t of placas) t.dispose()
     },
   }
 }
