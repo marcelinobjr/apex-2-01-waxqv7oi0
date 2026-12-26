@@ -627,7 +627,20 @@ routerAdd('POST', '/backend/v1/relations/publish-news', (c) => {
         } catch (e) {
           res = null
         }
-        if (typeof res === 'string') {
+        // O `results` deste PocketBase chega como string JSON OU como ARRAY DE
+        // CARACTERES (o JSON explodido em "0".."N"). Normalizamos os dois.
+        if (
+          Array.isArray(res) &&
+          res.length > 0 &&
+          typeof res[0] === 'string' &&
+          res[0].length <= 2
+        ) {
+          try {
+            res = JSON.parse(res.join(''))
+          } catch (e) {
+            res = null
+          }
+        } else if (typeof res === 'string') {
           try {
             res = JSON.parse(res)
           } catch (e) {
