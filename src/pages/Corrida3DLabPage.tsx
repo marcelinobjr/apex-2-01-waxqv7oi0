@@ -16,6 +16,24 @@ import { Race3DPanel } from '@/components/race/Race3DPanel'
 import { circuits } from '@/data/game'
 import { buildCompetitorsList, simulateQualifying, simulateRace } from '@/services/raceEngine'
 import { buildRaceReplay, type RaceReplayData } from '@/services/raceReplay'
+/**
+ * TEMPO DE VOLTA NO FORMATO DE CORRIDA: 1:28.437, nunca "88.44s".
+ *
+ * 3D-TEMPO-FORMATO-01 (26/12/2026) — apontado pelo dono: "nao e representado
+ * 88s e sim 1min 28s". Tempo de volta em automobilismo é sempre minutos:segundos
+ * .milésimos. O laboratório mostrava o total de segundos crus, que é formato de
+ * planilha, não de cronômetro de pista.
+ */
+function formatarTempoDeVolta(segundos: number): string {
+  if (!Number.isFinite(segundos) || segundos <= 0) return '—'
+  const min = Math.floor(segundos / 60)
+  const seg = Math.floor(segundos % 60)
+  const ms = Math.round((segundos % 1) * 1000)
+  // 59,9996 s arredonda para 1000 ms: carrega para o segundo seguinte
+  if (ms === 1000) return formatarTempoDeVolta(segundos + 0.0005)
+  if (min === 0) return `${seg}.${String(ms).padStart(3, '0')}`
+  return `${min}:${String(seg).padStart(2, '0')}.${String(ms).padStart(3, '0')}`
+}
 import { careerService } from '@/services/career'
 
 /**
@@ -371,7 +389,7 @@ export default function Corrida3DLabPage() {
                 </span>
                 {frameAtual && (
                   <span className="text-[10px] tabular-nums text-muted-foreground">
-                    volta {frameAtual.lap} · {frameAtual.duracaoLiderS.toFixed(2)}s
+                    volta {frameAtual.lap} · {formatarTempoDeVolta(frameAtual.duracaoLiderS)}
                   </span>
                 )}
               </div>
