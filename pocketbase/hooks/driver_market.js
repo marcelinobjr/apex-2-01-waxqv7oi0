@@ -291,9 +291,123 @@ routerAdd('POST', '/backend/v1/market/propose', (c) => {
   // REGRA OBRIGATÓRIA: Toda 1ª proposta válida recebe ao menos uma contraproposta (COUNTER_OFFER)
   const roundNum = Number(body.round_number || 1)
   const prevRounds = Array.isArray(body.previous_rounds) ? body.previous_rounds : []
-  const expectedSalary = Number(
+  const baseExpectedSalary = Number(
     body.expected_salary || (offeredSalary > 0 ? offeredSalary : 1000000),
   )
+
+  // ===================================================================
+  // REL-01 (25/12/2026) — A RELAÇÃO COM O FUTURO COMPANHEIRO MUDA O PREÇO.
+  //
+  // "A relação deve entrar NA LÓGICA REAL DE DECISÃO DO PILOTO, não apenas
+  //  como alerta visual."
+  //
+  // COMO: o candidato avalia dividir a garagem com quem JÁ ESTÁ na equipe do
+  // jogador. A relação DIRECIONAL dele com esse piloto define um multiplicador
+  // sobre a expectativa salarial:
+  //   aliado 0.91x (mais barato) · boa 0.94x · tensão 1.09x · rival 1.25x
+  //   hostil 1.39x — e, com hostilidade extrema E oferta medíocre, RECUSA.
+  //
+  // O bloqueio é EXCEPCIONAL e justificado no texto (nunca "recusar toda
+  // proposta só por pontuação baixa"): a partir de 1.25x da expectativa, ele
+  // engole o orgulho. Isso está em `marketRelationEffect`.
+  //
+  // Esta rota é a que MANDA (é ela que grava), então a regra tem de viver aqui
+  // — colocar só no cliente deixaria a negociação contornável por chamada
+  // direta (T20).
+  // ===================================================================
+  let relationNote = ''
+  let relationMultiplier = 1
+  let relationBlocked = false
+  let relationReason = ''
+
+  try {
+    // quem fica na equipe: o outro titular ATIVO da equipe de destino
+    const teamContracts = $app.findRecordsByFilter(
+      'driver_contracts',
+      'career_id = {:cid} && team_id = {:tid} && contract_status = "ACTIVE"',
+      '',
+      20,
+      0,
+      { cid: careerId, tid: teamId },
+    )
+    let companheiroId = ''
+    for (const tc of teamContracts) {
+      const did = tc.getString('driver_id')
+      if (!did || did === driverId) continue
+      const role = tc.getString('role')
+      if (role !== 'PRIMARY_1' && role !== 'PRIMARY_2') continue
+      companheiroId = did
+      break
+    }
+
+    if (companheiroId) {
+      const rels = $app.findRecordsByFilter(
+        'driver_relations',
+        'career_id = {:cid} && from_driver_id = {:f} && to_driver_id = {:t}',
+        '',
+        1,
+        0,
+        { cid: careerId, f: driverId, t: companheiroId },
+      )
+
+      let state = 'NEUTRAL'
+      if (rels.length > 0) {
+        const score = Number(rels[0].get('score') || 50)
+        if (score >= 80) state = 'ALLY'
+        else if (score >= 65) state = 'GOOD'
+        else if (score >= 45) state = 'NEUTRAL'
+        else if (score >= 30) state = 'TENSION'
+        else if (score >= 15) state = 'RIVALRY'
+        else state = 'HOSTILE'
+      }
+
+      if (state === 'ALLY') {
+        relationMultiplier = 0.91
+        relationReason = 'Boa relação com o companheiro de garagem deixa a negociação mais fácil.'
+      } else if (state === 'GOOD') {
+        relationMultiplier = 0.94
+        relationReason = 'Ele vê com bons olhos dividir a equipe com o companheiro atual.'
+      } else if (state === 'TENSION') {
+        relationMultiplier = 1.09
+        relationReason = 'Há ressentimento com o companheiro: ele quer ser compensado por isso.'
+      } else if (state === 'RIVALRY') {
+        relationMultiplier = 1.25
+        relationReason = 'Ele vê o companheiro atual como rival direto e cobra caro para aceitar.'
+      } else if (state === 'HOSTILE') {
+        relationMultiplier = 1.39
+        relationReason =
+          'Ele não quer dividir equipe com o companheiro atual em nenhuma condição parecida.'
+        // bloqueio excepcional: só se a oferta também não for irrecusável
+        const ratioAgora = offeredSalary / Math.max(1, baseExpectedSalary * relationMultiplier)
+        if (ratioAgora < 1.0) {
+          relationBlocked = true
+        }
+      }
+
+      if (relationReason) relationNote = relationReason
+    }
+  } catch (e) {
+    // Sem dado de relação: segue o fluxo normal, sem inventar bloqueio.
+    relationNote = ''
+  }
+
+  if (relationBlocked) {
+    return c.json(200, {
+      success: true,
+      status: 'REJECTED',
+      relation_effect: {
+        multiplier: relationMultiplier,
+        hard_block: true,
+        reason: relationNote,
+      },
+      response_message:
+        'O piloto recusou conversar. ' +
+        relationNote +
+        ' Uma proposta bem acima da expectativa pode mudar a conversa.',
+    })
+  }
+
+  const expectedSalary = Math.round(baseExpectedSalary * relationMultiplier)
   const ratio = offeredSalary / Math.max(1, expectedSalary)
 
   let status = 'COUNTER_OFFER'
@@ -444,6 +558,15 @@ routerAdd('POST', '/backend/v1/market/propose', (c) => {
     driver_response: responseMsg,
     counter_salary: counterSalary,
     counter_bonus: counterBonus,
+    // REL-01: a tela precisa explicar POR QUE o preço mudou (ou por que houve
+    // recusa), senão o jogador não consegue agir.
+    relation_effect: {
+      multiplier: relationMultiplier,
+      hard_block: false,
+      reason: relationNote || null,
+      expected_salary_base: Math.round(baseExpectedSalary),
+      expected_salary_adjusted: Math.round(expectedSalary),
+    },
   })
 })
 

@@ -117,6 +117,22 @@ export function computeDriverMorale(params: {
   salaryMedian?: number
   /** Total de pilotos no campeonato (para ler a posição). */
   fieldSize?: number
+  /**
+   * REL-01 (25/12/2026) — FATOR DE RELACIONAMENTO.
+   *
+   * "Integre conflitos persistentes ao driverMoraleService por um fator
+   *  explícito, limitado e rastreável, sem sobrescrever a fórmula atual."
+   *
+   * Entra como MAIS UM FATOR na decomposição (aparece na tela como qualquer
+   * outro), nunca como override. Já vem calculado e LIMITADO a ±6 por
+   * `moraleFactorFromRelations`, que é quem decide a partir das relações.
+   *
+   * Por que aqui e não dentro do serviço de relação: `driverMoraleService` é a
+   * fonte canônica de moral e não pode importar o serviço de relação sem criar
+   * ciclo (relação também precisa de moral). Quem monta o board calcula o fator
+   * e passa. Ausente = fórmula idêntica à homologada.
+   */
+  relationFactor?: { delta: number; detail: string } | null
 }): DriverMorale {
   const { driver, seasonYear, teamMorale, salaryMedian, fieldSize } = params
   const factors: MoraleFactor[] = []
@@ -300,6 +316,20 @@ export function computeDriverMorale(params: {
     })
   }
 
+  // ---------- RELAÇÃO COM O COMPANHEIRO (REL-01) ----------
+  // Entra por último, como fator nomeado, para a tela poder explicar. O valor já
+  // vem limitado a ±6 de quem calcula.
+  if (params.relationFactor && params.relationFactor.delta !== 0) {
+    const deltaRel = clamp(params.relationFactor.delta, -6, 6)
+    morale += deltaRel
+    factors.push({
+      key: 'EQUIPE',
+      label: 'Convivência com o companheiro',
+      delta: Math.round(deltaRel),
+      detail: params.relationFactor.detail,
+    })
+  }
+
   const final = Math.round(clamp(morale))
   const intent = intentFromMorale(final)
   return {
@@ -346,6 +376,12 @@ export function computeMoraleBoard(params: {
   recentPointsByDriver?: Record<string, number>
   /** Filtra por equipe; sem filtro devolve o grid inteiro. */
   teamId?: string
+  /**
+   * REL-01: de quem é a pior relação interna, por equipe.
+   * Chave: teamId · Valor: RelationMoraleFactor do par mais hostil da equipe.
+   * Ausente = moral exatamente como antes do REL-01.
+   */
+  relationFactorByTeam?: Record<string, { delta: number; detail: string } | null>
 }): DriverMorale[] {
   const { career, seasonYear, teamMorale, contracts, standings } = params
   const tabela = standings || []
@@ -405,6 +441,7 @@ export function computeMoraleBoard(params: {
       teamMorale,
       salaryMedian: median,
       fieldSize: tabela.length || 22,
+      relationFactor: params.relationFactorByTeam ? params.relationFactorByTeam[c.team_id] : null,
     })
     // Correção do crash "Cannot read properties of undefined (reading 'morale')"
     // na página /equipe/pilotos: o callback do .map acima tinha corpo em bloco
