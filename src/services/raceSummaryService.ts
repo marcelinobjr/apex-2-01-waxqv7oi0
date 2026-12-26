@@ -49,7 +49,11 @@ export const TYRE_WEAR_RATE_CLIFF = 0.06
 export function tyrePacePenaltyS(wearPct: number): number {
   const w = Number(wearPct) || 0
   const atCliff = (TYRE_CLIFF_START_PCT - TYRE_WEAR_FREE_UNTIL_PCT) * TYRE_WEAR_RATE_GENTLE
-  if (w > TYRE_CLIFF_START_PCT) {
+  // TYRE-CLIFF-LIMIAR-01: limite INCLUSIVO, igual ao motor. Este arquivo tinha
+  // ficado com `>` enquanto o motor já usava `>=` — os dois concordavam por
+  // acaso nos pontos testados, porque a curva é contínua, mas o rótulo de um
+  // stint de 70,0% exato saía diferente em cada lado.
+  if (w >= TYRE_CLIFF_START_PCT) {
     return atCliff + (w - TYRE_CLIFF_START_PCT) * TYRE_WEAR_RATE_CLIFF
   }
   if (w > TYRE_WEAR_FREE_UNTIL_PCT) {
@@ -87,11 +91,26 @@ export interface ResumoParada {
   isDoubleStack: boolean
 }
 
+/** Furo de pneu registrado na corrida. */
+export interface ResumoFuro {
+  lap: number
+  sector: number | null
+  /** O furo foi consequência de chegar a 100% de desgaste? */
+  porDesgasteTotal: boolean
+  description: string
+}
+
 export interface ResumoCarro {
   driverId: string
   driverShort: string
   driverName: string
   carIndex: number
+  /**
+   * Furos do carro. Vazio quando não houve — e um carro que chega a 100% de
+   * desgaste SEMPRE fura (TYRE-PUNCTURE-AT-100), então aqui não existe "chegou
+   * a 100% e escapou".
+   */
+  punctures: ResumoFuro[]
   /** Posição de largada (já considera a saída do pit lane). */
   startPosition: number | null
   /** Posição final. `null` se abandonou sem classificação. */
@@ -225,11 +244,29 @@ export function buildRaceSummary(
 
     const alemDoCliff = stints.find((s) => s.verdict === 'PASSOU_DO_CLIFF') || null
 
+    // TYRE-PUNCTURE-AT-100: os furos vêm do histórico de incidentes do motor.
+    // `porDesgasteTotal` marca o furo que é CONSEQUÊNCIA do desgaste (pneu em
+    // 100%), separando-o de um furo de detritos. É o que dá sentido à frase do
+    // resumo: "esticou até o fim e o pneu estourou", e não "teve azar".
+    const punctures: ResumoFuro[] = (estado.incidentsHistory || [])
+      .filter((inc) => String(inc.driverId) === String(d.driverId) && inc.type === 'TYRE_PUNCTURE')
+      .map((inc) => {
+        const desc = String(inc.description || '')
+        const wearMatch = desc.match(/100% de desgaste/i)
+        return {
+          lap: num(inc.lap) ?? 0,
+          sector: num(inc.sector),
+          porDesgasteTotal: Boolean(wearMatch),
+          description: desc || 'Furo de pneu.',
+        }
+      })
+
     return {
       driverId: String(d.driverId),
       driverShort: String(d.driverShort || ''),
       driverName: String(d.driverName || d.driverShort || ''),
       carIndex: num(d.carIndex) ?? 1,
+      punctures,
       startPosition,
       finishPosition: abandonou ? null : finishPosition,
       positionsGained:
@@ -270,6 +307,21 @@ export function buildRaceSummary(
     }
   } else if (carros.every((c) => c.stints.length > 0)) {
     licao = `As duas paradas ficaram dentro da janela: nenhum stint passou dos ${TYRE_CLIFF_START_PCT}% de desgaste.`
+  }
+
+  // TYRE-PUNCTURE-AT-100: o furo por desgaste total vira a lição da corrida,
+  // porque é a consequência mais concreta da regra — 100% não é "só lento", é
+  // pneu estourado. Vem depois da lição do cliff para não a esconder.
+  const furoPorDesgaste = carros
+    .map((c) => ({ carro: c, furo: c.punctures.find((p) => p.porDesgasteTotal) }))
+    .find((x) => x.furo)
+
+  if (furoPorDesgaste?.furo) {
+    const { carro, furo } = furoPorDesgaste
+    const fraseFuro =
+      `${carro.driverShort} gastou o pneu até 100% e furou na volta ${furo.lap}` +
+      `${furo.sector ? ` (Setor ${furo.sector})` : ''} — a partir de 100% o pneu não termina a corrida.`
+    licao = licao ? `${licao} ${fraseFuro}` : fraseFuro
   }
 
   return {
