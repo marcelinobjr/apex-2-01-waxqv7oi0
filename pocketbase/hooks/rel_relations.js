@@ -512,18 +512,54 @@ routerAdd('POST', '/backend/v1/relations/publish-news', (c) => {
   // A primeira versão publicou "Tensão na team_0001: pil_0069 e pil_0003",
   // com IDs na manchete. Corrigido: busca pelo CAMPO, com o `id` como último
   // recurso; se nada casar, devolve o próprio id (nunca um nome inventado).
+  // MEDIDO EM 26/12 (segunda correção — e a causa real): as coleções `drivers` e
+  // `teams` estão VAZIAS neste banco (`totalItems: 0`). O catálogo do APEX vive
+  // em `careers.teams_config_frozen`, que é de onde o jogo monta o grid. Por
+  // isso a busca por `driver_id` também devolvia "pil_0069": não havia registro
+  // para achar.
+  //
+  // FONTE CANÔNICA: `teams_config_frozen` da própria carreira. Se um nome não
+  // estiver lá, devolvemos o id — NUNCA um nome inventado.
+  const nomesPiloto = {}
+  const nomesEquipe = {}
+  try {
+    let cfg = career.get('teams_config_frozen')
+    if (typeof cfg === 'string') {
+      try {
+        cfg = JSON.parse(cfg)
+      } catch (e) {
+        cfg = []
+      }
+    }
+    if (Array.isArray(cfg)) {
+      for (const tc of cfg) {
+        if (!tc || typeof tc !== 'object') continue
+        const tId = tc.teamId || tc.team_id || ''
+        if (tId && (tc.nome || tc.name)) nomesEquipe[tId] = tc.nome || tc.name
+        if (tc.driver1Id && tc.driver1Name) nomesPiloto[tc.driver1Id] = tc.driver1Name
+        if (tc.driver2Id && tc.driver2Name) nomesPiloto[tc.driver2Id] = tc.driver2Name
+        if (Array.isArray(tc.drivers)) {
+          for (const d of tc.drivers) {
+            if (d && d.driverId && (d.nome || d.name)) {
+              nomesPiloto[d.driverId] = d.nome || d.name
+            }
+          }
+        }
+      }
+    }
+  } catch (e) {
+    /* segue com o que houver */
+  }
+
   function driverNome(driverId) {
+    if (nomesPiloto[driverId]) return nomesPiloto[driverId]
     try {
-      const found = $app.findRecordsByFilter(
-        'drivers',
-        'driver_id = {:did} || id = {:did}',
-        '',
-        1,
-        0,
-        { did: driverId },
-      )
+      const found = $app.findRecordsByFilter('drivers', 'driver_id = {:did}', '', 1, 0, {
+        did: driverId,
+      })
       if (found.length > 0) {
-        return found[0].getString('nome') || found[0].getString('name') || driverId
+        const n = found[0].getString('nome') || found[0].getString('name')
+        if (n) return n
       }
     } catch (e) {
       /* segue */
@@ -531,12 +567,14 @@ routerAdd('POST', '/backend/v1/relations/publish-news', (c) => {
     return driverId
   }
   function teamNome(teamId) {
+    if (nomesEquipe[teamId]) return nomesEquipe[teamId]
     try {
-      const found = $app.findRecordsByFilter('teams', 'team_id = {:tid} || id = {:tid}', '', 1, 0, {
+      const found = $app.findRecordsByFilter('teams', 'team_id = {:tid}', '', 1, 0, {
         tid: teamId,
       })
       if (found.length > 0) {
-        return found[0].getString('nome') || found[0].getString('name') || teamId
+        const n = found[0].getString('nome') || found[0].getString('name')
+        if (n) return n
       }
     } catch (e) {
       /* segue */
