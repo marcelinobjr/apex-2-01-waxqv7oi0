@@ -198,9 +198,29 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
       let y = 0
       let pointValid = false
 
+      // Fração da volta em que ESTE carro está (o gap dele, não o do líder).
+      // Serve para o box e para a pista usarem a mesma referência.
+      const gapDesteCarro = car.gapToLeaderS || 0
+      const gapFracFixa = (gapDesteCarro % refLapTime) / refLapTime
+
       if (car.status === 'PIT' && pitEl && totalPitLen > 0) {
-        // Carro no pit lane: percorre exclusivamente o path #pit
-        const pitProg = (leaderFrac * 1.5) % 1
+        // MAPA-PIT-01 (26/12/2026) — o carro no box andava com a fração do LÍDER
+        // (`leaderFrac * 1.5`), sem nenhuma relação com onde ELE está. O SVG
+        // declara o trajeto do box com entrada e saída (`data-entry-progress`,
+        // `data-exit-progress`), que também eram lidos e nunca usados.
+        //
+        // Correção: o carro entra no box na fração em que ele cruza a entrada e
+        // sai na fração em que ele cruza a saída. Sem esses dados, percorre o box
+        // no mesmo ponto da volta em que está na pista (coerência mínima), em vez
+        // de usar a posição de outro carro.
+        const entrada = Number.isFinite(svgData.pitEntryProgress) ? svgData.pitEntryProgress : 0
+        const saida = Number.isFinite(svgData.pitExitProgress) ? svgData.pitExitProgress : 1
+        const fracaoDoCarro = (((leaderFrac - gapFracFixa) % 1) + 1) % 1
+        // Posição relativa do carro dentro da janela do box (0 = entrada, 1 = saída)
+        let dentro =
+          saida > entrada ? (fracaoDoCarro - entrada) / Math.max(1e-6, saida - entrada) : 0.5
+        dentro = Math.min(1, Math.max(0, dentro))
+        const pitProg = dentro
         try {
           const pt = pitEl.getPointAtLength(pitProg * totalPitLen)
           if (pt && !isNaN(pt.x) && !isNaN(pt.y) && !(pt.x === 0 && pt.y === 0)) {
@@ -215,10 +235,26 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
 
       if (!pointValid) {
         // Carro na pista: posição derivada do progresso real da volta e gap ao líder
-        const gapS = car.gapToLeaderS || 0
-        const gapFrac = (gapS % refLapTime) / refLapTime
-        // Progresso no traçado respeitando o sentido da pista (0 a 1)
-        const carProg = (((leaderFrac - gapFrac) % 1) + 1) % 1
+        const gapFrac = gapFracFixa
+
+        // MAPA-FINISH-01 (26/12/2026) — O CARRO PASSAVA NA CHEGADA NO LUGAR ERRADO.
+        //
+        // MEDIDO no Silverstone: o SVG declara `data-finish-progress="0.51561"`,
+        // ou seja, a linha de chegada fica em 51,6% do caminho desenhado. O código
+        // LIA esse valor (`finishProgress` entrou até no estado do componente) e
+        // NUNCA O USAVA: `carProg` ia direto de `leaderFrac` para `getPointAtLength`,
+        // como se o desenho começasse na linha de chegada — e ele não começa.
+        //
+        // Resultado: a bolinha cruzava a faixa desenhada no meio da volta. Erro por
+        // circuito = `finishProgress`:
+        //   Silverstone 3022 m · Mônaco 3137 m · Jerez 3033 m · Goiânia 1517 m
+        //   Interlagos 63 m (por isso nunca apareceu nas corridas dele)
+        //
+        // O 3D NÃO tem este defeito: `lerTracado` (track.ts) gira o traçado pela
+        // `chegada` antes de montar a pista. É o mapa 2D que estava fora de fase.
+        const finishFrac = Number.isFinite(svgData.finishProgress) ? svgData.finishProgress : 0
+        // Progresso no traçado: parte da linha de chegada e anda a fração da volta.
+        const carProg = (((finishFrac + leaderFrac - gapFrac) % 1) + 1) % 1
         const dist = carProg * totalLen
         try {
           const pt = trackEl.getPointAtLength(dist)
