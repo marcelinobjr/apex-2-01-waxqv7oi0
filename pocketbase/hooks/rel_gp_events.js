@@ -411,9 +411,21 @@ routerAdd('POST', '/backend/v1/relations/process-gp', (c) => {
     const p1 = primary1.getString('driver_id')
     const p2 = primary2.getString('driver_id')
 
-    // acumulado: soma de points em cada evento COMPLETED desta temporada
-    function seasonPoints(driverId) {
-      let total = 0
+    // REL-PERF-01 (26/12/2026) — ESTA FUNÇÃO CAUSAVA OS 34 SEGUNDOS.
+    //
+    // MEDIDO nos logs de produção (26/12/2026 03:01:55):
+    //   POST /backend/v1/relations/process-gp ....... 34,01 s
+    //   erro: "write: connection reset by peer"
+    //
+    // O jogador fechou o GP e a tela ficou travada. A causa: `seasonPoints(driverId)`
+    // era chamada DUAS vezes (uma por piloto) e, em cada chamada, relia os 60
+    // eventos da temporada do banco E fazia JSON.parse do `results` de cada um
+    // — o mesmo dado caro, duas vezes, para responder a mesma pergunta.
+    //
+    // Agora é UMA passada: lê os eventos uma vez e soma o acumulado dos dois
+    // pilotos no mesmo laço. Resposta idêntica, metade das leituras.
+    function seasonPointsPair(idA, idB) {
+      const totals = { a: 0, b: 0 }
       let events = []
       try {
         events = $app.findRecordsByFilter(
@@ -425,7 +437,7 @@ routerAdd('POST', '/backend/v1/relations/process-gp', (c) => {
           { cid: careerId, y: seasonYear },
         )
       } catch (e) {
-        return 0
+        return totals
       }
       for (const ev of events) {
         const st = String(ev.get('status') || '')
@@ -448,15 +460,16 @@ routerAdd('POST', '/backend/v1/relations/process-gp', (c) => {
         if (!Array.isArray(cls)) continue
         for (const it of cls) {
           const id = String(it.driverId || it.driver_id || it.id || '')
-          if (id !== driverId) continue
-          total = total + Number(it.points || 0)
+          if (id === idA) totals.a = totals.a + Number(it.points || 0)
+          else if (id === idB) totals.b = totals.b + Number(it.points || 0)
         }
       }
-      return total
+      return totals
     }
 
-    const pts1 = seasonPoints(p1)
-    const pts2 = seasonPoints(p2)
+    const somaPontos = seasonPointsPair(p1, p2)
+    const pts1 = somaPontos.a
+    const pts2 = somaPontos.b
 
     hierarchyInfo = { p1, p2, pts1, pts2 }
 

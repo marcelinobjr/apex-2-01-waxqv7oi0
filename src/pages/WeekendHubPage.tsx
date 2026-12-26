@@ -1403,6 +1403,28 @@ export const WeekendHubPage: React.FC = () => {
         />
       )}
 
+      {/* WEEKEND-Q3-LOOP-01: fallback para `Podium`.
+          Depois da corrida o fim de semana vai para `Podium`, e nenhum painel
+          casava ali: a tela ficava vazia e o jogador não tinha para onde ir.
+          Aqui pelo menos existe saída explícita — o resultado oficial. */}
+      {currentStage === 'Podium' && (
+        <Card className="max-w-2xl mx-auto my-12 bg-slate-900 border border-slate-800">
+          <CardContent className="p-8 text-center space-y-4">
+            <Trophy className="h-10 w-10 text-amber-400 mx-auto" />
+            <h2 className="text-xl font-bold text-white">Fim de semana encerrado</h2>
+            <p className="text-sm text-slate-400">
+              A corrida foi oficializada. Consulte o resultado homologado.
+            </p>
+            <Button
+              onClick={() => navigate(`/temporada/resultado/${event.id}`)}
+              className="font-bold"
+            >
+              Ver resultado oficial
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Grid Oficial Homologado de Largada do GP */}
       {currentStage === 'Grid' && (
         <OfficialGridPage
@@ -1427,7 +1449,28 @@ export const WeekendHubPage: React.FC = () => {
         />
       )}
 
-      {/* Tela de Transição Pós-Treinos Livres (quando TL1, TL2, TL3 estão concluídos e Q1/SQ1 ainda não foi disputado) */}
+      {/* Tela de Transição Pós-Treinos Livres — SÓ quando TL1/TL2/TL3 terminaram e a
+          classificação ainda não começou.
+
+          WEEKEND-Q3-LOOP-01 (26/12/2026) — ESTE FOI O LAÇO QUE O DONO DESCREVEU:
+
+            "depois de concluir o q3, ele voltou ao q1, ja concluído, q2, ja concluído,
+             q3, ja concluido, so entao avançando para o grid oficial. e novo looping,
+             ir para q1."
+
+          Medido: `'Strategy'` e `'Podium'` FALTAVAM nesta lista de exclusão. Com o
+          fim de semana nessas duas etapas, nenhum painel de etapa era renderizado e
+          este bloco de TREINOS aparecia no lugar — com o botão "Iniciar
+          Classificação — Q1", que chama `handleStartQ1` e grava
+          `currentStage = 'Q1'` POR CIMA do estado real.
+
+          O caminho do jogador: Q3 concluída -> o hub ia para `Strategy` (etapa
+          correta) -> nenhum painel de estratégia casava ali -> caía no painel de
+          treinos -> o único botão era "Iniciar Q1" -> voltava para o Q1. Repetia.
+
+          A etapa seguinte ao Grid é `Strategy`, e é ela que entrega a engenharia de
+          pneus e a largada. Nunca mais o painel de treinos pode aparecer depois da
+          classificação. */}
       {currentStage !== 'BRIEFING' &&
         currentStage !== 'TL1' &&
         currentStage !== 'TL2' &&
@@ -1441,7 +1484,9 @@ export const WeekendHubPage: React.FC = () => {
         currentStage !== 'Q2' &&
         currentStage !== 'Q3' &&
         currentStage !== 'Grid' &&
+        currentStage !== 'Strategy' &&
         currentStage !== 'Corrida' &&
+        currentStage !== 'Podium' &&
         currentStage !== 'Resultado Sprint' && (
           <div className="max-w-3xl mx-auto my-12 bg-slate-900 border border-slate-800 rounded-xl p-8 text-center space-y-6">
             <div className="h-16 w-16 bg-emerald-950/80 border border-emerald-500/50 rounded-full flex items-center justify-center mx-auto text-emerald-400">
