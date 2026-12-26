@@ -134,9 +134,35 @@ const CarroResumo: React.FC<{ carro: ResumoCarro }> = ({ carro }) => {
                 ABANDONOU{carro.dnfLap ? ` · V${carro.dnfLap}` : ''}
               </Badge>
             )}
+            {/* TYRE-PUNCTURE-AT-100: furo por desgaste total tem selo próprio —
+                é consequência da estratégia, não azar de pista. */}
+            {carro.punctures.some((p) => p.porDesgasteTotal) && (
+              <Badge
+                variant="outline"
+                className="border-red-500/70 bg-red-500/15 text-red-200 text-[9px] gap-1"
+                title="O pneu chegou a 100% de desgaste e furou"
+              >
+                <AlertTriangle className="w-2.5 h-2.5" /> PNEU ESTOUROU
+              </Badge>
+            )}
           </div>
           {abandonou && carro.dnfReason && (
             <p className="text-[10px] font-mono text-red-300/80 mt-1">{carro.dnfReason}</p>
+          )}
+          {carro.punctures.length > 0 && (
+            <div className="mt-1 space-y-0.5">
+              {carro.punctures.map((p, i) => (
+                <p
+                  key={`punc-${p.lap}-${i}`}
+                  className="text-[10px] font-mono text-red-300/80 flex items-center gap-1"
+                >
+                  <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                  Furo na V{p.lap}
+                  {p.sector ? ` · Setor ${p.sector}` : ''}
+                  {p.porDesgasteTotal ? ' · desgaste em 100%' : ' · detritos na pista'}
+                </p>
+              ))}
+            </div>
           )}
         </div>
 
