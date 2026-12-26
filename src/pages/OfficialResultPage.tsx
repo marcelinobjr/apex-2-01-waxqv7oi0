@@ -331,7 +331,11 @@ export function OfficialResultPage() {
   // piloto recebeu e a tabela base da posição dele é exatamente o bônus de
   // volta rápida (e de pole, quando houver). Zero significa "não foi pago" —
   // e a tela passa a dizer isso.
-  const fastestLapPointsAwarded = useMemo(() => {
+  // SEM `useMemo` de propósito: aqui o componente já passou por `return`s
+  // condicionais acima, e chamar Hook depois deles quebra a regra dos Hooks
+  // (o lint reprovou — "Hook is called conditionally"). É conta de dois números,
+  // não precisa de memoização.
+  const fastestLapPointsAwarded = (() => {
     if (!fastestLap?.driverId) return 0
     const policy = resolveScoringPolicy(career?.rules_frozen)
     const linha = raceResults.find((r) => r.driverId === fastestLap.driverId)
@@ -342,15 +346,15 @@ export function OfficialResultPage() {
         : 0
     const bonus = (Number(linha.points) || 0) - base
     return bonus > 0 ? bonus : 0
-  }, [fastestLap, raceResults, career?.rules_frozen])
+  })()
 
   /** O piloto da volta rápida terminou fora da zona de pontos? */
-  const fastestLapOutsidePoints = useMemo(() => {
+  const fastestLapOutsidePoints = (() => {
     if (!fastestLap?.driverId) return false
     const linha = raceResults.find((r) => r.driverId === fastestLap.driverId)
     if (!linha) return false
     return (Number(linha.position) || 99) > 10
-  }, [fastestLap, raceResults])
+  })()
   const weather = event.weather || { condition: 'SECO', airTempC: 24, trackTempC: 34 }
 
   // Sprint: total de voltas da Sprint (~30% do GP)
