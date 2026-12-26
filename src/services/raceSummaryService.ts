@@ -133,9 +133,20 @@ export interface ResumoCarro {
   isWinner: boolean
 }
 
+/**
+ * De onde saiu o resumo.
+ * - `LIVE`: do `interactiveSessionState` (detalhe completo: pneus, paradas).
+ * - `RESULTADO`: do resultado homologado (sem livro de pneus; o evento não
+ *   registrou o estado ao vivo).
+ * - `INDISPONIVEL`: não há nem um nem outro.
+ */
+export type ResumoOrigem = 'LIVE' | 'RESULTADO' | 'INDISPONIVEL'
+
 export interface ResumoCorrida {
   /** Há dados suficientes para mostrar o resumo. */
   disponivel: boolean
+  /** Fonte do resumo — a tela usa isto para não prometer detalhe de pneu. */
+  origem?: ResumoOrigem
   /** Por que não há, quando for o caso. */
   motivoIndisponivel: string | null
   totalLaps: number
@@ -184,9 +195,114 @@ export function stintVerdict(wearAtEndPct: number | null): StintVerdict | null {
  * corrida dele; a classificação completa já existe na mesma página, e repetir
  * 22 pilotos aqui seria a "tela repetitiva" que ele não quer.
  */
+/** Linha do resultado oficial, como `raceResults` a grava. */
+export interface RaceResultRowResumo {
+  driverId: string
+  driverName?: string
+  teamName?: string
+  position?: number
+  gridPosition?: number
+  startPosition?: number
+  points?: number
+  status?: string
+  dnfLap?: number
+  dnfReason?: string
+  classified?: boolean
+}
+
+export interface ResumoOpcoes {
+  winnerDriverId?: string | null
+  /** Fallback quando não há `interactiveSessionState` no evento. */
+  raceResults?: RaceResultRowResumo[] | null
+  /** Quais pilotos são da equipe do jogador (ids). */
+  playerDriverIds?: string[] | null
+  totalLaps?: number | null
+}
+
+/**
+ * RESUMO A PARTIR DO RESULTADO OFICIAL (sem estado ao vivo).
+ *
+ * Usa só o que o resultado homologado registra: largada, chegada, status,
+ * pontos. NÃO inventa pneu, parada ou desgaste — o cartão mostra a ausência com
+ * o motivo, que é a regra de honestidade do serviço.
+ */
+function buildSummaryFromRaceResults(
+  rows: RaceResultRowResumo[],
+  opcoes: ResumoOpcoes,
+): ResumoCorrida {
+  const meus = new Set(opcoes.playerDriverIds || [])
+  const doJogador = rows.filter((r) => meus.has(String(r.driverId)))
+  if (doJogador.length === 0) {
+    return {
+      disponivel: false,
+      motivoIndisponivel:
+        'Este evento não registrou o detalhamento da corrida e não foi possível identificar seus pilotos no resultado.',
+      totalLaps: opcoes.totalLaps ?? 0,
+      carros: [],
+      licao: null,
+      origem: 'INDISPONIVEL',
+    }
+  }
+
+  const carros: ResumoCarro[] = doJogador.map((r) => {
+    const startPosition = num(r.gridPosition ?? r.startPosition)
+    const finishPosition = num(r.position)
+    const abandonou = String(r.status || '')
+      .toUpperCase()
+      .startsWith('DNF')
+    return {
+      driverId: String(r.driverId),
+      driverShort: String(r.driverId),
+      driverName: String(r.driverName || r.driverId),
+      carIndex: 1,
+      punctures: [],
+      startPosition,
+      finishPosition: abandonou ? null : finishPosition,
+      positionsGained:
+        startPosition != null && finishPosition != null && !abandonou
+          ? startPosition - finishPosition
+          : null,
+      status: String(r.status || ''),
+      dnfLap: num(r.dnfLap),
+      dnfReason: (r.dnfReason as string) || null,
+      pitStops: [],
+      stints: [],
+      startCompound: null,
+      endCompound: null,
+      lapsLed: null,
+      stintAlemDoCliff: null,
+      isWinner: Boolean(
+        opcoes.winnerDriverId && String(r.driverId) === String(opcoes.winnerDriverId),
+      ),
+    }
+  })
+
+  // A lição sai do que existe: posições ganhas/perdidas. Nunca de pneu, que
+  // este evento não registrou.
+  const ganhou = carros.filter((c) => (c.positionsGained ?? 0) >= 3)
+  const perdeu = carros.filter((c) => (c.positionsGained ?? 0) <= -3)
+  let licao: string | null = null
+  if (ganhou.length > 0) {
+    const c = ganhou[0]
+    licao = `${c.driverName} saiu de P${c.startPosition} e chegou em P${c.finishPosition}: ${c.positionsGained} posições ganhas.`
+  } else if (perdeu.length > 0) {
+    const c = perdeu[0]
+    licao = `${c.driverName} largou em P${c.startPosition} e terminou em P${c.finishPosition}: ${Math.abs(c.positionsGained || 0)} posições perdidas.`
+  }
+
+  return {
+    disponivel: true,
+    motivoIndisponivel: null,
+    totalLaps: opcoes.totalLaps ?? 0,
+    carros,
+    licao,
+    origem: 'RESULTADO',
+  }
+}
+
 export function buildRaceSummary(
   estado: InteractiveRaceSessionState | null | undefined,
-  opcoes?: { winnerDriverId?: string | null },
+  opcoes?: ResumoOpcoes,
 ): ResumoCorrida {
   const vazio: ResumoCorrida = {
     disponivel: false,
@@ -196,7 +312,25 @@ export function buildRaceSummary(
     licao: null,
   }
 
+  // RESUMO-FALLBACK (26/12/2026) — MEDIDO NO GP DO JAPÃO.
+  //
+  // A página mostrava "O resumo precisa do estado da corrida gravado na
+  // homologação." porque aquele evento foi homologado SEM
+  // `interactiveSessionState` (rodada 3, Suzuka: `results` tem 13 chaves, mas
+  // não essa). O resumo simplesmente não existia para o jogador.
+  //
+  // Mas o resultado homologado TEM tudo o que a manchete precisa: posição de
+  // largada, posição final, status, pontos. O que não existe é o livro de
+  // pneus (`stintLedger`) e as paradas — e o serviço já sabe mostrar a ausência
+  // deles como "não registrado", sem inventar zero.
+  //
+  // Então: sem estado ao vivo, monta o resumo do resultado oficial, marcando
+  // `origem: 'RESULTADO'` para a tela poder dizer que o detalhe de pneu não foi
+  // registrado naquele evento.
   if (!estado || !Array.isArray(estado.drivers) || estado.drivers.length === 0) {
+    if (opcoes?.raceResults && opcoes.raceResults.length > 0) {
+      return buildSummaryFromRaceResults(opcoes.raceResults, opcoes)
+    }
     return vazio
   }
 
@@ -336,6 +470,7 @@ export function buildRaceSummary(
 
   return {
     disponivel: true,
+    origem: 'LIVE',
     motivoIndisponivel: null,
     totalLaps: num(estado.totalLaps) ?? 0,
     carros,

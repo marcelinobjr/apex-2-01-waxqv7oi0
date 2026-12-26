@@ -29,6 +29,9 @@ import {
 import type { SeasonEventRecord, SeasonRecord, EventResultPayload } from '@/services/teamManagement'
 import { computeOfficialStandingsUpToRound } from '@/services/officialStandingsHistory'
 import { weekendStateService } from '@/services/weekendStateService'
+// SCORING-FL (26/12/2026): a tela precisa da política REAL para não prometer
+// um ponto de volta rápida que o campeonato não paga.
+import { resolveScoringPolicy } from '@/services/scoringPolicyService'
 import type { CareerRecord } from '@/services/career'
 import { raceCommandService } from '@/services/raceCommandService'
 import {
@@ -321,6 +324,33 @@ export function OfficialResultPage() {
   }
 
   const fastestLap = isSprintMode ? undefined : resultsPayload?.fastestLapDetails
+
+  // SCORING-FL (26/12/2026) — o ponto de volta rápida REALMENTE creditado.
+  //
+  // Lido do resultado, nunca presumido: a diferença entre os pontos que o
+  // piloto recebeu e a tabela base da posição dele é exatamente o bônus de
+  // volta rápida (e de pole, quando houver). Zero significa "não foi pago" —
+  // e a tela passa a dizer isso.
+  const fastestLapPointsAwarded = useMemo(() => {
+    if (!fastestLap?.driverId) return 0
+    const policy = resolveScoringPolicy(career?.rules_frozen)
+    const linha = raceResults.find((r) => r.driverId === fastestLap.driverId)
+    if (!linha) return 0
+    const base =
+      linha.position >= 1 && linha.position <= policy.gpPoints.length
+        ? policy.gpPoints[linha.position - 1]
+        : 0
+    const bonus = (Number(linha.points) || 0) - base
+    return bonus > 0 ? bonus : 0
+  }, [fastestLap, raceResults, career?.rules_frozen])
+
+  /** O piloto da volta rápida terminou fora da zona de pontos? */
+  const fastestLapOutsidePoints = useMemo(() => {
+    if (!fastestLap?.driverId) return false
+    const linha = raceResults.find((r) => r.driverId === fastestLap.driverId)
+    if (!linha) return false
+    return (Number(linha.position) || 99) > 10
+  }, [fastestLap, raceResults])
   const weather = event.weather || { condition: 'SECO', airTempC: 24, trackTempC: 34 }
 
   // Sprint: total de voltas da Sprint (~30% do GP)
@@ -705,8 +735,30 @@ export function OfficialResultPage() {
               {formatRaceLapTime(fastestLap.timeS)}
             </span>
             <span className="text-[10px] text-muted-foreground block">
-              Registrada na volta {fastestLap.lap} · +1 ponto FIA
+              Registrada na volta {fastestLap.lap}
             </span>
+            {/* REL/SCORING-FL (26/12/2026) — A TELA MENTIA.
+                Ela escrevia "+1 ponto FIA" sempre, mas este campeonato usa a
+                política RAPID_2026, com `fastestLapBonus: 0`. Medido no GP do
+                Japão: 101 pontos pagos (25+18+15+12+10+8+6+4+2+1), nenhum de
+                volta rápida — e o Antonelli (P14) nem entraria no critério,
+                porque a FIA só dá o ponto a quem já pontua (Top 10).
+
+                Agora o texto DIZ o que aconteceu de fato, em vez de prometer
+                um ponto que não foi creditado. */}
+            {fastestLapPointsAwarded > 0 ? (
+              <span className="text-[10px] text-emerald-300 block font-bold">
+                +{fastestLapPointsAwarded} ponto de volta rápida creditado
+              </span>
+            ) : fastestLapOutsidePoints ? (
+              <span className="text-[10px] text-slate-400 block">
+                Fora do Top 10 — o regulamento não dá o ponto
+              </span>
+            ) : (
+              <span className="text-[10px] text-slate-400 block">
+                Este campeonato não paga ponto por volta rápida
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -736,6 +788,13 @@ export function OfficialResultPage() {
           }
           trackName={event?.track_name}
           totalLaps={isSprintMode ? undefined : circuitObj?.voltas}
+          raceResults={raceResults}
+          playerDriverIds={(() => {
+            const cfg = career?.teams_config_frozen?.find(
+              (tc) => tc.teamId === career?.managed_team_id,
+            )
+            return [cfg?.driver1Id, cfg?.driver2Id].filter(Boolean) as string[]
+          })()}
         />
       )}
 

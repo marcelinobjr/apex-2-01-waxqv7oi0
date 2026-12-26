@@ -52,6 +52,24 @@ interface RaceSummaryCardProps {
   trackName?: string
   /** Voltas totais da prova. */
   totalLaps?: number
+  /**
+   * RESUMO-FALLBACK (26/12/2026): resultado oficial, usado quando o evento não
+   * gravou `interactiveSessionState`. Sem isto o cartão dizia "indisponível"
+   * num GP que tinha classificação completa de 22 pilotos.
+   */
+  raceResults?: Array<{
+    driverId: string
+    driverName?: string
+    position?: number
+    gridPosition?: number
+    startPosition?: number
+    points?: number
+    status?: string
+    dnfLap?: number
+    dnfReason?: string
+  }> | null
+  /** Ids dos pilotos da equipe do jogador, para o fallback saber quem mostrar. */
+  playerDriverIds?: string[] | null
 }
 
 const CORES_COMPOSTO: Record<string, string> = {
@@ -283,10 +301,18 @@ export const RaceSummaryCard: React.FC<RaceSummaryCardProps> = ({
   winnerDriverId,
   trackName,
   totalLaps,
+  raceResults,
+  playerDriverIds,
 }) => {
   const resumo = useMemo(
-    () => buildRaceSummary(estado, { winnerDriverId }),
-    [estado, winnerDriverId],
+    () =>
+      buildRaceSummary(estado, {
+        winnerDriverId,
+        raceResults,
+        playerDriverIds,
+        totalLaps,
+      }),
+    [estado, winnerDriverId, raceResults, playerDriverIds, totalLaps],
   )
 
   if (!resumo.disponivel) {
@@ -320,6 +346,20 @@ export const RaceSummaryCard: React.FC<RaceSummaryCardProps> = ({
       </div>
 
       <div className="p-4 space-y-3">
+        {/* RESUMO-FALLBACK: quando o evento não gravou o estado ao vivo, o
+            cartão usa o resultado oficial e DIZ que o detalhe de pneu não foi
+            registrado — em vez de mostrar porcentagem inventada. */}
+        {resumo.origem === 'RESULTADO' && (
+          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 flex items-start gap-2">
+            <Info className="w-3.5 h-3.5 text-amber-400 mt-0.5 shrink-0" />
+            <p className="text-[10px] font-mono text-amber-100 leading-snug">
+              Este evento não registrou o detalhamento ao vivo da corrida. O resumo abaixo vem do
+              resultado oficial: posições, abandono e a leitura da corrida. Pneu, paradas e desgaste
+              não foram gravados nesta prova.
+            </p>
+          </div>
+        )}
+
         {/* A lição, em destaque */}
         {resumo.licao && (
           <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 p-3 flex items-start gap-2">
