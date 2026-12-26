@@ -100,6 +100,17 @@ export interface Race3DPanelProps {
    * acontecendo.
    */
   playing?: boolean
+  /**
+   * MOSTRAR SÓ ESTE CARRO — 3D-UM-CARRO-01 (26/12/2026).
+   *
+   * Pedido do dono: "tira todos os carro e so deixa 1. vamos trabalhar nele e
+   * depois adicionamos os demais".
+   *
+   * Com um piloto aqui, o painel desenha APENAS ele: os outros 21 saem da cena.
+   * É o modo de trabalho no modelo do carro (física, atitude, câmera) sem o
+   * ruído de 22 malhas se sobrepondo. `null`/ausente = campo completo, como era.
+   */
+  apenasDriverId?: string | null
   /** Piloto selecionado na página (sincroniza com o resto da tela). */
   selectedDriverId?: string | null
   onSelectDriver?: (driverId: string) => void
@@ -129,6 +140,7 @@ export function Race3DPanel({
   referenceLapTimeS = 80,
   lapDurationMs,
   playing = true,
+  apenasDriverId = null,
   selectedDriverId,
   onSelectDriver,
 }: Race3DPanelProps) {
@@ -184,15 +196,22 @@ export function Race3DPanel({
     return meusPilotos[0]?.car.driverId ?? liveOrder[0]?.car.driverId ?? ''
   }, [selectedDriverId, liveOrder, meusPilotos])
 
+  // 3D-UM-CARRO-01: o campo que vai para a TELA. Com `apenasDriverId`, só ele.
+  const campoVisivel = useMemo(() => {
+    if (!apenasDriverId) return liveOrder
+    const so = liveOrder.filter((i) => i.car.driverId === apenasDriverId)
+    return so.length > 0 ? so : liveOrder
+  }, [liveOrder, apenasDriverId])
+
   // Visual de cada carro: cor REAL da equipe + destaque nos carros do jogador.
   const visuais = useMemo<CarVisual[]>(() => {
-    return liveOrder.map((item) => ({
+    return campoVisivel.map((item) => ({
       driverId: item.car.driverId,
       color: item.res.teamColor || '#c8102e',
       accent: '#f2f2f2',
       destaque: item.res.isPlayerTeam,
     }))
-  }, [liveOrder])
+  }, [campoVisivel])
 
   // 1) carrega a pista do circuito
   useEffect(() => {
@@ -331,7 +350,10 @@ export function Race3DPanel({
   useEffect(() => {
     if (!track || !cenaRef.current) return
 
-    const carros: CarroAoVivo[] = liveOrder.map((item) => ({
+    // 3D-UM-CARRO-01: só os carros que a TELA mostra. O gap continua sendo o do
+    // resultado (referência ao líder) — a posição dele na pista não muda por
+    // estar sozinho; muda só quantos são desenhados.
+    const carros: CarroAoVivo[] = campoVisivel.map((item) => ({
       driverId: item.car.driverId,
       driverShort: item.drv.sigla,
       driverName: item.drv.nome,
@@ -384,7 +406,7 @@ export function Race3DPanel({
     )
     cenaRef.current.atualizar(posicoes)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [track, liveOrder, currentLap, referenceLapTimeS])
+  }, [track, campoVisivel, currentLap, referenceLapTimeS])
 
   // 4) câmera e foco
   useEffect(() => {

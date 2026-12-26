@@ -390,6 +390,11 @@ export default function Corrida3DLabPage() {
                     ((frameAtual.duracaoLiderS || 80) * 1000) / (8 * velocidade),
                   )}
                   playing={rodando}
+                  // 3D-UM-CARRO-01: UM CARRO SÓ, o do jogador. Decisão do dono
+                  // ("tira todos os carro e so deixa 1. vamos trabalhar nele e
+                  // depois adicionamos os demais"). Para voltar ao campo
+                  // completo, troque esta linha por `apenasDriverId={null}`.
+                  apenasDriverId={pilotoFoco || null}
                   selectedDriverId={pilotoFoco}
                   onSelectDriver={setPilotoFoco}
                 />
