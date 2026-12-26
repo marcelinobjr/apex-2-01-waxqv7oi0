@@ -2846,6 +2846,78 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
       )
 
       await onOfficialize(finalSimResult)
+
+      // REL-01 (26/12/2026) — GATILHOS DE RELACIONAMENTO APÓS O GP.
+      //
+      // POR QUE AQUI E NÃO NO HOOK: o backend NÃO consegue ler o campo JSON
+      // `results` deste PocketBase (medido: `get`, `getRaw` e `getString` devolvem
+      // null ou o JSON explodido em array de caracteres). Mas AQUI o resultado
+      // está em memória, recém-gerado — é a fonte mais confiável que existe.
+      //
+      // Enviamos `raceResults` e `incidentsHistory` no corpo. O hook deriva
+      // hierarquia, disputa de título e incidentes de pista, com idempotência por
+      // `event_key` (rodar de novo não aplica duas vezes).
+      //
+      // Não bloqueia nem atrasa o fechamento: é disparo único, com `.catch`
+      // silencioso. Se falhar, o GP continua oficializado — relação é
+      // consequência, não pré-requisito.
+      try {
+        const raceResultsPayload =
+          (finalSimResult as unknown as { raceResults?: unknown[] })?.raceResults || []
+        const incidentsPayload =
+          (finalSimResult as unknown as { incidentsHistory?: unknown[] })?.incidentsHistory || []
+        if (raceResultsPayload.length > 0) {
+          void pb
+            .send('/backend/v1/relations/process-gp', {
+              method: 'POST',
+              body: {
+                career_id: career.id,
+                event_id: liveEvent.id,
+                results_payload: {
+                  raceResults: raceResultsPayload,
+                  incidentsHistory: incidentsPayload,
+                },
+              },
+            })
+            .catch(() => {
+              /* relação é consequência: nunca derruba a oficialização */
+            })
+        }
+      } catch {
+        /* nunca bloqueia o fechamento */
+      }
+
+      // REL-01: REPERCUSSÃO NARRATIVA (T22).
+      //
+      // Escreve em `paddock_news` — a MESMA coleção que o `news_sync.js` usa,
+      // com o MESMO padrão de `source_key` único (career_id, source_key). Isso
+      // resolve dois requisitos da spec de uma vez:
+      //   - "não gerar notícias repetidas a cada refresh/volta/abertura"
+      //     → o índice único rejeita a segunda;
+      //   - "vincular cada mensagem a um evento identificável"
+      //     → a chave carrega temporada, rodada e o par.
+      //
+      // Só publica quando há FATO: relação interna que ficou em tensão ou pior.
+      // Não inventa manchete para relação neutra, nem declaração entre aspas de
+      // piloto real — o texto é narrativo da simulação, como a spec exige.
+      try {
+        void pb
+          .send('/backend/v1/relations/publish-news', {
+            method: 'POST',
+            body: {
+              career_id: career.id,
+              event_id: liveEvent.id,
+              season_year: career.current_year || 0,
+              round: event.round,
+            },
+          })
+          .catch(() => {
+            /* repercussão é acessória: nunca derruba a oficialização */
+          })
+      } catch {
+        /* nunca bloqueia o fechamento */
+      }
+
       setOfficialized(true)
       toast.success('Resultado oficializado com sucesso! Consequências esportivas gravadas.')
     } catch (err: unknown) {

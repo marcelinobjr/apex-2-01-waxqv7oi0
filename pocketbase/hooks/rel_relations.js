@@ -460,6 +460,236 @@ routerAdd('GET', '/backend/v1/relations/list', (c) => {
 })
 
 // ============================================================================
+// 2b. POST /backend/v1/relations/publish-news — repercussão em paddock_news (T22)
+// ============================================================================
+//
+// ESCREVE NA COLEÇÃO QUE JÁ EXISTE. Não criei central de imprensa: `paddock_news`
+// é a do `news_sync.js`, com `source_key` único por carreira — é isso que impede
+// a mesma notícia de aparecer duas vezes quando o GP é reprocessado (T22).
+//
+// REGRAS DA SPEC QUE ESTE HOOK RESPEITA:
+//   - "Não invente declarações entre aspas feitas por pilotos reais como se
+//     fossem fatos reais." → o texto é narração da simulação, sem aspas.
+//   - "Não gerar notícias repetidas a cada refresh, volta ou abertura."
+//     → `source_key` fixo por (rodada, par, tipo); a segunda chamada é rejeitada
+//       ou reconhecida como já publicada.
+//   - "Vincular cada mensagem a um evento identificável."
+//     → a chave e o `payload` carregam event_id, rodada e o par.
+//   - Só publica com FATO: relação interna que chegou a TENSÃO ou pior.
+routerAdd('POST', '/backend/v1/relations/publish-news', (c) => {
+  const authRecord = c.auth
+  if (!authRecord) throw new UnauthorizedError('Usuário não autenticado.')
+  const userId = authRecord.id
+
+  const body = c.requestInfo().body || {}
+  const careerId = String(body.career_id || '').trim()
+  if (!careerId) throw new BadRequestError('career_id é obrigatório.')
+
+  let career
+  try {
+    career = $app.findRecordById('careers', careerId)
+  } catch (e) {
+    throw new NotFoundError('Carreira não encontrada.')
+  }
+  const role = String(authRecord.get('role') || '')
+  const isAdmin = role === 'SUPERADMIN' || role === 'admin'
+  if (!isAdmin && String(career.get('user_id') || '') !== userId) {
+    throw new ForbiddenError('Acesso não autorizado a esta carreira.')
+  }
+
+  const managedTeamId = String(career.get('managed_team_id') || '')
+  const seasonYear = Number(body.season_year || career.get('current_year') || 0)
+  const round = Number(body.round || 0)
+  const eventId = String(body.event_id || '')
+
+  if (!managedTeamId) {
+    return c.json(200, { success: true, published: 0, reason: 'Carreira sem equipe gerenciada.' })
+  }
+
+  // --- nomes para o texto ---------------------------------------------------
+  function driverNome(driverId) {
+    try {
+      const d = $app.findRecordById('drivers', driverId)
+      return d.getString('nome') || d.getString('name') || driverId
+    } catch (e) {
+      return driverId
+    }
+  }
+  function teamNome(teamId) {
+    try {
+      const t = $app.findRecordById('teams', teamId)
+      return t.getString('nome') || teamId
+    } catch (e) {
+      return teamId
+    }
+  }
+
+  // --- as duas direções internas -------------------------------------------
+  const rels = $app.findRecordsByFilter('driver_relations', 'career_id = {:cid}', '', 300, 0, {
+    cid: careerId,
+  })
+
+  const contracts = $app.findRecordsByFilter(
+    'driver_contracts',
+    'career_id = {:cid} && team_id = {:tid} && contract_status = "ACTIVE"',
+    '',
+    20,
+    0,
+    { cid: careerId, tid: managedTeamId },
+  )
+  const meus = []
+  for (const ct of contracts) {
+    const r = ct.getString('role')
+    if (r === 'PRIMARY_1' || r === 'PRIMARY_2') meus.push(ct.getString('driver_id'))
+  }
+  if (meus.length < 2) {
+    return c.json(200, { success: true, published: 0, reason: 'Equipe sem dois titulares.' })
+  }
+
+  function stateOf(s) {
+    if (s >= 80) return 'ALLY'
+    if (s >= 65) return 'GOOD'
+    if (s >= 45) return 'NEUTRAL'
+    if (s >= 30) return 'TENSION'
+    if (s >= 15) return 'RIVALRY'
+    return 'HOSTILE'
+  }
+
+  const internas = []
+  for (const rel of rels) {
+    const from = rel.getString('from_driver_id')
+    const to = rel.getString('to_driver_id')
+    if (meus.indexOf(from) === -1 || meus.indexOf(to) === -1) continue
+    internas.push({ from: from, to: to, score: rel.getInt('score') })
+  }
+  if (internas.length === 0) {
+    return c.json(200, {
+      success: true,
+      published: 0,
+      reason: 'Nenhuma relação interna registrada.',
+    })
+  }
+
+  // pior direção: é dela que sai a manchete
+  internas.sort((a, b) => a.score - b.score)
+  const pior = internas[0]
+  const estado = stateOf(pior.score)
+
+  // Só pauta quando há conflito real. Neutro/bom não vira notícia.
+  if (estado === 'NEUTRAL' || estado === 'GOOD' || estado === 'ALLY') {
+    return c.json(200, {
+      success: true,
+      published: 0,
+      reason: 'Relação interna em ' + estado + ': não há fato para noticiar.',
+      worst_state: estado,
+      worst_score: pior.score,
+    })
+  }
+
+  const nomeA = driverNome(pior.from)
+  const nomeB = driverNome(pior.to)
+  const equipe = teamNome(managedTeamId)
+
+  let headline = ''
+  let texto = ''
+  if (estado === 'HOSTILE') {
+    headline =
+      'Clima insustentável na ' + equipe + ': ' + nomeA + ' e ' + nomeB + ' em rota de colisão'
+    texto =
+      'A convivência na ' +
+      equipe +
+      ' chegou ao limite depois dos acontecimentos das últimas etapas. ' +
+      'A relação entre ' +
+      nomeA +
+      ' e ' +
+      nomeB +
+      ' está em hostilidade declarada, e a equipe ' +
+      'já reconhece que ordens de equipe passam a ser difíceis de executar na prática.'
+  } else if (estado === 'RIVALRY') {
+    headline = 'Rivalidade aberta entre ' + nomeA + ' e ' + nomeB + ' na ' + equipe
+    texto =
+      'O que começou como disputa interna virou rivalidade. ' +
+      nomeA +
+      ' e ' +
+      nomeB +
+      ' não se poupam mais na pista, e a ' +
+      equipe +
+      ' admite que administrar os dois ' +
+      'na mesma garagem passou a ser parte do trabalho.'
+  } else {
+    headline = 'Tensão na ' + equipe + ': ' + nomeA + ' e ' + nomeB + ' precisam de conversa'
+    texto =
+      'A relação entre ' +
+      nomeA +
+      ' e ' +
+      nomeB +
+      ' acumulou desgaste nas últimas etapas. ' +
+      'Há tensão no ar na ' +
+      equipe +
+      ', e o time já fala em conversa interna antes que ' +
+      'o clima afete a temporada.'
+  }
+
+  // --- idempotência pelo padrão do news_sync --------------------------------
+  const sourceKey =
+    'REL_TENSION_' + seasonYear + '_R' + round + '_' + pior.from + '_' + pior.to + '_' + estado
+
+  const jaExiste = $app.findRecordsByFilter(
+    'paddock_news',
+    'career_id = {:cid} && source_key = {:k}',
+    '',
+    1,
+    0,
+    { cid: careerId, k: sourceKey },
+  )
+  if (jaExiste.length > 0) {
+    return c.json(200, {
+      success: true,
+      published: 0,
+      idempotent_replayed: true,
+      source_key: sourceKey,
+      reason: 'Notícia já publicada para esta rodada (source_key única).',
+    })
+  }
+
+  const newsCol = $app.findCollectionByNameOrId('paddock_news')
+  const news = new Record(newsCol)
+  news.set('career_id', careerId)
+  news.set('user_id', userId)
+  news.set('season_year', seasonYear)
+  news.set('category', 'F1')
+  news.set('news_type', 'GENERAL')
+  news.set('headline', headline.slice(0, 200))
+  news.set('body', texto.slice(0, 2000))
+  news.set('round_number', round)
+  news.set('driver_id', pior.from.slice(0, 40))
+  news.set('driver_name', nomeA.slice(0, 80))
+  news.set('team_id', managedTeamId.slice(0, 40))
+  news.set('team_name', equipe.slice(0, 80))
+  news.set('severity', estado === 'HOSTILE' ? 'DESTAQUE' : 'NORMAL')
+  news.set('source_key', sourceKey)
+  news.set('payload', {
+    relation: { from: pior.from, to: pior.to, score: pior.score, state: estado },
+    event_id: eventId,
+    round: round,
+    season_year: seasonYear,
+    generated_by: 'REL-01',
+  })
+  news.set('published_at', new Date().toISOString())
+  $app.save(news)
+
+  return c.json(200, {
+    success: true,
+    published: 1,
+    idempotent_replayed: false,
+    source_key: sourceKey,
+    headline: headline,
+    state: estado,
+    score: pior.score,
+  })
+})
+
+// ============================================================================
 // 3. GET /backend/v1/relations/events — histórico cronológico do painel
 // ============================================================================
 routerAdd('GET', '/backend/v1/relations/events', (c) => {
