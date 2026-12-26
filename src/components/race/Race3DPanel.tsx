@@ -327,7 +327,49 @@ export function Race3DPanel({
         const dtSeg = Math.min(0.05, (agora - ultimoQuadroRef.current) / 1000)
         ultimoQuadroRef.current = agora
 
-        // 3D-DINAMICA-01 — O CARRO DEIXA DE SEGUIR O TRILHO.
+        // 3D-DINAMICA-01 — DESLIGADO ATÉ A CALIBRAGEM FECHAR.
+        //
+        // O módulo `carDynamics.ts` está escrito e compila (física de dois eixos,
+        // curva de pneu tanh, saturação de aderência). Mas MEDIDO no harness, o
+        // carro gira sem controle em TODOS os cenários testados: 155° de deriva e
+        // saída de pista a 75% do limite. Ligar isso no laboratório entregaria um
+        // carro rodando em círculos — pior que o trilho.
+        //
+        // O que está ATIVO abaixo é o avanço independente por velocidade (827) e
+        // a posição interpolada (832), que já eliminam o movimento em degraus.
+        // Para religar a dinâmica: troque `USAR_DINAMICA` para true.
+        const USAR_DINAMICA = false
+        if (!USAR_DINAMICA) {
+          const avancados = avancarPosicoes(
+            t,
+            carros,
+            progressosRef.current,
+            dtSeg,
+            referenceLapTimeSRef.current,
+            perfisRef.current,
+          )
+          progressosRef.current = avancados
+          const velAnt = velocidadeAnteriorRef.current
+          const posicoesTrilho = carros.map((carro) => {
+            const p = posicaoDeProgresso(
+              t,
+              carro,
+              avancados.get(carro.driverId) ?? 0,
+              referenceLapTimeSRef.current,
+              carro.status === 'PIT',
+              perfisRef.current.get(carro.driverId),
+              velAnt.get(carro.driverId),
+              dtSeg,
+            )
+            velAnt.set(carro.driverId, p.velocidade)
+            return p
+          })
+          cenaRef.current?.atualizar(posicoesTrilho)
+          setFracaoAnimada(fracao)
+          rafRef.current = requestAnimationFrame(passo)
+          return
+        }
+
         //
         // Aqui antes se calculava a posição lendo a distância percorrida sobre a
         // linha central: o carro não podia sair dela, não escorregava e não
