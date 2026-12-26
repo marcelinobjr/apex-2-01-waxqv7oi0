@@ -69,6 +69,20 @@ export interface Race3DPanelProps {
   totalLaps: number
   /** Tempo de volta de referência, em segundos. */
   referenceLapTimeS?: number
+  /**
+   * Quanto tempo, em milissegundos REAIS de tela, uma volta leva para ser
+   * percorrida. É o que permite ao carro ANDAR entre um passo e outro.
+   *
+   * 3D-MOVIMENTO-01 (26/12/2026): o dono mandou o vídeo com "nao esta andando".
+   * MEDIDO: a página entrega `currentLap` INTEIRO (4, 5, 6…), então a fração
+   * `currentLap - floor(currentLap)` era SEMPRE 0. O líder ficava parado no mesmo
+   * ponto da pista e, quando o passo virava, saltava o comprimento de uma volta
+   * inteira. A tela dizia "volta 4" e o carro não saía do lugar.
+   *
+   * Agora o painel interpola com `requestAnimationFrame` entre um passo e outro,
+   * avançando 0→1 na duração informada. Sem este valor, usa `referenceLapTimeS`.
+   */
+  lapDurationMs?: number
   /** Piloto selecionado na página (sincroniza com o resto da tela). */
   selectedDriverId?: string | null
   onSelectDriver?: (driverId: string) => void
@@ -96,11 +110,29 @@ export function Race3DPanel({
   liveOrder,
   currentLap,
   referenceLapTimeS = 80,
+  lapDurationMs,
   selectedDriverId,
   onSelectDriver,
 }: Race3DPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const cenaRef = useRef<Race3DSceneHandle | null>(null)
+
+  // 3D-MOVIMENTO-01: fração da volta, animada em tempo real.
+  //
+  // `currentLap` chega INTEIRO da página. Para o carro andar, precisamos da
+  // fração variando de 0 a 1 entre um passo e o seguinte. O relógio começa
+  // quando a volta muda e é reiniciado a cada passo; o rAF só lê o relógio.
+  const [fracaoAnimada, setFracaoAnimada] = useState(0)
+  const inicioDaVoltaRef = useRef<number>(0)
+  const rafRef = useRef<number | null>(null)
+  const duracaoDaVoltaMs = Math.max(
+    300,
+    lapDurationMs && lapDurationMs > 0 ? lapDurationMs : referenceLapTimeS * 1000,
+  )
+  // A duração muda sem remontar o efeito; o rAF lê sempre o valor atual.
+  const duracaoRef = useRef(duracaoDaVoltaMs)
+  duracaoRef.current = duracaoDaVoltaMs
+  const chaveDaVolta = Math.floor(currentLap)
 
   const [track, setTrack] = useState<Track | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -187,6 +219,29 @@ export function Race3DPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [track, visuais.length])
 
+  // 3a) 3D-MOVIMENTO-01: relógio da volta.
+  //
+  // Reinicia a cada passo (`chaveDaVolta`) e, enquanto houver um carro em
+  // movimento, avança a fração de 0 a 1 na duração da volta. É isto que faz o
+  // carro andar de forma contínua em vez de saltar uma volta inteira.
+  useEffect(() => {
+    inicioDaVoltaRef.current = performance.now()
+    if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
+
+    const passo = () => {
+      const decorrido = performance.now() - inicioDaVoltaRef.current
+      const fracao = (decorrido % duracaoRef.current) / duracaoRef.current
+      setFracaoAnimada(fracao)
+      rafRef.current = requestAnimationFrame(passo)
+    }
+    rafRef.current = requestAnimationFrame(passo)
+
+    return () => {
+      if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+    }
+  }, [chaveDaVolta])
+
   // 3) alimenta a cena com as posições a cada mudança do estado da corrida
   useEffect(() => {
     if (!track || !cenaRef.current) return
@@ -204,10 +259,10 @@ export function Race3DPanel({
       teamId: item.res.teamId,
     }))
 
-    // a página entrega a volta com fração; o líder está nesse ponto
+    // 3D-MOVIMENTO-01: a fração vem do RELÓGIO (animada), não do `currentLap`.
+    // Antes: `currentLap - floor(currentLap)` com inteiro = 0 sempre → carro parado.
     const voltasCompletas = Math.max(0, Math.floor(currentLap))
-    const fracao = currentLap - voltasCompletas
-    const progressoLider = progressoDoLider(track, voltasCompletas, fracao)
+    const progressoLider = progressoDoLider(track, voltasCompletas, fracaoAnimada)
 
     const posicoes = calcularPosicoes(track, carros, progressoLider, referenceLapTimeS, {
       carrosNoBox: new Set(
@@ -215,7 +270,8 @@ export function Race3DPanel({
       ),
     })
     cenaRef.current.atualizar(posicoes)
-  }, [track, liveOrder, currentLap, referenceLapTimeS])
+    // `fracaoAnimada` é intencional: é ela que move o carro quadro a quadro.
+  }, [track, liveOrder, currentLap, referenceLapTimeS, fracaoAnimada])
 
   // 4) câmera e foco
   useEffect(() => {

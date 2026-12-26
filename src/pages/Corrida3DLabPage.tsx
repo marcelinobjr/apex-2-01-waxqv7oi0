@@ -376,12 +376,19 @@ export default function Corrida3DLabPage() {
                 )}
               </div>
               {frameAtual ? (
+                // 3D-MOVIMENTO-01: a MESMA duração que o laboratório usa para
+                // trocar de passo — o carro percorre a volta no tempo em que a
+                // tela fica parada naquela volta.
                 <Race3DPanel
                   circuito={circuitObj}
                   liveOrder={frameAtual.liveOrder}
                   currentLap={currentLap}
                   totalLaps={voltas.length}
                   referenceLapTimeS={replay?.referenceLapTimeS ?? 80}
+                  lapDurationMs={Math.max(
+                    120,
+                    ((frameAtual.duracaoLiderS || 80) * 1000) / (8 * velocidade),
+                  )}
                   selectedDriverId={pilotoFoco}
                   onSelectDriver={setPilotoFoco}
                 />
