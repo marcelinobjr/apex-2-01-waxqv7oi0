@@ -4027,6 +4027,24 @@ export const weekendStateService = {
               1000,
           ) / 1000
 
+        // PRACTICE-NO-TIME-01 (26/12/2026) — O CARRO DO JOGADOR NÃO NASCE COM TEMPO.
+        //
+        // RECLAMAÇÃO DO DONO, com print: "ainda nao liberei os carros pra pista e
+        // ja tem os tempos no tl1. porque?"
+        //
+        // MEDIDO: esta função semeia um leaderboard de referência para TODOS os 22
+        // competidores — inclusive os dois carros do jogador, que recebiam o tempo
+        // sintético (`time`) igual ao da IA e ganhavam apenas `lapsCount: 0`. Para
+        // o jogador, um tempo na tabela É "o carro andou": ele não tem como saber
+        // que aquele número é referência da IA.
+        //
+        // É o oposto do que a CLASSIFICAÇÃO já faz certo: lá (`ensureQualifyingSession`)
+        // o carro do jogador nasce com `bestTimeS: null` e o tempo só existe depois
+        // que ele efetivamente faz a tentativa (`recordQualifyingLap`).
+        //
+        // Regra adotada: `bestTimeS: null` para quem é do jogador e ainda não girou.
+        // A tabela mostra "—", e o tempo passa a existir quando ele larga e
+        // registra a volta. A referência dos adversários continua como está.
         return {
           position: 0,
           driverId: comp.driverId,
@@ -4037,7 +4055,7 @@ export const weekendStateService = {
           teamCode: comp.teamCode,
           teamColor: comp.teamColor,
           isPlayerTeam: comp.isPlayerTeam,
-          bestTimeS: time,
+          bestTimeS: comp.isPlayerTeam ? null : time,
           gapToLeaderS: 0,
           lapsCount: comp.isPlayerTeam ? 0 : 8 + Math.floor(rng() * 12),
           bestCompound: chosenCompound,
@@ -4058,11 +4076,23 @@ export const weekendStateService = {
             ' entrada(s) removida(s)',
         )
       }
-      initialLeaderboard.sort((a, b) => a.bestTimeS - b.bestTimeS)
-      const leaderTime = initialLeaderboard[0]?.bestTimeS || baseLap
+      // PRACTICE-NO-TIME-01: quem não girou (`bestTimeS: null`) vai para o FIM,
+      // nunca para o topo. Sem isto, `null - número` vira 0 e o carro do jogador
+      // apareceria em 1º na TL1 que ele nem começou. O gap também só existe para
+      // quem tem tempo.
+      initialLeaderboard.sort((a, b) => {
+        const ta = typeof a.bestTimeS === 'number' ? a.bestTimeS : Number.POSITIVE_INFINITY
+        const tb = typeof b.bestTimeS === 'number' ? b.bestTimeS : Number.POSITIVE_INFINITY
+        return ta - tb
+      })
+      const primeiroComTempo = initialLeaderboard.find((e) => typeof e.bestTimeS === 'number')
+      const leaderTime = (primeiroComTempo?.bestTimeS as number) || baseLap
       initialLeaderboard.forEach((item, idx) => {
         item.position = idx + 1
-        item.gapToLeaderS = Math.round((item.bestTimeS - leaderTime) * 1000) / 1000
+        item.gapToLeaderS =
+          typeof item.bestTimeS === 'number'
+            ? Math.round((item.bestTimeS - leaderTime) * 1000) / 1000
+            : 0
       })
 
       session = {

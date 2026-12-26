@@ -52,6 +52,11 @@ const baseNavItems = [
   ['/equipes', 'Equipes'],
   ['/pilotos', 'Pilotos'],
   ['/motores', 'Motores'],
+  // ATALHOS-3D-01 (26/12/2026) — pedido do dono: "faz um atalho para corrida 3d
+  // e garagem 3d". As duas páginas existiam e eram alcançáveis apenas digitando
+  // a URL (`/corrida-3d` e `/garagem`); ninguém as encontrava no menu.
+  ['/corrida-3d', 'Corrida 3D'],
+  ['/garagem', 'Garagem 3D'],
 ]
 const PRIMARY_DESKTOP_ITEMS = 4
 const universeNavPaths = ['/universo-apex', '/equipes', '/pilotos', '/motores', '/circuitos']

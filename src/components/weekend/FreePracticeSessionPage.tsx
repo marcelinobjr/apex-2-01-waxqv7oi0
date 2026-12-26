@@ -948,7 +948,15 @@ export const FreePracticeSessionPage: React.FC<FreePracticeSessionPageProps> = (
                             <td
                               className={`px-2 py-[3px] text-right ${eDaCasa ? 'text-cyan-200 font-bold' : 'text-slate-200'}`}
                             >
-                              {formatTimeS(entry.bestTimeS)}
+                              {/* PRACTICE-NO-TIME-01: o carro do jogador nasce sem
+                                  tempo — o número aparece quando ele larga de fato. */}
+                              {typeof entry.bestTimeS === 'number' ? (
+                                formatTimeS(entry.bestTimeS)
+                              ) : eDaCasa ? (
+                                <span className="text-cyan-400/70 font-normal">sem volta</span>
+                              ) : (
+                                '—'
+                              )}
                             </td>
                           </tr>
                         )
