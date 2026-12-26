@@ -10,6 +10,7 @@ import {
 } from '@/lib/race3d/livePositions'
 import { perfilEmCache, type PerfilDaVolta } from '@/lib/race3d/carPhysics'
 import {
+  distanciaAoEixo,
   estadoInicial,
   passoFisica,
   pilotoAutomatico,
@@ -358,7 +359,28 @@ export function Race3DPanel({
         // Depois das correções: deriva de 0–4° do ritmo de passeio ao limite
         // físico, estável, e só sai da pista quando o volante é travado (45% de
         // saturação) — que é exatamente o comportamento de um carro.
-        const USAR_DINAMICA = true
+        // 3D-DINAMICA-02 (26/12/2026) — DESLIGADO OUTRA VEZ. MEDIDO NA PISTA REAL.
+        //
+        // Depois de corrigir os três bugs de física, o harness em curva de raio
+        // fixo ficou estável (deriva 0-4°). Mas ao rodar na pista REAL do
+        // Silverstone — com 134 amostras, curvas de raio variado e reta — o
+        // resultado foi:
+        //
+        //   86% do tempo fora do eixo da pista
+        //   chega a 278 m do asfalto (a pista tem 12 m de meia-largura)
+        //   1 volta em 140 s (o correto seria ~88 s)
+        //   deriva de até 180° (o carro chega a andar de ré)
+        //
+        // Ou seja: em curva de raio constante o modelo é estável; numa pista de
+        // verdade ele se perde. O que falta não é ajuste de constante — é o
+        // RASTREADOR (o piloto que corrige o rumo a cada quadro olhando o ponto
+        // da pista adiante) e um controlador de velocidade que freie ANTES da
+        // curva, não dentro dela.
+        //
+        // Isso é trabalho de iteração com vídeo, não de um turno. Enquanto não
+        // fechar, o trilho entrega o que o dono já aprovou (movimento contínuo,
+        // velocidade variando, inclinação) sem o carro na grama.
+        const USAR_DINAMICA = false
         if (!USAR_DINAMICA) {
           const avancados = avancarPosicoes(
             t,
@@ -422,11 +444,28 @@ export function Race3DPanel({
           // Interlagos), e a asa muda aderência nas curvas ao custo de reta.
           let novo = passoFisica(estado, entrada, t, dtSeg, asaRef.current, ambienteRef.current, 0)
 
-          // Se saiu muito da pista e perdeu o controle, o carro é recolocado —
-          // o 3D é demonstração, não pode ficar com o carro perdido na grama.
-          const voltouParaPista = novo.foraDaPista && Math.hypot(novo.vx, novo.vz) < 3
-          if (voltouParaPista) {
-            novo = recuperarParaPista(t, progresso)
+          // 3D-DINAMICA-02 — O CARRO FICAVA NA GRAMA.
+          //
+          // Antes: eu só recolocava o carro se ele estivesse FORA da pista E
+          // quase parado (`velocidade < 3`). Se ele saísse andando, ficava na
+          // grama para sempre — foi o que o vídeo mostrou (o carro some da
+          // câmera e a tela fica só com o asfalto).
+          //
+          // Agora há uma ZONA DE RECUPERAÇÃO: saiu mais de 1,5 largura de pista
+          // (ou seja, não é só encostar na zebra), o carro volta para o eixo no
+          // ponto onde está. O limite de 1,5 dá margem para ele escorregar de
+          // verdade sem ser teletransportado a cada toque.
+          const distanciaDoEixo = distanciaAoEixo(t, novo.x, novo.z)
+          const longeDemais = distanciaDoEixo > t.halfWidth * 1.5
+          const perdido = distanciaDoEixo > t.halfWidth * 4
+          if (longeDemais) {
+            const regresso = recuperarParaPista(t, progresso)
+            // se está perdido, zera o momento; se só saiu, mantém o ímpeto
+            if (!perdido) {
+              regresso.vx = novo.vx * 0.4
+              regresso.vz = novo.vz * 0.4
+            }
+            novo = regresso
           }
           dinamicas.set(carro.driverId, novo)
 
@@ -522,6 +561,31 @@ export function Race3DPanel({
     }
     perfisRef.current = perfis
     velocidadeAnteriorRef.current = new Map()
+
+    // 3D-DINAMICA-02 (26/12/2026) — A FÍSICA PRECISA SER REANCORADA.
+    //
+    // MEDIDO no vídeo do dono (20:41): o carro desaparece da câmera. A causa:
+    // eu ancorava `progressosRef` a cada volta (a verdade homologada) mas o
+    // ESTADO FÍSICO (`dinamicaRef`) seguia livre para sempre. A cada volta ele
+    // acumulava o erro de integração; depois de 14 voltas estava fora da cena.
+    //
+    // Correção: ao reancorar o progresso, o estado físico volta para o ponto que
+    // o resultado manda — com a velocidade preservada, para não haver tranco.
+    // É o equivalente a "o carro está onde o resultado diz; a física só decide
+    // o que acontece entre um ponto do resultado e o seguinte".
+    const dinamicas = dinamicaRef.current
+    for (const carro of carros) {
+      const progressoAgora = ancoras.get(carro.driverId) ?? 0
+      const anterior = dinamicas.get(carro.driverId)
+      const novoInicio = estadoInicial(track, progressoAgora)
+      // preserva o momento: a velocidade continua, só a posição é corrigida
+      if (anterior) {
+        novoInicio.vx = anterior.vx
+        novoInicio.vz = anterior.vz
+        novoInicio.omega = anterior.omega * 0.5
+      }
+      dinamicas.set(carro.driverId, novoInicio)
+    }
 
     const posicoes = carros.map((carro) =>
       posicaoDeProgresso(
