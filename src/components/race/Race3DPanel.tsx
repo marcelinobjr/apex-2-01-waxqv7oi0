@@ -10,6 +10,13 @@ import {
 } from '@/lib/race3d/livePositions'
 import { perfilEmCache, type PerfilDaVolta } from '@/lib/race3d/carPhysics'
 import {
+  estadoInicial,
+  passoFisica,
+  pilotoAutomatico,
+  recuperarParaPista,
+  type EstadoCarro,
+} from '@/lib/race3d/carDynamics'
+import {
   criarCena,
   type CameraMode,
   type CarVisual,
@@ -166,6 +173,10 @@ export function Race3DPanel({
   // 3D-FISICA-01: perfil de velocidade e velocidade anterior por carro.
   const perfisRef = useRef<Map<string, PerfilDaVolta>>(new Map())
   const velocidadeAnteriorRef = useRef<Map<string, number>>(new Map())
+  // 3D-DINAMICA-01: estado FÍSICO de cada carro (posição livre, heading, deriva).
+  // A partir daqui o carro NÃO segue o traçado: ele é dirigido por forças.
+  const dinamicaRef = useRef<Map<string, EstadoCarro>>(new Map())
+  const volanteRef = useRef<Map<string, number>>(new Map())
   const referenceLapTimeSRef = useRef<number>(referenceLapTimeS)
   referenceLapTimeSRef.current = referenceLapTimeS
   const duracaoDaVoltaMs = Math.max(
@@ -313,31 +324,74 @@ export function Race3DPanel({
       const t = trackRef.current
       const carros = carrosRef.current
       if (t && carros.length > 0) {
-        const dtSeg = Math.min(0.5, (agora - ultimoQuadroRef.current) / 1000)
+        const dtSeg = Math.min(0.05, (agora - ultimoQuadroRef.current) / 1000)
         ultimoQuadroRef.current = agora
-        const avancados = avancarPosicoes(
-          t,
-          carros,
-          progressosRef.current,
-          dtSeg,
-          referenceLapTimeSRef.current,
-          perfisRef.current,
-        )
-        progressosRef.current = avancados
-        const velAnt = velocidadeAnteriorRef.current
+
+        // 3D-DINAMICA-01 — O CARRO DEIXA DE SEGUIR O TRILHO.
+        //
+        // Aqui antes se calculava a posição lendo a distância percorrida sobre a
+        // linha central: o carro não podia sair dela, não escorregava e não
+        // rodava — era autorama. Agora cada carro tem um ESTADO FÍSICO
+        // (posição livre, heading, velocidade vetorial) e a posição sai da
+        // integração das forças. O piloto automático pede o volante; quem decide
+        // se o carro obedece é a aderência do pneu.
+        const dinamicas = dinamicaRef.current
         const posicoes = carros.map((carro) => {
-          const p = posicaoDeProgresso(
+          const progresso = progressosRef.current.get(carro.driverId) ?? 0
+          let estado = dinamicas.get(carro.driverId)
+          if (!estado) {
+            estado = estadoInicial(t, progresso)
+            dinamicas.set(carro.driverId, estado)
+          }
+
+          // O piloto pede; a física responde.
+          const volanteAnterior = volanteRef.current.get(carro.driverId) ?? 0
+          const entrada = pilotoAutomatico(
+            estado,
             t,
-            carro,
-            avancados.get(carro.driverId) ?? 0,
-            referenceLapTimeSRef.current,
-            carro.status === 'PIT',
-            perfisRef.current.get(carro.driverId),
-            velAnt.get(carro.driverId),
-            dtSeg,
+            progresso +
+              (Math.hypot(estado.vx, estado.vz) * (performance.now() - (agora - dtSeg * 1000))) /
+                1000,
+            volanteAnterior,
           )
-          velAnt.set(carro.driverId, p.velocidade)
-          return p
+          volanteRef.current.set(carro.driverId, entrada.volante)
+          let novo = passoFisica(estado, entrada, t, dtSeg)
+
+          // Se saiu muito da pista e perdeu o controle, o carro é recolocado —
+          // o 3D é demonstração, não pode ficar com o carro perdido na grama.
+          const voltouParaPista = novo.foraDaPista && Math.hypot(novo.vx, novo.vz) < 3
+          if (voltouParaPista) {
+            novo = recuperarParaPista(t, progresso)
+          }
+          dinamicas.set(carro.driverId, novo)
+
+          // O progresso acompanha a posição FÍSICA (é o que a câmera e o
+          // adversário enxergam), não o contrário.
+          const rumo = Math.atan2(novo.vx, novo.vz)
+          const vel = Math.hypot(novo.vx, novo.vz)
+          const deriva = Math.abs(
+            Math.atan2(Math.sin(novo.heading - rumo), Math.cos(novo.heading - rumo)),
+          )
+          const anterior = velocidadeAnteriorRef.current.get(carro.driverId)
+          velocidadeAnteriorRef.current.set(carro.driverId, vel)
+
+          return {
+            driverId: carro.driverId,
+            progresso,
+            posicao: { x: novo.x, z: novo.z },
+            rumo: novo.heading + Math.PI / 2,
+            velocidade: vel,
+            roll: Math.max(-0.09, Math.min(0.09, -deriva * Math.sign(novo.omega) * 0.5)),
+            pitch: Math.max(
+              -0.05,
+              Math.min(0.05, -((vel - (anterior ?? vel)) / Math.max(0.001, dtSeg)) * 0.002),
+            ),
+            freando: entrada.freio > 0.05,
+            fracaoDaVolta: (((progresso % t.length) + t.length) % t.length) / t.length,
+            voltasAtras: 0,
+            fora: carro.status === 'DNF' || carro.status === 'DNS',
+            noBox: carro.status === 'PIT',
+          }
         })
         cenaRef.current?.atualizar(posicoes)
       }
