@@ -392,7 +392,36 @@ routerAdd('POST', '/backend/v1/relations/purge', (c) => {
     }
   })
 
-  return c.json(200, { success: true, removed: removidos.length, event_keys: removidos })
+  // REL-01: a purga também apaga as NOTÍCIAS de teste que ela mesma publicou.
+  // Sem isto, a limpeza dos eventos deixava as manchetes de homologação no
+  // paddock do dono — e `paddock_news.deleteRule` é null, então o frontend não
+  // consegue removê-las por DELETE direto.
+  let noticiasRemovidas = 0
+  const prefixoNoticia = String(body.news_prefix || '').trim() || 'REL_TENSION_'
+  try {
+    const news = $app.findRecordsByFilter(
+      'paddock_news',
+      'career_id = {:cid} && source_key ~ {:p}',
+      '',
+      200,
+      0,
+      { cid: careerId, p: prefixoNoticia },
+    )
+    for (const n of news) {
+      $app.delete(n)
+      noticiasRemovidas = noticiasRemovidas + 1
+    }
+  } catch (e) {
+    /* segue: a limpeza de eventos já foi feita */
+  }
+
+  return c.json(200, {
+    success: true,
+    removed: removidos.length,
+    event_keys: removidos,
+    news_removed: noticiasRemovidas,
+    news_prefix: prefixoNoticia,
+  })
 })
 
 // ============================================================================
