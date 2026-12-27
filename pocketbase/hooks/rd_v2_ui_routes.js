@@ -517,18 +517,28 @@ routerAdd('GET', '/backend/v1/rd/v2/fabrication', (c) => {
     return n === 'true' || n === '1'
   }
 
+  // RD-FACILITY-SOURCE-01 (27/12/2026): terceira ocorrência da coleção fantasma.
+  // As instalações vivem em `career_state.facilities_state` (JSON code -> nível).
+  // Aqui o efeito era a CAPACIDADE INDUSTRIAL de fabricação: com Fábrica e
+  // Estrutura Industrial em nível 5 chegando como 0, a conta `2 + fabrica +
+  // estrutura` dava 2 em vez de 12 — o jogador só podia ter 2 ordens industriais
+  // simultâneas quando tinha direito a 12.
   let fabrica = 0
   let estrutura = 0
   try {
-    const facs = $app.findRecordsByFilter('facilities_state', 'career_id = {:c}', '', 100, 0, {
+    const stsFac = $app.findRecordsByFilter('career_state', 'career_id = {:c}', '', 1, 0, {
       c: careerId,
     })
-    for (let i = 0; i < facs.length; i++) {
-      const f = facs[i]
-      const code = String(f.getString('facility_code') || f.getString('code') || '')
-      const nivel = Number(f.get('level') || 0)
-      if (code === 'factory') fabrica = nivel
-      if (code === 'structure' || code === 'industrial_structure') estrutura = nivel
+    if (stsFac.length > 0) {
+      const bruto = stsFac[0].get('facilities_state')
+      let mapa = {}
+      if (bruto && typeof bruto === 'object' && !Array.isArray(bruto)) mapa = bruto
+      else if (typeof bruto === 'string' && bruto.trim() !== '') {
+        const parsed = JSON.parse(bruto)
+        if (parsed && typeof parsed === 'object') mapa = parsed
+      }
+      fabrica = Number(mapa['factory']) || 0
+      estrutura = Number(mapa['industrial_structure']) || Number(mapa['structure']) || 0
     }
   } catch (_) {}
   const capacidade = 2 + fabrica + estrutura
