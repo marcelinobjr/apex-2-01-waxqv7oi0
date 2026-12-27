@@ -20,6 +20,16 @@ import {
 import { resolverContatos, superficieNoPonto, type Superficie } from '@/lib/race3d/contacto'
 import { aplicarImpacto, carroIntacto, pecasAtingidas, type DanoDoCarro } from '@/lib/race3d/damage'
 import {
+  avancarParada,
+  concluirParada,
+  decidirParada,
+  deficitDoCarro,
+  entrarNoBox,
+  marcarPecaEmConserto,
+  paradasVazias,
+  resumoDaParada,
+} from '@/lib/race3d/pitStop'
+import {
   distanciaAoEixo,
   estadoInicial,
   passoFisica,
@@ -206,6 +216,14 @@ export function Race3DPanel({
   const [batidas, setBatidas] = useState<number>(0)
   /** CONTATO-02: últimas coisas que quebraram, para mostrar na tela. */
   const [avisos, setAvisos] = useState<string[]>([])
+  /**
+   * PIT-01: paradas no box para consertar. O déficit que elas geram é somado na
+   * âncora de cada carro — é o que faz a parada existir no desenho sem brigar
+   * com o resultado homologado.
+   */
+  const paradasRef = useRef(paradasVazias())
+  /** Volta em que cada carro entrou no box pela última vez (decisão 1×/volta). */
+  const ultimaDecisaoRef = useRef<Map<string, number>>(new Map())
   /**
    * CONTATO-01 — TEMPO DE RESFRIAMENTO POR PAR.
    *
@@ -538,13 +556,27 @@ export function Race3DPanel({
             superficiesDoQuadro,
             danoRef.current,
           )
+          // PIT-01: quem está no box NÃO anda. A âncora é ignorada enquanto a
+          // parada durar — é o que faz o carro ficar parado de verdade.
+          for (const id of paradasRef.current.noBox.keys()) {
+            const atual = progressosRef.current.get(id)
+            if (atual != null) avancados.set(id, atual)
+          }
+
           // PACING-FIX-01: puxa cada carro para a âncora SUAVEMENTE. Sem isso a
           // diferença entre o avanço estimado e o número do resultado aparecia
           // como um pulo a cada volta — era o "um pouco picotando" do dono.
+          //
+          // PIT-01: a âncora leva o DÉFICIT do carro. Sem isso a parada seria
+          // desfeita no quadro seguinte: a reancoragem o puxaria de volta ao
+          // ponto que o resultado manda, e o carro nunca teria perdido nada.
+          const paradasAgora = paradasRef.current
           for (const [id, alvo] of ancorasRef.current) {
             const atual = avancados.get(id)
             if (atual == null) continue
-            avancados.set(id, puxarParaAncora(atual, alvo, dtSeg))
+            if (paradasAgora.noBox.has(id)) continue // parado: não puxa
+            const comDeficit = alvo + deficitDoCarro(id, paradasAgora)
+            avancados.set(id, puxarParaAncora(atual, comDeficit, dtSeg))
           }
 
           progressosRef.current = avancados
@@ -635,6 +667,57 @@ export function Race3DPanel({
             if (novas > 0) setBatidas((n) => n + novas)
           }
 
+          // PIT-01 — A PARADA NO BOX PARA CONSERTAR.
+          //
+          // O dono: "possíveis de reparo no box". Até aqui a peça quebrava e o
+          // carro sofria até a bandeirada; ninguém podia consertar.
+          //
+          // Agora, uma vez por VOLTA, a equipe verifica se vale parar (é conta:
+          // custo de seguir × voltas que faltam, contra o tempo de reparo). Se
+          // vale, o carro entra, fica parado o tempo da peça, e o tempo perdido
+          // vira DÉFICIT EM METROS — que é somado na âncora e por isso não é
+          // desfeito pela reancoragem.
+          const paradas = paradasRef.current
+          for (const carro of carros) {
+            const id = carro.driverId
+            const estadoDano = danoRef.current.get(id)
+            if (!estadoDano) continue
+
+            // 1) já está no box: conta o tempo e fecha quando zerar
+            if (paradas.noBox.has(id)) {
+              if (avancarParada(id, dtSeg, paradas)) {
+                const r = concluirParada(id, paradas, estadoDano, t, referenceLapTimeSRef.current)
+                if (r?.peca) {
+                  setAvisos((l) =>
+                    [
+                      ...l,
+                      `${id.replace(/^pil_/, '').slice(-3).toUpperCase()}: ${r.peca} trocada no box (−${r.deficit.toFixed(0)} m)`,
+                    ].slice(-4),
+                  )
+                }
+              }
+              continue
+            }
+
+            // 2) decide entrar — uma vez por volta, não a 60 quadros por segundo
+            const voltaAtual = Math.floor(currentLap)
+            const ultima = ultimaDecisaoRef.current.get(id) ?? -1
+            if (ultima === voltaAtual) continue
+            ultimaDecisaoRef.current.set(id, voltaAtual)
+
+            const decisao = decidirParada(estadoDano, voltaAtual, totalLaps, false)
+            if (decisao) {
+              entrarNoBox(id, decisao.peca, decisao.segundos, voltaAtual, paradas)
+              marcarPecaEmConserto(id, decisao.peca)
+              setAvisos((l) =>
+                [
+                  ...l,
+                  `${id.replace(/^pil_/, '').slice(-3).toUpperCase()}: entra no box (${decisao.peca}, ${decisao.segundos}s)`,
+                ].slice(-4),
+              )
+            }
+          }
+
           const posicoesTrilho = carros.map((carro) => {
             const meu = avancados.get(carro.driverId) ?? 0
             const desloc = deslocamentos.get(carro.driverId) ?? 0
@@ -646,12 +729,15 @@ export function Race3DPanel({
             superficieRef.current.set(carro.driverId, superficie)
             const altura = superficie === 'GRAMA' ? 0.03 : superficie === 'ZEBRA' ? 0.02 : 0.01
 
+            // PIT-01: no box, o carro é desenhado PARADO no pit lane. Sem isso
+            // ele apareceria andando na pista enquanto o tempo de reparo corria.
+            const estaNoBox = paradas.noBox.has(carro.driverId) || carro.status === 'PIT'
             const p = posicaoDeProgresso(
               t,
               carro,
               meu,
               referenceLapTimeSRef.current,
-              carro.status === 'PIT',
+              estaNoBox,
               perfisRef.current.get(carro.driverId),
               velAnt.get(carro.driverId),
               dtSeg,
