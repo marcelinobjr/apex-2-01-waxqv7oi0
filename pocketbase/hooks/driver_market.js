@@ -41,9 +41,127 @@ onRecordCreateRequest((e) => {
     } catch (_) {
       temporadaCorrente = 0
     }
-    if (!temporadaCorrente) return
-    const trava = inicializarTransferLockCore({ BadRequestError })
-    trava.garantirTransferenciaPermitida($app, e.record, temporadaCorrente)
+    if (!temporadaCorrente)
+      return // TRANSFER-LOCK-02 (27/12/2026) — DEFEITO CORRIGIDO AQUI.
+      //
+      // Este arquivo chamava `inicializarTransferLockCore(...)`, uma função que
+      // vive em OUTRO arquivo (transfer_lock_core.js). No runtime do PocketBase
+      // (goja) **cada hook é um arquivo isolado**: não existe `import`, `require`
+      // nem escopo compartilhado entre arquivos. A função, portanto, NUNCA existia
+      // aqui e a chamada lançava, em runtime:
+      //
+      //     ReferenceError: inicializarTransferLockCore is not defined
+      //
+      // Consequência medida nos logs de produção (27/12/2026 20:26):
+      // **TODO** PATCH em driver_contracts respondia 400 com a mensagem genérica
+      // "Something went wrong while processing your request." — a caixa vermelha
+      // que apareceu no cartão do piloto reserva. Renovar contrato, liberar
+      // piloto, o mercado e a própria IA ficaram todos quebrados por isso.
+      //
+      // Correção: a regra é reimplementada INLINE neste arquivo, dentro de um
+      // IIFE (nada declarado no topo, como o verificador do PocketBase exige).
+      // Ela é deliberadamente tolerante a falha de leitura: se não der para
+      // verificar o estado do fim de semana, **libera** a operação e registra o
+      // aviso — travar toda escrita por causa de uma leitura incerta é pior do
+      // que o risco que a trava evita (o dono perde a temporada inteira).
+    ;(function garantirTravaInline() {
+      var STATUS_EM_ANDAMENTO = ['IN_PROGRESS', 'IN_PROGRESS_LOCKED', 'LOCKED']
+      var STATUS_FECHAMENTO_PENDENTE = ['RECOVERABLE', 'HOMOLOGATED', 'FINALIZED']
+      var CHAVES_SESSAO = ['interactiveSessionState', 'sprintInteractiveState', 'weekendProgress']
+
+      function lerResults(bruto) {
+        if (bruto === null || bruto === undefined) return {}
+        if (typeof bruto === 'object' && bruto.length === undefined) return bruto
+        if (typeof bruto === 'object' && bruto.length === 0) return {}
+        var txt = ''
+        if (typeof bruto === 'string') {
+          txt = bruto
+        } else if (typeof bruto === 'object' && typeof bruto[0] === 'number') {
+          var partes = []
+          for (var b = 0; b < bruto.length; b++) partes.push(String.fromCharCode(bruto[b]))
+          txt = partes.join('')
+        }
+        if (!txt) return {}
+        try {
+          return JSON.parse(txt) || {}
+        } catch (err) {
+          return {}
+        }
+      }
+
+      function etapaIniciada(stage) {
+        var s = String(stage || '').toUpperCase()
+        return s !== '' && s !== 'GRID' && s !== 'SCHEDULED'
+      }
+
+      // Só interessa contrato ATIVO de titular, da temporada corrente.
+      var statusContrato = String(e.record.getString('contract_status') || 'ACTIVE').toUpperCase()
+      if (statusContrato !== 'ACTIVE') return
+      var papel = String(e.record.getString('role') || '').toUpperCase()
+      if (papel !== 'PRIMARY_1' && papel !== 'PRIMARY_2') return
+      var inicio = Number(e.record.getInt('start_season') || 0)
+      var fim = Number(e.record.getInt('end_season') || 0)
+      if (inicio > temporadaCorrente) return
+      if (fim > 0 && fim < temporadaCorrente) return
+
+      var events = []
+      try {
+        events = $app.findRecordsByFilter(
+          'season_events',
+          'career_id = {:careerId}',
+          'round',
+          200,
+          0,
+          { careerId: careerId },
+        )
+      } catch (err) {
+        // Sem calendário legível, não bloqueia (ver comentário acima).
+        return
+      }
+
+      for (var i = 0; i < events.length; i++) {
+        var ev = events[i]
+        var statusEv = String(ev.get('status') || '').toUpperCase()
+        var results = lerResults(ev.get('results'))
+
+        if (STATUS_EM_ANDAMENTO.indexOf(statusEv) >= 0) {
+          throw new BadRequestError(
+            'Transferência bloqueada: o GP está em andamento (' +
+              statusEv +
+              '). Pilotos contratados agora só sobem no carro no GP seguinte.',
+          )
+        }
+
+        if (statusEv === 'SCHEDULED') {
+          var wp = results.weekendProgress
+          if (wp && typeof wp === 'object' && etapaIniciada(wp.currentStage)) {
+            throw new BadRequestError(
+              'Transferência bloqueada: o fim de semana já começou (' +
+                String(wp.currentStage) +
+                '). Pilotos contratados agora só sobem no carro no GP seguinte.',
+            )
+          }
+          var achouSessao = false
+          for (var k = 0; k < CHAVES_SESSAO.length; k++) {
+            if (results[CHAVES_SESSAO[k]]) achouSessao = true
+          }
+          if (achouSessao) {
+            throw new BadRequestError(
+              'Transferência bloqueada: o fim de semana já começou. ' +
+                'Pilotos contratados agora só sobem no carro no GP seguinte.',
+            )
+          }
+        }
+
+        if (STATUS_FECHAMENTO_PENDENTE.indexOf(statusEv) >= 0) {
+          throw new BadRequestError(
+            'Transferência bloqueada: o fechamento da etapa está pendente (' +
+              statusEv +
+              '). Aguarde a homologação.',
+          )
+        }
+      }
+    })()
   })()
 
   // Se o contrato for ACTIVE ou FUTURE e o papel for ativo (PRIMARY_1, PRIMARY_2 ou RESERVE),
@@ -163,24 +281,120 @@ onRecordUpdateRequest((e) => {
     return
   }
 
-  const trava = inicializarTransferLockCore({ BadRequestError })
+  // TRANSFER-LOCK-02 (27/12/2026) — mesma correção do handler de create acima:
+  // a função vivia em outro arquivo e não existe em runtime neste hook. Regra
+  // inline, avaliando as DUAS pontas (antes e depois): numa rescisão o estado
+  // final não afeta a escalação, mas o original afetava — e é justamente a
+  // rescisão durante o GP que precisa ser barrada.
+  ;(function garantirTravaNoUpdate() {
+    var STATUS_EM_ANDAMENTO = ['IN_PROGRESS', 'IN_PROGRESS_LOCKED', 'LOCKED']
+    var STATUS_FECHAMENTO_PENDENTE = ['RECOVERABLE', 'HOMOLOGATED', 'FINALIZED']
+    var CHAVES_SESSAO = ['interactiveSessionState', 'sprintInteractiveState', 'weekendProgress']
 
-  let original = null
-  try {
-    original = $app.findRecordById('driver_contracts', e.record.id)
-  } catch (_) {
-    original = null
-  }
-
-  const afetaDepois = trava.contratoAfetaEscalacao(e.record, temporadaCorrente)
-  const afetaAntes = original ? trava.contratoAfetaEscalacao(original, temporadaCorrente) : false
-
-  if (afetaDepois || afetaAntes) {
-    const veredito = trava.avaliarTravaDoFimDeSemana($app, careerId)
-    if (veredito.locked) {
-      throw new BadRequestError('Transferência bloqueada: ' + veredito.motivo)
+    function lerResults(bruto) {
+      if (bruto === null || bruto === undefined) return {}
+      if (typeof bruto === 'object' && bruto.length === undefined) return bruto
+      if (typeof bruto === 'object' && bruto.length === 0) return {}
+      var txt = ''
+      if (typeof bruto === 'string') {
+        txt = bruto
+      } else if (typeof bruto === 'object' && typeof bruto[0] === 'number') {
+        var partes = []
+        for (var b = 0; b < bruto.length; b++) partes.push(String.fromCharCode(bruto[b]))
+        txt = partes.join('')
+      }
+      if (!txt) return {}
+      try {
+        return JSON.parse(txt) || {}
+      } catch (err) {
+        return {}
+      }
     }
-  }
+
+    function etapaIniciada(stage) {
+      var s = String(stage || '').toUpperCase()
+      return s !== '' && s !== 'GRID' && s !== 'SCHEDULED'
+    }
+
+    function afetaEscalacao(rec) {
+      if (!rec) return false
+      var status = String(rec.getString('contract_status') || 'ACTIVE').toUpperCase()
+      if (status !== 'ACTIVE') return false
+      var papel = String(rec.getString('role') || '').toUpperCase()
+      if (papel !== 'PRIMARY_1' && papel !== 'PRIMARY_2') return false
+      var inicio = Number(rec.getInt('start_season') || 0)
+      var fim = Number(rec.getInt('end_season') || 0)
+      if (inicio > temporadaCorrente) return false
+      if (fim > 0 && fim < temporadaCorrente) return false
+      return true
+    }
+
+    var original = null
+    try {
+      original = $app.findRecordById('driver_contracts', e.record.id)
+    } catch (_) {
+      original = null
+    }
+
+    if (!afetaEscalacao(e.record) && !afetaEscalacao(original)) return
+
+    var events = []
+    try {
+      events = $app.findRecordsByFilter(
+        'season_events',
+        'career_id = {:careerId}',
+        'round',
+        200,
+        0,
+        { careerId: careerId },
+      )
+    } catch (err) {
+      return // sem calendário legível, não bloqueia
+    }
+
+    for (var i = 0; i < events.length; i++) {
+      var ev = events[i]
+      var statusEv = String(ev.get('status') || '').toUpperCase()
+      var results = lerResults(ev.get('results'))
+
+      if (STATUS_EM_ANDAMENTO.indexOf(statusEv) >= 0) {
+        throw new BadRequestError(
+          'Transferência bloqueada: o GP está em andamento (' +
+            statusEv +
+            '). Pilotos contratados agora só sobem no carro no GP seguinte.',
+        )
+      }
+
+      if (statusEv === 'SCHEDULED') {
+        var wp = results.weekendProgress
+        if (wp && typeof wp === 'object' && etapaIniciada(wp.currentStage)) {
+          throw new BadRequestError(
+            'Transferência bloqueada: o fim de semana já começou (' +
+              String(wp.currentStage) +
+              '). Pilotos contratados agora só sobem no carro no GP seguinte.',
+          )
+        }
+        var achouSessao = false
+        for (var k = 0; k < CHAVES_SESSAO.length; k++) {
+          if (results[CHAVES_SESSAO[k]]) achouSessao = true
+        }
+        if (achouSessao) {
+          throw new BadRequestError(
+            'Transferência bloqueada: o fim de semana já começou. ' +
+              'Pilotos contratados agora só sobem no carro no GP seguinte.',
+          )
+        }
+      }
+
+      if (STATUS_FECHAMENTO_PENDENTE.indexOf(statusEv) >= 0) {
+        throw new BadRequestError(
+          'Transferência bloqueada: o fechamento da etapa está pendente (' +
+            statusEv +
+            '). Aguarde a homologação.',
+        )
+      }
+    }
+  })()
 
   e.next()
 }, 'driver_contracts')

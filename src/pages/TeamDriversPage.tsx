@@ -54,6 +54,7 @@ import { getDriverPortrait, DRIVER_PORTRAIT_PLACEHOLDER } from '@/lib/assets'
 import { assetsResolver } from '@/services/assetsResolver'
 import { DriverProfileDialog } from '@/components/career/GridLineupControls'
 import { TeamDriversOverview, type TeamDriverSeat } from '@/components/career/TeamDriversOverview'
+import { ConfirmationDialog } from '@/components/ds/ConfirmationDialog'
 import { NegotiationBox } from '@/components/career/NegotiationBox'
 import { CommissionerSwapDialog } from '@/components/career/CommissionerSwapDialog'
 import { CommissionerSwapErrorBoundary } from '@/components/career/CommissionerSwapErrorBoundary'
@@ -98,6 +99,22 @@ export function TeamDriversPage() {
   const [negotiationOpen, setNegotiationOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [driverHistory, setDriverHistory] = useState<DriverContractRecord[]>([])
+  // CONTRACT-CONFIRM-UI-01 (27/12/2026) — o dono reprovou o layout do
+  // `window.confirm()` do navegador: janela cinza do sistema, texto corrido e
+  // SEM O PERÍODO da renovação. Agora a confirmação é um diálogo do próprio
+  // design system (ConfirmationDialog), com os números em campos separados —
+  // salário atual, salário novo, de quando até quando o contrato passa a valer.
+  // `null` = fechado. Não usa `confirm()` em lugar nenhum desta página.
+  const [confirmacao, setConfirmacao] = useState<null | {
+    tipo: 'RENOVAR' | 'LIBERAR'
+    contrato: { id: string; driver_id: string; salary_annual?: number; end_season?: number }
+    nome: string
+    salarioAtual: number
+    salarioNovo: number
+    inicioVigencia: number
+    fimVigencia: number
+    percentual: number
+  }>(null)
 
   // Parâmetros da Proposta
   const [targetSlot, setTargetSlot] = useState<ContractRole>('PRIMARY_1')
@@ -759,7 +776,16 @@ export function TeamDriversPage() {
    * janela) e só então grava. Não debita caixa agora — decisão do dono: o
    * salário novo vale a partir da temporada seguinte.
    */
-  const handleRenewContract = async (contrato: {
+  /**
+   * Pede a renovação: QUEM, por QUANTO e POR QUANTO TEMPO.
+   *
+   * CONTRACT-RENEW-PERIOD-01 (27/12/2026) — o dono perguntou "qual o período de
+   * renovação?": a resposta precisa estar NA TELA, não só no efeito. O diálogo
+   * mostra o salário atual, o novo, o percentual e a vigência resultante
+   * (de `inicioVigencia` até `fimVigencia`), que é o que o serviço realmente
+   * grava: `end_season = max(fimAtual, ano) + 1`.
+   */
+  const handleRenewContract = (contrato: {
     id: string
     driver_id: string
     salary_annual?: number
@@ -774,16 +800,42 @@ export function TeamDriversPage() {
       intent: moralDoPiloto?.intent ?? 'NEGOCIAR',
       seasonYear: ano,
     })
-    const nome =
-      driverMoraleService.intentLabel(moralDoPiloto?.intent ?? 'NEGOCIAR') &&
-      (findCanonicalDriver(contrato.driver_id)?.nome || contrato.driver_id)
-    if (
-      !confirm(
-        `Renovar com ${nome}?\n\n${cotacao.summary}\n\nO salário novo passa a valer em ${cotacao.effectiveSeason}. Nada é debitado agora.`,
-      )
-    ) {
-      return
-    }
+    const nome = findCanonicalDriver(contrato.driver_id)?.nome || contrato.driver_id
+    const salarioAtual = Number(contrato.salary_annual) || 0
+    const fimAtual = Number(contrato.end_season) || ano
+    setConfirmacao({
+      tipo: 'RENOVAR',
+      contrato,
+      nome,
+      salarioAtual,
+      salarioNovo: cotacao.requestedSalary,
+      // O contrato renovado começa a valer na temporada seguinte e estende
+      // até um ano depois do fim atual (nunca encurta).
+      inicioVigencia: cotacao.effectiveSeason,
+      fimVigencia: Math.max(fimAtual, ano) + 1,
+      percentual:
+        salarioAtual > 0
+          ? Math.round(((cotacao.requestedSalary - salarioAtual) / salarioAtual) * 100)
+          : 0,
+    })
+  }
+
+  /** Executa a renovação confirmada no diálogo. */
+  const executarRenovacao = async (contrato: {
+    id: string
+    driver_id: string
+    salary_annual?: number
+    end_season?: number
+  }) => {
+    if (!career) return
+    const ano = career.current_year || 2026
+    const moralDoPiloto = quadroMoral.find((m) => m.driverId === contrato.driver_id)
+    const cotacao = contractRenewalService.quoteRenewal({
+      currentSalary: Number(contrato.salary_annual) || 0,
+      morale: moralDoPiloto?.morale ?? 60,
+      intent: moralDoPiloto?.intent ?? 'NEGOCIAR',
+      seasonYear: ano,
+    })
     try {
       setRenovandoId(contrato.id)
       const r = await contractRenewalService.renewDriverContract({
@@ -811,15 +863,30 @@ export function TeamDriversPage() {
   }
 
   /** CONTRACT-RENEW-01: não renovar — libera o piloto ao fim da temporada. */
-  const handleReleaseContract = async (contrato: { id: string; driver_id: string }) => {
+  /** Pede a liberação do piloto (mesmo diálogo, tom de alerta). */
+  const handleReleaseContract = (contrato: {
+    id: string
+    driver_id: string
+    salary_annual?: number
+    end_season?: number
+  }) => {
     if (!career) return
-    if (
-      !confirm(
-        'Não renovar? O piloto sai ao fim da temporada e a equipe fica com a vaga aberta. O histórico é preservado.',
-      )
-    ) {
-      return
-    }
+    const ano = career.current_year || 2026
+    setConfirmacao({
+      tipo: 'LIBERAR',
+      contrato,
+      nome: findCanonicalDriver(contrato.driver_id)?.nome || contrato.driver_id,
+      salarioAtual: Number(contrato.salary_annual) || 0,
+      salarioNovo: 0,
+      inicioVigencia: ano,
+      fimVigencia: Number(contrato.end_season) || ano,
+      percentual: 0,
+    })
+  }
+
+  /** Executa a liberação confirmada no diálogo. */
+  const executarLiberacao = async (contrato: { id: string; driver_id: string }) => {
+    if (!career) return
     try {
       setRenovandoId(contrato.id)
       const r = await contractRenewalService.releaseDriverContract({
@@ -2522,6 +2589,93 @@ export function TeamDriversPage() {
             onOpenChange={(isOpen) => {
               if (!isOpen) setProfileModalDriver(null)
             }}
+          />
+
+          {/* CONTRACT-CONFIRM-UI-01 (27/12/2026) — A CONFIRMAÇÃO DA RENOVAÇÃO.
+           * Antes era `window.confirm()`: janela do sistema, sem estilo e SEM O
+           * PERÍODO. Aqui o mesmo diálogo do design system mostra quem, por
+           * quanto e por quanto TEMPO — que é a pergunta do dono. */}
+          <ConfirmationDialog
+            open={confirmacao !== null}
+            onOpenChange={(aberto) => {
+              if (!aberto) setConfirmacao(null)
+            }}
+            tone={confirmacao?.tipo === 'LIBERAR' ? 'danger' : 'primary'}
+            title={
+              confirmacao?.tipo === 'LIBERAR'
+                ? `Liberar ${confirmacao?.nome}?`
+                : `Renovar com ${confirmacao?.nome}?`
+            }
+            confirmLabel={
+              confirmacao?.tipo === 'LIBERAR'
+                ? 'Liberar piloto'
+                : `Renovar até ${confirmacao?.fimVigencia}`
+            }
+            cancelLabel={confirmacao?.tipo === 'LIBERAR' ? 'Manter piloto' : 'Cancelar'}
+            loading={renovandoId !== null}
+            onConfirm={() => {
+              if (!confirmacao) return
+              const alvo = confirmacao.contrato
+              setConfirmacao(null)
+              if (confirmacao.tipo === 'RENOVAR') void executarRenovacao(alvo)
+              else void executarLiberacao(alvo)
+            }}
+            description={
+              confirmacao ? (
+                <div className="space-y-3">
+                  {confirmacao.tipo === 'RENOVAR' ? (
+                    <>
+                      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                        <div>
+                          <dt className="text-xs uppercase tracking-wide text-text-secondary">
+                            Salário atual
+                          </dt>
+                          <dd className="font-semibold">{fmtAnnual(confirmacao.salarioAtual)}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs uppercase tracking-wide text-text-secondary">
+                            Salário novo
+                          </dt>
+                          <dd className="font-semibold text-yellow-400">
+                            {fmtAnnual(confirmacao.salarioNovo)}
+                            {confirmacao.percentual > 0 ? (
+                              <span className="ml-1 text-xs font-normal text-text-secondary">
+                                (+{confirmacao.percentual}%)
+                              </span>
+                            ) : null}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs uppercase tracking-wide text-text-secondary">
+                            Vigência
+                          </dt>
+                          <dd className="font-semibold">
+                            {confirmacao.inicioVigencia} – {confirmacao.fimVigencia}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs uppercase tracking-wide text-text-secondary">
+                            Contrato atual até
+                          </dt>
+                          <dd className="font-semibold">
+                            {Number(confirmacao.contrato.end_season) || '—'}
+                          </dd>
+                        </div>
+                      </dl>
+                      <p className="text-sm text-text-secondary">
+                        O salário novo passa a valer em {confirmacao.inicioVigencia}. Nada é
+                        debitado agora.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-text-secondary">
+                      Ele sai ao fim da temporada {confirmacao.fimVigencia} e a equipe fica com a
+                      vaga aberta. O histórico é preservado.
+                    </p>
+                  )}
+                </div>
+              ) : null
+            }
           />
         </div>
       </div>
