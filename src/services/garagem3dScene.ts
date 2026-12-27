@@ -10,7 +10,12 @@ import {
   type Garagem3dTeamStyle,
   type Garagem3dTyreCompound,
 } from '@/config/garagem3dAssets'
-import { aplicarLivery, coresDaEquipe, derivarDestaque } from '@/services/garagem3dLivery'
+import {
+  aplicarTexturaDeLivery,
+  assarLivery,
+  coresDaEquipe,
+  derivarDestaque,
+} from '@/services/garagem3dLivery'
 
 /**
  * Garagem 3D do APEX 2.01 — o carro no box, com a pintura real da equipe.
@@ -197,14 +202,27 @@ export function criarGaragem(options: Garagem3dSceneOptions): Garagem3dSceneHand
       options.teamStyle.teamName,
       options.teamStyle.principal,
       options.teamStyle.secundaria,
+      options.teamStyle.destaque,
     )
-    // o destaque do catálogo manda, se a equipe não estiver na tabela
-    if (cores.principal === options.teamStyle.principal) {
-      cores.destaque = options.teamStyle.destaque || derivarDestaque(cores.principal)
-    }
+    // equipe fora da tabela: deriva os filetes da primária, como antes
+    if (!cores.destaque) cores.destaque = derivarDestaque(cores.principal)
 
     texturaLivery?.dispose()
-    texturaLivery = aplicarLivery([...pintura, ...secundaria, ...destaque], cores)
+    const materiais = [...pintura, ...secundaria, ...destaque]
+
+    // ASSA a livery NO PRÓPRIO MODELO — não depende de arquivo nenhum, então
+    // não existe 404 e não existe `<equipe>.png` faltando. Se o modelo não
+    // tiver UV (o carro leve sem textura), cai na cor sólida, como era antes.
+    const assada = carro ? assarLivery(carro, cores) : null
+    if (assada) {
+      texturaLivery = assada
+      aplicarTexturaDeLivery(materiais, assada)
+    } else {
+      // sem UV: pinta por cor, o comportamento anterior
+      for (const m of pintura) m.color.set(options.teamStyle.principal)
+      for (const m of secundaria) m.color.set(options.teamStyle.secundaria)
+      for (const m of destaque) m.color.set(options.teamStyle.destaque)
+    }
 
     for (const m of faixaPneu) m.color.set(options.compound.cor)
     // a placa do fundo acompanha a equipe
