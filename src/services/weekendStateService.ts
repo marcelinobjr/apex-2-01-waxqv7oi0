@@ -4089,10 +4089,13 @@ export const weekendStateService = {
       const leaderTime = (primeiroComTempo?.bestTimeS as number) || baseLap
       initialLeaderboard.forEach((item, idx) => {
         item.position = idx + 1
+        // PRACTICE-TIME-RECORD-01: quem não tem volta não tem diferença para o
+        // líder. Antes ficava 0, que na tela vira "LÍDER" — mentira. `null`
+        // vira "—", que é a verdade.
         item.gapToLeaderS =
           typeof item.bestTimeS === 'number'
             ? Math.round((item.bestTimeS - leaderTime) * 1000) / 1000
-            : 0
+            : null
       })
 
       session = {
@@ -4446,16 +4449,46 @@ export const weekendStateService = {
     if (leaderEntry) {
       leaderEntry.lapsCount += completedLaps
       leaderEntry.isSyntheticReference = false // Piloto humano realizou voltas reais na pista
-      if (bestLap < leaderEntry.bestTimeS) {
+
+      // PRACTICE-TIME-RECORD-01 (27/12/2026) — O TEMPO DO JOGADOR TEM DE SER
+      // ANOTADO QUANDO ELE VAI À PISTA.
+      //
+      // RECLAMAÇÃO DO DONO, com print: "depois que o carro vai a pista tem que
+      // ter seus tempos anotados".
+      //
+      // MEDIDO: esta comparação era `bestLap < leaderEntry.bestTimeS`. Com
+      // `bestTimeS: null` (o que o PRACTICE-NO-TIME-01 passou a gravar para o
+      // carro do jogador que ainda não girou), `número < null` é SEMPRE FALSO.
+      // Ou seja: o primeiro stint do jogador NUNCA gravava o tempo —
+      // `lapsCount` subia e a melhor volta continuava nula. Corrigi o valor
+      // inicial e deixei esta comparação, que é exatamente onde o número
+      // precisa nascer.
+      //
+      // A ordenação tinha o mesmo defeito duas vezes: `null - número` vira 0 em
+      // JS e jogaria o carro sem tempo para o TOPO; e `bestTimeS - topTime`
+      // sobre um null gerava NaN no gap. Agora quem não tem tempo vai para o
+      // fim e quem não tem tempo fica sem gap, igual ao que a classificação já
+      // faz certo em `reorderQualifyingLeaderboard`.
+      const tempoValido = typeof bestLap === 'number' && Number.isFinite(bestLap) && bestLap > 0
+      if (tempoValido && (leaderEntry.bestTimeS === null || bestLap < leaderEntry.bestTimeS)) {
         leaderEntry.bestTimeS = Math.round(bestLap * 1000) / 1000
         leaderEntry.bestCompound = tyreSet.compound
       }
-      // Reordena leaderboard
-      session.leaderboard.sort((a, b) => a.bestTimeS - b.bestTimeS)
-      const topTime = session.leaderboard[0]?.bestTimeS || baseLap
+
+      // Reordena leaderboard: sem tempo vai para o fim, nunca para o topo.
+      session.leaderboard.sort((a, b) => {
+        const ta = typeof a.bestTimeS === 'number' ? a.bestTimeS : Number.POSITIVE_INFINITY
+        const tb = typeof b.bestTimeS === 'number' ? b.bestTimeS : Number.POSITIVE_INFINITY
+        return ta - tb
+      })
+      const primeiroComTempo = session.leaderboard.find((e) => typeof e.bestTimeS === 'number')
+      const topTime = (primeiroComTempo?.bestTimeS as number) || baseLap
       session.leaderboard.forEach((item, idx) => {
         item.position = idx + 1
-        item.gapToLeaderS = Math.round((item.bestTimeS - topTime) * 1000) / 1000
+        item.gapToLeaderS =
+          typeof item.bestTimeS === 'number'
+            ? Math.round((item.bestTimeS - topTime) * 1000) / 1000
+            : null
       })
     }
 

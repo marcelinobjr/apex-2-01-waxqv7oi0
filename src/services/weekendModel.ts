@@ -104,8 +104,18 @@ export interface PracticeLeaderboardEntry {
   teamCode: string
   teamColor: string
   isPlayerTeam: boolean
-  bestTimeS: number
-  gapToLeaderS: number
+  /**
+   * Melhor volta da sessão. `null` = ainda não girou.
+   *
+   * PRACTICE-NO-TIME-01/PRACTICE-TIME-RECORD-01 (26–27/12/2026): antes era
+   * `number`, e o carro do jogador nascia com o tempo sintético da IA — um
+   * número na tabela significa "o carro andou", e ele não tinha ido à pista.
+   * Igual ao que a classificação já faz certo (`QualifyingDriverEntry`), quem
+   * não girou é `null` e a tela mostra "sem volta".
+   */
+  bestTimeS: number | null
+  /** Diferença para o líder. `null` = sem volta, não 0 (0 vira "LÍDER" na tela). */
+  gapToLeaderS: number | null
   lapsCount: number
   bestCompound: TyreCompoundExtended
   isSyntheticReference?: boolean
