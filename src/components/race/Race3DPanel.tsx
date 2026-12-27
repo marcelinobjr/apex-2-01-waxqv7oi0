@@ -485,6 +485,15 @@ export function Race3DPanel({
         // velocidade variando, inclinação) sem o carro na grama.
         const USAR_DINAMICA = false
         if (!USAR_DINAMICA) {
+          // TRACADO-01/02: as três linhas da pista, calculadas uma vez.
+          if (!linhasRef.current) linhasRef.current = montarLinhasDeCorrida(t)
+          const linhas = linhasRef.current
+
+          // VACUO-01: o deslocamento tem de sair ANTES do avanço, porque é ele
+          // que decide se um carro está no vácuo do outro (mesma faixa ou não).
+          // Calcular depois seria usar a posição de ontem para a conta de hoje.
+          const deslocamentos = decidirDeslocamentos(t, carros, progressosRef.current, linhas)
+
           const avancados = avancarPosicoes(
             t,
             carros,
@@ -492,14 +501,10 @@ export function Race3DPanel({
             dtSeg,
             referenceLapTimeSRef.current,
             perfisRef.current,
+            deslocamentos,
           )
           progressosRef.current = avancados
           const velAnt = velocidadeAnteriorRef.current
-
-          // TRACADO-01/02: as três linhas da pista, calculadas uma vez.
-          if (!linhasRef.current) linhasRef.current = montarLinhasDeCorrida(t)
-          const linhas = linhasRef.current
-          const deslocamentos = decidirDeslocamentos(t, carros, avancados, linhas)
 
           const posicoesTrilho = carros.map((carro) => {
             const p = posicaoDeProgresso(

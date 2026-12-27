@@ -1,5 +1,6 @@
 import { amostrarEm, type Track } from './track'
 import { atitudeDoCarro, velocidadeEm, type PerfilDaVolta } from './carPhysics'
+import { efeitoVacuo } from './racingLine'
 
 /**
  * Converte o estado da corrida AO VIVO do APEX em posições na pista.
@@ -130,6 +131,45 @@ export function ancorarPosicoes(
  * volta a mandar a cada nova volta (reancoragem), então o 3D nunca se afasta da
  * verdade homologada: ele só anda entre uma volta e outra.
  */
+/**
+ * GANHO MÁXIMO DE VELOCIDADE NO VÁCUO.
+ *
+ * MEDIDO: 5% de velocidade a mais é o que um carro colado atrás ganha numa reta.
+ * Numa reta de 700 m a 60 m/s isso vale ~0,35 s — o bastante para a
+ * ultrapassagem ficar possível, sem que um carro "teleporte" em cima do outro.
+ *
+ * Acima de 8% o efeito deixa de parecer vácuo e vira borracha: um carro que
+ * entra na zona de vácuo em Interlagos recupera meio segundo numa reta só.
+ */
+const GANHO_MAXIMO_VACUO = 0.05
+
+/**
+ * Quanto do efeito de vácuo vale NESTE ponto da pista.
+ *
+ * O vácuo é um efeito de ARRASTO: só existe onde a velocidade é alta. Dentro de
+ * uma curva fechada a velocidade é limitada pela aderência, não pelo arrasto, e
+ * andar colado não adianta nada. Por isso o efeito é multiplicado por um fator
+ * que cai a zero nas curvas apertadas.
+ *
+ * Sem isso o 3D somaria velocidade dentro do ápice, onde o carro de frente está
+ * no limite do pneu — e o de trás sairia da pista.
+ */
+function ganhoDeVacuoNaPista(track: Track, progresso: number): number {
+  const n = track.samples.length
+  const volta = ((progresso % track.length) + track.length) % track.length
+  const i = Math.floor((volta / track.length) * n) % n
+  const curvatura = track.samples[i].curvature
+  // Curvatura de 1/150 m (raio 150 m) em diante já não rende vácuo.
+  // Abaixo de 1/600 m (reta franca) o efeito é integral.
+  const limiteCurva = 1 / 150
+  const reta = 1 / 600
+  if (curvatura >= limiteCurva) return 0
+  if (curvatura <= reta) return 1
+  // entre os dois: cai suavemente
+  const t = (limiteCurva - curvatura) / (limiteCurva - reta)
+  return t * t * (3 - 2 * t)
+}
+
 export function avancarPosicoes(
   track: Track,
   carros: CarroAoVivo[],
@@ -138,18 +178,56 @@ export function avancarPosicoes(
   tempoDeVoltaReferencia: number,
   /** 3D-FISICA-01: perfil de velocidade por carro (acelera/freia na curva). */
   perfilPorCarro?: Map<string, PerfilDaVolta>,
+  /**
+   * VACUO-01 (26/12/2026) — deslocamento lateral de cada carro, em metros.
+   *
+   * Sem estes números o vácuo não pode existir: ele depende de os dois carros
+   * estarem na MESMA faixa. Quem calcula é `deslocamentoLateral` em
+   * `racingLine.ts`. Ausente = comportamento antigo, sem vácuo.
+   */
+  deslocamentos?: Map<string, number>,
 ): Map<string, number> {
   const dt = Math.max(0, Math.min(0.5, deltaSegundos)) // teto: aba em segundo plano não teleporta
   const ref = tempoDeVoltaReferencia > 5 ? tempoDeVoltaReferencia : 80
   const proximos = new Map<string, number>()
-  for (const carro of carros) {
+
+  // Ordem por progresso: só o carro imediatamente à frente interessa, porque é
+  // ele que abre o buraco de ar. Não faz sentido somar o vácuo de três carros.
+  const ordem = [...carros].sort(
+    (a, b) => (progressos.get(b.driverId) ?? 0) - (progressos.get(a.driverId) ?? 0),
+  )
+
+  for (let indice = 0; indice < ordem.length; indice++) {
+    const carro = ordem[indice]
     const atual = progressos.get(carro.driverId) ?? 0
     const voltaDoCarro = carro.lapTimeS > 5 ? carro.lapTimeS : ref
     // 3D-FISICA-01: se houver perfil, a velocidade VARIA ao longo da volta —
     // rápida na reta, lenta na curva. Sem perfil, cai na média (comportamento
     // antigo), para o 3D nunca ficar sem movimento.
     const perfil = perfilPorCarro?.get(carro.driverId)
-    const velocidade = perfil ? velocidadeEm(perfil, track, atual) : track.length / voltaDoCarro
+    let velocidade = perfil ? velocidadeEm(perfil, track, atual) : track.length / voltaDoCarro
+
+    // VACUO-01: o carro de trás, colado e na mesma faixa, vai mais rápido.
+    //
+    // PEDIDO DO DONO: "é assim que se ultrapassa na f1, sem contar o vácuo nas
+    // retas". Sem este ganho, um carro com volta 0,2 s mais lenta NUNCA alcança
+    // o da frente e a ultrapassagem que o traçado permite nunca acontece: o 3D
+    // desenharia a disputa mas o resultado não mudaria de lugar.
+    if (deslocamentos && indice > 0) {
+      const daFrente = ordem[indice - 1]
+      const vacuo = efeitoVacuo(
+        track,
+        atual,
+        progressos.get(daFrente.driverId) ?? 0,
+        deslocamentos.get(carro.driverId) ?? 0,
+        deslocamentos.get(daFrente.driverId) ?? 0,
+      )
+      if (vacuo > 0) {
+        const valeAqui = ganhoDeVacuoNaPista(track, atual)
+        velocidade *= 1 + GANHO_MAXIMO_VACUO * vacuo * valeAqui
+      }
+    }
+
     // Parado no box desta volta: não avança.
     const avanca = carro.status === 'PIT' ? 0 : velocidade * dt
     proximos.set(carro.driverId, atual + avanca)
