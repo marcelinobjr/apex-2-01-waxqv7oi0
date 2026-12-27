@@ -110,6 +110,22 @@ import { applyEntryToPreview as strategyApplyEntryToPreview } from '@/services/s
 import { InteractivePitStopModal, TYRE_COMPOUND_IMAGES } from '@/components/InteractivePitStopModal'
 import { LiveStrategyPanel } from '@/components/race/LiveStrategyPanel'
 import { StartLightsPanel } from '@/components/race/StartLightsPanel'
+// RACE-LIVE-START-FIX-01 (27/12/2026) — O SEMÁFORO QUEBRAVA A PÁGINA INTEIRA.
+//
+// DEFEITO MEDIDO em produção: `/temporada/corrida-live/:eventId` caía no
+// `RaceLiveErrorBoundary` com **"buildStartSequence is not defined"** (erro real,
+// lido no "Detalhes técnicos" em 27/12 18:53 e reproduzido por mim).
+//
+// CAUSA: a página chama `buildStartSequence(seed)` para montar o cronograma do
+// semáforo, mas só importava o **tipo** `FormationLapState` deste serviço —
+// `import type { FormaçãoLapState } from ...`. Em tempo de execução a função não
+// existe, e como a chamada está no corpo do componente (num `useMemo`), o throw
+// derrubava o render de TODA a corrida ao vivo. Não era o semáforo: era a
+// corrida inteira.
+//
+// Correção: import de valor ao lado do tipo. O `import type` separado continua
+// para o tipo, porque `verbatimModuleSyntax` exige a distinção.
+import { buildStartSequence } from '@/services/raceStartProcedureService'
 import type { FormationLapState } from '@/services/raceStartProcedureService'
 import { SessionSaveOverlay } from '@/components/weekend/SessionSaveOverlay'
 import { RaceGridView, type RaceGridSlot } from '@/components/weekend/RaceGridView'
