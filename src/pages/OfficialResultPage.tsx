@@ -20,6 +20,9 @@ import pb from '@/lib/pocketbase/client'
 import { SessionSaveOverlay } from '@/components/weekend/SessionSaveOverlay'
 import { circuits, drivers, teams, findCanonicalDriver, type Circuit } from '@/data/game'
 import { assetsResolver } from '@/services/assetsResolver'
+// DRIVER-FACE-ZOOM-01 (27/12/2026): retrato enquadrado no rosto.
+import { DriverFace } from '@/components/race/DriverFace'
+import { buildRaceSummary } from '@/services/raceSummaryService'
 import {
   formatRaceLapTime,
   formatRaceGap,
@@ -275,6 +278,34 @@ export function OfficialResultPage() {
   const podium = useMemo(() => {
     return raceResults.slice(0, 3)
   }, [raceResults])
+
+  // -------------------------------------------------------------------------
+  // RACE-SUMMARY-UI-01 (27/12/2026) — O RESUMO DA CORRIDA, NA TELA.
+  //
+  // PEDIDO DO DONO: "não está acontecendo o resumo da corrida no seu fim".
+  //
+  // MEDIDO: `raceSummaryService.buildRaceSummary` existe e está completo desde
+  // 25/12 — devolve a lição do GP, os stints com desgaste e perda por volta, as
+  // paradas e o selo do pneu. Ele simplesmente NUNCA era chamado por tela
+  // nenhuma. Esta é a tela que faltava.
+  //
+  // A FONTE: o estado interativo quando o evento o guardou; senão, o próprio
+  // `raceResults` — o serviço já sabe montar o resumo sem o livro de pneus e
+  // marca a ausência como "não registrado", sem inventar zero.
+  // -------------------------------------------------------------------------
+  const resumoDaCorrida = useMemo(() => {
+    try {
+      const estadoInterativo =
+        (resultsPayload as unknown as { interactiveSessionState?: unknown })
+          ?.interactiveSessionState || null
+      return buildRaceSummary(estadoInterativo as never, {
+        raceResults: raceResults as never,
+        totalLaps: Number((resultsPayload as { totalLaps?: number })?.totalLaps) || undefined,
+      })
+    } catch {
+      return null
+    }
+  }, [resultsPayload, raceResults])
 
   /**
    * Existe resultado homologado PARA ESTE EVENTO?
@@ -622,13 +653,15 @@ export function OfficialResultPage() {
           </div>
           {podium[1] && (
             <>
-              <img
-                src={assetsResolver.driver(podium[1].driverId)}
-                alt={podium[1].driverName}
-                className="w-20 h-20 rounded-full object-cover border-2 border-zinc-400/60 shadow-lg bg-black/40 mb-3"
-                onError={(e) => {
-                  e.currentTarget.src = assetsResolver.driver('')
-                }}
+              {/* DRIVER-FACE-ZOOM-01: retrato enquadrado no ROSTO, não no corpo.
+                  A foto original é pôster de corpo inteiro; aqui ela é ampliada
+                  em volta do rosto medido. */}
+              <DriverFace
+                driverId={podium[1].driverId}
+                nome={podium[1].driverName}
+                size={80}
+                corBorda="rgba(161,161,170,0.6)"
+                className="shadow-lg mb-3"
               />
               <div className="space-y-1">
                 <h3 className="font-extrabold text-base">{podium[1].driverName}</h3>
@@ -664,13 +697,13 @@ export function OfficialResultPage() {
           </div>
           {podium[0] && (
             <>
-              <img
-                src={assetsResolver.driver(podium[0].driverId)}
-                alt={podium[0].driverName}
-                className="w-24 h-24 rounded-full object-cover border-4 border-amber-400 shadow-2xl bg-black/40 my-2"
-                onError={(e) => {
-                  e.currentTarget.src = assetsResolver.driver('')
-                }}
+              <DriverFace
+                driverId={podium[0].driverId}
+                nome={podium[0].driverName}
+                size={104}
+                corBorda="rgb(251,191,36)"
+                destaque
+                className="shadow-2xl my-2"
               />
               <div className="space-y-1">
                 <h3 className="font-black text-xl text-foreground">{podium[0].driverName}</h3>
@@ -695,13 +728,12 @@ export function OfficialResultPage() {
           </div>
           {podium[2] && (
             <>
-              <img
-                src={assetsResolver.driver(podium[2].driverId)}
-                alt={podium[2].driverName}
-                className="w-20 h-20 rounded-full object-cover border-2 border-amber-700/60 shadow-lg bg-black/40 mb-3"
-                onError={(e) => {
-                  e.currentTarget.src = assetsResolver.driver('')
-                }}
+              <DriverFace
+                driverId={podium[2].driverId}
+                nome={podium[2].driverName}
+                size={80}
+                corBorda="rgba(180,83,9,0.6)"
+                className="shadow-lg mb-3"
               />
               <div className="space-y-1">
                 <h3 className="font-extrabold text-base">{podium[2].driverName}</h3>
@@ -714,6 +746,101 @@ export function OfficialResultPage() {
           )}
         </div>
       </div>
+
+      {/* RACE-SUMMARY-UI-01: O RESUMO DA CORRIDA, logo abaixo do pódio.
+          Só aparece quando o serviço conseguiu montar — nunca um card vazio. */}
+      {resumoDaCorrida?.disponivel && resumoDaCorrida.carros.length > 0 && (
+        <div className="rounded-2xl border border-border/50 bg-card/40 backdrop-blur overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-border/40 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-foreground flex items-center gap-1.5">
+              <FileText className="w-3.5 h-3.5 text-primary" /> Resumo da Corrida
+            </span>
+            <span className="text-[10px] font-mono text-muted-foreground">
+              {resumoDaCorrida.totalLaps} voltas
+            </span>
+          </div>
+
+          {/* A lição do GP: a leitura que o serviço monta do que aconteceu */}
+          {resumoDaCorrida.licao && (
+            <div className="px-4 py-3 border-b border-border/30 bg-primary/5">
+              <p className="text-[11px] font-mono leading-relaxed text-foreground/90">
+                {resumoDaCorrida.licao}
+              </p>
+            </div>
+          )}
+
+          <div className="divide-y divide-border/30">
+            {resumoDaCorrida.carros.map((carro) => {
+              const perdaTotalParadas = carro.pitStops.reduce((acc, p) => acc + p.totalLossS, 0)
+              return (
+                <div key={carro.driverId} className="p-3 sm:p-4 space-y-2">
+                  <div className="flex items-center gap-2.5">
+                    <DriverFace driverId={carro.driverId} nome={carro.driverName} size={40} />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-sm leading-tight truncate">
+                        {carro.driverName}
+                        {carro.isWinner && (
+                          <Trophy className="w-3.5 h-3.5 text-amber-400 inline ml-1" />
+                        )}
+                      </p>
+                      <p className="text-[10px] font-mono text-muted-foreground">
+                        P{carro.finishPosition ?? '—'}
+                        {carro.startPosition !== null ? ` (largou P${carro.startPosition})` : ''}
+                        {carro.positionsGained !== null && carro.positionsGained !== 0
+                          ? ` · ${carro.positionsGained > 0 ? '+' : ''}${carro.positionsGained}`
+                          : ''}
+                        {carro.status !== 'FINISHED' ? ` · ${carro.status}` : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Stints: composto, voltas e desgaste no fim */}
+                  {carro.stints.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {carro.stints.map((st, i) => (
+                        <span
+                          key={`${carro.driverId}-st${i}`}
+                          className="text-[10px] font-mono px-1.5 py-0.5 rounded border border-border/40 bg-black/30"
+                          title={`${st.laps} voltas · desgaste ${st.wearAtEndPct ?? '—'}%`}
+                        >
+                          {compoundShort(st.compound)} {st.laps}v
+                          {typeof st.wearAtEndPct === 'number'
+                            ? ` · ${Math.round(st.wearAtEndPct)}%`
+                            : ''}
+                          {typeof st.pacePenaltyAtEndS === 'number' && st.pacePenaltyAtEndS > 0
+                            ? ` · +${st.pacePenaltyAtEndS.toFixed(2)}s/v`
+                            : ''}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {carro.pitStops.length > 0 && (
+                    <p className="text-[10px] font-mono text-muted-foreground">
+                      {carro.pitStops.length} parada{carro.pitStops.length > 1 ? 's' : ''}
+                      {perdaTotalParadas > 0 ? ` · ${perdaTotalParadas.toFixed(1)}s no total` : ''}
+                    </p>
+                  )}
+
+                  {carro.punctures.length > 0 && (
+                    <p className="text-[10px] font-mono text-red-300">
+                      {carro.punctures.length} furo{carro.punctures.length > 1 ? 's' : ''}:{' '}
+                      {carro.punctures.map((p) => `volta ${p.lap}`).join(', ')}
+                    </p>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {resumoDaCorrida.origem === 'RESULTADO' && (
+            <p className="px-4 py-2 text-[9px] font-mono text-muted-foreground border-t border-border/30">
+              Este GP foi homologado sem o registro ao vivo: o detalhe de pneu e parada não foi
+              gravado naquele evento.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* DESTAQUE VOLTA MAIS RÁPIDA */}
       {fastestLap && (
