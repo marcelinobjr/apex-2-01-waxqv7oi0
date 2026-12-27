@@ -3357,9 +3357,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                 {s}×
               </button>
             ))}
-          </div>
-
-          {/* Linha 3 (RACE-MOBILE-ACTIONS-01, 27/12/2026): FIM e OFICIALIZAR.
+            {/* Linha 3 (RACE-MOBILE-ACTIONS-01, 27/12/2026): FIM e OFICIALIZAR.
 
               DEFEITO MEDIDO no Chromium a 390×844: o painel de controles que tem
               PLAY/FIM/Oficializar carrega a classe `hidden lg:block` — ele NÃO
@@ -3371,7 +3369,6 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
               Aqui os dois entram na barra, com as MESMAS travas do desktop e o
               motivo escrito quando estão inativos, para não voltar a parecer
               que o botão não existe. */}
-          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setConfirmFinishOpen(true)}
@@ -3395,7 +3392,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                           ? 'Resolva a decisão pendente do piloto primeiro'
                           : 'Avança a simulação até a volta final'
               }
-              className={`h-9 flex-1 rounded-lg border text-[11px] font-black transition-colors ${
+              className={`h-9 shrink-0 px-2 rounded-lg border text-[11px] font-black transition-colors ${
                 Boolean(tyrePlanBlockReason) ||
                 !strategyConfirmed ||
                 isFinished ||
@@ -3428,7 +3425,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                     ? 'Já oficializado nesta sessão'
                     : 'Fecha a prova e credita os pontos na classificação'
               }
-              className={`h-9 flex-[1.6] rounded-lg border text-[11px] font-black transition-colors ${
+              className={`h-9 shrink-0 px-2 rounded-lg border text-[11px] font-black transition-colors ${
                 officialized || terminationReceipt
                   ? 'border-slate-500/50 bg-slate-500/10 text-slate-300'
                   : isFinished
