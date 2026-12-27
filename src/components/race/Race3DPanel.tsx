@@ -10,6 +10,13 @@ import {
 } from '@/lib/race3d/livePositions'
 import { perfilEmCache, type PerfilDaVolta } from '@/lib/race3d/carPhysics'
 import {
+  deslocamentoLateral,
+  linhaParaIntencao,
+  montarLinhasDeCorrida,
+  type Intencao,
+  type LinhaDeCorrida,
+} from '@/lib/race3d/racingLine'
+import {
   distanciaAoEixo,
   estadoInicial,
   passoFisica,
@@ -187,6 +194,11 @@ export function Race3DPanel({
   })
   const referenceLapTimeSRef = useRef<number>(referenceLapTimeS)
   referenceLapTimeSRef.current = referenceLapTimeS
+  // TRACADO-01/02: as três linhas de corrida da pista, calculadas uma vez.
+  const linhasRef = useRef<Map<LinhaDeCorrida, Float64Array> | null>(null)
+  // Linha que cada carro está seguindo AGORA. Muda ao longo da prova conforme a
+  // intenção (atacar, defender, catapultar) — é o que cria as ultrapassagens.
+  const linhaDoCarroRef = useRef<Map<string, LinhaDeCorrida>>(new Map())
   const duracaoDaVoltaMs = Math.max(
     300,
     lapDurationMs && lapDurationMs > 0 ? lapDurationMs : referenceLapTimeS * 1000,
@@ -297,6 +309,97 @@ export function Race3DPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [track, visuais.length, visuais.map((v) => v.driverId).join(',')])
 
+  /**
+   * TRACADO-01/02 — QUEM VAI POR ONDE NESTE QUADRO.
+   *
+   * O dono: "os carros costumam tangenciar as curvas... é assim que se
+   * ultrapassa na f1, sem contar o vácuo nas retas".
+   *
+   * Para cada carro, olha quem está imediatamente à frente e decide a intenção:
+   *
+   *   ATACAR     está a menos de 1,2 s de alguém, na mesma volta -> corta por
+   *              dentro e sai da linha do de frente, que é a ultrapassagem.
+   *   DEFENDER   tem alguém a menos de 1,2 s atrás -> fecha a porta por dentro.
+   *   CATAPULTAR vinha de trás e acabou de passar            -> abre para fora
+   *                                                             para não ser
+   *                                                             reultrapassado.
+   *   NEUTRO     sozinho na pista                             -> linha padrão.
+   *
+   * A agressividade vem da posição em relação ao vizinho: quanto mais perto,
+   * mais o piloto arrisca.
+   *
+   * É SÓ DESENHO: não altera posição, tempo nem classificação.
+   */
+  function decidirDeslocamentos(
+    t: Track,
+    carros: CarroAoVivo[],
+    progressos: Map<string, number>,
+    linhas: Map<LinhaDeCorrida, Float64Array>,
+  ): Map<string, number> {
+    const mapa = new Map<string, number>()
+    const tempoRef = referenceLapTimeSRef.current
+
+    // Ordena por progresso para saber quem está imediatamente à frente.
+    const ordenados = [...carros].sort(
+      (a, b) => (progressos.get(b.driverId) ?? 0) - (progressos.get(a.driverId) ?? 0),
+    )
+
+    for (let i = 0; i < ordenados.length; i++) {
+      const carro = ordenados[i]
+      const meu = progressos.get(carro.driverId) ?? 0
+      const metrosPorSegundo = t.length / (tempoRef > 5 ? tempoRef : 80)
+
+      // Quem está à frente (o próximo na ordem) e a distância em segundos.
+      const daFrente = i > 0 ? ordenados[i - 1] : null
+      const deTras = i < ordenados.length - 1 ? ordenados[i + 1] : null
+      const gapFrenteS = daFrente
+        ? Math.max(0, ((progressos.get(daFrente.driverId) ?? 0) - meu) / metrosPorSegundo)
+        : 999
+      const gapTrasS = deTras
+        ? Math.max(0, (meu - (progressos.get(deTras.driverId) ?? 0)) / metrosPorSegundo)
+        : 999
+
+      // A intenção depende do gap, e a agressividade cresce conforme ele fecha.
+      let intencao: Intencao = 'NEUTRO'
+      let agressividade = 0.4
+
+      if (gapFrenteS < 1.2 && gapFrenteS > 0.15) {
+        // colado atrás: tenta passar
+        intencao = 'ATACAR'
+        agressividade = Math.min(1, 0.55 + (1.2 - gapFrenteS) * 0.5)
+      } else if (gapTrasS < 1.0 && gapTrasS > 0.15) {
+        // perseguido: fecha a porta
+        intencao = 'DEFENDER'
+        agressividade = Math.min(1, 0.5 + (1.0 - gapTrasS) * 0.5)
+      } else if (gapFrenteS < 2.6) {
+        // na zona de vácuo, mas sem estar colado ainda
+        intencao = 'CATAPULTAR'
+        agressividade = 0.45
+      }
+
+      const linha = linhaParaIntencao(intencao, agressividade)
+      linhaDoCarroRef.current.set(carro.driverId, linha)
+
+      // Tentativa de ultrapassagem soma um desvio lateral extra.
+      let ataque = 0
+      if (intencao === 'ATACAR' && daFrente) {
+        // vai para o lado oposto da linha do de frente — é por ali que se passa
+        const deslocFrente = deslocamentoLateral(
+          t,
+          linhas,
+          linhaDoCarroRef.current.get(daFrente.driverId) ?? 'PADRAO',
+          progressos.get(daFrente.driverId) ?? 0,
+        )
+        ataque = deslocFrente > 0 ? -0.7 : 0.7
+      }
+
+      const desloc = deslocamentoLateral(t, linhas, linha, meu, ataque)
+      mapa.set(carro.driverId, desloc)
+    }
+
+    return mapa
+  }
+
   // 3a) 3D-MOVIMENTO-01: relógio da volta.
   //
   // Reinicia a cada passo (`chaveDaVolta`) e, enquanto houver um carro em
@@ -392,6 +495,12 @@ export function Race3DPanel({
           )
           progressosRef.current = avancados
           const velAnt = velocidadeAnteriorRef.current
+
+          // TRACADO-01/02: as três linhas da pista, calculadas uma vez.
+          if (!linhasRef.current) linhasRef.current = montarLinhasDeCorrida(t)
+          const linhas = linhasRef.current
+          const deslocamentos = decidirDeslocamentos(t, carros, avancados, linhas)
+
           const posicoesTrilho = carros.map((carro) => {
             const p = posicaoDeProgresso(
               t,
@@ -402,6 +511,7 @@ export function Race3DPanel({
               perfisRef.current.get(carro.driverId),
               velAnt.get(carro.driverId),
               dtSeg,
+              deslocamentos.get(carro.driverId) ?? 0,
             )
             velAnt.set(carro.driverId, p.velocidade)
             return p

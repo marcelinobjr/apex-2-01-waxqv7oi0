@@ -170,6 +170,15 @@ export function posicaoDeProgresso(
   velocidadeAnterior?: number,
   /** Intervalo desde o quadro anterior (s), para derivar a aceleração. */
   deltaSegundos?: number,
+  /**
+   * Deslocamento lateral em relação ao eixo da pista (m), em metros.
+   * Positivo = para o lado apontado pela normal; negativo = o outro.
+   *
+   * TRACADO-01/02 — quem calcula este número é `deslocamentoLateral` em
+   * `racingLine.ts`, a partir da linha de corrida que o carro escolheu. Antes
+   * não existia: todo carro ficava cravado no eixo.
+   */
+  deslocamentoLateralM?: number,
 ): PosicaoNaPista {
   const tempoVolta = tempoDeVolta > 5 ? tempoDeVolta : 80
   const metrosPorSegundo = track.length / tempoVolta
@@ -192,8 +201,23 @@ export function posicaoDeProgresso(
   // que já existia no track.ts e nunca era usada aqui). O carro passa a andar a
   // cada quadro, continuamente.
   const amostrado = amostrarEm(track, progresso)
+
+  // TRACADO-01/02 (26/12/2026) — O CARRO NÃO ANDA MAIS NO EIXO.
+  //
+  // O dono mandou a imagem com os três traçados de uma curva e a frase "os
+  // carros costumam tangenciar as curvas... é assim que se ultrapassa na f1".
+  //
+  // Até aqui todo carro era desenhado exatamente sobre a linha central. Numa
+  // pista de 15 m isso deixa ~14 m sem uso: ninguém abre por dentro, ninguém
+  // sai por fora, ninguém passa ninguém. O deslocamento lateral agora vem de
+  // `racingLine.ts`, que calcula a linha de mínima curvatura (a linha de
+  // corrida de verdade) e a escala para o traçado que o carro escolheu.
+  let posicao = amostrado.position
+  if (deslocamentoLateralM) {
+    posicao = amostrado.position.clone().addScaledVector(amostrado.normal, deslocamentoLateralM)
+  }
   const amostra = {
-    position: amostrado.position,
+    position: posicao,
     tangent: amostrado.tangent,
     normal: amostrado.normal,
   }
