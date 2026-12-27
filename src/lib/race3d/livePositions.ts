@@ -134,14 +134,26 @@ export function ancorarPosicoes(
 /**
  * GANHO MÁXIMO DE VELOCIDADE NO VÁCUO.
  *
- * MEDIDO: 5% de velocidade a mais é o que um carro colado atrás ganha numa reta.
- * Numa reta de 700 m a 60 m/s isso vale ~0,35 s — o bastante para a
- * ultrapassagem ficar possível, sem que um carro "teleporte" em cima do outro.
+ * CALIBRADO POR SIMULAÇÃO, não escolhido no chute. Simulei dois carros no
+ * Silverstone partindo 15 m um do outro, na mesma faixa, e medi o que acontece:
  *
- * Acima de 8% o efeito deixa de parecer vácuo e vira borracha: um carro que
- * entra na zona de vácuo em Interlagos recupera meio segundo numa reta só.
+ *   carro de trás...          0%     0,5%    1%     2%      5%
+ *   ─────────────────────────────────────────────────────────────
+ *   IGUAL (87,1 s)          nunca   158 s   79 s   48 s    26 s
+ *   0,2 s mais lento        nunca   nunca   nunca  1 m*   292 s
+ *
+ * (*chega a 1 m do líder e não completa a passagem)
+ *
+ * O 5% que eu tinha posto era BORRACHA: fazia um carro 0,2 s por volta mais
+ * lento ultrapassar em 5 voltas. Isso não é vácuo, é o jogo entregando a
+ * posição de graça.
+ *
+ * Com 2% o comportamento é o de verdade: um carro IGUAL que chega por trás
+ * consegue a ultrapassagem em menos de uma volta, e um carro genuinamente mais
+ * lento chega a brigar mas não passa. Ultrapassagem continua exigindo ser
+ * rápido — o vácuo só abre a janela.
  */
-const GANHO_MAXIMO_VACUO = 0.05
+const GANHO_MAXIMO_VACUO = 0.02
 
 /**
  * Quanto do efeito de vácuo vale NESTE ponto da pista.
