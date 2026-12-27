@@ -69,7 +69,13 @@ import {
   type EstudoCarro,
   type EstudoPneus,
 } from '@/services/tyreStrategyStudyService'
-import { StrategyEditorPanel } from '@/components/weekend/StrategyEditorPanel'
+// STRAT-DRAG-01 (27/12/2026) — pedido do dono: "a edição da estratégia esta ruim,
+// melhora pra mim, quero poder construir a estratégia que eu quiser de modo
+// fácil, interativo, toutch ou mouse e dinâmico". O painel antigo (cards com
+// <input type="number">) foi trocado pelo editor por arrasto, com a imagem do
+// pneu e o parecer do engenheiro. O `StrategyEditorPanel` continua no código
+// como referência, mas não é mais montado aqui.
+import { StrategyDragPanel } from '@/components/weekend/StrategyDragPanel'
 import {
   buildStrategyPreview,
   type DriverStrategyPreview,
@@ -462,7 +468,7 @@ export function TyreStrategyPanel({
                         (applyEntryToPreview) e os jogos de pneu de cada stint passam
                         a viver AQUI. É deste draft que "Definir as paradas" monta o
                         plano — antes ele era descartado e o clique gravava vazio. */}
-                    <StrategyEditorPanel
+                    <StrategyDragPanel
                       preview={preview}
                       event={event}
                       isSprint={isSprint}
