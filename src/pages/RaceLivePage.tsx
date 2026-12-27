@@ -3396,7 +3396,11 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                           : 'Avança a simulação até a volta final'
               }
               className={`h-9 flex-1 rounded-lg border text-[11px] font-black transition-colors ${
-                Boolean(tyrePlanBlockReason) || !strategyConfirmed || isFinished || hasBlockingDecision || Boolean(terminationReceipt)
+                Boolean(tyrePlanBlockReason) ||
+                !strategyConfirmed ||
+                isFinished ||
+                hasBlockingDecision ||
+                Boolean(terminationReceipt)
                   ? 'border-border/40 bg-black/30 text-muted-foreground/50'
                   : 'border-amber-500/60 bg-amber-500/10 text-amber-300'
               }`}
@@ -3442,7 +3446,6 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                     ? 'Oficializar Sprint'
                     : 'Oficializar GP'}
             </button>
-          </div>
           </div>
         </div>
       </div>
