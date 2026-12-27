@@ -14,14 +14,43 @@ const JSDELIVR_BASE = 'https://cdn.jsdelivr.net/gh/marcelinobjr/apex-gp-manager-
 const RAW_BASE =
   'https://raw.githubusercontent.com/marcelinobjr/apex-gp-manager-2-assets/main/carro'
 
+/**
+ * LIVERY-01 (26/12/2026) — O MODELO COM UV PASSA A SER O PRIMEIRO.
+ *
+ * MEDIDO nos três GLBs da pasta `carro/`:
+ *
+ *   apex_f1_2026.glb          (leve)     PINTURA_* SEM TEXCOORD_0
+ *   apex_f1_2026_vitrine.glb  (vitrine)  PINTURA_* SEM TEXCOORD_0
+ *   APEX_F1_2026_UV_CANDIDATO  (cand.)   PINTURA_* COM TEXCOORD_0
+ *
+ * Sem coordenada de textura não existe pintura por imagem — o material só aceita
+ * cor sólida. Era por isso que a garagem nunca teve livery de verdade.
+ *
+ * E o candidato NÃO é outro carro: conferido por dentro, ele tem a MESMA
+ * geometria do vitrine — 140.503 triângulos, 18 materiais, 33 nós, bbox
+ * 5564 × 1425 × 1822 mm. É o vitrine com UV acrescentado. Trocar por ele não
+ * muda o desenho do carro, só o habilita a receber textura.
+ *
+ * O URL do candidato é pinado num commit (o arquivo não está na `main`),
+ * então não há jsDelivr: vai direto no raw, com o vitrine como reserva.
+ */
+const UV_CANDIDATO_URL =
+  'https://raw.githubusercontent.com/marcelinobjr/apex-gp-manager-2-assets/4c8d27a06c55d707648c34491b971110ab5a9045/carro/APEX_F1_2026_UV_CANDIDATO.glb'
+
 export const GARAGEM_3D_MODEL_SOURCES = {
   vitrine: {
-    label: 'Vitrine (desktop ≥768px)',
-    urls: [`${JSDELIVR_BASE}/apex_f1_2026_vitrine.glb`, `${RAW_BASE}/apex_f1_2026_vitrine.glb`],
+    label: 'Vitrine com UV (desktop ≥768px)',
+    urls: [
+      UV_CANDIDATO_URL,
+      `${JSDELIVR_BASE}/apex_f1_2026_vitrine.glb`,
+      `${RAW_BASE}/apex_f1_2026_vitrine.glb`,
+    ],
   },
   leve: {
     label: 'Leve (<768px)',
-    urls: [`${JSDELIVR_BASE}/apex_f1_2026.glb`, `${RAW_BASE}/apex_f1_2026.glb`],
+    // No celular o UV vem primeiro também: sem ele não há pintura, e a pintura
+    // é o ponto desta tela. O leve fica como reserva de rede.
+    urls: [UV_CANDIDATO_URL, `${JSDELIVR_BASE}/apex_f1_2026.glb`, `${RAW_BASE}/apex_f1_2026.glb`],
   },
 } satisfies Record<string, Garagem3dModelSource>
 

@@ -10,6 +10,7 @@ import {
   type Garagem3dTeamStyle,
   type Garagem3dTyreCompound,
 } from '@/config/garagem3dAssets'
+import { aplicarLivery, coresDaEquipe, derivarDestaque } from '@/services/garagem3dLivery'
 
 /**
  * Garagem 3D do APEX 2.01 — o carro no box, com a pintura real da equipe.
@@ -178,10 +179,33 @@ export function criarGaragem(options: Garagem3dSceneOptions): Garagem3dSceneHand
   const faixaPneu: THREE.MeshStandardMaterial[] = []
   let descartado = false
 
+  // LIVERY-01: a textura de livery viva. Precisamos descartá-la ao trocar de
+  // equipe, senão cada troca vaza uma textura de 2048×2048 na GPU.
+  let texturaLivery: THREE.CanvasTexture | null = null
+
   const aplicarPintura = () => {
-    for (const m of pintura) m.color.set(options.teamStyle.principal)
-    for (const m of secundaria) m.color.set(options.teamStyle.secundaria)
-    for (const m of destaque) m.color.set(options.teamStyle.destaque)
+    // LIVERY-01 — A PINTURA DEIXA DE SER COR SÓLIDA.
+    //
+    // Antes: `m.color.set(principal)` nos três materiais e pronto — três blocos
+    // chapados, sem faixa, sem filete. Era o que a garagem mostrava.
+    //
+    // Agora os materiais de pintura recebem a TEXTURA desenhada no molde UV do
+    // carro (`garagem3dLivery`), com base, faixa diagonal, filetes de contraste
+    // e bloco traseiro. Só os materiais de pintura recebem mapa: PNEU, ARO,
+    // CARBONO e companhia não têm `TEXCOORD_0` no modelo e o mapa seria ignorado.
+    const cores = coresDaEquipe(
+      options.teamStyle.teamName,
+      options.teamStyle.principal,
+      options.teamStyle.secundaria,
+    )
+    // o destaque do catálogo manda, se a equipe não estiver na tabela
+    if (cores.principal === options.teamStyle.principal) {
+      cores.destaque = options.teamStyle.destaque || derivarDestaque(cores.principal)
+    }
+
+    texturaLivery?.dispose()
+    texturaLivery = aplicarLivery([...pintura, ...secundaria, ...destaque], cores)
+
     for (const m of faixaPneu) m.color.set(options.compound.cor)
     // a placa do fundo acompanha a equipe
     texturaEquipe.dispose()
@@ -300,6 +324,7 @@ export function criarGaragem(options: Garagem3dSceneOptions): Garagem3dSceneHand
       controles.dispose()
       pmrem.dispose()
       texturaEquipe.dispose()
+      texturaLivery?.dispose()
       renderer.dispose()
       if (renderer.domElement.parentElement === container)
         container.removeChild(renderer.domElement)
