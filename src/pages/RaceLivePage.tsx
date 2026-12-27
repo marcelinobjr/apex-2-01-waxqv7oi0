@@ -37,6 +37,9 @@ import { assets } from '@/lib/assets'
 import { assetsResolver } from '@/services/assetsResolver'
 import { teamManagementService } from '@/services/teamManagement'
 import { CircuitLiveMap } from '@/components/CircuitLiveMap'
+// RACE-START-VISUAL-01 (27/12/2026): semáforo e volta de apresentação na tela.
+import { StartLightsPanel } from '@/components/race/StartLightsPanel'
+import { buildStartSequence } from '@/services/raceStartProcedureService'
 import {
   buildRaceReplay,
   fromPersistedReplay,
@@ -1788,6 +1791,99 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
   const playerD1 = drivers.find((d) => d.id === playerD1Id)
   const playerD2 = drivers.find((d) => d.id === playerD2Id)
 
+  // -------------------------------------------------------------------------
+  // RACE-START-VISUAL-01 (27/12/2026) — ESTADO DA LARGADA, PARA A TELA.
+  //
+  // O cronograma do semáforo é DETERMINÍSTICO pela seed da corrida
+  // (`buildStartSequence`), então a mesma corrida produz sempre o mesmo show —
+  // requisito para pausa, recarga e replay. O relógio (`startClockMs`) só avança
+  // enquanto a corrida não largou, e é ele que decide a fase:
+  //   GRID      volta 0 e relógio ainda no começo
+  //   FORMATION passou o tempo do grid, carros em volta de apresentação
+  //   LIGHTS    os 5 pares acendendo / apagando
+  //   RACING    volta >= 1 (a corrida de fato começou)
+  //
+  // O painel só ocupa a tela em GRID/FORMATION/LIGHTS: em RACING ele sai, e a
+  // corrida fica com o espaço inteiro.
+  // -------------------------------------------------------------------------
+  const [startClockMs, setStartClockMs] = useState(0)
+
+  const largada = useMemo(() => {
+    const seed = `${String(career?.master_seed || 'APEX')}_R${String(liveEvent?.round ?? 1)}_START`
+    return buildStartSequence(seed)
+  }, [career?.master_seed, liveEvent?.round])
+
+  // Duração da volta de apresentação: 2,5 s de grid parado + 3 s de volta,
+  // e então o semáforo começa. O total é somado ao cronograma do semáforo.
+  const FORMATION_GRID_MS = 2500
+  const FORMATION_LAP_MS = 3000
+  const LARGADA_TOTAL_MS = FORMATION_GRID_MS + FORMATION_LAP_MS + largada.totalMs
+
+  const largadaAtiva =
+    !isFinished &&
+    interactiveState.currentSimulatedLap === 0 &&
+    visualLapProgress < 1 &&
+    startClockMs < LARGADA_TOTAL_MS + 1200
+
+  const faseDaLargada: 'GRID' | 'FORMATION' | 'LIGHTS' | 'RACING' = useMemo(() => {
+    if (interactiveState.currentSimulatedLap >= 1 || visualLapProgress >= 1) return 'RACING'
+    if (startClockMs < FORMATION_GRID_MS) return 'GRID'
+    if (startClockMs < FORMATION_GRID_MS + FORMATION_LAP_MS) return 'FORMATION'
+    return 'LIGHTS'
+  }, [interactiveState.currentSimulatedLap, visualLapProgress, startClockMs])
+
+  // O instante do semáforo é relativo ao fim da volta de apresentação.
+  const startClockDoSemaforo = Math.max(0, startClockMs - (FORMATION_GRID_MS + FORMATION_LAP_MS))
+
+  // Grid do jogador, para desenhar "os carros param nas posições iniciais".
+  const gridDeLargadaDoJogador = useMemo(() => {
+    const lista: Array<{ driverShort: string; posicao: number; cor?: string }> = []
+    for (const dId of [playerD1Id, playerD2Id]) {
+      if (!dId) continue
+      const g = startingGrid.find((x) => x.driverId === dId)
+      const meta = drivers.find((d) => d.id === dId)
+      if (!g) continue
+      lista.push({
+        driverShort:
+          (g as unknown as { driverShort?: string }).driverShort ||
+          meta?.nome?.split(' ').slice(-1)[0] ||
+          '—',
+        posicao: Number(g.position) || 0,
+        cor: (g as unknown as { teamColor?: string }).teamColor,
+      })
+    }
+    return lista
+  }, [playerD1Id, playerD2Id, startingGrid, drivers])
+
+  // Relógio do show da largada: anima em passos de ~50 ms enquanto há o que
+  // mostrar e para quando a corrida começa. Usar estado aqui é de propósito —
+  // o painel precisa de re-render para as luzes acenderem.
+  useEffect(() => {
+    if (!largadaAtiva) return
+    if (faseDaLargada === 'RACING') return
+    let vivo = true
+    let anterior = performance.now()
+    let acumulado = startClockMs
+    const passo = () => {
+      if (!vivo) return
+      const agora = performance.now()
+      acumulado += agora - anterior
+      anterior = agora
+      setStartClockMs(acumulado)
+      if (acumulado < LARGADA_TOTAL_MS + 1200) {
+        requestAnimationFrame(passo)
+      }
+    }
+    const id = requestAnimationFrame(passo)
+    return () => {
+      vivo = false
+      cancelAnimationFrame(id)
+    }
+    // startClockMs entra só na primeira execução; incluí-lo refaria o laço a
+    // cada passo e o relógio aceleraria indefinidamente.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [largadaAtiva, faseDaLargada, LARGADA_TOTAL_MS])
+
   // DriverStrategyPreview dos dois pilotos da equipe humana para o configurador
   const strategyDriver1 = useMemo(() => {
     if (!strategyDraft || strategyDraft.length === 0) return null
@@ -3106,6 +3202,170 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
         </div>
       </div>
 
+      {/* ------------------------------------------------------------------
+          RACE-START-VISUAL-01 (27/12/2026) — SEMÁFORO E VOLTA DE APRESENTAÇÃO.
+
+          O módulo `raceStartProcedureService` existe desde 25/12 e a largada é
+          simulada no motor na volta 1 (`simulateRaceStart`: reação por qualidade
+          de largada, ganho de posição e toque na curva 1). O que NUNCA existiu foi
+          a tela. Aqui ela entra, e só ocupa espaço enquanto a corrida não começou
+          — assim que a volta 1 corre, o painel sai de cena.
+
+          O relógio é o `startClockMs`, que anda junto com o `requestAnimationFrame`
+          da página. Ele é reiniciado quando a corrida começa do zero, então pausa
+          e recarga não refazem o show.
+          ------------------------------------------------------------------ */}
+      {largadaAtiva && (
+        <div className="max-w-[1700px] mx-auto px-4 pt-3">
+          <StartLightsPanel
+            sequence={largada.sequence}
+            elapsedMs={startClockDoSemaforo}
+            fase={faseDaLargada}
+            formation={{
+              formationLapStarted: faseDaLargada === 'FORMATION' || faseDaLargada === 'LIGHTS',
+              pitted: false,
+              action: 'NONE',
+            }}
+            gridDoJogador={gridDeLargadaDoJogador}
+          />
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------------
+          RACE-MOBILE-DOCK-01 (27/12/2026) — BARRA FIXA DO CELULAR.
+
+          PEDIDO DO DONO: "durante a corrida, quando visto pelo celular, não quero
+          sobreposições, fixa os itens e eu rolo a tela, deixando sempre visível:
+          volta x de y, posição piloto 1 e 2, play 2×, 4× e pause."
+
+          O PROBLEMA MEDIDO: no celular a página empilha as três colunas; os
+          controles de Play/velocidade ficavam no MEIO do conteúdo, uns dois mil
+          pixels abaixo do topo, e o cabeçalho rolava para fora junto com a volta.
+          Para pausar era preciso rolar muito; para saber a posição, rolar de
+          volta. Nada era fixo.
+
+          A SOLUÇÃO: uma barra única, sticky logo abaixo do cabeçalho, que aparece
+          SÓ no celular (lg:hidden) e carrega as quatro informações pedidas, na
+          ordem em que ele pediu. O painel original de controles continua existindo
+          e é o que aparece no desktop (por isso ele ganhou `hidden lg:block`).
+
+          SEM SOBREPOSIÇÃO: a barra é sticky dentro do fluxo, não `fixed`. Ela
+          ocupa a própria altura no layout, então nenhum conteúdo fica embaixo
+          dela — que é exatamente a queixa de "sobreposições".
+          ------------------------------------------------------------------ */}
+      <div className="lg:hidden sticky top-[57px] z-30 border-b border-border/50 bg-black/85 backdrop-blur-md">
+        <div className="px-3 py-2 flex flex-col gap-2 font-mono">
+          {/* Linha 1: VOLTA + os dois pilotos */}
+          <div className="flex items-center gap-2 justify-between">
+            <span
+              className={`shrink-0 text-[11px] font-black uppercase tracking-wider px-2 py-1 rounded border ${
+                isSprintRace
+                  ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-300'
+                  : 'border-primary/40 bg-primary/10 text-primary'
+              }`}
+            >
+              V{Math.min(Math.ceil(visualLapProgress), totalLaps)}/{totalLaps}
+            </span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              {[playerD1Id, playerD2Id].map((dId, idx) => {
+                if (!dId) return null
+                const drvRuntime = interactiveState.drivers.find((x) => x.driverId === dId)
+                const drvMeta = idx === 0 ? playerD1 : playerD2
+                const apelido =
+                  drvRuntime?.driverShort || drvMeta?.nome?.split(' ').slice(-1)[0] || `C${idx + 1}`
+                const pos = drvRuntime?.currentPosition
+                const vivo = drvRuntime?.status === 'FINISHED' || drvRuntime?.status === undefined
+                return (
+                  <button
+                    key={dId}
+                    onClick={() => setSelectedDriverId(dId)}
+                    className={`flex items-center gap-1 px-1.5 py-1 rounded border text-[11px] font-bold transition-colors ${
+                      selectedDriverId === dId
+                        ? 'border-primary bg-primary/15 text-primary'
+                        : 'border-border/50 bg-black/40 text-foreground/90'
+                    } ${vivo ? '' : 'opacity-50 line-through'}`}
+                    title={drvMeta?.nome || apelido}
+                  >
+                    <span className="truncate max-w-[52px]">{apelido}</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {vivo ? `${pos ?? '—'}º` : 'DNF'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Linha 2: PLAY 2x 4x PAUSE */}
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => {
+                if (tyrePlanBlockReason) {
+                  toast.error(
+                    'O jogo de pneus selecionado para a largada não está mais disponível. Revise a estratégia antes de iniciar a corrida.',
+                  )
+                  buildAndOpenStrategy()
+                  return
+                }
+                if (!strategyConfirmed && interactiveState.currentSimulatedLap === 0) {
+                  const plan = raceStrategyService.loadPersistedStrategyPlan(
+                    liveEvent,
+                    isSprintRace,
+                  )
+                  toast.error(
+                    !plan
+                      ? isSprintRace
+                        ? 'Confirme a estratégia dos dois pilotos antes de iniciar a Sprint.'
+                        : 'Confirme a estratégia dos dois pilotos antes de iniciar o GP.'
+                      : 'O jogo de pneus selecionado não está mais disponível. Escolha outro jogo antes de iniciar.',
+                  )
+                  buildAndOpenStrategy()
+                  return
+                }
+                setPlaying((p) => !p)
+              }}
+              disabled={
+                Boolean(tyrePlanBlockReason) ||
+                (!strategyConfirmed && interactiveState.currentSimulatedLap === 0) ||
+                isFinished ||
+                hasBlockingDecision ||
+                Boolean(terminationReceipt)
+              }
+              className={`flex-1 flex items-center justify-center gap-1.5 h-9 rounded-lg border font-black text-xs transition-colors ${
+                playing
+                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
+                  : 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+              } ${Boolean(tyrePlanBlockReason) || isFinished || hasBlockingDecision || Boolean(terminationReceipt) ? 'opacity-40' : ''}`}
+            >
+              {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+              {playing ? 'PAUSE' : 'PLAY'}
+            </button>
+            {([2, 4] as Speed[]).map((s) => (
+              <button
+                key={s}
+                onClick={() => setSpeed(s)}
+                disabled={
+                  Boolean(tyrePlanBlockReason) ||
+                  (!strategyConfirmed && interactiveState.currentSimulatedLap === 0) ||
+                  isFinished ||
+                  hasBlockingDecision ||
+                  Boolean(terminationReceipt)
+                }
+                className={`h-9 w-12 rounded-lg border text-xs font-black transition-colors ${
+                  speed === s
+                    ? isSprintRace
+                      ? 'border-cyan-500 bg-cyan-600 text-white'
+                      : 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border/50 bg-black/40 text-muted-foreground'
+                } ${Boolean(tyrePlanBlockReason) || isFinished || hasBlockingDecision || Boolean(terminationReceipt) ? 'opacity-40' : ''}`}
+              >
+                {s}×
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
       {/* Layout de 3 colunas canônico */}
       <div className="max-w-[1700px] mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)_440px] gap-4 items-start">
         {/* ==== COLUNA ESQUERDA: Classificação Completa ==== */}
@@ -3386,7 +3646,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
           )}
 
           {/* CONTROLES PLAY | PAUSE | VELOCIDADE | FIM */}
-          <div className="rounded-2xl border border-border/50 bg-card/40 p-3.5 backdrop-blur shadow-md">
+          <div className="hidden lg:block rounded-2xl border border-border/50 bg-card/40 p-3.5 backdrop-blur shadow-md">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Button
