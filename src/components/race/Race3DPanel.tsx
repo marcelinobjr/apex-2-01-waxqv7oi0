@@ -210,6 +210,17 @@ export function Race3DPanel({
   const danoRef = useRef<Map<string, EstadoDeDano>>(new Map())
   const superficieRef = useRef<Map<string, Superficie>>(new Map())
   const [batidas, setBatidas] = useState<number>(0)
+  /**
+   * CONTATO-01 — TEMPO DE RESFRIAMENTO POR PAR.
+   *
+   * MEDIDO no harness: a mesma colisão contava 3 vezes no mesmo segundo, porque
+   * o laço de quadro roda 60 vezes por segundo e os dois carros continuam em
+   * contato por vários quadros. Resultado: 49 de energia viravam 147 de dano.
+   *
+   * Chave = "idA|idB" ordenada. Depois de um toque, aquele par não conta de
+   * novo por 1,2 s (~100 m de corrida) — tempo para se separarem.
+   */
+  const ultimoToqueRef = useRef<Map<string, number>>(new Map())
   // PACING-FIX-01: a âncora da volta, para o laço puxar cada carro até ela
   // suavemente em vez de saltar de uma vez.
   const ancorasRef = useRef<Map<string, number>>(new Map())
@@ -568,6 +579,12 @@ export function Race3DPanel({
               const agressor = paraContato[col.agressor]?.driverId
               const vitima = paraContato[col.vitima]?.driverId
               if (!agressor || !vitima) continue
+              // RESFRIAMENTO DO PAR: sem isto a mesma batida contava 60×/s.
+              // MEDIDO no harness: 49 de energia viravam 147 de dano em 3 quadros.
+              const chavePar = [agressor, vitima].sort().join('|')
+              const ultimo = ultimoToqueRef.current.get(chavePar) ?? -1e9
+              if (performance.now() - ultimo < 1200) continue
+              ultimoToqueRef.current.set(chavePar, performance.now())
               const dAgressor = danoRef.current.get(agressor) ?? {
                 dano: 0,
                 abandonou: false,
