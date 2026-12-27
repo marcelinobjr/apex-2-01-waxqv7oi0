@@ -511,6 +511,15 @@ export function Race3DPanel({
           // Calcular depois seria usar a posição de ontem para a conta de hoje.
           const deslocamentos = decidirDeslocamentos(t, carros, progressosRef.current, linhas)
 
+          // CONTATO-01: a superfície de cada carro PRECISA ser conhecida antes
+          // de avançar — é ela que decide se ele ganha (zebra) ou perde (grama)
+          // velocidade neste quadro.
+          const superficiesDoQuadro = new Map<string, Superficie>()
+          for (const carro of carros) {
+            const d = deslocamentos.get(carro.driverId) ?? 0
+            superficiesDoQuadro.set(carro.driverId, superficieNoPonto(d, t.halfWidth))
+          }
+
           const avancados = avancarPosicoes(
             t,
             carros,
@@ -519,6 +528,7 @@ export function Race3DPanel({
             referenceLapTimeSRef.current,
             perfisRef.current,
             deslocamentos,
+            superficiesDoQuadro,
           )
           // PACING-FIX-01: puxa cada carro para a âncora SUAVEMENTE. Sem isso a
           // diferença entre o avanço estimado e o número do resultado aparecia

@@ -1,6 +1,7 @@
 import { amostrarEm, type Track } from './track'
 import { atitudeDoCarro, velocidadeEm, type PerfilDaVolta } from './carPhysics'
 import { efeitoVacuo } from './racingLine'
+import { ADERENCIA, ARRASTO_SUPERFICIE, ganhoDaZebra, type Superficie } from './contacto'
 
 /**
  * Converte o estado da corrida AO VIVO do APEX em posições na pista.
@@ -252,6 +253,11 @@ export function avancarPosicoes(
    * `racingLine.ts`. Ausente = comportamento antigo, sem vácuo.
    */
   deslocamentos?: Map<string, number>,
+  /**
+   * CONTATO-01: superfície sob o pneu de cada carro (asfalto/zebra/grama).
+   * Ausente = comportamento antigo, sem efeito de superfície.
+   */
+  superficies?: Map<string, Superficie>,
 ): Map<string, number> {
   const dt = Math.max(0, Math.min(0.5, deltaSegundos)) // teto: aba em segundo plano não teleporta
   const ref = tempoDeVoltaReferencia > 5 ? tempoDeVoltaReferencia : 80
@@ -291,6 +297,34 @@ export function avancarPosicoes(
       if (vacuo > 0) {
         const valeAqui = ganhoDeVacuoNaPista(track, atual)
         velocidade *= 1 + GANHO_MAXIMO_VACUO * vacuo * valeAqui
+      }
+    }
+
+    // CONTATO-01 — A SUPERFÍCIE MUDA O RITMO.
+    //
+    // O dono: "quero ver a fisica dos pneus em contato com o asfalto. o carro
+    // chega a passar por cima da zebra pra ganhar tempo".
+    //
+    // Até aqui asfalto, zebra e grama eram só cor de desenho: o carro andava
+    // igual em qualquer uma. Agora a superfície entra na velocidade:
+    //
+    //   ASFALTO  1,00 de aderência   0 m/s² de arrasto   ritmo cheio
+    //   ZEBRA    0,88               1,2 m/s²            ganha na trajetória,
+    //                                                     mas escorrega
+    //   GRAMA    0,45               14 m/s²            perde o tempo todo
+    //
+    // O ganho da zebra é aplicado como bônus porque a linha mais larga permite
+    // fazer a curva mais rápido — é o trade-off que ele descreveu. Já a grama
+    // desconta direto: lá não se ganha tempo, se perde.
+    if (superficies) {
+      const onde = superficies.get(carro.driverId)
+      if (onde === 'ZEBRA') {
+        velocidade *= 1 + ganhoDaZebra(90)
+      } else if (onde === 'GRAMA') {
+        const arrasto = ARRASTO_SUPERFICIE.GRAMA
+        // desconta o arrasto como perda de velocidade no intervalo
+        velocidade = Math.max(3, velocidade - arrasto * dt)
+        velocidade *= ADERENCIA.GRAMA / ADERENCIA.ASFALTO + 0.55
       }
     }
 
