@@ -57,6 +57,13 @@ routerAdd('POST', '/backend/v1/rd/gate-probe', (c) => {
       medir('RD_V2_PROJECTS_LOCKED'),
       medir('INDUSTRIAL_ORDERS_ENABLED'),
       medir('RD_SPECIFICATIONS_ENABLED'),
+      medir('RD_V2_GP_PROCESSING_ENABLED'),
+      medir('RD_V2_SPECIFICATIONS_REGISTER_ENABLED'),
+      medir('RD_V2_ANNUAL_ENABLED'),
+      medir('RD_V2_CYCLES_ENABLED'),
+      medir('RD_V2_TRANSITION_ENABLED'),
+      medir('RD_V2_PU_ENABLED'),
+      medir('RD_V2_AI_ENABLED'),
     ],
   })
 })
