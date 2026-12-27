@@ -396,7 +396,26 @@ export function resolveTeamSmallLogo(
  * Usa o mapeamento canônico comprovado na origem pelo CSV de teams.
  */
 /**
- * Resolvedor de imagem do carro em vista superior (pasta vista_superior/VS_*.jpg)
+ * Extensão real das vistas superiores.
+ *
+ * LIV-01A (26/12/2026) — O DEFEITO QUE QUEBRAVA AS 33 EQUIPES.
+ *
+ * Este resolvedor montava `vista_superior/VS_XXXX.jpg` em QUATRO caminhos
+ * diferentes. Medido no repositório de assets: a pasta `vista_superior/` tem
+ * **33 arquivos e todos são `.png`** — nenhum `.jpg`. Resultado: as 33 vistas
+ * superiores davam 404 e o grid caía no placeholder.
+ *
+ * Confirmado por consulta direta: `VS_0019.png` responde 200, `VS_0019.jpg`
+ * responde 404.
+ *
+ * A extensão fica numa constante porque é um dado do repositório de assets, não
+ * do código: se um dia os arquivos virarem `.webp`, muda aqui e em nenhum outro
+ * lugar.
+ */
+const EXTENSAO_VISTA_SUPERIOR = 'png'
+
+/**
+ * Resolvedor de imagem do carro em vista superior (pasta vista_superior/VS_*.png)
  * Mantém os vínculos canônicos das 33 equipes conforme o mapeamento comprovado.
  */
 export function resolveTeamTopView(
@@ -413,14 +432,14 @@ export function resolveTeamTopView(
   // 1. Caso direto AST-VST-XXXX ou VS_XXXX
   if (str.startsWith('AST-VST-') || str.startsWith('AST-VS-')) {
     const num = str.replace(/\D/g, '').padStart(4, '0')
-    const url = buildAssetUrl(`vista_superior/VS_${num}.jpg`)
+    const url = buildAssetUrl(`vista_superior/VS_${num}.${EXTENSAO_VISTA_SUPERIOR}`)
     urlCache.set(cacheKey, url)
     return url
   }
 
   if (str.startsWith('VS_')) {
     const num = str.replace(/\D/g, '').padStart(4, '0')
-    const url = buildAssetUrl(`vista_superior/VS_${num}.jpg`)
+    const url = buildAssetUrl(`vista_superior/VS_${num}.${EXTENSAO_VISTA_SUPERIOR}`)
     urlCache.set(cacheKey, url)
     return url
   }
@@ -431,18 +450,27 @@ export function resolveTeamTopView(
     : `team_${str.replace(/\D/g, '').padStart(4, '0')}`
   const canonicalFileNum = CANONICAL_TEAM_CAR_NUMBERS[normTeamId]
   if (canonicalFileNum) {
-    const url = buildAssetUrl(`vista_superior/VS_${canonicalFileNum}.jpg`)
+    const url = buildAssetUrl(`vista_superior/VS_${canonicalFileNum}.${EXTENSAO_VISTA_SUPERIOR}`)
     urlCache.set(cacheKey, url)
     return url
   }
 
   // 3. Fallback numérico
-  const num = str.replace(/\D/g, '')
+  //
+  // LIV-01A: o prompt pede falha EXPLÍCITA para ID desconhecido, em vez de
+  // escolher a imagem de outra equipe por dígito solto. Aqui só aceito um
+  // número puro que caia na faixa real do acervo (1..33). Fora dela, placeholder
+  // — nunca a imagem de outra equipe. `team_9999` antes virava `VS_9999.png`
+  // (404 silencioso); agora cai no placeholder neutro, identificável.
+  const num = /^\d+$/.test(str) ? str : ''
   if (num) {
-    const pad = num.padStart(4, '0')
-    const url = buildAssetUrl(`vista_superior/VS_${pad}.jpg`)
-    urlCache.set(cacheKey, url)
-    return url
+    const n = Number(num)
+    if (n >= 1 && n <= 33) {
+      const pad = num.padStart(4, '0')
+      const url = buildAssetUrl(`vista_superior/VS_${pad}.${EXTENSAO_VISTA_SUPERIOR}`)
+      urlCache.set(cacheKey, url)
+      return url
+    }
   }
 
   warnFallback('team_top_view', str, 'não resolvido')
