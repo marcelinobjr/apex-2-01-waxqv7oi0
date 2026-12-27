@@ -17,23 +17,8 @@ import {
   type Intencao,
   type LinhaDeCorrida,
 } from '@/lib/race3d/racingLine'
-import {
-  ARRASTO_SUPERFICIE,
-  ADERENCIA,
-  resolverContatos,
-  superficieNoPonto,
-  type Superficie,
-} from '@/lib/race3d/contacto'
-import {
-  aplicarImpacto,
-  carroIntacto,
-  pecasAtingidas,
-  perdaPorVolta,
-  reparoDisponivel,
-  resumoDoDano,
-  valeReparar,
-  type DanoDoCarro,
-} from '@/lib/race3d/damage'
+import { resolverContatos, superficieNoPonto, type Superficie } from '@/lib/race3d/contacto'
+import { aplicarImpacto, carroIntacto, pecasAtingidas, type DanoDoCarro } from '@/lib/race3d/damage'
 import {
   distanciaAoEixo,
   estadoInicial,
@@ -926,6 +911,22 @@ export function Race3DPanel({
             <p className="text-sm font-semibold">O 3D não abriu</p>
             <p className="text-xs text-white/70">{erro}</p>
           </div>
+        </div>
+      )}
+
+      {/* CONTATO-02: o que quebrou e quem abandonou, na própria tela do 3D.
+          Antes a batida acontecia em silêncio — o carro perdia ritmo e o dono
+          não tinha como saber por quê. */}
+      {avisos.length > 0 && (
+        <div className="pointer-events-none absolute left-2 top-2 flex max-w-[70%] flex-col gap-1">
+          {avisos.slice(-3).map((a, i) => (
+            <div
+              key={`${a}-${i}`}
+              className="rounded bg-black/75 px-2 py-1 text-[11px] font-medium text-amber-300 shadow"
+            >
+              {a}
+            </div>
+          ))}
         </div>
       )}
 
