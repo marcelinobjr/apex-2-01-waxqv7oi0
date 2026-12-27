@@ -1457,7 +1457,17 @@ export function TeamDriversPage() {
                         <img
                           src={assetsResolver.driver(item.driver.id, item.driver.imagem)}
                           alt={item.driver.nome || 'Piloto'}
-                          className="w-20 h-20 rounded-xl object-cover border border-border/50 bg-black/40 cursor-pointer hover:ring-2 hover:ring-primary hover:opacity-90 transition-all shadow-md"
+                          /* PORTRAIT-ALIGN-TOP-01 (27/12/2026) — pedido do dono:
+                             "vamos sempre alinhar as fotos dos pilotos superior na
+                             vertical e centralizado na horizontal".
+                             As fotos são de CORPO INTEIRO (1024×1536), e o card é
+                             quadrado. Com `object-cover` puro o corte é no CENTRO e
+                             a cabeça sai fora — era o Christopher Bell decapitado no
+                             print. `object-top` ancora no topo (rosto inteiro) e o
+                             `left-1/2` do enquadramento horizontal é o que o
+                             `object-position: top center` faz: centraliza na
+                             horizontal e cola no topo na vertical. */
+                          className="w-20 h-20 rounded-xl object-cover object-top border border-border/50 bg-black/40 cursor-pointer hover:ring-2 hover:ring-primary hover:opacity-90 transition-all shadow-md"
                           onError={(e) => {
                             e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
                           }}
@@ -1607,7 +1617,7 @@ export function TeamDriversPage() {
                           <img
                             src={assetsResolver.driver(fc.driver_id)}
                             alt={drv?.nome || fc.driver_id}
-                            className="w-12 h-12 rounded-lg object-cover border border-border cursor-pointer hover:ring-2 hover:ring-primary transition-all"
+                            className="w-12 h-12 rounded-lg object-cover object-top border border-border cursor-pointer hover:ring-2 hover:ring-primary transition-all"
                             title="Clique para ver ficha completa"
                             onClick={() => drv && setProfileModalDriver(drv)}
                           />
@@ -1663,7 +1673,7 @@ export function TeamDriversPage() {
                             <img
                               src={assetsResolver.driver(c.driver_id)}
                               alt=""
-                              className="w-6 h-6 rounded-full object-cover cursor-pointer hover:ring-2 hover:ring-primary transition-all"
+                              className="w-6 h-6 rounded-full object-cover object-top cursor-pointer hover:ring-2 hover:ring-primary transition-all"
                               title="Clique para ver ficha completa"
                               onClick={() => drv && setProfileModalDriver(drv)}
                             />
@@ -1848,7 +1858,7 @@ export function TeamDriversPage() {
                                 <img
                                   src={assetsResolver.driver(h.driverId)}
                                   alt=""
-                                  className="w-6 h-6 rounded-full object-cover"
+                                  className="w-6 h-6 rounded-full object-cover object-top"
                                 />
                                 <span>{drv?.nome || h.driverId}</span>
                               </td>
@@ -1940,7 +1950,7 @@ export function TeamDriversPage() {
                         selectedDriver.driver.imagem || getDriverPortrait(selectedDriver.driver.id)
                       }
                       alt={selectedDriver.driver.nome}
-                      className="w-14 h-14 rounded-lg object-cover border border-border"
+                      className="w-14 h-14 rounded-lg object-cover object-top border border-border"
                     />
                     <div className="space-y-0.5">
                       <h4 className="font-bold text-white">{selectedDriver.driver.nome}</h4>

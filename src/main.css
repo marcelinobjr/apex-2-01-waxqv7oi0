@@ -3,6 +3,37 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================================
+ * PORTRAIT-ALIGN-TOP-01 (27/12/2026) — TODA FOTO DE PILOTO: TOPO + CENTRO.
+ *
+ * Pedido do dono, textual: "vamos sempre alinhar as fotos dos pilotos superior
+ * na vertical e centralizado na horizontal".
+ *
+ * DEFEITO QUE CORRIGE: as fotos do acervo são de CORPO INTEIRO (1024×1536).
+ * Todo card/avatar/miniatura mostra recorte quadrado ou deitado, e o padrão do
+ * `object-fit: cover` é cortar no CENTRO — o que DECAPITA o piloto. Foi o
+ * Christopher Bell no print de 27/12: o card mostrava o macacão e cortava a
+ * cabeça.
+ *
+ * POR QUE REGRA POR URL E NÃO CLASSE POR TELA: havia 14 desses pontos em 3
+ * telas (TeamDriversPage, TeamHubPage, CreateCareerPage) e toda tela nova
+ * nasceria com o mesmo defeito. Casando a pasta `pilotos/` do acervo, qualquer
+ * retrato — inclusive o de novato gerado, que usa a mesma pasta — já sai certo
+ * sem depender de alguém lembrar da classe.
+ *
+ * `top center` = cola no TOPO na vertical (rosto inteiro) e CENTRALIZA na
+ * horizontal, exatamente como pedido.
+ *
+ * FORA DE `@layer`: dentro de `@layer base` esta regra perderia para qualquer
+ * utilitário do Tailwind (`object-center`, `object-top`) por ordem de camada.
+ * Aqui ela vence por vir depois do build do Tailwind, e o `!important` fecha o
+ * caso de estilo inline. O seletor casa SÓ a pasta `pilotos/`: não afeta
+ * emblema, logo, foto de circuito nem imagem de carro.
+ * ========================================================================== */
+img[src*='pilotos/'] {
+  object-position: top center !important;
+}
+
 @layer base {
   /* ==========================================================================
      LEVA 0 — ALICERCE (prancha APEX_17, seção 17.16 "tokens e shell")
@@ -75,6 +106,7 @@
   * {
     @apply border-border;
   }
+
   html {
     scroll-behavior: smooth;
     background: hsl(var(--background));
