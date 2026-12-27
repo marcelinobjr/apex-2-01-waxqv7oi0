@@ -373,13 +373,17 @@ routerAdd('POST', '/backend/v1/rd/v2/preview-project', (c) => {
       c: careerId,
     })
     if (stsFac.length > 0) {
-      const bruto = stsFac[0].get('facilities_state')
+      // ATENÇÃO MEDIDA (sonda /rd/facility-probe2, 27/12/2026): neste PocketBase
+      // `record.get('facilities_state')` devolve um ARRAY DE BYTES
+      // ([123,34,99,102,100,...]), não objeto e não string. Por isso tanto
+      // `typeof === 'object'` quanto `typeof === 'string'` davam falso e o mapa
+      // ficava vazio. `getString()` devolve o JSON de verdade (163 chars neste
+      // caso) — é a via correta, e é a que a rota /facilities/state já usava.
+      const bruto = stsFac[0].getString('facilities_state')
       let mapa = {}
-      if (bruto && typeof bruto === 'object' && !Array.isArray(bruto)) {
-        mapa = bruto
-      } else if (typeof bruto === 'string' && bruto.trim() !== '') {
+      if (bruto && bruto.trim() !== '') {
         const parsed = JSON.parse(bruto)
-        if (parsed && typeof parsed === 'object') mapa = parsed
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) mapa = parsed
       }
       let soma = 0
       let qtd = 0

@@ -98,12 +98,13 @@ routerAdd('POST', '/backend/v1/rd/v2/annual/process-gp', (c) => {
       c: careerId,
     })
     if (stsFac.length > 0) {
-      const bruto = stsFac[0].get('facilities_state')
+      // MEDIDO: `record.get('facilities_state')` devolve ARRAY DE BYTES neste
+      // PocketBase; `getString()` é a via que entrega o JSON.
+      const bruto = stsFac[0].getString('facilities_state')
       let mapa = {}
-      if (bruto && typeof bruto === 'object' && !Array.isArray(bruto)) mapa = bruto
-      else if (typeof bruto === 'string' && bruto.trim() !== '') {
+      if (bruto && bruto.trim() !== '') {
         const parsed = JSON.parse(bruto)
-        if (parsed && typeof parsed === 'object') mapa = parsed
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) mapa = parsed
       }
       let soma = 0
       let qtd = 0
