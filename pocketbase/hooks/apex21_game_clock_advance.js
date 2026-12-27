@@ -169,17 +169,39 @@ routerAdd('POST', '/backend/v1/career/advance', (c) => {
     }
   }
 
-  // Data de partida: a gravada manda. Sem data (carreira legada ou criada
-  // antes do relógio existir), usa a MESMA derivação da leitura — véspera da
-  // rodada corrente no calendário REAL — e passa a gravá-la no primeiro
-  // avanço. Não é data inventada: é a posição que a leitura já mostrava.
+  // DATA DE PARTIDA: a gravada manda, EXCETO quando o esporte já andou além dela.
+  //
+  // Paridade com a leitura (apex21_game_clock.js): homologar um GP não move o
+  // relógio, então `game_date` fica presa na rodada 1 enquanto a temporada vai
+  // para a 5. Sem esta correção o avanço recusava com NOTHING_TO_ADVANCE, porque
+  // o destino calculado era anterior à data gravada — a "central parada".
+  //
+  // A regra é a mesma da leitura: véspera da rodada corrente, quando a rodada
+  // anterior está homologada. O `storedDate` continua sendo o valor GRAVADO (é
+  // ele que entra na chave de idempotência); o que muda é o ponto de partida do
+  // cálculo (`baseDate`).
   let storedDate = careerState.getString('game_date') || ''
-  if (!storedDate) {
+  let dateReconciled = false
+  {
     const startBase = Date.UTC(seasonYear, 2, 8)
     const roundGp = new Date(startBase + (currentRound - 1) * 7 * 86400000)
       .toISOString()
       .slice(0, 10)
-    storedDate = addDays(roundGp, -4)
+    const vespera = addDays(roundGp, -4)
+
+    let homologated = 0
+    for (let i = 0; i < events.length; i++) {
+      const res = readJson(events[i], 'results', {}) || {}
+      if (res.homologatedResult) homologated = homologated + 1
+    }
+
+    if (!storedDate) {
+      storedDate = vespera
+      dateReconciled = true
+    } else if (storedDate < vespera && homologated >= currentRound - 1) {
+      storedDate = vespera
+      dateReconciled = true
+    }
   }
 
   let target = storedDate

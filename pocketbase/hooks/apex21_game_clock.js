@@ -250,17 +250,47 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     }
   }
 
-  // ---- DATA: a gravada manda. Sem data (carreira legada), deriva da rodada
-  // corrente — sem gravar: leitura não tem efeito colateral.
+  // ---- DATA: a gravada manda — ATÉ PROVAR-SE VELHA.
+  //
+  // DEFEITO MEDIDO (27/12/2026, relato do dono: "a central está parada, já vamos
+  // para a 5ª etapa... a data e o circuito está errado").
+  //
+  // `career_state.game_date` estava em 2026-03-07 — a véspera da RODADA 1 —
+  // enquanto `seasons.current_round` já era 5 e as rodadas 1 a 4 estavam
+  // HOMOLOGADAS. A causa: homologar um GP não move o relógio; o relógio só anda
+  // pelo botão de avançar. Quem jogou pelo fluxo esportivo (o normal) nunca
+  // pressiona esse botão, então a data congela na largada da temporada.
+  //
+  // A data gravada não é "a verdade": é o último avanço MANUAL. Quando o esporte
+  // já andou além dela, ela é provadamente obsoleta. A data efetiva passa a ser
+  // a véspera da rodada corrente — a MESMA derivação que este hook já usava para
+  // carreira sem data nenhuma. Nada novo é inventado: a regra já existia, só não
+  // era aplicada quando havia uma data velha gravada.
+  //
+  // GUARDA: só reconcilia quando a rodada ANTERIOR está homologada
+  // (`homologatedRounds >= currentRound - 1`). Sem isso, uma rodada em andamento
+  // veria a data saltar por baixo do jogador.
+  //
+  // A leitura não grava (sem efeito colateral): devolve `dateReconciled` e
+  // `storedGameDate` para a tela e para o avanço usarem a mesma conta.
   const storedDate = careerState.getString('game_date') || ''
   const clock = readJson(careerState, 'game_clock', {}) || {}
+
+  const startDoAno = Date.UTC(seasonYear, 2, 8)
+  const gpDaRodadaCorrente = new Date(startDoAno + (currentRound - 1) * 7 * 86400000)
+    .toISOString()
+    .slice(0, 10)
+  const vesperaDaRodadaCorrente = addDays(gpDaRodadaCorrente, -4)
+
   let gameDate = storedDate
   let derived = false
+  let dateReconciled = false
   if (!gameDate) {
     derived = true
-    const start = Date.UTC(seasonYear, 2, 8)
-    const roundGp = new Date(start + (currentRound - 1) * 7 * 86400000).toISOString().slice(0, 10)
-    gameDate = addDays(roundGp, -4)
+    gameDate = vesperaDaRodadaCorrente
+  } else if (gameDate < vesperaDaRodadaCorrente && homologatedRounds >= currentRound - 1) {
+    gameDate = vesperaDaRodadaCorrente
+    dateReconciled = true
   }
 
   // ==========================================================================
@@ -415,11 +445,43 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     })
   }
 
+  // ---- PRÓXIMO EVENTO: pela RODADA, nunca pela data.
+  //
+  // SEGUNDA CAUSA do mesmo relato ("o circuito está errado"). O próximo evento
+  // era o primeiro item da agenda com `date >= gameDate`. Como a data estava
+  // presa em 7 de março, o primeiro GP "no futuro" era o da RODADA 1 — Albert
+  // Park — e a Central mandava entrar no GP australiano na quinta rodada.
+  //
+  // A rodada é FATO (`seasons.current_round`); a data é projeção. Quando as
+  // duas discordam, quem manda é a rodada. Aqui a escolha passa a ser explícita:
+  // primeiro o GP da rodada corrente (se ainda não homologado), senão o da
+  // primeira rodada à frente. A data entra apenas como desempate do que sobra.
   let nextEvent = null
   for (let i = 0; i < agenda.length; i++) {
-    if (agenda[i].date >= gameDate && agenda[i].kind === 'GP') {
+    if (agenda[i].kind !== 'GP') continue
+    const rodadaDoItem = agenda[i].meta && agenda[i].meta.round
+    if (rodadaDoItem === currentRound && agenda[i].status !== 'DONE') {
       nextEvent = agenda[i]
       break
+    }
+  }
+  if (!nextEvent) {
+    for (let i = 0; i < agenda.length; i++) {
+      if (agenda[i].kind !== 'GP') continue
+      const rodadaDoItem = agenda[i].meta && agenda[i].meta.round
+      if (typeof rodadaDoItem === 'number' && rodadaDoItem > currentRound) {
+        nextEvent = agenda[i]
+        break
+      }
+    }
+  }
+  // Último recurso: agenda vazia ou rodadas sem número — a data decide.
+  if (!nextEvent) {
+    for (let i = 0; i < agenda.length; i++) {
+      if (agenda[i].date >= gameDate && agenda[i].kind === 'GP') {
+        nextEvent = agenda[i]
+        break
+      }
     }
   }
 
@@ -430,6 +492,11 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     seasonId: season ? season.id : '',
     gameDate: gameDate,
     derived: derived,
+    // Transparência da reconciliação (27/12/2026): a data efetiva deixou de ser
+    // a gravada porque o esporte já andou além dela. `storedGameDate` é o que
+    // está no banco; `dateReconciled` diz que a data exibida foi corrigida.
+    storedGameDate: storedDate,
+    dateReconciled: dateReconciled,
     phase: phase,
     currentRound: currentRound,
     totalRounds: totalRounds,

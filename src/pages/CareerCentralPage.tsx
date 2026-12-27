@@ -193,10 +193,34 @@ export default function CareerCentralPage() {
     return filtrados.slice(proximo - 1)
   }, [clock, filtro])
 
+  /**
+   * Próximo GP.
+   *
+   * CLOCK-RECONCILE-01 (27/12/2026). Duas correções, na mesma conta:
+   *
+   * 1. A escolha é pela RODADA, não pela data. A versão anterior pegava o
+   *    primeiro GP com `date >= gameDate`; com a data presa em 7 de março, o
+   *    primeiro "no futuro" era o da RODADA 1 e a Central anunciava Albert Park
+   *    na quinta etapa ("o circuito está errado").
+   * 2. O backend já manda `nextEvent` pela rodada. Aqui só se usa o fallback
+   *    quando ele não vem.
+   *
+   * A data do card continua sendo a data daquele GP no calendário projetado.
+   */
   const proximoGp = useMemo(() => {
     if (!clock) return null
-    const futuro = (clock.agenda || []).find((i) => i.kind === 'GP' && i.date >= clock.gameDate)
-    const ref = clock.nextEvent?.kind === 'GP' ? clock.nextEvent : futuro
+    const daRodadaCorrente = (clock.agenda || []).find(
+      (i) => i.kind === 'GP' && i.meta?.round === clock.currentRound && i.status !== 'DONE',
+    )
+    const daFrente = (clock.agenda || []).find(
+      (i) =>
+        i.kind === 'GP' && typeof i.meta?.round === 'number' && i.meta.round > clock.currentRound,
+    )
+    const porData = (clock.agenda || []).find((i) => i.kind === 'GP' && i.date >= clock.gameDate)
+    const ref =
+      clock.nextEvent?.kind === 'GP'
+        ? clock.nextEvent
+        : daRodadaCorrente || daFrente || porData || null
     if (!ref) return null
     return buildNextGp(
       ref.meta?.round ?? null,

@@ -48,6 +48,14 @@ export interface CareerClock {
   seasonId: string
   gameDate: string
   derived: boolean
+  /**
+   * O que está GRAVADO em `career_state.game_date`. Difere de `gameDate` quando
+   * o esporte já andou além do último avanço manual e a data foi reconciliada
+   * (CLOCK-RECONCILE-01, 27/12/2026). Serve para a tela poder explicar a data.
+   */
+  storedGameDate?: string
+  /** `true` quando `gameDate` foi corrigida para a rodada corrente. */
+  dateReconciled?: boolean
   phase: CareerPhase
   currentRound: number
   totalRounds: number
