@@ -2647,10 +2647,19 @@ export function TeamDriversPage() {
                         </div>
                         <div>
                           <dt className="text-xs uppercase tracking-wide text-text-secondary">
-                            Vigência
+                            Período de renovação
                           </dt>
                           <dd className="font-semibold">
-                            {confirmacao.inicioVigencia} – {confirmacao.fimVigencia}
+                            {confirmacao.inicioVigencia === confirmacao.fimVigencia
+                              ? `Temporada ${confirmacao.fimVigencia}`
+                              : `${confirmacao.inicioVigencia} – ${confirmacao.fimVigencia}`}
+                            <span className="ml-1 text-xs font-normal text-text-secondary">
+                              (
+                              {confirmacao.fimVigencia - confirmacao.inicioVigencia + 1 === 1
+                                ? '1 temporada'
+                                : `${confirmacao.fimVigencia - confirmacao.inicioVigencia + 1} temporadas`}
+                              )
+                            </span>
                           </dd>
                         </div>
                         <div>
