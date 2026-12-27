@@ -2080,9 +2080,22 @@ export function registerPlayerCommand(
     ) {
       newCmd.status = 'REJECTED'
       newCmd.rejectionReason = 'Ordem só vale entre carros da mesma equipe, ambos na prova'
-    } else if (yielder.currentPosition < beneficiary.currentPosition) {
-      // REL-01: a relação A→B entra na decisão. Sem o mapa, `relationScore`
-      // fica null e o resultado é exatamente o de antes do REL-01.
+    } else if (yielder.currentPosition !== beneficiary.currentPosition) {
+      // TEAM-ORDER-ANY-POS (27/12/2026) — A ORDEM PASSA A VALER EM QUALQUER POSIÇÃO.
+      //
+      // RECLAMAÇÃO DO DONO: "tem o botão ordem para os pilotos, não sei se funciona
+      // ou como funciona. tentei usar e não consegui" e "isso pode ocorrer
+      // independente do top10".
+      //
+      // MEDIDO: a condição era `yielder.currentPosition < beneficiary.currentPosition`
+      // — só valia quando quem cede estava NA FRENTE de quem recebe. Fora disso a
+      // ordem voltava REJECTED "Pilotos da ordem não encontrados"... não: voltava
+      // silenciosamente sem passar por nenhum ramo, porque o `else if` não casava
+      // e o comando caía no fim com status PENDING. Na tela, nada acontecia.
+      //
+      // Agora qualquer par de companheiros vivos aceita a ordem. Se quem cede está
+      // atrás, `decideTeamOrder` continua decidindo (e o piloto pode recusar) — só
+      // não há troca de posição possível, e a resposta de rádio diz isso.
       const relKeyOrder = `${yielder.driverId}|${beneficiary.driverId}`
       const relationScoreOrder = teammateRelationScores ? teammateRelationScores[relKeyOrder] : null
       const decisao = decideTeamOrder({
@@ -2128,6 +2141,23 @@ export function registerPlayerCommand(
       )
       // O rádio acima já registra a decisão na íntegra. registerPlayerCommand não
       // tem canal de "eventos da volta" — quem alimenta isso é stepInteractiveRaceLap.
+    } else {
+      // TEAM-ORDER-ANY-POS: rede de segurança. Antes, se nenhum ramo casasse
+      // (mesma posição), o comando ficava PENDING para sempre e a tela não dizia
+      // nada — o jogador clicava e nada acontecia. Agora sempre há resposta.
+      newCmd.status = 'REJECTED'
+      newCmd.rejectionReason =
+        'Os dois carros estão na mesma posição agora: não há posição a ceder. Tente na próxima volta.'
+      newRadioMessages.push({
+        id: `rad_${cmdId}_rej`,
+        lap: effectiveLap,
+        channel: yielder.carIndex === 1 ? 'driver1' : 'driver2',
+        driverId: yielder.driverId,
+        speaker: 'ENGINEER',
+        text: `Ordem não aplicada: vocês estão na mesma posição. Não há o que ceder nesta volta.`,
+        severity: 'warn',
+        timestamp: new Date().toISOString(),
+      })
     }
   } else if (command.type === 'SET_FRONT_WING') {
     // FRONT-WING-ADJUST-01 (25/12/2026): o ÚNICO acerto permitido em corrida pela
