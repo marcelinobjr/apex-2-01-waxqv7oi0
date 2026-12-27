@@ -88,21 +88,34 @@ routerAdd('POST', '/backend/v1/rd/v2/annual/process-gp', (c) => {
   const rodada = Number(evento.get('round') || 0)
 
   // nível efetivo das instalações (usado no risco de conceito)
+  // RD-FACILITY-SOURCE-01 (27/12/2026): `facilities_state` é JSON dentro de
+  // `career_state`, não coleção. Ler a coleção inexistente estourava no try, o
+  // catch engolia e o risco de conceito do programa anual era calculado com
+  // nível 1 — como se a equipe não tivesse instalação nenhuma.
   let fsNivelEfetivo = 1
   try {
-    const facs = $app.findRecordsByFilter('facilities_state', 'career_id = {:c}', '', 100, 0, {
+    const stsFac = $app.findRecordsByFilter('career_state', 'career_id = {:c}', '', 1, 0, {
       c: careerId,
     })
-    let soma = 0
-    let qtd = 0
-    for (let i = 0; i < facs.length; i++) {
-      const lv = Number(facs[i].get('level') || 0)
-      if (Number.isFinite(lv) && lv > 0) {
-        soma += Math.min(5, Math.max(1, lv))
-        qtd++
+    if (stsFac.length > 0) {
+      const bruto = stsFac[0].get('facilities_state')
+      let mapa = {}
+      if (bruto && typeof bruto === 'object' && !Array.isArray(bruto)) mapa = bruto
+      else if (typeof bruto === 'string' && bruto.trim() !== '') {
+        const parsed = JSON.parse(bruto)
+        if (parsed && typeof parsed === 'object') mapa = parsed
       }
+      let soma = 0
+      let qtd = 0
+      for (const chave in mapa) {
+        const lv = Number(mapa[chave])
+        if (Number.isFinite(lv) && lv > 0) {
+          soma += Math.min(5, Math.max(1, lv))
+          qtd++
+        }
+      }
+      if (qtd > 0) fsNivelEfetivo = soma / qtd
     }
-    if (qtd > 0) fsNivelEfetivo = soma / qtd
   } catch (_) {}
 
   let resultado = null

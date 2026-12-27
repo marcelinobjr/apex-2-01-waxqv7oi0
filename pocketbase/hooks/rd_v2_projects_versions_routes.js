@@ -342,25 +342,61 @@ routerAdd('POST', '/backend/v1/rd/v2/preview-project', (c) => {
   const s = STRATEGIES[estrategia]
   if (!s) throw new BadRequestError('Estratégia inválida.')
 
-  // capacidade necessária por instalação: nível efetivo real das instalações
+  // --------------------------------------------------------------------------
+  // NÍVEL EFETIVO DAS INSTALAÇÕES — FONTE CORRETA (RD-FACILITY-SOURCE-01).
+  //
+  // DEFEITO MEDIDO (27/12/2026, relato do dono: "verifica todos p&d"; print com a
+  // distribuição FAILURE 20,0% / EXCEPTIONAL 31,1% / NORMAL 35,6% / LIMITED 8,9%
+  // / CONCEPT_ERROR 4,4%).
+  //
+  // A conta do print reproduz EXATAMENTE F = 0 — isto é, instalações com nível
+  // tratado como 1. Só que a equipe dele tem Centro de Design, CFD, Túnel de
+  // Vento, Estrutura Industrial, Fábrica e Centro de Operações em nível 5, e
+  // Pit-Stop e Academia em 4: média 4,78, F = 0,94.
+  //
+  // A CAUSA: este bloco lia a COLEÇÃO `facilities_state` — que NÃO EXISTE. As
+  // instalações vivem num JSON dentro de `career_state.facilities_state`
+  // (`{design_center:5, cfd_cluster:5, ...}`), que é justamente a fonte que a
+  // rota GET /backend/v1/facilities/state e o upgrade de obra usam. O
+  // `findRecordsByFilter` estourava dentro do `try`, o `catch` vazio engolia, e
+  // `nivelEfetivo` ficava no default 1 — penalizando o projeto em 10 pontos de
+  // falha e derrubando a qualidade do resultado sem nada indicar o motivo.
+  //
+  // Correção: ler o JSON canônico. `capacidadeTotal` passa a ser o número de
+  // instalações com nível > 0 — antes era a contagem de registros da coleção
+  // fantasma, que sempre dava 0.
+  // --------------------------------------------------------------------------
   let nivelEfetivo = 1
   let capacidadeTotal = 0
   try {
-    const facs = $app.findRecordsByFilter('facilities_state', 'career_id = {:c}', '', 100, 0, {
+    const stsFac = $app.findRecordsByFilter('career_state', 'career_id = {:c}', '', 1, 0, {
       c: careerId,
     })
-    let soma = 0
-    let qtd = 0
-    for (let i = 0; i < facs.length; i++) {
-      const lv = Number(facs[i].get('level') || 0)
-      if (Number.isFinite(lv) && lv > 0) {
-        soma += Math.min(5, Math.max(1, lv))
-        qtd++
+    if (stsFac.length > 0) {
+      const bruto = stsFac[0].get('facilities_state')
+      let mapa = {}
+      if (bruto && typeof bruto === 'object' && !Array.isArray(bruto)) {
+        mapa = bruto
+      } else if (typeof bruto === 'string' && bruto.trim() !== '') {
+        const parsed = JSON.parse(bruto)
+        if (parsed && typeof parsed === 'object') mapa = parsed
       }
+      let soma = 0
+      let qtd = 0
+      for (const chave in mapa) {
+        const lv = Number(mapa[chave])
+        if (Number.isFinite(lv) && lv > 0) {
+          soma += Math.min(5, Math.max(1, lv))
+          qtd++
+        }
+      }
+      capacidadeTotal = qtd
+      if (qtd > 0) nivelEfetivo = soma / qtd
     }
-    capacidadeTotal = qtd
-    if (qtd > 0) nivelEfetivo = soma / qtd
-  } catch (_) {}
+  } catch (_) {
+    // Sem facilities_state legível: mantém o piso conservador (nível 1) em vez
+    // de inventar bônus. A diferença é que agora o dado existe e é lido.
+  }
 
   // custo e teto disponíveis
   let caixaLivre = 0

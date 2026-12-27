@@ -176,21 +176,36 @@ routerAdd('GET', '/backend/v1/rd/v2/annual/status', (c) => {
   }
 
   // ---- nível efetivo das instalações ----
+  // RD-FACILITY-SOURCE-01 (27/12/2026): a coleção `facilities_state` NÃO EXISTE.
+  // O nível das 9 instalações vive em `career_state.facilities_state` (JSON),
+  // a mesma fonte de /backend/v1/facilities/state. Ler a coleção fantasma
+  // estourava dentro do try e o catch engolia: nivelEfetivo ficava 1 e o risco
+  // de conceito do programa anual era calculado como se a equipe não tivesse
+  // nenhuma instalação construída.
   let nivelEfetivo = 1
   try {
-    const facs = $app.findRecordsByFilter('facilities_state', 'career_id = {:c}', '', 100, 0, {
+    const stsFac = $app.findRecordsByFilter('career_state', 'career_id = {:c}', '', 1, 0, {
       c: careerId,
     })
-    let soma = 0
-    let n = 0
-    for (let i = 0; i < facs.length; i++) {
-      const lvl = Number(facs[i].get('level') || 0)
-      if (Number.isFinite(lvl) && lvl > 0) {
-        soma += Math.min(5, Math.max(1, lvl))
-        n++
+    if (stsFac.length > 0) {
+      const bruto = stsFac[0].get('facilities_state')
+      let mapa = {}
+      if (bruto && typeof bruto === 'object' && !Array.isArray(bruto)) mapa = bruto
+      else if (typeof bruto === 'string' && bruto.trim() !== '') {
+        const parsed = JSON.parse(bruto)
+        if (parsed && typeof parsed === 'object') mapa = parsed
       }
+      let soma = 0
+      let n = 0
+      for (const chave in mapa) {
+        const lvl = Number(mapa[chave])
+        if (Number.isFinite(lvl) && lvl > 0) {
+          soma += Math.min(5, Math.max(1, lvl))
+          n++
+        }
+      }
+      if (n > 0) nivelEfetivo = soma / n
     }
-    if (n > 0) nivelEfetivo = soma / n
   } catch (_) {}
 
   // ---- caixa e teto livres ----
@@ -397,26 +412,52 @@ routerAdd('GET', '/backend/v1/rd/v2/facilities', (c) => {
     throw new ForbiddenError('Acesso não autorizado a esta carreira.')
   }
 
+  // RD-FACILITY-SOURCE-01 (27/12/2026): as instalações NÃO são uma coleção.
+  // Vivem em `career_state.facilities_state` (JSON code -> nível). Este bloco
+  // lia a coleção `facilities_state`, que não existe: o find estourava, o catch
+  // engolia e a Fábrica e a Estrutura Industrial chegavam como nível 0 — com
+  // isso a capacidade industrial de fabricação era calculada com metade do
+  // valor real (o efeito é o número de peças em fabricação simultânea).
+  const LABEL_INSTALACAO = {
+    design_center: 'Centro de Design',
+    cfd_cluster: 'Cluster de CFD',
+    wind_tunnel: 'Túnel de Vento',
+    industrial_structure: 'Estrutura Industrial',
+    factory: 'Fábrica',
+    operations_center: 'Centro de Operações',
+    pit_stop_center: 'Centro de Pit-Stop',
+    simulator: 'Simulador',
+    driver_academy: 'Academia de Pilotos',
+  }
   let fabrica = 0
   let estrutura = 0
   const inst = []
   try {
-    const facs = $app.findRecordsByFilter('facilities_state', 'career_id = {:c}', '', 100, 0, {
+    const stsFac = $app.findRecordsByFilter('career_state', 'career_id = {:c}', '', 1, 0, {
       c: careerId,
     })
-    for (let i = 0; i < facs.length; i++) {
-      const f = facs[i]
-      const code = String(f.getString('facility_code') || f.getString('code') || '')
-      const nivel = Number(f.get('level') || 0)
-      if (code === 'factory') fabrica = nivel
-      if (code === 'structure' || code === 'industrial_structure') estrutura = nivel
-      inst.push({
-        code: code,
-        label: String(f.getString('name') || code),
-        level: nivel,
-        committed: Number(f.get('committed_capacity') || 0),
-        eligible: ['cfd_cluster', 'wind_tunnel', 'design_center', 'factory'].indexOf(code) >= 0,
-      })
+    if (stsFac.length > 0) {
+      const bruto = stsFac[0].get('facilities_state')
+      let mapa = {}
+      if (bruto && typeof bruto === 'object' && !Array.isArray(bruto)) mapa = bruto
+      else if (typeof bruto === 'string' && bruto.trim() !== '') {
+        const parsed = JSON.parse(bruto)
+        if (parsed && typeof parsed === 'object') mapa = parsed
+      }
+      for (const code in mapa) {
+        const nivel = Number(mapa[code]) || 0
+        if (code === 'factory') fabrica = nivel
+        if (code === 'structure' || code === 'industrial_structure') estrutura = nivel
+        inst.push({
+          code: code,
+          label: LABEL_INSTALACAO[code] || code,
+          level: nivel,
+          // `committed_capacity` vem de outro dono (slots ocupados por pesquisa
+          // em andamento); aqui não há como derivar sem inventar. Zero explícito.
+          committed: 0,
+          eligible: ['cfd_cluster', 'wind_tunnel', 'design_center', 'factory'].indexOf(code) >= 0,
+        })
+      }
     }
   } catch (_) {}
 
