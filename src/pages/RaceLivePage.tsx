@@ -3106,8 +3106,19 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
         </div>
       )}
 
-      {/* Cabeçalho da corrida */}
-      <div className="border-b border-border/40 bg-black/40 backdrop-blur sticky top-0 z-20">
+      {/* Cabeçalho da corrida.
+          RACE-MOBILE-STACK-01 (27/12/2026) — MEDIDO no Chromium a 390×844:
+          este cabeçalho tinha `sticky top-0` e 148 px de altura, e o dock do
+          celular `sticky top-[57px]`. Resultado: o dock (que começa em 57 px)
+          caía 91 px DENTRO do cabeçalho, e o cabeçalho ainda cobria parte da
+          classificação. Era a sobreposição que o dono viu no vídeo.
+
+          A correção: no celular este cabeçalho NÃO fica sticky (ele rola para
+          fora depois do primeiro gesto, o que é o comportamento esperado numa
+          tela pequena). No desktop ele continua sticky como sempre foi. O dock
+          do celular passa a ancorar logo abaixo da navbar fixa (64 px), sem
+          nada embaixo dele. */}
+      <div className="border-b border-border/40 bg-black/40 backdrop-blur lg:sticky lg:top-0 z-20">
         <div className="mx-auto max-w-[1700px] px-4 py-3 flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link to="/temporada">
@@ -3237,7 +3248,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
           ocupa a própria altura no layout, então nenhum conteúdo fica embaixo
           dela — que é exatamente a queixa de "sobreposições".
           ------------------------------------------------------------------ */}
-      <div className="lg:hidden sticky top-[57px] z-30 border-b border-border/50 bg-black/85 backdrop-blur-md">
+      <div className="lg:hidden sticky top-[56px] z-30 border-b border-border/50 bg-black/85 backdrop-blur-md">
         <div className="px-3 py-2 flex flex-col gap-2 font-mono">
           {/* Linha 1: VOLTA + os dois pilotos */}
           <div className="flex items-center gap-2 justify-between">
@@ -3346,6 +3357,92 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                 {s}×
               </button>
             ))}
+          </div>
+
+          {/* Linha 3 (RACE-MOBILE-ACTIONS-01, 27/12/2026): FIM e OFICIALIZAR.
+
+              DEFEITO MEDIDO no Chromium a 390×844: o painel de controles que tem
+              PLAY/FIM/Oficializar carrega a classe `hidden lg:block` — ele NÃO
+              EXISTE no celular (largura 0, medido). O dock mobile novo só tinha
+              PLAY/2×/4×, então no celular era literalmente IMPOSSÍVEL avançar
+              até o fim ou oficializar o GP: os botões estavam fora da tela, não
+              desabilitados. Foi isso que o dono viu no vídeo — "não tem botão".
+
+              Aqui os dois entram na barra, com as MESMAS travas do desktop e o
+              motivo escrito quando estão inativos, para não voltar a parecer
+              que o botão não existe. */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setConfirmFinishOpen(true)}
+              disabled={
+                Boolean(tyrePlanBlockReason) ||
+                !strategyConfirmed ||
+                isFinished ||
+                hasBlockingDecision ||
+                Boolean(terminationReceipt)
+              }
+              title={
+                tyrePlanBlockReason
+                  ? 'O jogo de pneus da largada não está mais disponível. Revise a estratégia.'
+                  : terminationReceipt
+                    ? 'Corrida encerrada definitivamente'
+                    : !strategyConfirmed
+                      ? 'Confirme a estratégia dos dois pilotos antes de iniciar'
+                      : isFinished
+                        ? 'A corrida já terminou'
+                        : hasBlockingDecision
+                          ? 'Resolva a decisão pendente do piloto primeiro'
+                          : 'Avança a simulação até a volta final'
+              }
+              className={`h-9 flex-1 rounded-lg border text-[11px] font-black transition-colors ${
+                Boolean(tyrePlanBlockReason) || !strategyConfirmed || isFinished || hasBlockingDecision || Boolean(terminationReceipt)
+                  ? 'border-border/40 bg-black/30 text-muted-foreground/50'
+                  : 'border-amber-500/60 bg-amber-500/10 text-amber-300'
+              }`}
+            >
+              FIM
+            </button>
+            <button
+              type="button"
+              onClick={handleManualOfficialize}
+              disabled={
+                !isFinished ||
+                officialized ||
+                officializing ||
+                isPersistingTransition ||
+                Boolean(terminationReceipt) ||
+                (interactiveState.currentSimulatedLap <= 0 && !interactiveState.isFinished) ||
+                (isSprintRace
+                  ? interactiveState.isSprintRace === false
+                  : interactiveState.isSprintRace === true)
+              }
+              title={
+                !isFinished
+                  ? 'Só é possível oficializar depois da bandeirada — use FIM para chegar lá'
+                  : officialized || terminationReceipt
+                    ? 'Já oficializado nesta sessão'
+                    : 'Fecha a prova e credita os pontos na classificação'
+              }
+              className={`h-9 flex-[1.6] rounded-lg border text-[11px] font-black transition-colors ${
+                officialized || terminationReceipt
+                  ? 'border-slate-500/50 bg-slate-500/10 text-slate-300'
+                  : isFinished
+                    ? 'border-emerald-500/70 bg-emerald-500/15 text-emerald-300'
+                    : 'border-border/40 bg-black/30 text-muted-foreground/50'
+              }`}
+            >
+              {officializing || isPersistingTransition
+                ? 'Oficializando…'
+                : officialized || terminationReceipt
+                  ? isSprintRace
+                    ? 'Sprint Oficial.'
+                    : 'GP Oficializado'
+                  : isSprintRace
+                    ? 'Oficializar Sprint'
+                    : 'Oficializar GP'}
+            </button>
+          </div>
           </div>
         </div>
       </div>
