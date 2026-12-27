@@ -83,6 +83,11 @@ export interface Colisao {
   vitima: number
   /** Energia do impacto, em "unidades de dano" (0..100). */
   dano: number
+  /**
+   * Quão frontal foi o toque: 0 = encostou de lado, 1 = bateu de frente.
+   * É o que decide QUAL peça quebra (CONTATO-02) — não só quanto.
+   */
+  frontal: number
   /** Descrição curta e legível do que aconteceu. */
   tipo: 'LEVE' | 'MEDIA' | 'GRAVE' | 'ABANDONO'
 }
@@ -185,7 +190,12 @@ export function resolverContatos(
       ) {
         continue
       }
-      const { energia } = energiaDoToque(a.velocidade, b.velocidade, a.deslocamento, b.deslocamento)
+      const { energia, frontal } = energiaDoToque(
+        a.velocidade,
+        b.velocidade,
+        a.deslocamento,
+        b.deslocamento,
+      )
       if (energia < 1) continue
       // Quem está atrás bateu em quem está à frente.
       const aEstaAtras =
@@ -197,6 +207,7 @@ export function resolverContatos(
         agressor: aEstaAtras ? i : j,
         vitima: aEstaAtras ? j : i,
         dano: energia,
+        frontal,
         tipo: classificarImpacto(energia),
       })
     }

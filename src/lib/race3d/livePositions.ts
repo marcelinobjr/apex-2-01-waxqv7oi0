@@ -2,6 +2,7 @@ import { amostrarEm, type Track } from './track'
 import { atitudeDoCarro, velocidadeEm, type PerfilDaVolta } from './carPhysics'
 import { efeitoVacuo } from './racingLine'
 import { ADERENCIA, ARRASTO_SUPERFICIE, ganhoDaZebra, type Superficie } from './contacto'
+import { perdaPorVolta, type DanoDoCarro } from './damage'
 
 /**
  * Converte o estado da corrida AO VIVO do APEX em posições na pista.
@@ -258,9 +259,16 @@ export function avancarPosicoes(
    * Ausente = comportamento antigo, sem efeito de superfície.
    */
   superficies?: Map<string, Superficie>,
+  /**
+   * CONTATO-02: dano por peça de cada carro. Uma asa quebrada custa 0,45 s por
+   * volta; o assoalho, 0,90 s. Ausente = sem dano, comportamento antigo.
+   */
+  danos?: Map<string, DanoDoCarro>,
 ): Map<string, number> {
   const dt = Math.max(0, Math.min(0.5, deltaSegundos)) // teto: aba em segundo plano não teleporta
   const ref = tempoDeVoltaReferencia > 5 ? tempoDeVoltaReferencia : 80
+  // guarda para a conta de perda por peça (CONTATO-02)
+  const referenciaLapS = ref
   const proximos = new Map<string, number>()
 
   // Ordem por progresso: só o carro imediatamente à frente interessa, porque é
@@ -316,6 +324,29 @@ export function avancarPosicoes(
     // O ganho da zebra é aplicado como bônus porque a linha mais larga permite
     // fazer a curva mais rápido — é o trade-off que ele descreveu. Já a grama
     // desconta direto: lá não se ganha tempo, se perde.
+    // CONTATO-02 — PEÇA QUEBRADA CUSTA TEMPO DE VERDADE.
+    //
+    // O dono: "a batida pode quebrar uma asa e fazer o carro perder velocidade
+    // e tempos". A perda é por PEÇA e por VOLTA, somando com retorno
+    // decrescente: asa dianteira custa 0,45 s, assoalho 0,90 s, sidepod 0,25 s.
+    //
+    // Aplicada aqui como fração da velocidade porque é assim que o 3D anda: ele
+    // não tem "tempo de volta", tem metros por segundo. `perdaPorVolta /
+    // tempoDeVolta` é a mesma coisa que a fração de ritmo perdido.
+    if (danos) {
+      const estado = danos.get(carro.driverId)
+      if (estado) {
+        const perdaS = perdaPorVolta(estado)
+        if (perdaS > 0) {
+          const tempoRefe = referenciaLapS > 5 ? referenciaLapS : 80
+          velocidade *= Math.max(0.72, 1 - perdaS / tempoRefe)
+        }
+        // motor danificado perde potência em cima da perda de peça
+        const pot = estado.pecas.MOTOR ?? 0
+        if (pot >= 22) velocidade *= 1 - 0.25
+      }
+    }
+
     if (superficies) {
       const onde = superficies.get(carro.driverId)
       if (onde === 'ZEBRA') {

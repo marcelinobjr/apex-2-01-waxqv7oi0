@@ -22,9 +22,18 @@ import {
   ADERENCIA,
   resolverContatos,
   superficieNoPonto,
-  type EstadoDeDano,
   type Superficie,
 } from '@/lib/race3d/contacto'
+import {
+  aplicarImpacto,
+  carroIntacto,
+  pecasAtingidas,
+  perdaPorVolta,
+  reparoDisponivel,
+  resumoDoDano,
+  valeReparar,
+  type DanoDoCarro,
+} from '@/lib/race3d/damage'
 import {
   distanciaAoEixo,
   estadoInicial,
@@ -207,9 +216,11 @@ export function Race3DPanel({
   const linhasRef = useRef<Map<LinhaDeCorrida, Float64Array> | null>(null)
   // CONTATO-01: dano de cada carro nesta corrida (0..100) e a superfície em que
   // ele está agora. É o que permite bater, quebrar e mostrar o pneu na grama.
-  const danoRef = useRef<Map<string, EstadoDeDano>>(new Map())
+  const danoRef = useRef<Map<string, DanoDoCarro>>(new Map())
   const superficieRef = useRef<Map<string, Superficie>>(new Map())
   const [batidas, setBatidas] = useState<number>(0)
+  /** CONTATO-02: últimas coisas que quebraram, para mostrar na tela. */
+  const [avisos, setAvisos] = useState<string[]>([])
   /**
    * CONTATO-01 — TEMPO DE RESFRIAMENTO POR PAR.
    *
@@ -540,6 +551,7 @@ export function Race3DPanel({
             perfisRef.current,
             deslocamentos,
             superficiesDoQuadro,
+            danoRef.current,
           )
           // PACING-FIX-01: puxa cada carro para a âncora SUAVEMENTE. Sem isso a
           // diferença entre o avanço estimado e o número do resultado aparecia
@@ -585,30 +597,54 @@ export function Race3DPanel({
               const ultimo = ultimoToqueRef.current.get(chavePar) ?? -1e9
               if (performance.now() - ultimo < 1200) continue
               ultimoToqueRef.current.set(chavePar, performance.now())
-              const dAgressor = danoRef.current.get(agressor) ?? {
-                dano: 0,
-                abandonou: false,
-                motivo: '',
-              }
-              const dVitima = danoRef.current.get(vitima) ?? {
-                dano: 0,
-                abandonou: false,
-                motivo: '',
-              }
+              // CONTATO-02 — A BATIDA QUEBRA UMA PEÇA, NÃO "UM NÚMERO".
+              //
+              // O dono: "a batida pode quebrar uma asa e fazer o carro perder
+              // velocidade e tempos, possíveis de reparo no box ou quebrar o
+              // carro fazendo abandonar".
+              //
+              // O que quebra depende de ONDE e de QUÃO FORTE bateu — não é
+              // sorteio. Quem bate de frente perde a asa dianteira; quem leva
+              // por trás perde a traseira e o assoalho; acima de 55 de energia
+              // entra na suspensão e a corrida acaba ali.
+              const dAgressor = danoRef.current.get(agressor) ?? carroIntacto()
+              const dVitima = danoRef.current.get(vitima) ?? carroIntacto()
               if (dAgressor.abandonou || dVitima.abandonou) continue
-              // o atingido leva mais: é ele que recebe o impacto na traseira
-              dAgressor.dano = Math.min(100, dAgressor.dano + col.dano * 0.65)
-              dVitima.dano = Math.min(100, dVitima.dano + col.dano)
-              if (dAgressor.dano >= 100) {
-                dAgressor.abandonou = true
-                dAgressor.motivo = `batida (${col.tipo.toLowerCase()})`
-              }
-              if (dVitima.dano >= 100) {
-                dVitima.abandonou = true
-                dVitima.motivo = `batida (${col.tipo.toLowerCase()})`
-              }
+
+              const frontal = col.frontal
+              const rAgr = aplicarImpacto(
+                dAgressor,
+                pecasAtingidas(col.dano, frontal, 'AGRESSOR'),
+                col.dano,
+                frontal,
+              )
+              const rVit = aplicarImpacto(
+                dVitima,
+                pecasAtingidas(col.dano, frontal, 'VITIMA'),
+                col.dano,
+                frontal,
+              )
               danoRef.current.set(agressor, dAgressor)
               danoRef.current.set(vitima, dVitima)
+
+              // aviso para a tela: o que quebrou, quem abandonou
+              const nomeCurto = (id: string) => id.replace(/^pil_/, '').slice(-3).toUpperCase()
+              if (rAgr.texto) {
+                setAvisos((l) =>
+                  [
+                    ...l,
+                    `${nomeCurto(agressor)}: ${rAgr.texto}${rAgr.abandonou ? ' — ABANDONOU' : ''}`,
+                  ].slice(-4),
+                )
+              }
+              if (rVit.texto) {
+                setAvisos((l) =>
+                  [
+                    ...l,
+                    `${nomeCurto(vitima)}: ${rVit.texto}${rVit.abandonou ? ' — ABANDONOU' : ''}`,
+                  ].slice(-4),
+                )
+              }
               novas++
             }
             if (novas > 0) setBatidas((n) => n + novas)
