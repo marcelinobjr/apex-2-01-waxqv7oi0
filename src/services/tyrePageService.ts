@@ -351,7 +351,18 @@ async function loadCockpit(career: CareerRecord): Promise<TyrePageCockpit[]> {
       if (!driverId) continue
       cockpit.push({
         driverId,
-        driverName: String(rec.driver_name) || nomeDoPiloto(driverId),
+        // TYRE-COCKPIT-NAME-01 (27/12/2026) — AQUI NASCIA O "Carro 1 · undefined".
+        // `driver_name` NÃO existe em `driver_contracts` (o campo é `driver_id`),
+        // então `String(rec.driver_name)` devolvia a STRING "undefined" — não
+        // vazia, literal — e ela ia direto para o botão de troca de carro.
+        // A ordem correta é: nome canônico do piloto a partir do id (que já tem
+        // a regra do dono: nome completo ou sigla, nunca o código técnico) e só
+        // depois o fallback para o registro do contrato, se um dia ele tiver.
+        driverName:
+          nomeDoPiloto(driverId) ||
+          (String(rec.driver_name || '').trim() !== 'undefined'
+            ? String(rec.driver_name || '').trim()
+            : ''),
         carIndex: role === 'PRIMARY_1' ? 1 : 2,
       })
     }

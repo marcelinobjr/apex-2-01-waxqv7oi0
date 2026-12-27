@@ -19,8 +19,9 @@
  *      a COR/IMAGEM do pneu. A prova inteira se vê de relance.
  *   2. AS PARADAS SÃO PINOS ARRASTÁVEIS — mouse, dedo ou setas ← →. O plano se
  *      redesenha no mesmo quadro: é o "dinâmico" pedido.
- *   3. O PNEU É A IMAGEM — arte do composto do acervo (`TYRE_COMPOUND_IMAGES`);
- *      a troca é por toque nos botões de composto (alvo de 38 px).
+ *   3. O PNEU É A IMAGEM — arte do composto (`compoundImageUrl`, que importa o
+ *      binário pelo Vite). NÃO usar hotlink do raw.githubusercontent: ele é
+ *      bloqueado no navegador e a imagem sai com naturalWidth 0.
  *   4. O ENGENHEIRO FALA — parecer por estratégia, com veredito e OS MOTIVOS.
  *   5. NADA FALHA EM SILÊNCIO — todo gesto impossível explica o motivo na tela.
  *
@@ -38,7 +39,7 @@ import {
   Minus,
   Plus,
 } from 'lucide-react'
-import { TYRE_COMPOUND_IMAGES } from '@/components/InteractivePitStopModal'
+import { compoundImageUrl } from '@/services/tyrePageService'
 import {
   ENGENHEIRO_LABEL,
   MIN_STINT_LAPS,
@@ -71,7 +72,7 @@ const NOME_CURTO: Record<TyreCompoundExtended, string> = {
   WET: 'Chuva',
 }
 
-/** Arte do pneu: usa o acervo; se faltar, cai no círculo colorido. */
+/** Arte do pneu: usa o acervo bundlado; se faltar, cai no círculo colorido. */
 function ImagemPneu({
   composto,
   tamanho = 26,
@@ -79,8 +80,8 @@ function ImagemPneu({
   composto: TyreCompoundExtended
   tamanho?: number
 }) {
-  const url = TYRE_COMPOUND_IMAGES[composto]
   const [falhou, setFalhou] = useState(false)
+  const url = compoundImageUrl(composto)
   if (!url || falhou) {
     return (
       <span
@@ -167,7 +168,6 @@ function BarraDaCorrida({ stints, totalLaps, aoArrastar, aoSoltar, compacta = fa
 
   return (
     <div className="space-y-1">
-      {/* régua de voltas */}
       <div className="flex justify-between px-0.5 text-[9px] font-mono text-muted-foreground select-none">
         <span>L1</span>
         {totalLaps > 20 && <span>L{Math.round(totalLaps / 2)}</span>}
@@ -175,7 +175,6 @@ function BarraDaCorrida({ stints, totalLaps, aoArrastar, aoSoltar, compacta = fa
       </div>
 
       <div ref={trilhaRef} className="relative select-none" style={{ height: altura }}>
-        {/* OS STINTS */}
         <div className="absolute inset-0 flex overflow-hidden rounded-md">
           {stints.map((s) => {
             const largura = (s.laps / Math.max(1, totalLaps)) * 100
@@ -205,7 +204,6 @@ function BarraDaCorrida({ stints, totalLaps, aoArrastar, aoSoltar, compacta = fa
           })}
         </div>
 
-        {/* OS PINOS DAS PARADAS — arrastáveis */}
         {stints.map((s, i) => {
           if (i === 0) return null
           const posicao = ((s.plannedStartLap - 1) / Math.max(1, totalLaps)) * 100
@@ -288,9 +286,7 @@ function SeletorComposto({
             key={c}
             type="button"
             disabled={semEstoque && !ativo}
-            title={
-              semEstoque ? `${NOME_CURTO[c]}: sem jogo disponível no estoque` : `${NOME_CURTO[c]}`
-            }
+            title={semEstoque ? `${NOME_CURTO[c]}: sem jogo disponível no estoque` : NOME_CURTO[c]}
             onClick={() => aoEscolher(c)}
             className={`flex min-h-[38px] items-center gap-1 rounded-lg border px-2 py-1 transition-all ${
               ativo
@@ -312,21 +308,14 @@ function SeletorComposto({
 // ============================================================================
 
 export interface StrategyDragEditorProps {
-  /** Estratégias do carro (A/B/C + personalizadas), já validadas pelo serviço. */
   estrategias: StrategyEntry[]
-  /** Id da estratégia em edição. */
   selecionadaId: string | null
   totalLaps: number
   chuvaProvavel: boolean
-  /** Compostos com estoque físico para este carro. */
   compostosDisponiveis: TyreCompoundExtended[]
-  /** Nome do piloto, para o cabeçalho. */
   piloto: string
-  /** Muda os stints da estratégia em edição. */
   aoMudarStints: (stints: StrategyStintVisual[]) => void
-  /** Cria uma estratégia nova (personalizada). */
   aoCriar: () => void
-  /** Seleciona outra estratégia. */
   aoSelecionar: (id: string) => void
 }
 
@@ -418,7 +407,6 @@ export function StrategyDragEditor({
 
   return (
     <div className="space-y-3">
-      {/* ---- Seletor de estratégia ---- */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {estrategias.map((e) => {
           const ativa = e.id === atual.id
@@ -449,7 +437,6 @@ export function StrategyDragEditor({
         </button>
       </div>
 
-      {/* ---- A BARRA: a corrida inteira, com as paradas arrastáveis ---- */}
       <div className="rounded-xl border border-border/50 bg-black/30 p-2.5">
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
@@ -473,7 +460,6 @@ export function StrategyDragEditor({
           aoSoltar={() => setAviso(null)}
         />
 
-        {/* ---- Stints: imagem do pneu + troca por toque ---- */}
         <div className="mt-4 space-y-1.5">
           {atual.stints.map((s) => (
             <div
@@ -509,7 +495,6 @@ export function StrategyDragEditor({
         </div>
       </div>
 
-      {/* ---- AVISO: nada falha em silêncio ---- */}
       {aviso && (
         <div className="flex items-start gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/10 p-2">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
@@ -517,7 +502,6 @@ export function StrategyDragEditor({
         </div>
       )}
 
-      {/* ---- O ENGENHEIRO ---- */}
       <div className={`rounded-xl border p-2.5 ${corDoVeredito}`}>
         <div className="flex items-center gap-1.5">
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/10 text-[11px] font-black">
@@ -542,7 +526,6 @@ export function StrategyDragEditor({
         )}
       </div>
 
-      {/* ---- Dica de gesto ---- */}
       <p className="text-center text-[9px] text-muted-foreground">
         <ChevronLeft className="mr-0.5 inline h-2.5 w-2.5" />
         <ChevronRight className="mr-1 inline h-2.5 w-2.5" />
