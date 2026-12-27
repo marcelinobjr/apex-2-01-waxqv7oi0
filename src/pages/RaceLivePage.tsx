@@ -37,9 +37,6 @@ import { assets } from '@/lib/assets'
 import { assetsResolver } from '@/services/assetsResolver'
 import { teamManagementService } from '@/services/teamManagement'
 import { CircuitLiveMap } from '@/components/CircuitLiveMap'
-// RACE-START-VISUAL-01 (27/12/2026): semáforo e volta de apresentação na tela.
-import { StartLightsPanel } from '@/components/race/StartLightsPanel'
-import { buildStartSequence } from '@/services/raceStartProcedureService'
 import {
   buildRaceReplay,
   fromPersistedReplay,
@@ -1853,7 +1850,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
       })
     }
     return lista
-  }, [playerD1Id, playerD2Id, startingGrid, drivers])
+  }, [playerD1Id, playerD2Id, startingGrid])
 
   // Relógio do show da largada: anima em passos de ~50 ms enquanto há o que
   // mostrar e para quando a corrida começa. Usar estado aqui é de propósito —
@@ -3201,35 +3198,6 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
           </div>
         </div>
       </div>
-
-      {/* ------------------------------------------------------------------
-          RACE-START-VISUAL-01 (27/12/2026) — SEMÁFORO E VOLTA DE APRESENTAÇÃO.
-
-          O módulo `raceStartProcedureService` existe desde 25/12 e a largada é
-          simulada no motor na volta 1 (`simulateRaceStart`: reação por qualidade
-          de largada, ganho de posição e toque na curva 1). O que NUNCA existiu foi
-          a tela. Aqui ela entra, e só ocupa espaço enquanto a corrida não começou
-          — assim que a volta 1 corre, o painel sai de cena.
-
-          O relógio é o `startClockMs`, que anda junto com o `requestAnimationFrame`
-          da página. Ele é reiniciado quando a corrida começa do zero, então pausa
-          e recarga não refazem o show.
-          ------------------------------------------------------------------ */}
-      {largadaAtiva && (
-        <div className="max-w-[1700px] mx-auto px-4 pt-3">
-          <StartLightsPanel
-            sequence={largada.sequence}
-            elapsedMs={startClockDoSemaforo}
-            fase={faseDaLargada}
-            formation={{
-              formationLapStarted: faseDaLargada === 'FORMATION' || faseDaLargada === 'LIGHTS',
-              pitted: false,
-              action: 'NONE',
-            }}
-            gridDoJogador={gridDeLargadaDoJogador}
-          />
-        </div>
-      )}
 
       {/* ------------------------------------------------------------------
           RACE-MOBILE-DOCK-01 (27/12/2026) — BARRA FIXA DO CELULAR.
