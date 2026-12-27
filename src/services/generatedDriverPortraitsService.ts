@@ -149,6 +149,114 @@ export const CANONICAL_GENERIC_PORTRAITS: readonly CanonicalGenericPortrait[] =
   buildCanonicalGenericPortraits()
 
 /**
+ * ROOKIE-GENDER-PORTRAIT-01 (27/12/2026) — GÊNERO DE CADA RETRATO GENÉRICO.
+ *
+ * DEFEITO QUE ISTO CORRIGE (print do dono): um novato chamado **Thiago Guimarães**
+ * (nome masculino) aparecia com a foto de uma **mulher** de macacão RB/Honda.
+ *
+ * CAUSA: `rookieGenerationService` sorteava o gênero (`rng.next() < 0.09`), mas o
+ * retrato vinha de `assignForCareer(...)`, que devolve o pool **sem qualquer
+ * informação de gênero** e era consumido por **ordem de índice**. Não existia
+ * nenhum elo entre "este novato é masculino" e "esta foto é de homem".
+ *
+ * A classificação abaixo foi feita OLHANDO os 67 arquivos um a um (pranchas de
+ * rosto), não inferida por nome de arquivo nem por metadado — o catálogo não tem
+ * gênero para os genéricos, por decisão documentada do próprio projeto.
+ *
+ * Medido: 43 femininos, 24 masculinos. O sorteio produz ~9% F / ~91% M, então o
+ * pool masculino é o que aperta primeiro.
+ *
+ * ⚠ Se o dono trocar/adicionar arte em `pilotos/DRV_0189..0255`, esta tabela
+ * precisa ser revista: ela é a única fonte de verdade do gênero desses retratos.
+ */
+export const GENERIC_PORTRAIT_GENDER: Readonly<Record<number, 'Masculino' | 'Feminino'>> =
+  Object.freeze({
+    189: 'Masculino',
+    190: 'Masculino',
+    191: 'Feminino',
+    192: 'Feminino',
+    193: 'Feminino',
+    194: 'Masculino',
+    195: 'Feminino',
+    196: 'Masculino',
+    197: 'Feminino',
+    198: 'Masculino',
+    199: 'Feminino',
+    200: 'Masculino',
+    201: 'Feminino',
+    202: 'Masculino',
+    203: 'Feminino',
+    204: 'Feminino',
+    205: 'Masculino',
+    206: 'Feminino',
+    207: 'Masculino',
+    208: 'Masculino',
+    209: 'Masculino',
+    210: 'Feminino',
+    211: 'Masculino',
+    212: 'Feminino',
+    213: 'Feminino',
+    214: 'Feminino',
+    215: 'Feminino',
+    216: 'Masculino',
+    217: 'Feminino',
+    218: 'Masculino',
+    219: 'Masculino',
+    220: 'Feminino',
+    221: 'Masculino',
+    222: 'Feminino',
+    223: 'Masculino',
+    224: 'Feminino',
+    225: 'Masculino',
+    226: 'Feminino',
+    227: 'Masculino',
+    228: 'Feminino',
+    229: 'Feminino',
+    230: 'Masculino',
+    231: 'Feminino',
+    232: 'Feminino',
+    233: 'Feminino',
+    234: 'Masculino',
+    235: 'Feminino',
+    236: 'Feminino',
+    237: 'Masculino',
+    238: 'Feminino',
+    239: 'Feminino',
+    240: 'Masculino',
+    241: 'Feminino',
+    242: 'Feminino',
+    243: 'Feminino',
+    244: 'Feminino',
+    245: 'Feminino',
+    246: 'Masculino',
+    247: 'Feminino',
+    248: 'Feminino',
+    249: 'Feminino',
+    250: 'Feminino',
+    251: 'Feminino',
+    252: 'Feminino',
+    253: 'Feminino',
+    254: 'Feminino',
+    255: 'Feminino',
+  })
+
+/** Códigos dos retratos de cada gênero, na ordem canônica. */
+export const GENERIC_PORTRAIT_CODES_BY_GENDER: Readonly<
+  Record<'Masculino' | 'Feminino', readonly string[]>
+> = Object.freeze({
+  Masculino: Object.freeze(
+    CANONICAL_GENERIC_PORTRAITS.filter(
+      (p) => GENERIC_PORTRAIT_GENDER[p.sequenceNumber] === 'Masculino',
+    ).map((p) => p.code),
+  ),
+  Feminino: Object.freeze(
+    CANONICAL_GENERIC_PORTRAITS.filter(
+      (p) => GENERIC_PORTRAIT_GENDER[p.sequenceNumber] === 'Feminino',
+    ).map((p) => p.code),
+  ),
+})
+
+/**
  * Retratos Fallback Homologados (ADENDO ROOKIE-PORTRAITS-01):
  * - DRV_0256: Piloto Masculino sem rosto (AST-DRV-0256)
  * - DRV_0257: Piloto Feminino sem rosto (AST-DRV-0257)

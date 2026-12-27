@@ -7,6 +7,8 @@ import { ROOKIE_NAME_DATABASE_BY_COUNTRY, getCountryDisplayName } from '@/data/r
 import {
   generatedDriverPortraitsService,
   CANONICAL_GENERIC_PORTRAITS,
+  GENERIC_PORTRAIT_GENDER,
+  type CanonicalGenericPortrait,
 } from '@/services/generatedDriverPortraitsService'
 import { calculateDriverAgeAtDate } from '@/services/rookieQuotaService'
 import type { DriverAttributes } from '@/data/game'
@@ -327,6 +329,20 @@ export function generateRookieClass(
   )
   let genericPortraitsUsed = 0
 
+  // ROOKIE-GENDER-PORTRAIT-01: duas filas, uma por gênero, montadas a partir do
+  // MESMO embaralhamento determinístico da classe. Cada novato consome da fila do
+  // próprio gênero, então a foto sempre combina com o piloto. A ordem é
+  // determinística: mesma semente ⇒ mesmos retratos para os mesmos novatos.
+  const filaPorGenero: Record<'Masculino' | 'Feminino', CanonicalGenericPortrait[]> = {
+    Masculino: [],
+    Feminino: [],
+  }
+  for (const p of availableGenericPortraits) {
+    const g = GENERIC_PORTRAIT_GENDER[p.sequenceNumber]
+    // Sem classificação ⇒ não usa (nunca inventa gênero para uma arte sem rótulo).
+    if (g === 'Masculino' || g === 'Feminino') filaPorGenero[g].push(p)
+  }
+
   const candidates: GeneratedDriverCandidate[] = []
   const usedShorts = new Set<string>()
   const usedFullNames = new Set<string>()
@@ -362,14 +378,39 @@ export function generateRookieClass(
     // Proporção compatível com a base canônica (~91% M / ~9% F)
     const generoVal = rng.next() < 0.09 ? 'Feminino' : 'Masculino'
 
-    // Atribuição de retrato
+    // ROOKIE-GENDER-PORTRAIT-01 (27/12/2026) — A FOTO TEM DE SER DO MESMO GÊNERO.
+    //
+    // O defeito: "Thiago Guimarães" (masculino) saía com retrato de mulher. O
+    // sorteio de gênero acima já existia, mas o retrato vinha do pool em ORDEM DE
+    // ÍNDICE (`availableGenericPortraits[genericPortraitsUsed++]`), sem olhar o
+    // gênero. Não havia elo nenhum entre os dois.
+    //
+    // Agora: monta-se previamente a fila de retratos daquele gênero (embaralhada
+    // de forma determinística pela mesma semente da classe) e consome-se dela.
+    // Quando a fila do gênero acaba, cai no fallback sem rosto **daquele gênero**
+    // (DRV_0256 masculino / DRV_0257 feminino) — nunca no do gênero oposto.
+    //
+    // Isto é o que sustenta a garantia pedida pelo dono: "quero sempre poder criar
+    // novatos". Pool esgotado NUNCA impede a criação; só troca a arte por uma
+    // silhueta neutra do gênero correto.
     let portraitAsset: { code: string; assetId: string; url: string }
     let isFallback = false
 
-    if (genericPortraitsUsed < availableGenericPortraits.length) {
-      const p = availableGenericPortraits[genericPortraitsUsed++]
-      portraitAsset = { code: p.code, assetId: p.assetId, url: p.url }
-      usedCodesSet.add(p.code)
+    // Fila por gênero, calculada uma vez por classe e guardada fora do laço.
+    const filaDoGenero = filaPorGenero[generoVal]
+    let tomado: CanonicalGenericPortrait | undefined
+    while (filaDoGenero && filaDoGenero.length > 0) {
+      const candidato = filaDoGenero.shift()!
+      if (!usedCodesSet.has(candidato.code)) {
+        tomado = candidato
+        break
+      }
+    }
+
+    if (tomado) {
+      portraitAsset = { code: tomado.code, assetId: tomado.assetId, url: tomado.url }
+      usedCodesSet.add(tomado.code)
+      genericPortraitsUsed++
     } else {
       isFallback = true
       const fallback =
