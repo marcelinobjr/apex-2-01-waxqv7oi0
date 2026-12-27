@@ -319,6 +319,34 @@ export const rdV2Service = {
   },
 
   /**
+   * Cancela um projeto V2 em RESERVED ou RESEARCHING e devolve a reserva do que
+   * não foi consumido (RD-V2-CANCEL-01, 27/12/2026).
+   *
+   * Existia `proposeProject` sem irmã: contratar reservava caixa e teto para
+   * sempre, sem nenhuma via de desfazer. O servidor recusa projeto em DESIGNED
+   * (pesquisa concluída tem resultado técnico e não é reversível) e recusa
+   * projeto do motor legado — esse continua no `/rd/cancel`.
+   */
+  cancelProject(
+    careerId: string,
+    projectId: string,
+    reason?: string,
+  ): Promise<{
+    ok: boolean
+    project_id: string
+    status: string
+    refunded_cash: number
+    consumed_not_refunded: number
+    alreadyCancelled?: boolean
+  }> {
+    return call('POST', '/backend/v1/rd/v2/cancel-project', {
+      career_id: careerId,
+      project_id: projectId,
+      ...(reason ? { reason } : {}),
+    })
+  },
+
+  /**
    * Libera ou arquiva uma especificação. NÃO fabrica, NÃO instala e NÃO dá
    * ganho esportivo imediato — só muda o ciclo de vida.
    */

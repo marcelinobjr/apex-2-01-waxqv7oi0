@@ -462,6 +462,175 @@ routerAdd('POST', '/backend/v1/rd/v2/preview-project', (c) => {
 })
 
 // ============================================================================
+// POST /backend/v1/rd/v2/cancel-project — CANCELAR projeto V2 (RD-V2-CANCEL-01)
+// ============================================================================
+//
+// POR QUE ESTA ROTA EXISTE (27/12/2026)
+// -------------------------------------
+// O `propose-project` reserva caixa e teto e cria o projeto. A única irmã dele
+// era `spec-release`. NÃO havia como desfazer: o `/rd/cancel` do caminho legado
+// recusa projeto V2 porque espera o próprio ledger de reserva (chave RD_RESERVE
+// _…_legacy), e o V2 usa `reserved_cash` direto no career_state.
+//
+// Efeito prático medido: contratar um projeto V2 deixava o dinheiro reservado
+// PARA SEMPRE, sem nenhuma tela para reverter — inclusive se o projeto ficasse
+// parado (que era o caso antes do gatilho automático de GP).
+//
+// O QUE ESTA ROTA FAZ
+// -------------------
+//  1. Só dono da carreira (ou admin).
+//  2. Só projeto `rd_engine = 'v2'` — projeto legado continua com o /rd/cancel.
+//  3. Só em RESERVED ou RESEARCHING. Projeto já DESIGNED concluiu a pesquisa e
+//     tem resultado técnico materializado; cancelá-lo apagaria valor real. Para
+//     esse caso a resposta diz o motivo, não finge cancelar.
+//  4. Devolve a reserva do que NÃO foi consumido: `reserved_cash` e
+//     `reserved_cost_cap` são reduzidos pelo valor do projeto, limitado ao que
+//     ainda está reservado (nunca negativo).
+//  5. O que já foi consumido (parcelas pagas, em `spent_cash`) NÃO volta: o
+//     trabalho de P&D já foi feito e cobrado. Cancelar não é reembolso total.
+//  6. Receipt de devolução com chave determinística (idempotente): chamar duas
+//     vezes não devolve duas vezes.
+//  7. Tudo em UMA transação.
+routerAdd('POST', '/backend/v1/rd/v2/cancel-project', (c) => {
+  const auth = c.auth
+  if (!auth) throw new UnauthorizedError('Usuário não autenticado.')
+
+  const body = c.requestInfo().body || {}
+  const careerId = String(body.career_id || '')
+  const projectId = String(body.project_id || '')
+  const motivo = String(body.reason || 'Cancelado pelo jogador').slice(0, 300)
+
+  if (!careerId || !projectId) {
+    throw new BadRequestError('career_id e project_id são obrigatórios.')
+  }
+
+  const carreira = $app.findRecordById('careers', careerId)
+  const dono = carreira.getString('user_id')
+  const papel = String(auth.get('role') || '').toUpperCase()
+  const ehAdmin = papel === 'SUPERADMIN' || papel === 'ADMIN'
+  if (dono !== auth.id && !ehAdmin) {
+    throw new ForbiddenError('Acesso não autorizado a esta carreira.')
+  }
+
+  const projeto = $app.findRecordById('rd_projects', projectId)
+  if (projeto.getString('career_id') !== careerId) {
+    throw new BadRequestError('O projeto não pertence a esta carreira.')
+  }
+  if (String(projeto.getString('rd_engine') || '') !== 'v2') {
+    throw new BadRequestError(
+      'Este projeto é do motor legado. Use /backend/v1/rd/cancel — o cancelamento ' +
+        'V2 só vale para projetos com rd_engine = v2.',
+    )
+  }
+
+  const statusCanon = String(projeto.getString('status_canonical') || '')
+  if (statusCanon === 'CANCELLED') {
+    return c.json(200, { ok: true, alreadyCancelled: true, refunded: 0 })
+  }
+  if (statusCanon !== 'RESERVED' && statusCanon !== 'RESEARCHING') {
+    throw new BadRequestError(
+      'Só é possível cancelar projeto em RESERVED ou RESEARCHING. Este está em ' +
+        statusCanon +
+        '. Projeto em DESIGNED já concluiu a pesquisa e tem resultado técnico — ' +
+        'a pesquisa feita não é reversível.',
+    )
+  }
+
+  const custo = Number(projeto.get('cost') || 0)
+  const consumido = Number(projeto.get('spent_cash') || 0)
+  const aDevolver = Math.max(0, custo - consumido)
+  const receiptKey = 'RD_V2_CANCEL_' + careerId + '_' + projectId
+
+  let devolvido = 0
+  $app.runInTransaction(function (txApp) {
+    const sts = txApp.findRecordsByFilter('career_state', 'career_id = {:c}', '', 1, 0, {
+      c: careerId,
+    })
+    if (sts.length === 0) throw new BadRequestError('Estado da carreira não encontrado.')
+    const st = sts[0]
+
+    // Idempotência: a devolução acontece uma vez só.
+    const jaFeito = txApp.findRecordsByFilter(
+      'career_receipts',
+      'idempotency_key = {:k}',
+      '',
+      1,
+      0,
+      { k: receiptKey },
+    )
+    if (jaFeito.length > 0) return
+
+    const resCash = Number(st.get('reserved_cash') || 0)
+    const resCap = Number(st.get('reserved_cost_cap') || 0)
+    // Nunca devolve mais do que está reservado, nem fica negativo.
+    devolvido = Math.min(aDevolver, resCash)
+
+    st.set('reserved_cash', Math.max(0, resCash - devolvido))
+    st.set('reserved_cost_cap', Math.max(0, resCap - Math.min(aDevolver, resCap)))
+    txApp.save(st)
+
+    const p = txApp.findRecordById('rd_projects', projectId)
+    p.set('status_canonical', 'CANCELLED')
+    p.set('status', 'CANCELLED')
+    p.set('cancelled_reason', motivo)
+    p.set('released_cash', devolvido)
+    p.set('released_cap', Math.min(aDevolver, resCap))
+
+    let hist = []
+    try {
+      const a = JSON.parse(String(p.get('state_history') || '[]'))
+      hist = Array.isArray(a) ? a : []
+    } catch (_) {
+      hist = []
+    }
+    hist.push({
+      state: 'CANCELLED',
+      at: new Date().toISOString(),
+      note:
+        'Cancelado pelo jogador. Devolvido $' +
+        (devolvido / 1000000).toFixed(2) +
+        'M (de $' +
+        (custo / 1000000).toFixed(2) +
+        'M; $' +
+        (consumido / 1000000).toFixed(2) +
+        'M já consumidos não voltam).',
+    })
+    p.set('state_history', hist)
+    txApp.save(p)
+
+    // Recibo de devolução — chave determinística, dinheiro rastreado.
+    const rc = txApp.findCollectionByNameOrId('career_receipts')
+    const rec = new Record(rc)
+    rec.set('career_id', careerId)
+    rec.set('user_id', dono)
+    rec.set('action_type', 'FINANCE_RELEASE')
+    rec.set('idempotency_key', receiptKey)
+    rec.set('status', 'EXECUTED')
+    rec.set('payload', {
+      source: 'RD_V2_CANCEL',
+      careerId: careerId,
+      projectId: projectId,
+      cost: custo,
+      consumed: consumido,
+      refunded: devolvido,
+      reason: motivo,
+      executedAt: new Date().toISOString(),
+    })
+    txApp.save(rec)
+  })
+
+  const fresco = $app.findRecordById('rd_projects', projectId)
+  return c.json(200, {
+    ok: true,
+    project_id: projectId,
+    status: String(fresco.getString('status_canonical') || ''),
+    refunded_cash: devolvido,
+    consumed_not_refunded: consumido,
+    receipt_key: receiptKey,
+  })
+})
+
+// ============================================================================
 // POST /backend/v1/rd/v2/propose-project — contratação com ALLOWLIST
 // ============================================================================
 routerAdd('POST', '/backend/v1/rd/v2/propose-project', (c) => {
