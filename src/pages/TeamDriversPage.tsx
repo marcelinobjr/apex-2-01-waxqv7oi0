@@ -37,6 +37,13 @@ import {
   NegotiationStatus,
   NegotiationRoundHistory,
 } from '@/services/driverMarketService'
+// DRIVERS-REFERENCE-FIX-01 (27/12/2026): a aba RELACIONAMENTOS usava
+// `drivers.find(...)` para resolver o nome do piloto, mas `drivers` NUNCA foi
+// importado aqui. O render lançava `ReferenceError: drivers is not defined` e o
+// PageErrorBoundary da página mostrava "Algo deu errado nesta tela" — a tela
+// inteira caía por UMA referência faltando, não por dado corrompido.
+// A correção usa `findCanonicalDriver`, já importado, que é o resolvedor do jogo
+// (trata `pil_XXXX` e o mapeamento `driver_XXXX` <-> `pil_XXXX`).
 import { teams, Driver, findCanonicalDriver } from '@/data/game'
 import {
   resolveGeneratedDriver,
@@ -1809,7 +1816,14 @@ export function TeamDriversPage() {
                   )
                   const ids = [cfg?.driver1Id, cfg?.driver2Id].filter(Boolean) as string[]
                   return ids.map((id, idx) => {
-                    const doCatalogo = drivers.find((d: any) => (d.id || d.driverId) === id)
+                    // DRIVERS-REFERENCE-FIX-01 (27/12/2026): era
+                    // `drivers.find((d: any) => (d.id || d.driverId) === id)` e
+                    // `drivers` não estava importado — o render inteiro quebrava.
+                    // Aqui usamos o resolvedor canônico do jogo, que é o MESMO
+                    // que Minha Equipe e a Central usam: ele trata também o
+                    // mapeamento `driver_XXXX` <-> `pil_XXXX`, que a busca
+                    // direta não cobria.
+                    const doCatalogo = findCanonicalDriver(id)
                     const contrato = (allContracts || []).find(
                       (c: any) => c.driver_id === id && c.contract_status === 'ACTIVE',
                     )
