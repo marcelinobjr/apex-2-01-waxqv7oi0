@@ -79,6 +79,9 @@ import {
   getCircuitAeroSensitivity,
   getTeamAeroFactor,
 } from './aeroWearPerformanceService'
+// FREIO-WEAR-PERF-01 (27/12/2026): freio desgastado custa tempo de volta.
+import { brakeWearLapPenaltyForCircuit } from '@/config/brakeWearConfig'
+import { brakingIntensityDoCircuito } from './raceEngine'
 import {
   camberPhysicalModel,
   camberDegreesToLevel,
@@ -1266,6 +1269,17 @@ export function initializeInteractiveRaceState(
       teamAeroFactor,
     )
 
+    // FREIO-WEAR-PERF-01 (27/12/2026): o freio desgastado passa a custar tempo.
+    //
+    // Antes, a condição do freio entrava APENAS no risco agregado de falha. O dono
+    // relatou "os freios estão mal e não falharam" — e era isso mesmo: o carro
+    // freava igual com freio novo ou em 17%. Agora o desgaste vira segundos por
+    // volta, modulados pela intensidade de frenagem do traçado.
+    const brakeWearPenaltyS = brakeWearLapPenaltyForCircuit(
+      comp.installedBrakeConditionPct ?? 100,
+      brakingIntensityDoCircuito(circuit),
+    )
+
     // SETUP-CAMBER-01E2A1: Extração do nível de cambagem e cálculo do delta de volta
     let carCamberLevel: number
     if (isPlayer) {
@@ -1394,6 +1408,7 @@ export function initializeInteractiveRaceState(
       genericComponentsRiskPerLap: comp.genericComponentsRiskPerLap ?? 0,
       criticalGenericComponent: comp.criticalGenericComponent,
       aeroWearPenaltyS,
+      brakeWearPenaltyS,
       // SETUP-CAMBER-01E2A1: Cambagem específica do carro
       camberLevel: carCamberLevel,
       camberNetLapDeltaS,
@@ -4450,6 +4465,9 @@ export function stepInteractiveRaceLap(
     // CAR-COMPONENTS-01C3A: Adição da penalidade aerodinâmica de assoalho e difusor ao lapTime
     const aeroWearLapPenaltyS = d.aeroWearPenaltyS ?? 0
 
+    // FREIO-WEAR-PERF-01 (27/12/2026): perda do freio desgastado nesta volta.
+    const brakeWearLapPenaltyS = d.brakeWearPenaltyS ?? 0
+
     // SETUP-CAMBER-01E2A1: Aplicação da penalidade de cambagem UMA ÚNICA VEZ por volta
     const camberLapDeltaS = d.camberNetLapDeltaS ?? 0
 
@@ -4476,6 +4494,8 @@ export function stepInteractiveRaceLap(
       incidentLapTimeLossS +
       ongoingDamagePaceLoss +
       aeroWearLapPenaltyS +
+      // FREIO-WEAR-PERF-01: freio desgastado custa tempo em TODA volta.
+      brakeWearLapPenaltyS +
       camberLapDeltaS +
       yellowFlagLapPenaltyS +
       // FRONT-WING-ADJUST-01 (25/12/2026): grau de asa fora da janela ideal custa

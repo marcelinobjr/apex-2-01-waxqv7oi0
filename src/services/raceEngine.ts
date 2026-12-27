@@ -42,6 +42,29 @@ import {
   getGenericComponentFailureDescription,
   isEngineCriticallyBroken,
 } from '@/config/engineConditionConfig'
+import { brakeWearLapPenaltyForCircuit } from '@/config/brakeWearConfig'
+
+/**
+ * FREIO-WEAR-PERF-01 (27/12/2026): intensidade de frenagem de um circuito, de 0 a 2.
+ *
+ * Não existe mapa de frenagem por circuito no projeto, e inventar um número por
+ * pista seria pior que não ter. Então derivo do que o circuito já declara:
+ * comprimento da volta e quantidade de curvas. Traçado curto com muitas curvas
+ * = freia o tempo todo; traçado longo com poucas = freia pouco.
+ *
+ * Referência neutra: 5,0 km e 16 curvas = 1,0 (a curva canônica vale como está).
+ * O resultado fica limitado a 0,6–1,6 para nenhum circuito virar caso extremo.
+ */
+export function brakingIntensityDoCircuito(
+  circuit: { extensaoKm?: number; curvas?: number } | null | undefined,
+): number {
+  const km = Number(circuit?.extensaoKm) || 5.0
+  const curvas = Number(circuit?.curvas) || 16
+  const curvasPorKm = curvas / Math.max(1, km)
+  const referencia = 16 / 5.0
+  const intensidade = curvasPorKm / referencia
+  return Math.max(0.6, Math.min(1.6, Math.round(intensidade * 100) / 100))
+}
 
 // PRNG Determinístico (Mulberry32)
 export function createRNG(seedStr: string) {
@@ -102,6 +125,13 @@ export interface CompetitorEntry {
   installedDiffuserWearPct?: number
   aeroWearPenaltyS?: number
   aeroDownforce?: number
+  /**
+   * FREIO-WEAR-PERF-01 (27/12/2026): condição física do freio instalado (0–100).
+   * Antes o freio só existia no risco agregado de falha; não entrava no tempo.
+   */
+  installedBrakeConditionPct?: number
+  /** Perda por volta causada pelo desgaste do freio, já calculada. */
+  brakeWearPenaltyS?: number
   /**
    * MISSÃO 5 — pacote técnico EFETIVO deste cockpit (8 atributos resolvidos do
    * servidor). Ausente quando o resolvedor está degradado ou o carro não é do
@@ -221,6 +251,12 @@ export function buildCompetitorsList(
    * global — comportamento legado, declarado.
    */
   puPerTeam?: Record<string, { power: number; reliability: number }> | null,
+  /**
+   * FREIO-WEAR-PERF-01 (27/12/2026): circuito da sessão, para modular a perda do
+   * freio pela intensidade de frenagem do traçado. Opcional: sem ele a curva
+   * canônica vale como está (intensidade neutra 1,0).
+   */
+  circuitDoEvento?: { extensaoKm?: number; curvas?: number } | null,
 ): CompetitorEntry[] {
   let configs = career.teams_config_frozen || []
   const entries: CompetitorEntry[] = []
@@ -274,9 +310,35 @@ export function buildCompetitorsList(
     configs = configsUnicas
   }
 
+  // COMPONENT-OWNER-FILTER-01 (27/12/2026) — FALTava filtrar pela EQUIPE DO JOGADOR.
+  //
+  // RECLAMAÇÃO DO DONO, com print: "o motor chegou a 100% de desgaste e não
+  // quebrou nem ficou inutilizado".
+  //
+  // MEDIDO no banco de produção: `managedComponents` traz `car_components` de
+  // TODAS as equipes (332 registros). O filtro acima só olhava
+  // `car_index === 1 && is_installed` — sem `team_id`. Com 12 motores
+  // instalados no carro 1 (um por equipe), `carComps.find(c => ... === 'engine')`
+  // devolvia o PRIMEIRO da lista, que era o da MERCEDES com condição 0% — mesmo
+  // o time do jogador sendo outro em carreiras diferentes.
+  //
+  // Efeito: o carro do jogador corria com a PU, o assoalho, o difusor e o risco
+  // mecânico de OUTRA equipe — aleatório pela ordem da consulta. Podia ser motor
+  // zerado (DNF na volta 1) ou motor novo (nunca quebra).
+  //
+  // A equipe do jogador está em `managed_team_id`. Quando ela não vem no payload,
+  // cai no comportamento anterior (sem filtro de equipe) para não quebrar nada —
+  // mas o caminho normal passa a ser o correto.
+  const equipeDoJogador = String(
+    (career as unknown as { managed_team_id?: string })?.managed_team_id || '',
+  )
+  const componentsDaEquipe = equipeDoJogador
+    ? managedComponents.filter((c) => String(c.team_id || '') === equipeDoJogador)
+    : managedComponents
+
   // Componentes instalados para carro 1 e carro 2 da equipe do jogador
-  const playerCar1Comps = managedComponents.filter((c) => c.car_index === 1 && c.is_installed)
-  const playerCar2Comps = managedComponents.filter((c) => c.car_index === 2 && c.is_installed)
+  const playerCar1Comps = componentsDaEquipe.filter((c) => c.car_index === 1 && c.is_installed)
+  const playerCar2Comps = componentsDaEquipe.filter((c) => c.car_index === 2 && c.is_installed)
 
   // Média de integridade e nível dos componentes do jogador
   // Exclui 'floor' e 'diffuser' do wearPenalty genérico para não duplicar com a curva canônica
@@ -389,6 +451,8 @@ export function buildCompetitorsList(
       // PU-CONDITION-RACE-01: Identificação da PU instalada física e cálculo de potência e confiabilidade efetivas
       let installedPuConditionPct = 100
       let installedPuComponentId: string | undefined
+      // FREIO-WEAR-PERF-01: condição do freio instalado (100 = novo).
+      let installedBrakeConditionPct = 100
       let genericComponentsRiskPerLap = 0
       let criticalGenericComponent: string | undefined
 
@@ -408,6 +472,16 @@ export function buildCompetitorsList(
           installedPuConditionPct =
             typeof engineComp.condition_pct === 'number' ? engineComp.condition_pct : 100
           installedPuComponentId = engineComp.id
+        }
+
+        // FREIO-WEAR-PERF-01 (27/12/2026): o freio instalado passa a pesar no tempo.
+        // Antes a condição dele só alimentava o risco agregado de falha — o dono
+        // relatou "os freios estão mal e não falharam", e de fato não havia
+        // NENHUMA degradação de ritmo: um freio a 17% andava como novo.
+        const brakeComp = carComps.find((c) => c.component_type === 'brakes' && c.is_installed)
+        if (brakeComp) {
+          installedBrakeConditionPct =
+            typeof brakeComp.condition_pct === 'number' ? brakeComp.condition_pct : 100
         }
 
         // ETAPA 2: Risco mecânico agregado de peças genéricas (câmbio, freios, suspensão, asas...)
@@ -506,6 +580,12 @@ export function buildCompetitorsList(
         cockpitTechnicals: { ...tecnicoDoCarro(dInfo.carIdx).atributos },
         installedFloorWearPct,
         installedDiffuserWearPct,
+        // FREIO-WEAR-PERF-01 (27/12/2026): freio desgastado custa tempo.
+        installedBrakeConditionPct,
+        brakeWearPenaltyS: brakeWearLapPenaltyForCircuit(
+          installedBrakeConditionPct,
+          brakingIntensityDoCircuito(circuitDoEvento),
+        ),
       })
     }
   }
@@ -785,6 +865,8 @@ export function simulateRace(
     aeroWearPenaltyS: number
     // PU-CONDITION-RACE-01: Condição dinâmica da PU durante a sessão
     currentPuConditionPct: number
+    // FREIO-WEAR-PERF-01: perda por volta do freio desgastado
+    brakeWearPenaltyS: number
   }
 
   // RACE-LIVE-ISPLAYERTEAM-01 (15/11/2026) — AQUI ESTAVA O CRASH DO PAINEL AO VIVO.
@@ -906,6 +988,8 @@ export function simulateRace(
       aggressionBonus: aggrDelta,
       aeroWearPenaltyS: aeroPenalty,
       currentPuConditionPct: comp.installedPuConditionPct ?? 100,
+      // FREIO-WEAR-PERF-01 (27/12/2026): freio em 17% de condição freia pior.
+      brakeWearPenaltyS: comp.brakeWearPenaltyS ?? 0,
     }
   })
 
@@ -1063,6 +1147,8 @@ export function simulateRace(
         consVariance +
         d.aggressionBonus +
         d.aeroWearPenaltyS +
+        // FREIO-WEAR-PERF-01: a perda do freio entra no tempo de TODA volta.
+        d.brakeWearPenaltyS +
         pitTimeThisLap
 
       const roundedLapTime = Math.round(lapTime * 1000) / 1000

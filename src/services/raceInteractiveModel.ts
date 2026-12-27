@@ -414,6 +414,13 @@ export interface InteractiveDriverRuntimeState {
   installedFloorWearPct?: number
   installedDiffuserWearPct?: number
   aeroWearPenaltyS?: number
+  /**
+   * FREIO-WEAR-PERF-01 (27/12/2026): condição do freio instalado (100 = novo) e a
+   * perda por volta que ela causa. Antes o freio só existia no risco de falha e
+   * não pesava no tempo — o carro freava igual com a peça em 17%.
+   */
+  installedBrakeConditionPct?: number
+  brakeWearPenaltyS?: number
   // SETUP-CAMBER-01E2A1: Cambagem no desempenho de GP e Sprint
   camberLevel?: number
   camberNetLapDeltaS?: number

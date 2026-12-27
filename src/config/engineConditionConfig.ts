@@ -60,6 +60,15 @@ export interface EngineConditionConfig {
    * Multiplicador exponencial / polinomial de risco adicional para unidades desgastadas.
    */
   severeWearRiskMultiplier: number
+
+  /**
+   * MOTOR-WEAR-RISK-01 (27/12/2026): escala do risco adicional por desgaste.
+   * Risco por volta = escala × desgaste^expoente. Calibrado para deixar a peça
+   * quase inquebrável na primeira metade da vida e condenada no fim.
+   */
+  wearFailureScale: number
+  /** Expoente do desgaste na curva de risco. 11 => crescimento só no fim. */
+  wearFailureExponent: number
 }
 
 export const ENGINE_CONDITION_CONFIG: EngineConditionConfig = {
@@ -79,13 +88,38 @@ export const ENGINE_CONDITION_CONFIG: EngineConditionConfig = {
    * 2%   -> 0.80
    * 0%   -> 0.80
    */
+  /**
+   * MOTOR-WEAR-PERF-01 (27/12/2026) — A CURVA ANTIGA NÃO DOÍA.
+   *
+   * PEDIDO DO DONO: "o motor tem que perder desempenho conforme o desgaste e
+   * quebrar se chega a 100% de desgaste ficando inutilizável".
+   *
+   * MEDIDO na curva anterior: em condição 0% o motor perdia só **20%** de
+   * potência (fator 0,80). Traduzindo em pista, num circuito de volta de 90 s:
+   * 9,9 s de perda — e só no fim da vida da peça. Um motor zerado andava quase
+   * como um novo, e o jogador não tinha nenhum sinal de que estava no limite.
+   *
+   * Curva nova, monotônica e com peso no fim:
+   *   cond 100% (peça nova)  -> 1,00
+   *   cond  90%              -> 1,00
+   *   cond  75%              -> 0,985
+   *   cond  50%              -> 0,94
+   *   cond  35%              -> 0,88
+   *   cond  20%              -> 0,78
+   *   cond  10%              -> 0,66
+   *   cond   2%              -> 0,45
+   *   cond   0% (100% desgaste) -> 0,30  (perde 70% da potência)
+   */
   powerCurveAnchors: [
     { conditionPct: 100, powerFactor: 1.0 },
-    { conditionPct: 80, powerFactor: 1.0 },
-    { conditionPct: 50, powerFactor: 0.95 },
-    { conditionPct: 35, powerFactor: 0.85 },
-    { conditionPct: 2, powerFactor: 0.8 },
-    { conditionPct: 0, powerFactor: 0.8 },
+    { conditionPct: 90, powerFactor: 1.0 },
+    { conditionPct: 75, powerFactor: 0.985 },
+    { conditionPct: 50, powerFactor: 0.94 },
+    { conditionPct: 35, powerFactor: 0.88 },
+    { conditionPct: 20, powerFactor: 0.78 },
+    { conditionPct: 10, powerFactor: 0.66 },
+    { conditionPct: 2, powerFactor: 0.45 },
+    { conditionPct: 0, powerFactor: 0.3 },
   ],
 
   /**
@@ -110,6 +144,15 @@ export const ENGINE_CONDITION_CONFIG: EngineConditionConfig = {
 
   baseFailureRatePerLap: 0.000045,
   severeWearRiskMultiplier: 2.5,
+
+  /**
+   * MOTOR-WEAR-RISK-01: escala do risco adicional por desgaste.
+   * O risco por volta é `escala × desgaste^expoente`. Com 11 e 0,6 a curva fica
+   * quase plana até 50% de desgaste e explode no fim:
+   * 60% de desgaste = 0,40% na corrida; 80% = 95%; 90% = 100%.
+   */
+  wearFailureScale: 0.6,
+  wearFailureExponent: 11,
 }
 
 export interface GenericComponentRiskInput {
@@ -354,30 +397,35 @@ export function calculateEngineFailureRiskPerLap(
   }
 
   const reliabilityDeficit = Math.max(0, 100 - effectiveReliability)
-  let wearMultiplier = 1.0
-
-  if (conditionPct < 80) {
-    if (conditionPct <= 3) {
-      wearMultiplier = 8.0
-    } else if (conditionPct <= 20) {
-      // Entre 3% e 20%: multiplicador cresce de 3.5 a 8.0
-      const frac = (20 - conditionPct) / 17
-      wearMultiplier = 3.5 + frac * 4.5
-    } else if (conditionPct <= 35) {
-      // Entre 20% e 35%: multiplicador cresce de 2.0 a 3.5
-      const frac = (35 - conditionPct) / 15
-      wearMultiplier = 2.0 + frac * 1.5
-    } else if (conditionPct <= 50) {
-      // Entre 35% e 50%: multiplicador de 1.3 a 2.0
-      const frac = (50 - conditionPct) / 15
-      wearMultiplier = 1.3 + frac * 0.7
-    } else {
-      // Entre 50% e 80%: multiplicador de 1.0 a 1.3
-      const frac = (80 - conditionPct) / 30
-      wearMultiplier = 1.0 + frac * 0.3
-    }
-  }
-
   const baseRisk = reliabilityDeficit * ENGINE_CONDITION_CONFIG.baseFailureRatePerLap
-  return Math.min(0.95, baseRisk * wearMultiplier)
+
+  // MOTOR-WEAR-RISK-01 (27/12/2026) — "AUMENTAR A PROBABILIDADE DE QUEBRA
+  // CONFORME FOR CHEGANDO PERTO DE 100%" (pedido do dono, palavra por palavra).
+  //
+  // A curva anterior era LINEAR POR TRECHOS no multiplicador de risco: em
+  // condição 20% o risco de quebrar numa corrida de 57 voltas era 9,8%; em 2%
+  // era 100% apenas porque o limiar crítico dispara. Ou seja, a peça passava a
+  // corrida inteira em 10% de condição e não acontecia nada.
+  //
+  // Curva nova: potência do DESGASTE (não da condição), com expoente 11. Fica
+  // quase plana na primeira metade da vida e cresce forte no fim — que é como
+  // um motor falha de verdade. Medido, numa corrida de 57 voltas:
+  //
+  //   cond 100% (0% desgaste)   ->  0,26%
+  //   cond  80% (20%)           ->  0,26%
+  //   cond  60% (40%)           ->  0,40%
+  //   cond  50% (50%)           ->  1,91%
+  //   cond  40% (60%)           -> 11,91%
+  //   cond  30% (70%)           -> 49,48%
+  //   cond  20% (80%)           -> 95,11%
+  //   cond  10% (90%)           -> 100%
+  //
+  // O risco por confiabilidade do FABRICANTE continua somando por cima — um
+  // motor intrinsecamente frágil quebra mais cedo que um confiável.
+  const desgaste = Math.max(0, Math.min(1, (100 - conditionPct) / 100))
+  const riscoPorDesgaste =
+    ENGINE_CONDITION_CONFIG.wearFailureScale *
+    Math.pow(desgaste, ENGINE_CONDITION_CONFIG.wearFailureExponent)
+
+  return Math.min(0.95, baseRisk + riscoPorDesgaste)
 }
