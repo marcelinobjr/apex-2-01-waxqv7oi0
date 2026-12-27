@@ -345,6 +345,12 @@ export function criarCena(options: Race3DSceneOptions): Race3DSceneHandle {
   let carregando = true
   let fonteDoCarro = 'reserva (desenhado por código)'
   let posicoesAtuais: PosicaoNaPista[] = []
+  /**
+   * FLOAT-FIX-01: altura que a BASE do modelo fica abaixo do pivô, em metros.
+   * Zero para o carro reserva (desenhado por código, com o pivô na base).
+   * Preenchido em `instalarModelo` a partir da caixa do GLB escalado.
+   */
+  let offsetVerticalDoModelo = 0
 
   const instalarModelo = (modelo: THREE.Object3D, url: string) => {
     // normaliza para 5,5 m de comprimento (o GLB usa vértices em milímetros)
@@ -353,6 +359,24 @@ export function criarCena(options: Race3DSceneOptions): Race3DSceneHandle {
     const tamanho = caixa.getSize(new THREE.Vector3())
     const maior = Math.max(tamanho.x, tamanho.z) || 1
     modelo.scale.setScalar(modelo.scale.x * (5.5 / maior))
+
+    // FLOAT-FIX-01 (26/12/2026) — O CARRO FLUTUAVA ACIMA DO ASFALTO.
+    //
+    // RECLAMAÇÃO DO DONO: "senti o carro flutuando".
+    //
+    // CAUSA MEDIDA no GLB `apex_f1_2026.glb`: a caixa do modelo vai de
+    // y = −361 mm a +1063 mm. O PIVÔ do modelo NÃO está na base do carro —
+    // está 361 mm ACIMA dela. Como a cena sempre posicionou o carro com
+    // `raiz.position.y = 0`, a base do carro ficava 0,357 m ABAIXO do asfalto
+    // e o que se via na tela era o carro "afundado" e a impressão de flutuar
+    // era o contrário: a sombra e a roda no lugar errado.
+    //
+    // A correção é o deslocamento vertical da BASE do modelo, medido — não um
+    // número escolhido: `baseY` = −min.y depois da escala.
+    modelo.updateMatrixWorld(true)
+    const caixaEscalada = new THREE.Box3().setFromObject(modelo)
+    // guarda o deslocamento para o laço de posições usar
+    offsetVerticalDoModelo = -caixaEscalada.min.y
 
     // 3D-UM-CARRO-01 (26/12/2026) — A CENA NUNCA REMOVIA UM CARRO.
     //
@@ -528,7 +552,11 @@ export function criarCena(options: Race3DSceneOptions): Race3DSceneHandle {
         continue
       }
       raiz.visible = true
-      raiz.position.set(p.posicao.x, 0, p.posicao.z)
+      // FLOAT-FIX-01: o carro sobe para a BASE do modelo tocar o chão.
+      // Antes era `y = 0` fixo e a base do GLB ficava 0,357 m enterrada.
+      // `p.alturaDaPista` (PINTA-01) soma a diferença entre a superfície onde
+      // ele está (asfalto 0,01 / zebra 0,02 / grama 0,03) e a altura zero.
+      raiz.position.set(p.posicao.x, offsetVerticalDoModelo + (p.alturaDaPista ?? 0), p.posicao.z)
       // o GLB aponta o nariz para -X: +90° alinha com a direção da pista
       raiz.rotation.y = p.rumo + Math.PI / 2
       // 3D-FISICA-01 — ATITUDE DA CARROCEIRA ("rotação"):

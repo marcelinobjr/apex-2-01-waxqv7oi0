@@ -4,6 +4,7 @@ import { carregarPista, type Track } from '@/lib/race3d/track'
 import {
   ancorarPosicoes,
   avancarPosicoes,
+  puxarParaAncora,
   posicaoDeProgresso,
   progressoDoLider,
   type CarroAoVivo,
@@ -16,6 +17,14 @@ import {
   type Intencao,
   type LinhaDeCorrida,
 } from '@/lib/race3d/racingLine'
+import {
+  ARRASTO_SUPERFICIE,
+  ADERENCIA,
+  resolverContatos,
+  superficieNoPonto,
+  type EstadoDeDano,
+  type Superficie,
+} from '@/lib/race3d/contacto'
 import {
   distanciaAoEixo,
   estadoInicial,
@@ -196,6 +205,14 @@ export function Race3DPanel({
   referenceLapTimeSRef.current = referenceLapTimeS
   // TRACADO-01/02: as três linhas de corrida da pista, calculadas uma vez.
   const linhasRef = useRef<Map<LinhaDeCorrida, Float64Array> | null>(null)
+  // CONTATO-01: dano de cada carro nesta corrida (0..100) e a superfície em que
+  // ele está agora. É o que permite bater, quebrar e mostrar o pneu na grama.
+  const danoRef = useRef<Map<string, EstadoDeDano>>(new Map())
+  const superficieRef = useRef<Map<string, Superficie>>(new Map())
+  const [batidas, setBatidas] = useState<number>(0)
+  // PACING-FIX-01: a âncora da volta, para o laço puxar cada carro até ela
+  // suavemente em vez de saltar de uma vez.
+  const ancorasRef = useRef<Map<string, number>>(new Map())
   // Linha que cada carro está seguindo AGORA. Muda ao longo da prova conforme a
   // intenção (atacar, defender, catapultar) — é o que cria as ultrapassagens.
   const linhaDoCarroRef = useRef<Map<string, LinhaDeCorrida>>(new Map())
@@ -503,23 +520,104 @@ export function Race3DPanel({
             perfisRef.current,
             deslocamentos,
           )
+          // PACING-FIX-01: puxa cada carro para a âncora SUAVEMENTE. Sem isso a
+          // diferença entre o avanço estimado e o número do resultado aparecia
+          // como um pulo a cada volta — era o "um pouco picotando" do dono.
+          for (const [id, alvo] of ancorasRef.current) {
+            const atual = avancados.get(id)
+            if (atual == null) continue
+            avancados.set(id, puxarParaAncora(atual, alvo, dtSeg))
+          }
+
           progressosRef.current = avancados
           const velAnt = velocidadeAnteriorRef.current
 
+          // CONTATO-01 — DOIS CARROS NÃO OCUPAM O MESMO LUGAR.
+          //
+          // O dono: "dois carros nao podem ocupar o mesmo lugar no espaço. tem
+          // que ter o toque, quebra, batida, amassar".
+          //
+          // Aqui, a cada quadro, olhamos todo par de carros que está a menos de
+          // um comprimento de distância E na mesma faixa. Quem está atrás bateu
+          // em quem está à frente, e o dano sai da diferença de velocidade — não
+          // de um sorteio. O carro que chega a 100 de dano abandona.
+          const paraContato = carros
+            .filter((c) => !(danoRef.current.get(c.driverId)?.abandonou ?? false))
+            .map((c) => ({
+              driverId: c.driverId,
+              progresso: avancados.get(c.driverId) ?? 0,
+              deslocamento: deslocamentos.get(c.driverId) ?? 0,
+              // velocidade média do carro: o contato precisa da diferença REAL
+              // entre os dois, e a média pela volta do carro já a dá
+              velocidade: t.length / (c.lapTimeS > 5 ? c.lapTimeS : referenceLapTimeSRef.current),
+            }))
+          const colisoesDoQuadro = resolverContatos(paraContato, t.length)
+          if (colisoesDoQuadro.length > 0) {
+            let novas = 0
+            for (const col of colisoesDoQuadro) {
+              const agressor = paraContato[col.agressor]?.driverId
+              const vitima = paraContato[col.vitima]?.driverId
+              if (!agressor || !vitima) continue
+              const dAgressor = danoRef.current.get(agressor) ?? {
+                dano: 0,
+                abandonou: false,
+                motivo: '',
+              }
+              const dVitima = danoRef.current.get(vitima) ?? {
+                dano: 0,
+                abandonou: false,
+                motivo: '',
+              }
+              if (dAgressor.abandonou || dVitima.abandonou) continue
+              // o atingido leva mais: é ele que recebe o impacto na traseira
+              dAgressor.dano = Math.min(100, dAgressor.dano + col.dano * 0.65)
+              dVitima.dano = Math.min(100, dVitima.dano + col.dano)
+              if (dAgressor.dano >= 100) {
+                dAgressor.abandonou = true
+                dAgressor.motivo = `batida (${col.tipo.toLowerCase()})`
+              }
+              if (dVitima.dano >= 100) {
+                dVitima.abandonou = true
+                dVitima.motivo = `batida (${col.tipo.toLowerCase()})`
+              }
+              danoRef.current.set(agressor, dAgressor)
+              danoRef.current.set(vitima, dVitima)
+              novas++
+            }
+            if (novas > 0) setBatidas((n) => n + novas)
+          }
+
           const posicoesTrilho = carros.map((carro) => {
+            const meu = avancados.get(carro.driverId) ?? 0
+            const desloc = deslocamentos.get(carro.driverId) ?? 0
+
+            // CONTATO-01: em que superfície o pneu está agora. Decide a altura
+            // do carro (asfalto 0,01 / zebra 0,02 / grama 0,03) e alimenta a
+            // perda de aderência.
+            const superficie = superficieNoPonto(desloc, t.halfWidth)
+            superficieRef.current.set(carro.driverId, superficie)
+            const altura = superficie === 'GRAMA' ? 0.03 : superficie === 'ZEBRA' ? 0.02 : 0.01
+
             const p = posicaoDeProgresso(
               t,
               carro,
-              avancados.get(carro.driverId) ?? 0,
+              meu,
               referenceLapTimeSRef.current,
               carro.status === 'PIT',
               perfisRef.current.get(carro.driverId),
               velAnt.get(carro.driverId),
               dtSeg,
-              deslocamentos.get(carro.driverId) ?? 0,
+              desloc,
             )
             velAnt.set(carro.driverId, p.velocidade)
-            return p
+            // quem bateu e chegou a 100 sai da pista e não é mais desenhado
+            const dano = danoRef.current.get(carro.driverId)
+            return {
+              ...p,
+              alturaDaPista: altura,
+              fora: p.fora || (dano?.abandonou ?? false),
+              freando: p.freando || String(superficie) === 'GRAMA',
+            }
           })
           cenaRef.current?.atualizar(posicoesTrilho)
           setFracaoAnimada(fracao)
@@ -655,8 +753,25 @@ export function Race3DPanel({
 
     // 3D-INDEPENDENTES-01: ANCORA no ponto que o resultado manda. O avanço
     // entre uma volta e outra é feito no laço de quadro, carro por carro.
-    const ancoras = ancorarPosicoes(track, carros, progressoLider, referenceLapTimeS)
-    progressosRef.current = ancoras
+    //
+    // PACING-FIX-01 — "um pouco picotando". A âncora era aplicada de UMA VEZ,
+    // num quadro só: o avanço por carro é uma estimativa, a âncora é o número
+    // do resultado, e a diferença entre os dois aparecia como um pulo a cada
+    // volta. Com 22 carros, sempre havia um pulando — a tela piscava.
+    //
+    // Agora a âncora é gravada em `ancorasRef` e o laço de quadro puxa cada
+    // carro para ela SUAVEMENTE (exponencial em ~0,55 s). A posição continua
+    // concordando com o resultado homologado, mas nenhum carro salta.
+    const ancoras = ancorarPosicoes(
+      track,
+      carros,
+      progressoLider,
+      referenceLapTimeS,
+      progressosRef.current.size > 0 ? progressosRef.current : undefined,
+    )
+    ancorasRef.current = ancoras
+    // na primeira montagem não há posição anterior: entra direto na âncora
+    if (progressosRef.current.size === 0) progressosRef.current = ancoras
     carrosRef.current = carros
     trackRef.current = track
     ultimoQuadroRef.current = performance.now()

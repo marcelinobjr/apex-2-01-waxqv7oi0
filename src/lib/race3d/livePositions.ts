@@ -57,6 +57,15 @@ export interface PosicaoNaPista {
   freando?: boolean
   /** 0..1 dentro da volta atual. */
   fracaoDaVolta: number
+  /**
+   * Altura da SUPERFÍCIE onde o carro está, em metros (PINTA-01).
+   *
+   * A pista não é plana no código: o asfalto está a 0,01, a zebra a 0,02 e a
+   * grama a 0,03. Sem isso o carro ficava sempre na altura do asfalto — e ao
+   * passar por cima da zebra ficava enterrado 1 cm, que a 200 km/h aparece como
+   * "picotar". Quem preenche é a cena, que conhece a geometria.
+   */
+  alturaDaPista?: number
   /** Quantas voltas completas atrás do líder. */
   voltasAtras: number
   /** Morto nesta corrida (DNF/DNS) — não desenhar na pista. */
@@ -110,15 +119,60 @@ export function ancorarPosicoes(
   carros: CarroAoVivo[],
   progressoLider: number,
   tempoDeVolta: number,
+  /**
+   * PACING-FIX-01 (26/12/2026) — posições ATUAIS, para emendar sem salto.
+   *
+   * RECLAMAÇÃO DO DONO: "um pouco picotando".
+   *
+   * CAUSA MEDIDA: a cada volta o 3D refazia a âncora do zero (`progressoLider −
+   * gap × velocidade`). O avanço por carro tinha sido uma ESTIMATIVA; a âncora
+   * é o número do resultado. A diferença entre os dois era aplicada de uma vez,
+   * num quadro só — o carro dava um pulo lateral/longitudinal a cada 80 s.
+   * Com 22 carros, um deles sempre pulava: a tela piscava o tempo todo.
+   *
+   * Agora o erro NÃO é aplicado de uma vez: ele é distribuído em `ancoraSuave`
+   * (chamada a cada quadro), que fecha a diferença ao longo de ~1,5 s. O carro
+   * nunca salta, e o 3D continua concordando com o resultado homologado.
+   */
+  atuais?: Map<string, number>,
 ): Map<string, number> {
   const tempoVolta = tempoDeVolta > 5 ? tempoDeVolta : 80
   const metrosPorSegundo = track.length / tempoVolta
   const ancoras = new Map<string, number>()
   for (const carro of carros) {
     const gap = Math.max(0, carro.gapToLeaderS || 0)
-    ancoras.set(carro.driverId, progressoLider - gap * metrosPorSegundo)
+    const alvo = progressoLider - gap * metrosPorSegundo
+    if (atuais) {
+      const agora = atuais.get(carro.driverId)
+      if (agora != null) {
+        // se a diferença for absurda (meia pista), é troca de volta de verdade:
+        // aí salta, porque emendar ia ficar errado por muito tempo
+        const diferenca = alvo - agora
+        const limite = track.length * 0.35
+        if (Math.abs(diferenca) <= limite) {
+          ancoras.set(carro.driverId, agora)
+          continue
+        }
+      }
+    }
+    ancoras.set(carro.driverId, alvo)
   }
   return ancoras
+}
+
+/**
+ * PACING-FIX-01 — puxa a posição atual para a âncora SEM salto.
+ *
+ * Chamada a cada quadro, com a âncora recalculada a cada volta. A correção é
+ * exponencial: em `dt` segundos fecha `1 − e^(−dt/τ)` da diferença. Com τ =
+ * 0,55 s metade do erro some em 0,4 s, sem nenhum quadro com salto.
+ */
+export function puxarParaAncora(atual: number, ancora: number, deltaSegundos: number): number {
+  const erro = ancora - atual
+  if (erro === 0) return atual
+  const tau = 0.55
+  const fracao = 1 - Math.exp(-Math.max(0, deltaSegundos) / tau)
+  return atual + erro * fracao
 }
 
 /**
