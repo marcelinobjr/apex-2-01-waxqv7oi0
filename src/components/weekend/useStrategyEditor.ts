@@ -128,8 +128,16 @@ export function useStrategyEditor(options: UseStrategyEditorOptions) {
 
   // ===== CRUD de estratégias personalizadas =====
 
+  /**
+   * Cria uma personalizada e DEVOLVE a criada.
+   *
+   * STRAT-DRAG-01 (27/12/2026): o editor por arrasto precisa do id da estratégia
+   * recém-criada para aplicar nela os stints que o jogador montou na tela. Antes
+   * a função não devolvia nada e quem a chamava tinha de "adivinhar" a nova
+   * entrada pela letra — frágil e errado quando duas criações aconteciam juntas.
+   */
   const addCustomStrategy = useCallback(
-    async (carIndex: 1 | 2) => {
+    async (carIndex: 1 | 2): Promise<StrategyEntry | null> => {
       const key = `car${carIndex}` as 'car1' | 'car2'
       const existing = editorState.library[key]
       const usedLetters = [...autoByCar[key].map((s) => s.letter), ...existing.map((s) => s.letter)]
@@ -140,6 +148,7 @@ export function useStrategyEditor(options: UseStrategyEditorOptions) {
       }
       setEditorState(next)
       await persistNow(next)
+      return fresh
     },
     [editorState, autoByCar, totalLaps, persistNow],
   )
