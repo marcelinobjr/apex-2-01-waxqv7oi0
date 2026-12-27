@@ -74,14 +74,20 @@ const ATTRIBUTE_GROUPS: Array<{ title: string; items: Array<{ key: string; label
     items: [
       { key: 'starts', label: 'Largadas' },
       { key: 'overtaking', label: 'Ultrapassagem' },
-      { key: 'defense', label: 'Defesa' },
+      // DRIVER-ATTR-KEY-FIX-01 (27/12/2026): era `defense`. O tipo canônico
+      // (DriverAttributes, src/data/game.ts) chama este campo de `defending`.
+      // Com a chave errada, `attrs['defense']` era `undefined` e o `?? 0` da
+      // renderização pintava ZERO — em todos os pilotos, para sempre.
+      { key: 'defending', label: 'Defesa' },
     ],
   },
   {
     title: 'Gestão e condições',
     items: [
       { key: 'wetWeather', label: 'Pilotagem na chuva' },
-      { key: 'tireManagement', label: 'Gestão de pneus' },
+      // Idem: o campo é `tyreManagement` (com Y, do inglês tyre = pneu).
+      // `tireManagement` não existe no tipo e devolvia 0 também para todos.
+      { key: 'tyreManagement', label: 'Gestão de pneus' },
       { key: 'adaptability', label: 'Adaptabilidade' },
     ],
   },
@@ -496,21 +502,44 @@ function AttributesTab({
           <div key={g.title} className="apxfp-attr-group">
             <h5>{g.title}</h5>
             {g.items.map((it) => {
-              const v = Number((attrs as unknown as Record<string, unknown>)[it.key] ?? 0)
-              const cv = compareAttrs
-                ? Number((compareAttrs as unknown as Record<string, unknown>)[it.key] ?? 0)
+              // DRIVER-ATTR-KEY-FIX-01 (27/12/2026): o `?? 0` escondia o defeito.
+              // Quando a chave não existia no objeto (defense/tireManagement em vez
+              // de defending/tyreManagement), a tela mostrava "0" como se fosse a
+              // nota real do piloto — e passou por dado correto. Agora o ausente é
+              // ausente: mostramos "—" e um aviso, nunca um zero inventado. Zero
+              // de verdade (um atributo legitimamente zerado) continua mostrando 0.
+              const bruto = (attrs as unknown as Record<string, unknown>)[it.key]
+              const ausente = bruto === undefined || bruto === null
+              const v = ausente ? null : Number(bruto)
+              const cvBruto = compareAttrs
+                ? (compareAttrs as unknown as Record<string, unknown>)[it.key]
                 : null
+              const cv = cvBruto === undefined || cvBruto === null ? null : Number(cvBruto)
               return (
                 <div key={it.key} className="apxfp-attr">
                   <div className="apxfp-attr-line">
                     <span>{it.label}</span>
-                    <strong className={v >= 85 ? 'apxfp-green' : undefined}>
-                      {v}
+                    <strong
+                      className={
+                        ausente
+                          ? 'apxfp-attr-missing'
+                          : v !== null && v >= 85
+                            ? 'apxfp-green'
+                            : undefined
+                      }
+                      title={ausente ? 'Atributo não registrado para este piloto' : undefined}
+                    >
+                      {ausente ? '—' : v}
                       {cv != null ? <em className="apxfp-attr-cmp"> / {cv}</em> : null}
                     </strong>
                   </div>
                   <div className="apxfp-bar">
-                    <span style={{ width: `${Math.max(0, Math.min(100, v))}%` }} />
+                    <span
+                      style={{
+                        width: `${ausente ? 0 : Math.max(0, Math.min(100, v ?? 0))}%`,
+                      }}
+                      className={ausente ? 'apxfp-bar-missing' : undefined}
+                    />
                   </div>
                 </div>
               )

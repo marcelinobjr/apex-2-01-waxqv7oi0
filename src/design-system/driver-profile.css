@@ -731,6 +731,28 @@
     -webkit-overflow-scrolling: touch;
   }
 
+  /* DRIVER-SHEET-MOBILE-FIX-01 (27/12/2026) — O TEXTO SOBREPOSTO NO CELULAR.
+   *
+   * DEFEITO MEDIDO (print do dono): no celular o nome, a linha da moral
+   * ("Em dúvida — ouve propostas"), o "47 de 100" e a nacionalidade apareciam
+   * ESCRITOS UM SOBRE O OUTRO, na mesma faixa.
+   *
+   * CAUSA: o `.apxfp-body` vira flex COLUMN no mobile. Num contêiner flex todo
+   * filho nasce com `flex-shrink: 1` — pode encolher abaixo do próprio conteúdo
+   * quando a soma excede a altura do contêiner, e o `.apxfp-sheet` tem
+   * `overflow: hidden`. Resultado: identidade e conteúdo comprimidos, cada um
+   * vazando texto por cima do outro. Medido em 390×844 no Chromium:
+   * `.apxfp-identity` ficava com 401 px de altura para ~460 px de conteúdo, e o
+   * corpo pedia 912 px em 730 disponíveis.
+   *
+   * CORREÇÃO: no celular os filhos NÃO encolhem (`flex: 0 0 auto`). Cada bloco
+   * mantém a altura real e quem rola é o corpo (que já rolava).
+   */
+  .apxfp-identity,
+  .apxfp-content {
+    flex: 0 0 auto;
+  }
+
   .apxfp-identity {
     overflow: visible;
     border-right: none;
