@@ -1446,15 +1446,23 @@ export function TeamDriversPage() {
                       className="p-4 rounded-xl border border-border/60 bg-card/50 hover:bg-card/80 transition-all flex flex-col justify-between gap-4 group"
                     >
                       <div className="flex items-start gap-3">
+                        {/* MARKET-PORTRAIT-FIX-01 (27/12/2026) — DEFEITO: todo card
+                          do mercado mostrava a foto do MESMO piloto.
+                          Causa medida: aqui se usava `d1`/`d1RawId`, que são o
+                          piloto do CARRO 1 da equipe do jogador (George Russell)
+                          — não o piloto do card. O catálogo sempre esteve certo:
+                          pil_0001→DRV_0041 (Albon, Williams), pil_0002→DRV_0054
+                          (Alonso, Aston Martin). Era só a tela apontando para a
+                          variável errada. Agora usa o piloto DESTE item. */}
                         <img
-                          src={d1 ? assetsResolver.driver(d1.id) : assetsResolver.driver(d1RawId)}
-                          alt={d1?.nome || 'Cockpit 1'}
+                          src={assetsResolver.driver(item.driver.id, item.driver.imagem)}
+                          alt={item.driver.nome || 'Piloto'}
                           className="w-20 h-20 rounded-xl object-cover border border-border/50 bg-black/40 cursor-pointer hover:ring-2 hover:ring-primary hover:opacity-90 transition-all shadow-md"
                           onError={(e) => {
                             e.currentTarget.src = DRIVER_PORTRAIT_PLACEHOLDER
                           }}
                           title="Clique para ver a ficha completa com características"
-                          onClick={() => d1 && setProfileModalDriver(d1)}
+                          onClick={() => setProfileModalDriver(item.driver)}
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-1 mb-1">
