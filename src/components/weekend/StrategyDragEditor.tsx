@@ -50,6 +50,7 @@ import {
   trocarComposto,
 } from '@/services/strategyDragService'
 import type { TyreCompoundExtended } from '@/services/raceInteractiveModel'
+import type { ResultadoGesto } from '@/services/strategyDragService'
 import type { StrategyEntry, StrategyStintVisual } from '@/services/strategyEditorService'
 
 /** Compostos que o jogador pode escolher, na ordem em que aparecem. */
@@ -359,33 +360,32 @@ export function StrategyDragEditor({
     )
   }
 
-  const aplicar = (stints: StrategyStintVisual[]) => {
-    aoMudarStints(stints)
-    setAviso(null)
+  const aplicar = (r: ResultadoGesto) => {
+    if ('motivo' in r) setAviso(r.motivo)
+    else {
+      aoMudarStints(r.stints)
+      setAviso(null)
+    }
   }
 
   const mover = (indiceStint: number, novaVolta: number) => {
     const r = moverParada({ stints: atual.stints, indiceStint, novaVolta, totalLaps })
-    if (!r.ok) setAviso(r.motivo)
-    else aplicar(r.stints)
+    aplicar(r)
   }
 
   const trocar = (indiceStint: number, composto: TyreCompoundExtended) => {
     const r = trocarComposto({ stints: atual.stints, indiceStint, composto, totalLaps })
-    if (!r.ok) setAviso(r.motivo)
-    else aplicar(r.stints)
+    aplicar(r)
   }
 
   const adicionar = () => {
     const r = adicionarParada({ stints: atual.stints, totalLaps })
-    if (!r.ok) setAviso(r.motivo)
-    else aplicar(r.stints)
+    aplicar(r)
   }
 
   const remover = (indiceStint: number) => {
     const r = removerParada({ stints: atual.stints, indiceStint, totalLaps })
-    if (!r.ok) setAviso(r.motivo)
-    else aplicar(r.stints)
+    aplicar(r)
   }
 
   const parecer = parecerDoEngenheiro({

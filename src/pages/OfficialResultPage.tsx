@@ -23,9 +23,7 @@ import { circuits, drivers, teams, findCanonicalDriver, type Circuit } from '@/d
 import { assetsResolver } from '@/services/assetsResolver'
 // DRIVER-FACE-ZOOM-01 (27/12/2026): retrato enquadrado no rosto.
 import { DriverFace } from '@/components/race/DriverFace'
-import { buildRaceSummary } from '@/services/raceSummaryService'
-// compoundShort é o helper canônico do raceReplay (mesmo usado na RaceLivePage).
-import { compoundShort } from '@/services/raceReplay'
+import { buildRaceSummary, compoundLabel } from '@/services/raceSummaryService'
 import {
   formatRaceLapTime,
   formatRaceGap,
@@ -806,7 +804,7 @@ export function OfficialResultPage() {
                           className="text-[10px] font-mono px-1.5 py-0.5 rounded border border-border/40 bg-black/30"
                           title={`${st.laps} voltas · desgaste ${st.wearAtEndPct ?? '—'}%`}
                         >
-                          {compoundShort(st.compound)} {st.laps}v
+                          {compoundLabel(st.compound)} {st.laps}v
                           {typeof st.wearAtEndPct === 'number'
                             ? ` · ${Math.round(st.wearAtEndPct)}%`
                             : ''}

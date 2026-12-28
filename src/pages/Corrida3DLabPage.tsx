@@ -72,7 +72,7 @@ interface VoltaLab {
       status: ReplayCarStatus
     }
     drv: { id: string; nome: string; sigla: string }
-    res: { isPlayerTeam: boolean; teamColor: string; teamId?: string }
+    res: { isPlayerTeam: boolean; teamColor: string; teamId: string | undefined }
   }>
   /** Duração da volta do líder, em segundos (relógio real do motor). */
   duracaoLiderS: number
@@ -181,7 +181,7 @@ export default function Corrida3DLabPage() {
                 res: {
                   isPlayerTeam: Boolean(r?.isPlayerTeam),
                   teamColor: r?.teamColor ?? '#c8102e',
-                  teamId: r?.teamId,
+                  teamId: r?.teamId ?? undefined,
                 },
               }
             })

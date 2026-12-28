@@ -37,7 +37,7 @@ import type {
   RaceStrategyPlan,
   TyreCompoundExtended,
 } from '@/services/raceInteractiveModel'
-import type { PracticeStint, PracticeSessionData } from '@/services/weekendModel'
+import type { FreePracticeSessionData, PracticeStint } from '@/services/weekendModel'
 import {
   buildPlanFromPreview,
   loadPersistedStrategyPlan,
@@ -523,7 +523,7 @@ export async function loadEstudoPneus(options?: LoadOptions): Promise<EstudoPneu
     const results = (ev.results || {}) as Record<string, unknown>
     const progress = (results.weekendProgress || null) as {
       tyreInventory?: Record<string, PhysicalTyreSet[]>
-      freePracticeData?: Record<string, PracticeSessionData>
+      freePracticeData?: Record<string, FreePracticeSessionData>
     } | null
 
     // O `circuit_id` do evento nem sempre casa com a lista de `circuits` (eventos

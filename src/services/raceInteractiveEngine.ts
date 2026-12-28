@@ -26,9 +26,9 @@ import type {
   TyreCompound,
   RaceDriverResult,
   RaceSimulationResult,
-  // SEM-LEITURA-NAO-E-DNF: condição de PU quando não existe leitura da peça.
-  CONDICAO_PU_NAO_AUDITADA,
 } from './raceEngine'
+// SEM-LEITURA-NAO-E-DNF: condição de PU quando não existe leitura da peça (valor, não tipo).
+import { CONDICAO_PU_NAO_AUDITADA } from './raceEngine'
 import { type Circuit, findCanonicalDriver } from '@/data/game'
 import {
   catalogFacilityLevel,
