@@ -1140,7 +1140,27 @@ export function aggregateSeasonStandingsFromOfficialArtifacts(
         missingSessions.push({ round: r.round, session: 'RACE', reason: 'RESULTADO_INVALIDO' })
       }
       if (r.hasSprint) {
-        const stSp = avaliarSessao(r.round, 'SPRINT', true)
+        // SPRINT-VOID-COVERAGE-01 (28/12/2026) — SPRINT ANULADA NÃO É SESSÃO FALTANTE.
+        //
+        // MEDIDO: o Mundial de Pilotos de /temporada ficou congelado na R6 nesta
+        // carreira. A R7 (Canadá) foi homologada e gravou 25+7 pontos do Russell,
+        // mas `season.drivers_standings` não se moveu. O motivo não era o GP: o
+        // calendário marca a R6 como SPRINT, e a Sprint da R6 foi ANULADA pelo
+        // dono (R6 anulada em 28/12, `sprintResult` removido). O acumulador via
+        // "rodada de sprint sem artefato de sprint" => `missingSessions` =>
+        // `coverage.complete = false` => `decidirFechamento` devolvia RECONCILIAR
+        // => o fechamento da R7 PRESERVAVA a classificação antiga. O GP da R7
+        // pontuava nos pontos distribuídos do evento e não entrava no Mundial.
+        //
+        // A Sprint anulada é um ATO OFICIAL, não uma sessão perdida: existe o
+        // recibo SPRINT-ANULADA-01 no evento. Quando ele está presente, a sessão
+        // entra como CANCELLED e não pode mais bloquear a cobertura.
+        const resDaRodada = (eventoPorRodada.get(r.round)?.results || {}) as {
+          sprintVoided?: boolean
+          sprintAnulled?: boolean
+        }
+        const sprintAnulada = Boolean(resDaRodada.sprintVoided || resDaRodada.sprintAnulled)
+        const stSp = sprintAnulada ? 'CANCELLED' : avaliarSessao(r.round, 'SPRINT', true)
         expectedSessions.push({ round: r.round, session: 'SPRINT', state: stSp })
         if (stSp === 'COMPLETED_NO_RESULT') {
           missingSessions.push({ round: r.round, session: 'SPRINT', reason: 'SEM_RESULTADO' })

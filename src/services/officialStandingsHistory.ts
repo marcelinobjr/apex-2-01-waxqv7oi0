@@ -17,6 +17,24 @@
 // GRUPO A (29/11/2026): incorporado do APEX 2.0 sem alteração de lógica. As
 // dependências (`AggregationResolvers`, `StandingsAccumResult`,
 // `aggregateSeasonStandingsFromOfficialArtifacts`) existem e são compatíveis no 2.01.
+//
+// STANDINGS-NAME-RESOLVE-01 (28/12/2026) — O QUADRO MOSTRAVA "Piloto" NO LUGAR DO NOME
+// ----------------------------------------------------------------------------------
+// PEDIDO DO DONO, com print: "o que aconteceu com o nome dos pilotos no resultado oficial?"
+//
+// MEDIDO no resultado da R7 (Canadá): as 22 linhas de `homologatedResult.classification`
+// têm nome preenchido (Russell, Pérez, Albon...) e o quadro mostrava "Piloto" nos 22.
+//
+// POR QUE: o acumulador NÃO repassa o nome da classificação do GP — ele chama
+// `accumulateDriver(..., persistedName, ...)` com `entry.driverName || ''` na RACE
+// (uma das duas chamadas, a da Sprint, passa '' fixo). O resolvedor de VISUALIZAÇÃO
+// aqui era `persisted || 'Piloto'`, então com nome vazio a tabela inteira virava
+// "Piloto". O nome nunca era perdido no banco: era trocado por um rótulo genérico aqui.
+//
+// A CORREÇÃO resolve o nome pelo catálogo canônico quando o persistido vem vazio,
+// e só cai em rótulo neutro se o piloto não existir no catálogo (novato gerado,
+// por exemplo). Nada é inventado: é o mesmo `findCanonicalDriver` que as outras
+// telas já usam.
 
 import type { SeasonEventRecord } from './teamManagement'
 import type {
@@ -25,14 +43,24 @@ import type {
   StandingsAccumResult,
 } from './seasonStandingsAccumulator'
 import { aggregateSeasonStandingsFromOfficialArtifacts } from './seasonStandingsAccumulator'
+import { findCanonicalDriver } from '@/data/game'
 
 /**
- * Resolvedores de VISUALIZAÇÃO: aceitam o nome gravado no resultado homologado
- * da rodada sem resolver identidade canônica (isso exigiria consultas extras e
- * o quadro é somente-leitura — o nome homologado É a verdade daquela rodada).
+ * Resolvedores de VISUALIZAÇÃO do quadro "Após Rodada N".
+ *
+ * A regra, na ordem: nome persistido no artefato homologado → catálogo canônico
+ * pelo `driverId` → rótulo neutro. O nome persistido continua sendo a primeira
+ * escolha (é a verdade daquela rodada); o catálogo é o resgate quando ele vem
+ * vazio, que era o caso real da R7.
  */
 const viewResolvers: AggregationResolvers = {
-  driverName: (_id, persisted) => persisted || 'Piloto',
+  driverName: (driverId, persisted) => {
+    const doArtefato = String(persisted || '').trim()
+    if (doArtefato && !/^(pil|drv|driver|gen)_\d+$/i.test(doArtefato)) return doArtefato
+    const canon = findCanonicalDriver(driverId)
+    if (canon?.nome) return canon.nome
+    return doArtefato || 'Piloto'
+  },
   teamName: (_id, persisted) => persisted || 'Equipe',
   teamCode: (_id, persisted) => persisted || '',
   isIdLikeOrEmpty: () => false,

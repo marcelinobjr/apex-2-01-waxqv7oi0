@@ -168,11 +168,27 @@ export interface HomologationParams {
  */
 /**
  * Regra determinística canônica dos 90% para classificação oficial:
- * minimumLapsToBeClassified = Math.ceil(winnerCompletedLaps * 0.90)
+ * minimumLapsToBeClassified = Math.floor(winnerCompletedLaps * 0.90)
+ *
+ * RACE-CLASSIFICATION-90PCT-ROUND-01: arredondamento para BAIXO, como o
+ * regulamento da FIA ("rounded down"). Era `ceil`, que exigia uma volta a mais.
  */
 export function calculateMinimumLapsToBeClassified(winnerCompletedLaps: number): number {
   if (winnerCompletedLaps <= 0) return 0
-  return Math.ceil(winnerCompletedLaps * 0.9)
+  // RACE-CLASSIFICATION-90PCT-ROUND-01 (28/12/2026) — ARREDONDAMENTO PARA BAIXO.
+  //
+  // REGRA DO DONO, palavra por palavra: "Pelo regulamento da FIA, um piloto que
+  // abandona após completar pelo menos 90% das voltas do vencedor (com
+  // arredondamento para baixo) ainda pode ser classificado e receber pontos."
+  //
+  // MEDIDO: a regra existia, mas com `Math.ceil`. Em 57 voltas o 90% é 51,3:
+  // `ceil` exigia 52 voltas e o regulamento exige 51. Em 78 voltas o 90% é 70,2:
+  // `ceil` exigia 71 e o regulamento exige 70. Em 70 voltas o 90% é 63 exato e os
+  // dois coincidem. O `ceil` exigia uma volta a mais em toda prova cujo 90% não é
+  // inteiro — e é justamente essa volta que separa quem abandonou no limite.
+  //
+  // O art. da FIA fala de 90% "rounded down", então o piso é o floor.
+  return Math.floor(winnerCompletedLaps * 0.9)
 }
 
 export function computeResultChecksum(
