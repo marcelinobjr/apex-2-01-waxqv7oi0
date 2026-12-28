@@ -104,12 +104,19 @@ function TeamFinancesPageInner() {
           seasonYear,
         )
 
-        const { updatedState: stateWithProposals, proposals } = getOrInitializeSponsorProposals({
-          careerState: updatedState,
-          teamId: selected.managed_team_id,
-          currentYear: seasonYear,
-          currentRound: summary.currentRound,
-        })
+        // SPONSOR-MAP-06 (28/12/2026) — O `await` NÃO É DETALHE.
+        //
+        // `getOrInitializeSponsorProposals` virou assíncrona (precisa gravar as
+        // ofertas no banco). Sem o `await` aqui, `stateWithProposals` virava uma
+        // Promise e a tela inteira caía com
+        // "Cannot read properties of undefined (reading 'cash_balance')".
+        const { updatedState: stateWithProposals, proposals } =
+          await getOrInitializeSponsorProposals({
+            careerState: updatedState,
+            teamId: selected.managed_team_id,
+            currentYear: seasonYear,
+            currentRound: summary.currentRound,
+          })
 
         // Extrato: janela dos 300 recibos mais recentes (FIN-PERF-01), com total.
         const baseFilter = `career_id = "${selected.id}"`

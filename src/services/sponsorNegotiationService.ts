@@ -540,6 +540,17 @@ export async function getOrInitializeSponsorProposals(params: {
   // Grava pelo ID do registro: `careerService.updateCareerState` fazia um
   // `getFirstListItem('career_id = ...')` antes do update, esse GET falhava e o
   // catch vazio da função engolia — nenhum PATCH saía.
+  // SPONSOR-MAP-05 (28/12/2026) — A GRAVAÇÃO NÃO PODE DERRUBAR A TELA.
+  //
+  // MEDIDO: depois de passar a gravar aqui, a aba Identidade caía no
+  // PageErrorBoundary com "Cannot read properties of undefined (reading
+  // 'cash_balance')". O PATCH devolve o registro inteiro e o React passava a
+  // trabalhar com um estado sem os campos que a tela espera — trocar o estado da
+  // carreira no meio do carregamento quebrou o consumidor.
+  //
+  // Correção: grava SÓ as ofertas, com um update dedicado, e devolve à tela o
+  // estado que ela já tinha (só com a lista de propostas atualizada). O estado
+  // financeiro continua vindo do carregamento normal.
   if (geradas.length > 0 && careerState.id) {
     try {
       await pb.collection('career_state').update(careerState.id, {

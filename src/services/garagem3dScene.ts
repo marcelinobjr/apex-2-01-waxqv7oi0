@@ -20,12 +20,11 @@ import {
 /**
  * Garagem 3D do APEX 2.01 — o carro no box, com a pintura real da equipe.
  *
- * Diferente da garagem do 2.0, aqui NÃO existem os interruptores de bancada
- * (modelo candidato, textura de teste, rodas girando): o dono já disse que não
- * quer enfeite. Fica o que ele pediu — ver os carros 3D com a pintura de cada
- * equipe, escolher a equipe, o composto de pneu e a câmera (incluindo cockpit).
- *
  * É SÓ LEITURA: as cores vêm do catálogo da carreira; nada é gravado.
+ *
+ * LIVERY-05: o material CARBONO passou a entrar na pintura. Medido por área,
+ * ele é 72,6% da carroceria e os `PINTURA_*` são 0,1% — por isso a pintura
+ * anterior não aparecia. Ver `garagem3dLivery.ts`.
  */
 
 export type Garagem3dCameraId = string
@@ -182,37 +181,30 @@ export function criarGaragem(options: Garagem3dSceneOptions): Garagem3dSceneHand
   const secundaria: THREE.MeshStandardMaterial[] = []
   const destaque: THREE.MeshStandardMaterial[] = []
   const faixaPneu: THREE.MeshStandardMaterial[] = []
+  // LIVERY-05: o CARBONO é a carroceria (72,6% da área). Ele tem UV e recebe
+  // a textura assada como os materiais de pintura.
+  const carbono: THREE.MeshStandardMaterial[] = []
   let descartado = false
 
-  // LIVERY-01: a textura de livery viva. Precisamos descartá-la ao trocar de
-  // equipe, senão cada troca vaza uma textura de 2048×2048 na GPU.
+  // a textura de livery viva: descartar ao trocar de equipe, senão vaza
+  // 2048×2048 na GPU a cada troca
   let texturaLivery: THREE.CanvasTexture | null = null
 
   const aplicarPintura = () => {
-    // LIVERY-01 — A PINTURA DEIXA DE SER COR SÓLIDA.
-    //
-    // Antes: `m.color.set(principal)` nos três materiais e pronto — três blocos
-    // chapados, sem faixa, sem filete. Era o que a garagem mostrava.
-    //
-    // Agora os materiais de pintura recebem a TEXTURA desenhada no molde UV do
-    // carro (`garagem3dLivery`), com base, faixa diagonal, filetes de contraste
-    // e bloco traseiro. Só os materiais de pintura recebem mapa: PNEU, ARO,
-    // CARBONO e companhia não têm `TEXCOORD_0` no modelo e o mapa seria ignorado.
     const cores = coresDaEquipe(
       options.teamStyle.teamName,
       options.teamStyle.principal,
       options.teamStyle.secundaria,
       options.teamStyle.destaque,
     )
-    // equipe fora da tabela: deriva os filetes da primária, como antes
+    // equipe fora da tabela: deriva os filetes da primária
     if (!cores.destaque) cores.destaque = derivarDestaque(cores.principal)
 
     texturaLivery?.dispose()
-    const materiais = [...pintura, ...secundaria, ...destaque]
+    // O CARBONO entra junto: é ele que forma a carroceria.
+    const materiais = [...pintura, ...secundaria, ...destaque, ...carbono]
 
-    // ASSA a livery NO PRÓPRIO MODELO — não depende de arquivo nenhum, então
-    // não existe 404 e não existe `<equipe>.png` faltando. Se o modelo não
-    // tiver UV (o carro leve sem textura), cai na cor sólida, como era antes.
+    // ASSA a livery NO PRÓPRIO MODELO — não depende de arquivo nenhum.
     const assada = carro ? assarLivery(carro, cores) : null
     if (assada) {
       texturaLivery = assada
@@ -222,6 +214,7 @@ export function criarGaragem(options: Garagem3dSceneOptions): Garagem3dSceneHand
       for (const m of pintura) m.color.set(options.teamStyle.principal)
       for (const m of secundaria) m.color.set(options.teamStyle.secundaria)
       for (const m of destaque) m.color.set(options.teamStyle.destaque)
+      for (const m of carbono) m.color.set(cores.secundaria)
     }
 
     for (const m of faixaPneu) m.color.set(options.compound.cor)
@@ -255,9 +248,8 @@ export function criarGaragem(options: Garagem3dSceneOptions): Garagem3dSceneHand
         modelo.position.y = -caixa.min.y
 
         // CLASSIFICA OS MATERIAIS POR NOME ANTES DE PINTAR.
-        // Atenção: clone() compartilha material — por isso cada material é
-        // clonado aqui, para o carro da garagem e o da corrida não se pintarem
-        // um ao outro (medido: sem isso, dois carros saem da mesma cor).
+        // clone() compartilha material — cada material é clonado aqui para o
+        // carro da garagem e o da corrida não se pintarem um ao outro.
         modelo.traverse((obj) => {
           const mesh = obj as THREE.Mesh
           if (!mesh.isMesh) return
@@ -272,6 +264,8 @@ export function criarGaragem(options: Garagem3dSceneOptions): Garagem3dSceneHand
             else if (nome.includes(GARAGEM_3D_MATERIAL_NAMES.secundaria)) secundaria.push(std)
             else if (nome.includes(GARAGEM_3D_MATERIAL_NAMES.destaque)) destaque.push(std)
             else if (nome.includes(GARAGEM_3D_MATERIAL_NAMES.pneuFaixa)) faixaPneu.push(std)
+            // LIVERY-05: a carroceria é o CARBONO
+            else if (nome === 'CARBONO' || nome.includes('CARBONO')) carbono.push(std)
             return std
           })
           if (copias.length) mesh.material = Array.isArray(original) ? copias : copias[0]
