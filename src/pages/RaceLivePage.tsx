@@ -5197,7 +5197,25 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
             const runtime = interactiveState.drivers.find((d) => d.driverId === driverId)
             const car = currentFrame.cars[driverId]
             if (!drv || !runtime) return null
-            const wear = car?.tyreWearPct ?? runtime.tyreWearPct
+            // TYRE-WEAR-NAN-01 (28/12/2026) — "NaN% dsg (NaN% vida)" no painel.
+            //
+            // `i?.tyreWearPct ?? r.tyreWearPct` NÃO protege contra NaN: o `??` só cai
+            // no lado direito quando o esquerdo é null/undefined. Quando o frame do
+            // replay não tem o carro deste piloto, `car.tyreWearPct` é `undefined` e
+            // o `??` funciona; mas se QUALQUER um dos dois lados chega NaN (número
+            // inválido no estado salvo), o NaN passa e `Math.round(NaN)` imprime NaN.
+            //
+            // A regra passa a ser: só aceita número finito. Sem leitura confiável, o
+            // painel diz "sem leitura" em vez de inventar 0 — porque 0% de desgaste
+            // significa pneu novo, e afirmar isso sem saber é o mesmo erro do
+            // `?? 100` na PU.
+            const wearDoFrame = car?.tyreWearPct
+            const wearDoMotor = runtime.tyreWearPct
+            const wear = Number.isFinite(wearDoFrame)
+              ? (wearDoFrame as number)
+              : Number.isFinite(wearDoMotor)
+                ? (wearDoMotor as number)
+                : null
 
             return (
               <div
@@ -5260,10 +5278,16 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                   </div>
                   <div>
                     <span className="text-muted-foreground block">Desgaste / Vida</span>
-                    <Progress value={wear} className="h-1.5 mt-1" />
-                    <span className="font-bold">
-                      {Math.round(wear)}% dsg ({Math.max(0, 100 - Math.round(wear))}% vida)
-                    </span>
+                    {wear === null ? (
+                      <span className="font-bold text-amber-400">sem leitura</span>
+                    ) : (
+                      <>
+                        <Progress value={wear} className="h-1.5 mt-1" />
+                        <span className="font-bold">
+                          {Math.round(wear)}% dsg ({Math.max(0, 100 - Math.round(wear))}% vida)
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
 
