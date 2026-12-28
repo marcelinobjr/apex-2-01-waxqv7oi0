@@ -245,6 +245,19 @@ export const StandaloneRaceLivePage: React.FC<StandaloneRaceLiveWrapperProps> = 
         }
 
         const circuitFound = circuits.find((c) => c.id === ev.circuit_id) || circuits[0]
+
+        // PÁGINA LENTA (28/12/2026) — O ESCOPO DESTA LEITURA É A CARREIRA INTEIRA, DE PROPÓSITO.
+        //
+        // Medido no banco: `car_components` da carreira tem **308 registros**; a
+        // equipe gerenciada tem **28**; os 2 carros dela, **18**.
+        //
+        // Eu tentei escopar por equipe para acelerar e RECUEI ao ler o consumidor:
+        // `comps` vai inteiro para `simulateFullGrandPrix`, que monta os 22 carros.
+        // Filtrar por `managed_team_id` deixaria os 21 adversários SEM componentes —
+        // trocaria lentidão por corrida errada.
+        //
+        // A lentidão real não é este volume (308 registros ≈ 55 ms por página no
+        // servidor); é a soma de leituras repetidas. Registrado para a próxima rodada.
         const comps = await teamManagementService.getCarComponents(cr.id)
 
         // Caso 0: Cenário canônico já materializado na preparação
@@ -2184,9 +2197,34 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
     )
   }, [interactiveState.drivers, visualLapProgress])
 
+  /**
+   * RACE-LIVE-COUNT-01 (28/12/2026) — O CONTADOR DE CARROS DIZIA 23.
+   *
+   * MBJ viu "23 carros" numa classificação que tem 22 pilotos. Medido no banco:
+   * `officialGrid`, `qualifyingData.Q1.leaderboard` e `freePracticeData.TL3`
+   * têm exatamente 22 — o grid está certo.
+   *
+   * A causa é a SOMA na tela: `liveOrder.length + dnfSoFar.length`. `liveOrder`
+   * não filtra quem abandonou (o carro segue no frame até sair da pista), e
+   * `dnfSoFar` lista esse mesmo piloto. Quem quebrou era contado DUAS VEZES.
+   *
+   * Agora o total é a UNIÃO dos dois conjuntos por `driverId`: quem aparece nas
+   * duas listas conta uma vez só.
+   */
+  const totalCarrosNaClassificacao = useMemo(() => {
+    const ids = new Set<string>()
+    for (const row of liveOrder) {
+      const id = row.runtime?.driverId || row.res?.driverId
+      if (id) ids.add(id)
+    }
+    for (const d of dnfSoFar) {
+      if (d.driverId) ids.add(d.driverId)
+    }
+    return ids.size
+  }, [liveOrder, dnfSoFar])
+
   // ==========================================
   // DISPARAR COMANDOS DO JOGADOR
-  // ==========================================
   const handleCallBox = async (driverId: string, compound: TyreCompound) => {
     const curLap = interactiveState.currentSimulatedLap
     const targetLap = curLap + 1
@@ -3165,7 +3203,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
               Volta {Math.min(Math.ceil(visualLapProgress), totalLaps)}/{totalLaps}
             </Badge>
             <Badge variant="outline" className="border-border/50">
-              {circuitObj.tempoVoltaRefS || 80}s ref
+              {formatRaceLapTime(circuitObj.tempoVoltaRefS || 80)} ref
             </Badge>
 
             {/* APEX-UX-RACE-01 · A: estado da sessão, bandeira, pista e clima
@@ -3465,7 +3503,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
               <Trophy className="w-4 h-4 text-amber-400" /> Classificação ao Vivo
             </h3>
             <span className="font-mono text-[10px] text-muted-foreground">
-              {liveOrder.length + dnfSoFar.length} carros · V
+              {totalCarrosNaClassificacao} carros · V
               {Math.min(Math.ceil(visualLapProgress), totalLaps)}/{totalLaps}
             </span>
           </div>
@@ -3565,13 +3603,17 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                   {/* APEX-UX-RACE-01 · B: paradas na classificação ao vivo.
                       `pitStopsDone` é do estado interativo real; BOX quando há
                       parada agendada para este carro. */}
-                  <div className="text-right shrink-0 w-8" title="Paradas realizadas">
+                  <div className="text-right shrink-0 w-14" title="Paradas realizadas neste GP">
                     <span
                       className={`text-[10px] font-bold block ${
                         runtime.pendingPitStop ? 'text-blue-400 animate-pulse' : ''
                       }`}
                     >
-                      {runtime.pendingPitStop ? 'BOX' : 'P' + runtime.pitStopsDone}
+                      {runtime.pendingPitStop
+                        ? 'BOX'
+                        : runtime.pitStopsDone === 1
+                          ? '1 parada'
+                          : `${runtime.pitStopsDone} paradas`}
                     </span>
                   </div>
                 </button>
