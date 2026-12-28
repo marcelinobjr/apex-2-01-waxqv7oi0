@@ -120,8 +120,15 @@ export function DriverFace({
         <img
           src={url}
           alt={nome || 'Piloto'}
-          loading="lazy"
+          loading="eager"
           decoding="async"
+          // IMG-EAGER-01 (28/12/2026) — O RETRATO NÃO APARECIA NO RESULTADO.
+          //
+          // A foto vinha com `loading="lazy"`: num bloco que monta acima do
+          // viewport no celular (ou com imagem externa lenta, ~500 KB cada vinda
+          // do raw.githubusercontent.com), o navegador simplesmente NÃO pedia a
+          // imagem — o círculo ficava no gradiente de fundo. No pódio são só 3
+          // fotos: não há ganho nenhum em adiar, e o custo de não ver é total.
           onError={() => setFalhou(true)}
           className="w-full h-full object-cover"
           style={{

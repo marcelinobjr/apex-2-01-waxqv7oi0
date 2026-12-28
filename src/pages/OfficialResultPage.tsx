@@ -660,7 +660,7 @@ export function OfficialResultPage() {
               <DriverFace
                 driverId={podium[1].driverId}
                 nome={podium[1].driverName}
-                size={80}
+                size={40}
                 corBorda="rgba(161,161,170,0.6)"
                 className="shadow-lg mb-3"
               />
@@ -701,7 +701,7 @@ export function OfficialResultPage() {
               <DriverFace
                 driverId={podium[0].driverId}
                 nome={podium[0].driverName}
-                size={104}
+                size={52}
                 corBorda="rgb(251,191,36)"
                 destaque
                 className="shadow-2xl my-2"
@@ -732,7 +732,7 @@ export function OfficialResultPage() {
               <DriverFace
                 driverId={podium[2].driverId}
                 nome={podium[2].driverName}
-                size={80}
+                size={40}
                 corBorda="rgba(180,83,9,0.6)"
                 className="shadow-lg mb-3"
               />
