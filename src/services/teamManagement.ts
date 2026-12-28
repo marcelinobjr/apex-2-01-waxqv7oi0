@@ -4638,6 +4638,36 @@ export const teamManagementService = {
       console.warn('Aviso ao processar receitas comerciais complementares (REC-05):', commRevErr)
     }
 
+    // 7b-3. AI-MAINTENANCE-01 (28/12/2026) — A EQUIPE DE IA REVISA O CARRO.
+    //
+    // MEDIDO no GP do Canadá (R7): 15 de 22 carros abandonaram, 14 por falha de
+    // freio. A condição média dos freios instalados era 14,9% contra ~51% das
+    // outras oito peças. A causa: `repairComponent` só é chamado pela TeamCarPage,
+    // que é a tela do jogador — nenhuma equipe de IA tinha a ação de revisar.
+    //
+    // Aqui a manutenção entra no fechamento do GP, depois das receitas (a equipe
+    // precisa do dinheiro do patrocínio antes de gastar com peça) e antes dos
+    // custos estruturais. O débito sai da carteira real de cada equipe, com a
+    // prioridade MINIMAL_MAINTENANCE.
+    try {
+      const { runAiTeamMaintenance } = await import('./aiMaintenanceService')
+      const estadoParaManutencao = await careerService.getCareerState(career.id)
+      if (estadoParaManutencao) {
+        const manutencao = await runAiTeamMaintenance({
+          career,
+          careerState: estadoParaManutencao,
+          round: currentEvent.round,
+        })
+        if (manutencao.componentsRepaired > 0 || manutencao.blockedByCash > 0) {
+          console.info(
+            `[AI-MAINTENANCE-01] R${currentEvent.round}: ${manutencao.componentsRepaired} peça(s) revisada(s) em ${manutencao.teamsProcessed} equipe(s) · US$ ${manutencao.totalSpentUsd.toLocaleString('pt-BR')} · ${manutencao.blockedByCash} bloqueada(s) por caixa.`,
+          )
+        }
+      }
+    } catch (maintErr) {
+      console.warn('Aviso ao processar manutenção das equipes de IA:', maintErr)
+    }
+
     // 7c. REC-04 (ECON-BALANCE-01-D): Custos operacionais estruturais recorrentes
     // - RACE_LOGISTICS: debitada uma única vez por evento oficial do calendário (Sprint dentro do evento não duplica)
     // - Custos mensais (TEAM_OPERATIONS, FACILITY_MAINTENANCE, RND_OPERATIONS): debitados para o mês do evento
