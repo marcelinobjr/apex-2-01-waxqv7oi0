@@ -2078,6 +2078,39 @@ export const weekendStateService = {
       })
       const camberPenaltyS = camberPhysical.netLapTimeDeltaS
 
+      // TRACK-01 (27/12/2026) — MESMO CRITÉRIO NA REGENERAÇÃO DA CLASSIFICAÇÃO.
+      //
+      // Este é o caminho que RECONSTRÓI os tempos de uma fase já existente (Q2,
+      // Q3 e o reparo de Q1). Sem o delta aqui, a pista evoluiria num caminho e o
+      // tempo viria do outro, e a evolução nunca chegaria na tela.
+      let superficieDoCarroQ = this.getTrackSurface(
+        event,
+        career,
+        state,
+        stageCode,
+        sessionTrackPhysicalState.trackTempC,
+      )
+      {
+        const voltasQ = 3
+        for (let v = 0; v < voltasQ; v++) {
+          superficieDoCarroQ = this.registerCarPass(
+            superficieDoCarroQ,
+            {
+              compound: aiCompound,
+              distanceKm: circuit.extensaoKm || 5.0,
+              offLineFraction: 0.1,
+              trackTempC: sessionTrackPhysicalState.trackTempC,
+              trackWaterLevel: sessionTrackPhysicalState.trackWaterLevel ?? 0,
+              rainIntensityPct: sessionTrackPhysicalState.rainIntensityPct ?? 0,
+              slip: 0.07,
+              tyreWearPct: 20,
+            },
+            circuit.tipo,
+          )
+        }
+      }
+      const deltaPistaQ = gripPaceDeltaS(superficieDoCarroQ, sessionTrackPhysicalState.trackTempC)
+
       const time =
         Math.round(
           (baseLap +
@@ -2087,7 +2120,8 @@ export const weekendStateService = {
             camberPenaltyS +
             variance +
             aeroPenaltyS -
-            stageGripBonus) *
+            stageGripBonus +
+            deltaPistaQ) *
             1000,
         ) / 1000
 
@@ -4155,6 +4189,20 @@ export const weekendStateService = {
         return comp
       })
 
+      // TRACK-01 (27/12/2026) — no TREINO LIVRE a pista também evolui.
+      // Acumulador da sessão: cada carro simulado abaixo registra a passagem, e o
+      // tempo dele recebe o delta de aderência relativo à referência da sessão.
+      const praticaSuperficieRef = {
+        value: this.getTrackSurface(
+          event,
+          career,
+          state,
+          sessionCode,
+          currentTrackPhysicalState?.trackTempC,
+        ),
+      }
+      const praticaExtensaoKm = circuit.extensaoKm || 5.0
+
       const initialLeaderboard: PracticeLeaderboardEntry[] = sessionCompetitors.map((comp) => {
         const overall = comp.carPerformance * 0.45 + comp.enginePower * 0.3 + comp.racePace * 0.25
         const paceDelta = (85 - overall) * 0.045
@@ -4204,6 +4252,37 @@ export const weekendStateService = {
         })
         const aiCamberPaceDeltaS = aiCamberPhysical.netLapTimeDeltaS
 
+        // TRACK-01 (27/12/2026) — A PISTA DO TREINO LIVRE EVOLUI COM OS CARROS.
+        //
+        // Cada adversário registra a passagem NA ORDEM em que saiu da garagem e
+        // recebe de volta o delta de aderência relativo à referência da sessão.
+        // O primeiro a sair encontra pista crua e suja; o último herda o
+        // emborrachamento de todos os anteriores.
+        let superficieDoCarroTreino = praticaSuperficieRef.value
+        if (!comp.isPlayerTeam) {
+          const voltasTreino = 8 + Math.floor(rng() * 12)
+          for (let v = 0; v < voltasTreino; v++) {
+            superficieDoCarroTreino = this.registerCarPass(
+              superficieDoCarroTreino,
+              {
+                compound: chosenCompound,
+                distanceKm: praticaExtensaoKm,
+                offLineFraction: 0.12,
+                trackTempC: currentTrackPhysicalState?.trackTempC ?? 30,
+                trackWaterLevel: currentTrackPhysicalState?.trackWaterLevel ?? 0,
+                rainIntensityPct: currentTrackPhysicalState?.rainIntensityPct ?? 0,
+                slip: 0.09,
+                tyreWearPct: 25,
+              },
+              circuit.tipo,
+            )
+          }
+          praticaSuperficieRef.value = superficieDoCarroTreino
+        }
+        const deltaPistaTreino = comp.isPlayerTeam
+          ? 0
+          : gripPaceDeltaS(superficieDoCarroTreino, currentTrackPhysicalState?.trackTempC ?? 30)
+
         const time =
           Math.round(
             (baseLap +
@@ -4212,7 +4291,8 @@ export const weekendStateService = {
               aiCamberPaceDeltaS +
               variance +
               practiceLax +
-              aeroPenaltyS) *
+              aeroPenaltyS +
+              deltaPistaTreino) *
               1000,
           ) / 1000
 
@@ -4691,6 +4771,46 @@ export const weekendStateService = {
       car2QualiPaceDeltaS: Math.round(((car2FB.balanceScore - 50) / 50) * -0.25 * 1000) / 1000,
       car1RacePaceDeltaS: Math.round(((car1FB.balanceScore - 50) / 50) * -0.2 * 1000) / 1000,
       car2RacePaceDeltaS: Math.round(((car2FB.balanceScore - 50) / 50) * -0.2 * 1000) / 1000,
+    }
+
+    // TRACK-01 (27/12/2026) — O STINT DO JOGADOR TAMBÉM GASTA PISTA.
+    //
+    // Sem isto, só a IA evoluiria a pista num treino livre, e o jogador sairia
+    // "de graça". A distância vem do próprio stint (voltas × extensão) e o
+    // estado é gravado no fim de semana, então o TL2 começa onde o TL1 parou.
+    {
+      const voltasRodadas = Math.max(1, stint.completedLaps || params.targetLaps || 1)
+      const extensao = circuit.extensaoKm || 5.0
+      const base = this.getTrackSurface(
+        event,
+        career,
+        state,
+        sessionCode,
+        session.trackPhysicalState?.trackTempC,
+      )
+      let passo = base
+      for (let v = 0; v < voltasRodadas; v++) {
+        passo = this.registerCarPass(
+          passo,
+          {
+            compound: tyreSet.compound,
+            distanceKm: extensao,
+            offLineFraction: 0.1,
+            trackTempC: session.trackPhysicalState?.trackTempC ?? 30,
+            trackWaterLevel: session.trackPhysicalState?.trackWaterLevel ?? 0,
+            rainIntensityPct: session.trackPhysicalState?.rainIntensityPct ?? 0,
+            slip: 0.07,
+            tyreWearPct: stint.tyreWearAtEndPct ?? 0,
+          },
+          circuit.tipo,
+        )
+      }
+      state.trackSurface = this.snapshotTrackSurface(
+        passo,
+        sessionCode,
+        session.trackPhysicalState?.trackTempC ?? 30,
+        session.timeElapsedMinutes || 0,
+      )
     }
 
     return {
