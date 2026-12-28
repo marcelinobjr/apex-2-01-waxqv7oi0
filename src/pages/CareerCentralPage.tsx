@@ -48,7 +48,6 @@ import {
   tituloDoItem,
   type ManagementSummary,
 } from '@/services/careerCentralData'
-import './CareerCentral.css'
 
 export default function CareerCentralPage() {
   const navigate = useNavigate()
