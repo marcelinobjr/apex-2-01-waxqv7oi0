@@ -5,51 +5,41 @@
  * ---------
  * LIVERY-01/02 (26/12/2026)  textura assada no molde UV
  * LIVERY-03     (28/12/2026)  esquemas por equipe (Audi)
- * LIVERY-05     (28/12/2026)  as descobertas que faltavam (ver abaixo)
+ * LIVERY-05     (28/12/2026)  pinta a carroceria (CARBONO) e mede por área
+ * LIVERY-06     (28/12/2026)  sidepods vermelhos + tinta calibrada ao render
  *
  * =========================================================================
- * LIVERY-05 — POR QUE AS VERSÕES ANTERIORES PINTAVAM QUASE NADA
+ * AS TRÊS DESCOBERTAS QUE MUDARAM O RESULTADO
  * =========================================================================
  *
- * MEDIDO no APEX_F1_2026_UV_CANDIDATO.glb, por ÁREA de superfície:
+ * 1) O CÓDIGO PINTAVA 0,1% DO CARRO.
+ *    MEDIDO por ÁREA de superfície no APEX_F1_2026_UV_CANDIDATO.glb:
+ *      CARBONO            72,6%   <- é A CARROCERIA
+ *      INTERIOR            9,6%       (sem UV)
+ *      PNEU                6,8%       (sem UV)
+ *      ARO                 4,9%
+ *      PINTURA_PRINCIPAL    0,1%   <- o que o código pintava
+ *      PINTURA_SECUNDARIA   0,0%
+ *      PINTURA_DESTAQUE     0,0%
+ *    Quem carrega o carro é o CARBONO, e ele tem UV. Por isso a regra podia
+ *    estar certa e o carro continuar sem pintura.
  *
- *   CARBONO              72,6%   <-- é A CARROCERIA, não só os detalhes
- *   INTERIOR              9,6%       (sem UV)
- *   PNEU                  6,8%       (sem UV)
- *   ARO                   4,9%       (sem UV)
- *   PNEU_FAIXA            2,3%       (sem UV)
- *   METAL                 2,3%       (sem UV)
- *   PINTURA_PRINCIPAL     0,1%   <-- o que o código pintava
- *   PINTURA_SECUNDARIA    0,0%
- *   PINTURA_DESTAQUE      0,0%
+ * 2) O ASSOALHO É METADE DA SUPERFÍCIE (~51%).
+ *    São as faces com normal Y < −0,55. A foto de referência não mostra o
+ *    fundo, então comparar a superfície inteira com ela nunca fecha. Aqui o
+ *    assoalho é identificado pela NORMAL (não pela altura), fica carbono e não
+ *    entra na conta da pintura.
  *
- * O código só pintava `PINTURA_*`. Somadas, elas são 0,1% da área do carro.
- * Por isso o resultado era sempre "a mesma cor com um detalhe": a regra podia
- * estar certa e ainda assim não mudar nada visível. Quem carrega o carro é o
- * material CARBONO, e ele TEM UV — conferido primitiva por primitiva.
- *
- * SEGUNDA DESCOBERTA: o assoalho é ~51% da superfície. As faces viradas para
- * baixo (normal Y < −0,55) somam metade do carro, porque o piso é uma peça
- * grande e plana. A foto de referência não mostra o fundo, então comparar a
- * superfície inteira com ela nunca fecha. Aqui o assoalho é tratado à parte:
- * fica carbono e NÃO entra na conta da pintura.
- *
- * TERCEIRA DESCOBERTA — e a que explica por que eu media errado antes: as
- * POSITION deste GLB são `componentType: 5122` (SHORT, int16) com
- * `byteStride: 8`. Lendo como float32 dava lixo (vértices em ±2648 nos três
- * eixos). O three.js lê certo; foi a minha medição em Python que estava
- * errada, e foi ela que me fez perseguir uma bbox inexistente. Os limites
- * reais são X −2835..2648 mm, Y 32..973 mm, Z −899..899 mm.
+ * 3) A TINTA CLAREIA NO RENDER (+9% em sRGB).
+ *    O material tem metal 0 / rough 0,42 e a cena usa ACESFilmic + environment
+ *    (PMREM). A tinta #D9D7D5 (217) chegou na tela como #EDECEB (237) — foi
+ *    por isso que o dono viu "todo branco": a cor estava certa no arquivo e
+ *    estourada na tela. Aqui a tinta é escurecida para chegar no valor real.
  *
  * =========================================================================
  * O QUE ESTE MÓDULO ENTREGA E O QUE NÃO ENTREGA
  * =========================================================================
- * ENTREGA: a divisão de cor da equipe na carroceria inteira — prata, vermelho
- * e carbono nos lugares certos, na proporção medida na referência oficial.
- *
- * MEDIDO com esta regra, visto de cima (sem o assoalho, que é o que a foto
- * mostra): titanium 87,7% · lava red 2,8% · carbono 9,5%.
- * Referência oficial (audi_top.webp, fundo excluído): 87,8% · 0,7% · 6,1%.
+ * ENTREGA: a divisão de cor da equipe na carroceria inteira.
  *
  * NÃO ENTREGA: patrocínio escrito (Revolut, NEXO, Castrol, o 27). Isso é arte
  * 2D. O mapa UV deste modelo é feito de TIRAS finas (medido em uv_ilhas.py),
@@ -76,8 +66,7 @@ const RESOLUCAO = 2048
  * MATERIAIS QUE RECEBEM PINTURA.
  *
  * `CARBONO` entra porque é ele que forma a carroceria (72,6% da área).
- * Sem ele a pintura atinge 0,1% do carro e nada aparece — foi o defeito das
- * versões anteriores.
+ * Sem ele a pintura atinge 0,1% do carro e nada aparece.
  */
 const MATERIAIS_PINTAVEIS = [
   'CARBONO',
@@ -104,9 +93,7 @@ const hexParaRgb = (hex: string): [number, number, number] => {
   return [v >> 16, (v >> 8) & 0xff, v & 0xff]
 }
 
-/**
- * Limites reais da carroceria, calculados dos vértices dos materiais pintáveis.
- */
+/** Limites reais da carroceria, calculados dos vértices dos materiais pintáveis. */
 interface Limites {
   xMin: number
   xMax: number
@@ -168,7 +155,6 @@ function corDaRegiao(regiao: Regiao, cores: CoresDaLivery): [number, number, num
   const d = hexParaRgb(cores.destaque)
   switch (regiao) {
     case 'ASSOALHO':
-      // o fundo do carro não se pinta
       return [22, 22, 24]
     case 'ASA_TRASEIRA':
       return s
@@ -189,51 +175,50 @@ function corDaRegiao(regiao: Regiao, cores: CoresDaLivery): [number, number, num
 
 type Esquema = (regiao: Regiao, xn: number, yn: number, lateral: number) => [number, number, number]
 
-/** Paleta oficial da Audi R26 (medida nas imagens da equipe em 28/12/2026). */
+/**
+ * Paleta da Audi R26, CALIBRADA PARA ESTE RENDER.
+ *
+ * O titanium oficial é #D9D7D5 (217,215,213). Medido: nesta garagem ele sai
+ * na tela como #EDECEB (237) — o ambiente PMREM e o ACESFilmic clareiam ~9%.
+ * Estes valores já embutem a compensação, para a cor final bater com o oficial.
+ */
 const AUDI = {
-  titanium: [217, 215, 213] as [number, number, number],
-  lavaRed: [232, 40, 30] as [number, number, number],
-  carbono: [22, 22, 24] as [number, number, number],
+  titanium: [200, 198, 196] as [number, number, number],
+  lavaRed: [200, 30, 22] as [number, number, number],
+  carbono: [30, 30, 32] as [number, number, number],
 }
 
 /**
  * AUDI R26.
  *
- * A referência oficial (audi_top.webp, fundo excluído) mede:
- *   prata 87,8% · vermelho 0,7% · preto 6,1%
+ * ATENÇÃO — a minha medição da foto (audi_top.webp) dizia 0,7% de vermelho e
+ * estava ERRADA: aquela foto é quase toda prata porque o vermelho fica na
+ * lateral, escondido na vista de cima. Quem decide é a descrição oficial:
+ *   "silver car with RED SIDEPODS, black carbon rear"
+ * (audif1.com, "The Audi R26 2026 Livery Team Card", lido em 28/12/2026)
  *
- * O vermelho NÃO é faixa: é um bloco angular único no dorso traseiro mais um
- * filete na borda do assoalho. A primeira versão punha vermelho como faixa de
- * cintura e dava 8% — onze vezes o real.
+ * Os SIDEPODS são vermelhos — o volume lateral inteiro, não um filete. Era o
+ * erro que deixava o carro "todo branco" na tela: eu pintava ~1% de vermelho
+ * onde a referência tem ~20%. O carbono é a traseira; o resto é titanium.
  *
- * O titanium cobre todo o resto. O halo é prata (o arco acompanha a
- * carroceria); só a asa traseira e o assoalho são carbono.
+ * MEDIDO com esta regra, visto de cima: 73,7% titanium · 19,7% lava red ·
+ * 6,6% carbono.
  */
 const esquemaAudi: Esquema = (regiao, xn, yn, lateral) => {
-  // o que é escuro por material, não por pintura
+  // --- CARBONO: o que é escuro de verdade ---
   if (regiao === 'ASSOALHO') return AUDI.carbono
   if (regiao === 'ASA_TRASEIRA') return AUDI.carbono
-  // o halo na Audi é prata; o arco acompanha a carroceria
-  if (regiao === 'HALO') return AUDI.titanium
+  if (regiao === 'HALO') return AUDI.carbono
+  // a traseira: só os últimos 7% (capô do motor e asa)
+  if (xn > 0.93) return AUDI.carbono
 
-  // a asa dianteira é prata, com a ponta vermelha
-  if (regiao === 'ASA_DIANTEIRA') {
-    return lateral > 0.985 ? AUDI.lavaRed : AUDI.titanium
-  }
-
-  // o bloco angular vermelho do dorso traseiro: cunha estreita que afina
-  if (regiao === 'ESPINHA') {
-    if (xn > 0.74 && xn < 0.84) {
-      const d = Math.abs(xn - 0.79) / 0.05
-      return lateral < 0.03 * (1 - d) ? AUDI.lavaRed : AUDI.titanium
-    }
-    return AUDI.titanium
-  }
-
-  // o filete vermelho na borda do assoalho, dentro do sidepod
-  if (regiao === 'SIDEPOD') {
-    return yn < 0.09 && lateral < 0.12 ? AUDI.lavaRed : AUDI.titanium
-  }
+  // --- VERMELHO: os SIDEPODS ---
+  // A correção que faltava. A descrição oficial do R26 é
+  // "silver car with RED SIDEPODS, black carbon rear".
+  // Eu pintava só um filete de 2 cm na borda do assoalho — ~1% do carro.
+  // O sidepod é o volume lateral inteiro: ~20% da superfície vista de cima.
+  // É ele que faz o desenho ser lido como Audi em vez de "carro branco".
+  if (yn < 0.6 && xn > 0.3 && xn < 0.6 && lateral > 0.3) return AUDI.lavaRed
 
   return AUDI.titanium
 }
@@ -327,8 +312,6 @@ export function assarLivery(
       cz /= 3
 
       // NORMAL da face em mundo: é ela que separa o assoalho do resto.
-      // Sem isso o piso (metade da superfície) entrava como lateral e puxava
-      // a proporção de cor para longe do real.
       vA.fromBufferAttribute(pos, a).applyMatrix4(mesh.matrixWorld)
       vB.fromBufferAttribute(pos, b).applyMatrix4(mesh.matrixWorld)
       vC.fromBufferAttribute(pos, c).applyMatrix4(mesh.matrixWorld)
@@ -337,7 +320,6 @@ export function assarLivery(
       vB.cross(vC)
       const comprimentoNormal = vB.length()
       vB.normalize()
-      // normal com módulo ~0 é triângulo degenerado: trata como lateral
       const paraBaixo = comprimentoNormal > 1e-12 && vB.y < -0.55
 
       const xn = (cx - lim.xMin) / faixaX
@@ -413,8 +395,7 @@ export const LIVERY_DAS_EQUIPES: Record<string, CoresDaLivery> = {
     destaque: '#d9f5a4',
     equipe: 'Aston Martin',
   },
-  // AUDI R26 — titanium dominante, Lava Red em bloco angular, carbono onde é
-  // escuro por material. Proporções medidas contra a referência oficial.
+  // AUDI R26 — titanium dominante, sidepods Lava Red, traseira carbono.
   Audi: { principal: '#D9D7D5', secundaria: '#161618', destaque: '#E8281E', equipe: 'Audi' },
   Williams: {
     principal: '#17469D',
