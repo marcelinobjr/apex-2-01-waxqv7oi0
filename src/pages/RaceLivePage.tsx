@@ -36,6 +36,7 @@ import { getDefaultRuleset } from '@/data/ruleset'
 import { assets } from '@/lib/assets'
 import { assetsResolver } from '@/services/assetsResolver'
 import { teamManagementService } from '@/services/teamManagement'
+import type { CarComponentRecord } from '@/services/teamManagement'
 import { CircuitLiveMap } from '@/components/CircuitLiveMap'
 import {
   buildRaceReplay,
@@ -166,6 +167,12 @@ interface RaceLivePageProps {
   officializing: boolean
   onEventRefresh?: (event: SeasonEventRecord) => void
   isSprintRace?: boolean
+  /**
+   * WIRE-COMPONENTS-01: peças de `car_components` da carreira. Obrigatório para a
+   * corrida ao vivo — sem elas `buildCompetitorsList` não acha a peça instalada e a
+   * condição da PU cai para 0, que é DNF na largada por `isEngineCriticallyBroken`.
+   */
+  components?: CarComponentRecord[] | null
   onSprintCompleted?: (
     sprintResult: import('@/services/weekendModel').SprintRaceResultData,
     finalInteractiveState?: InteractiveRaceSessionState,
@@ -198,6 +205,26 @@ export const StandaloneRaceLivePage: React.FC<StandaloneRaceLiveWrapperProps> = 
   const [career, setCareer] = useState<CareerRecord | null>(null)
   const [event, setEvent] = useState<SeasonEventRecord | null>(null)
   const [simResult, setSimResult] = useState<RaceSimulationResult | null>(null)
+  const [officializing, setOfficializing] = useState(false)
+  /**
+   * WIRE-COMPONENTS-01 (28/12/2026) — A CORRIDA AO VIVO PRECISA DAS PEÇAS REAIS.
+   *
+   * DEFEITO MEDIDO na Sprint de Miami (R6): os 22 carros abandonaram na volta 1
+   * com "falha crítica na unidade de potência". O motivo estava no estado gravado:
+   * `installedPuConditionPct = 0` em todos os 22, enquanto o banco tinha os motores
+   * instalados em 68,6% / 74,9% / 80,5%...
+   *
+   * Causa: `buildCompetitorsList(career)` era chamado SEM o segundo argumento. Sem
+   * `managedComponents`, a função não acha a peça instalada e a condição fica 0 —
+   * que, pelo limiar canônico (`isEngineCriticallyBroken: <= 2%`), é DNF garantido
+   * na largada.
+   *
+   * O `comps` já era lido aqui (efeito de load), mas morria dentro do `useEffect`:
+   * servia só a `simulateFullGrandPrix`. Promovido a estado, agora chega também ao
+   * painel ao vivo. `null` = ainda não carregado; a lista de competidores só é
+   * montada quando ele existe, para nunca correr com peça desconhecida.
+   */
+  const [components, setComponents] = useState<CarComponentRecord[] | null>(null)
   const [officializing, setOfficializing] = useState(false)
   const [setups, setSetups] = useState<{ car1: CarSetupConfig; car2: CarSetupConfig }>({
     car1: {
@@ -259,6 +286,9 @@ export const StandaloneRaceLivePage: React.FC<StandaloneRaceLiveWrapperProps> = 
         // A lentidão real não é este volume (308 registros ≈ 55 ms por página no
         // servidor); é a soma de leituras repetidas. Registrado para a próxima rodada.
         const comps = await teamManagementService.getCarComponents(cr.id)
+
+        // WIRE-COMPONENTS-01: promovido a estado para chegar também à corrida ao vivo.
+        if (isMounted) setComponents(comps)
 
         // Caso 0: Cenário canônico já materializado na preparação
         if (ev.results?.sessionScenario?.setups && ev.results?.sessionScenario?.simResult) {
@@ -492,6 +522,20 @@ export const StandaloneRaceLivePage: React.FC<StandaloneRaceLiveWrapperProps> = 
     }
   }
 
+  // WIRE-COMPONENTS-01: sem as peças a corrida não pode montar.
+  //
+  // `competitorsBase` sai vazio enquanto `components` é null (de propósito, para
+  // nunca correr com peça desconhecida). Montar o painel nesse instante faria o
+  // motor cruzar grid e competidores sem par. Segura até as peças chegarem.
+  if (components === null) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
+        <RefreshCw className="w-8 h-8 animate-spin text-primary" />
+        <p className="text-muted-foreground font-mono text-sm">Carregando peças do carro...</p>
+      </div>
+    )
+  }
+
   return (
     <RaceLivePage
       career={career}
@@ -501,6 +545,7 @@ export const StandaloneRaceLivePage: React.FC<StandaloneRaceLiveWrapperProps> = 
       onOfficialize={handleOfficializeFromLive}
       officializing={officializing}
       onEventRefresh={setEvent}
+      components={components}
     />
   )
 }
@@ -594,6 +639,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
   onEventRefresh,
   isSprintRace = false,
   onSprintCompleted,
+  components,
 }) => {
   const navigate = useNavigate()
   // RACE-STRATEGY-01: cópia local do evento, atualizada após a persistência do plano
@@ -623,7 +669,20 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
   // duas listas que conversam, independentemente de quem foi escalado.
   // Lista BASE (sem reconciliação): o `startingGrid` precisa dela no fallback de
   // `simulateQualifying`, e a reconciliação precisa do grid. Ordem: base -> grid -> final.
-  const competitorsBase = useMemo(() => buildCompetitorsList(career), [career])
+  // WIRE-COMPONENTS-01 (28/12/2026) — A LISTA AO VIVO PASSA A LEVAR AS PEÇAS.
+  //
+  // Antes: `buildCompetitorsList(career)` sem `managedComponents`. Sem a lista de
+  // peças, a função não encontra o motor instalado e `installedPuConditionPct` fica
+  // 0 — e pelo limiar canônico (`isEngineCriticallyBroken: <= 2%`) isso é abandono
+  // na volta 1. Foi o que apagou a Sprint de Miami (22 de 22 DNF na largada) com os
+  // motores reais em 68,6% / 74,9% / 80,5% no banco.
+  //
+  // Sem `components` (ainda carregando), a lista sai vazia de propósito: é melhor
+  // não montar o painel do que montar com peça desconhecida.
+  const competitorsBase = useMemo(
+    () => (components && components.length > 0 ? buildCompetitorsList(career, components) : []),
+    [career, components],
+  )
 
   const startingGrid = useMemo(() => {
     // Incremento C2: Para Sprint, utilizar estritamente o sprintGrid persistido do SQ3
