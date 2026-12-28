@@ -1399,6 +1399,19 @@ export const weekendStateService = {
       }
 
       state.qualifyingData[stageCode] = session
+
+      // TRACK-01 (27/12/2026) — GRAVA A SUPERFÍCIE DA PISTA.
+      //
+      // `surfaceAcumuladaRef.value` é a pista DEPOIS de os 22 carros passarem
+      // nesta fase. Persistir aqui é o que faz a evolução atravessar
+      // TL1 → TL2 → TL3 → Q1 → Q2 → Q3 → corrida: a próxima sessão começa com
+      // este estado, e não com a condição inicial do circuito.
+      state.trackSurface = this.snapshotTrackSurface(
+        surfaceAcumuladaRef.value,
+        stageCode,
+        sessionTrackPhysicalState.trackTempC,
+        session.durationMinutes,
+      )
     }
 
     return { state, session }
