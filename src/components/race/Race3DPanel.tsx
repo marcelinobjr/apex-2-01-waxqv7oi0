@@ -165,6 +165,7 @@ export function Race3DPanel({
   circuito,
   liveOrder,
   currentLap,
+  totalLaps,
   referenceLapTimeS = 80,
   lapDurationMs,
   playing = true,

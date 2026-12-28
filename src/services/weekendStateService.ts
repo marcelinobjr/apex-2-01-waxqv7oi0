@@ -1189,7 +1189,7 @@ export const weekendStateService = {
         sessionTrackPhysicalState.trackTempC,
       )
       const surfaceAcumuladaRef = { value: surfaceParaAuditar }
-      const circuitoExtensaoKm = circuito.extensaoKm || 5.0
+      const circuitoExtensaoKm = circuit.extensaoKm || 5.0
 
       // Simulação real das voltas de classificação dos adversários elegíveis
       const initialLeaderboard: QualifyingDriverEntry[] = eligibleCompetitors.map((comp) => {
@@ -1335,7 +1335,7 @@ export const weekendStateService = {
                 slip: 0.07,
                 tyreWearPct: desgasteIA,
               },
-              circuito.tipo,
+              circuit.tipo,
             )
           }
           surfaceAcumuladaRef.value = superficieDoCarro
