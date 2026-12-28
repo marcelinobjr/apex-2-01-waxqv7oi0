@@ -453,17 +453,39 @@
    * grid-area explícito (header/main/depts/next/cockpits/champs/alerts) —
    * nada depende de grid-column: 1 / -1 para o fluxo principal.
    * A ausência de próximo evento (temporada encerrada) NÃO reorganiza a página:
-   * o template é estável e o painel "next" recebe estado vazio no componente. */
+   * o template é estável e o painel "next" recebe estado vazio no componente.
+   *
+   * APX2CE-LAYOUT-ALIGN-01 (30/12/2026): pedido do dono — "a somatória dos quadros
+   * das duas colunas deve começar e terminar alinhada". Fileiras 4 e 5 em 1fr
+   * (mesmas alturas de linha nas duas colunas) + align-items:stretch; o painel
+   * "next" também encolheu (foto 21/9 → 24/9) para reduzir o desequilíbrio que
+   * motivou o pedido. Grid retangular fixo, sem :has e sem áreas em L (regra da
+   * v0.0.132 preservada). */
   .apx2ce-shell {
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    /* APX2CE-LAYOUT-ALIGN-01 (30/12/2026): as duas fileiras inferiores compartilham
+     * alturas de linha (auto/1fr/1fr), então o total de cada coluna
+     * (next+champs vs cockpits+alerts) passa a ter a MESMA altura — os quadros
+     * começam e terminam alinhados. Com align-items:start e as panelas com altura
+     * mínima natural, o conteúdo nunca é cortado: a fileira só se estica quando
+     * a coluna vizinha é mais alta. Requisito do dono (30/12/2026): "somatória dos
+     * quadros das duas colunas começa e termina alinhada". Grid retangular fixo,
+     * sem :has e sem áreas em L (regra v0.0.132 preservada). */
+    grid-template-rows: auto auto auto 1fr 1fr;
     grid-template-areas:
       'header header'
       'main   main'
       'depts  depts'
       'next   cockpits'
       'champs alerts';
-    align-items: start;
+    /* APX2CE-LAYOUT-ALIGN-01 (30/12/2026): com as fileiras 4 e 5 em 1fr, as duas
+     * colunas têm a MESMA soma de alturas (mesmas alturas de linha), então os
+     * quadros começam e terminam alinhados. stretch em vez de start: o quadro
+     * menor de cada fileira se estica até a altura da fileira, sem sobra em
+     * branco abaixo do mais curto. Conteúdo nunca cortado — 1fr é piso de
+     * conteúdo (min-content), estica só o que falta para o vizinho. */
+    align-items: stretch;
   }
   .apx2ce-shell > .apx2ce-header {
     grid-area: header;
@@ -503,7 +525,12 @@
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--apx2ce-border);
-  aspect-ratio: 21 / 9;
+  /* APX2CE-LAYOUT-ALIGN-01 (30/12/2026): a foto é o bloco mais "caro" do painel
+   * "Próximo Desafio Oficial" (grid-area "next"). Reduzir a razão de aspecto
+   * (21/9 → 24/9, ~-12% de altura) encolhe o painel inteiro, permitindo que a
+   * coluna esquerda (next + champs) case com a coluna direita (cockpits +
+   * alerts) no desktop. Conteúdo intacto: a foto continua object-fit: cover. */
+  aspect-ratio: 24 / 9;
   background: #06090d;
 }
 

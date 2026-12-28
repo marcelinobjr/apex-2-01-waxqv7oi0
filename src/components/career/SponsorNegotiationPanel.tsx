@@ -123,7 +123,8 @@ export function SponsorNegotiationPanel({
       // o lugar que acabou de ser vendido sai da fila e o próximo lugar livre
       // ganha oferta. Antes, a lista ficava vazia e o jogador não tinha como
       // contratar de novo sem trocar de tela.
-      const recomposto = getOrInitializeSponsorProposals({
+      // A função é async (persiste as ofertas no banco) — precisa de await.
+      const recomposto = await getOrInitializeSponsorProposals({
         careerState: res.updatedState,
         teamId: career.managed_team_id,
         currentYear: res.updatedState.contracts_ledger ? career.current_year || 2026 : 2026,

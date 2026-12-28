@@ -555,7 +555,7 @@ export async function executeSponsorNegotiationTestSuite(): Promise<SponsorNegot
   // =========================================================================
   {
     const state = createMockCareerState('car_sn10')
-    const { updatedState, proposals: initProposals } = getOrInitializeSponsorProposals({
+    const { updatedState, proposals: initProposals } = await getOrInitializeSponsorProposals({
       careerState: state,
       teamId: 'team_rb',
       currentYear: 2026,
@@ -564,7 +564,7 @@ export async function executeSponsorNegotiationTestSuite(): Promise<SponsorNegot
     })
 
     // Simula reload da tela chamando novamente getOrInitializeSponsorProposals com o estado persistido
-    const { proposals: reloadProposals } = getOrInitializeSponsorProposals({
+    const { proposals: reloadProposals } = await getOrInitializeSponsorProposals({
       careerState: updatedState,
       teamId: 'team_rb',
       currentYear: 2026,
