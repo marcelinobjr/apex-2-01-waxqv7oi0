@@ -201,6 +201,17 @@ export interface WeekendProgressState {
   tl1ReserveAssignment?: Tl1ReserveDriverAssignment
   // Inventário físico unificado de pneus que NÃO reinicia entre as sessões do mesmo fim de semana
   tyreInventory: Record<string, PhysicalTyreSet[]> // driverId -> PhysicalTyreSet[]
+  /**
+   * TRACK-01 (27/12/2026): SUPERFÍCIE DA PISTA AO LONGO DO FIM DE SEMANA.
+   *
+   * Emborrachamento, sujeira, resíduos e aderência efetiva, por setor. Persiste
+   * entre TL1 → TL2 → TL3 → classificação → corrida: é o único ponto que guarda
+   * a "memória" da pista, e o motor está em `trackSurfaceService`.
+   *
+   * OPCIONAL de propósito: carreira salva antes deste sistema não tem o campo e
+   * nasce com a condição inicial do circuito (`ensureTrackSurface`).
+   */
+  trackSurface?: import('@/services/trackSurfaceService').TrackSurfaceState
   // Dados de Classificação (RACE-WEEKEND-01B1/01B2: Q1, Q2, Q3 funcionais e Grid Oficial)
   qualifyingData?: {
     Q1?: QualifyingStageData

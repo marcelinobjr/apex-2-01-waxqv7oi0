@@ -47,6 +47,16 @@ import {
 import { careerService } from '@/services/career'
 import { autoAllocateSimulatorHours, computeSimulatorAllocation } from '@/services/simulatorService'
 import { qualifyingSavePerfService } from '@/services/qualifyingSavePerfService'
+import {
+  applyCarPass,
+  applyIdleStep,
+  ensureTrackSurface,
+  freezeReferenceGrip,
+  gripPaceDeltaS,
+  readSurface,
+  recordHistory,
+  type TrackSurfaceState,
+} from '@/services/trackSurfaceService'
 import { canonicalDriversRawData as __canonicalRaw } from '@/data/driversData'
 import { weekendLineupService, type RoundLineup } from '@/services/weekendLineupService'
 import { reconcileWeekendGridWithContracts } from './weekendGridReconciliation'
@@ -1151,17 +1161,35 @@ export const weekendStateService = {
         event.weather,
       )
 
-      // Evolução progressiva de aderência de pista (track rubbering):
-      // Q1/SQ1: 0.08s, Q2/SQ2: 0.22s, Q3/SQ3: 0.38s
-      const stageGripBonus =
-        stageCode === 'Q1' || stageCode === 'SQ1'
-          ? 0.08
-          : stageCode === 'Q2' || stageCode === 'SQ2'
-            ? 0.22
-            : 0.38
+      // TRACK-01 (27/12/2026) — O BÔNUS FIXO POR FASE MORREU AQUI.
+      //
+      // O que existia:
+      //   stageGripBonus = Q1 ? 0.08 : Q2 ? 0.22 : 0.38   (segundos)
+      // e era SUBTRAÍDO do tempo de TODOS os 22 carros. Consequência medida: o
+      // desconto era idêntico para todo mundo, então a classificação ficava
+      // NEUTRA — não havia estratégia nenhuma entre sair cedo e sair tarde.
+      //
+      // Agora o bônus é zero na largada e a evolução entra POR ÚLTIMO, carro a
+      // carro, conforme as passagens registradas abaixo. Quem sai cedo com pista
+      // crua não ganha; quem sai depois ganha o que a pista realmente evoluiu.
+      const stageGripBonus = 0
 
       // Mapa para registrar as tentativas físicas das IAs na origem canônica
       const generatedAiAttempts: Record<string, QualifyingAttemptLap[]> = {}
+
+      // TRACK-01: superfície da pista para ESTA fase.
+      // `surfaceParaAuditar` é o acumulador que recebe, abaixo, a passagem de
+      // cada um dos 22 carros, na ordem de saída. `surfaceAcumuladaRef` devolve
+      // o resultado para o fim do método gravar no estado.
+      const surfaceParaAuditar = this.getTrackSurface(
+        event,
+        career,
+        state,
+        stageCode,
+        sessionTrackPhysicalState.trackTempC,
+      )
+      const surfaceAcumuladaRef = { value: surfaceParaAuditar }
+      const circuitoExtensaoKm = circuito.extensaoKm || 5.0
 
       // Simulação real das voltas de classificação dos adversários elegíveis
       const initialLeaderboard: QualifyingDriverEntry[] = eligibleCompetitors.map((comp) => {
@@ -1285,8 +1313,43 @@ export const weekendStateService = {
         }
         generatedAiAttempts[comp.driverId] = laps
 
+        // TRACK-01: a passagem deste carro é registrada AGORA, na ordem do map,
+        // e o delta de aderência da pista (relativo à referência da sessão) é
+        // somado ao tempo dele. Assim o 10º carro a sair herda o emborrachamento
+        // que os 9 anteriores deixaram, e a classificação deixa de ser neutra.
+        let superficieDoCarro = surfaceAcumuladaRef.value
+        {
+          const compostoIA = (laps[0]?.compound || 'MEDIUM') as string
+          const desgasteIA = laps[laps.length - 1]?.tyreWearPct ?? 0
+          const voltasIA = Math.max(3, laps.length + 1)
+          for (let v = 0; v < voltasIA; v++) {
+            superficieDoCarro = this.registerCarPass(
+              superficieDoCarro,
+              {
+                compound: compostoIA,
+                distanceKm: circuitoExtensaoKm,
+                offLineFraction: 0.1,
+                trackTempC: sessionTrackPhysicalState.trackTempC,
+                trackWaterLevel: sessionTrackPhysicalState.trackWaterLevel ?? 0,
+                rainIntensityPct: sessionTrackPhysicalState.rainIntensityPct ?? 0,
+                slip: 0.07,
+                tyreWearPct: desgasteIA,
+              },
+              circuito.tipo,
+            )
+          }
+          surfaceAcumuladaRef.value = superficieDoCarro
+        }
+        // Delta de tempo da pista para ESTE carro (positivo = pista pior).
+        const deltaPistaIA = gripPaceDeltaS(superficieDoCarro, sessionTrackPhysicalState.trackTempC)
+        const lapsComPista = laps.map((l) => ({
+          ...l,
+          lapTimeS: Math.round((l.lapTimeS + deltaPistaIA) * 1000) / 1000,
+        }))
+        generatedAiAttempts[comp.driverId] = lapsComPista
+
         // Melhor tempo entre as tentativas geradas
-        const bestRecordedTime = Math.min(...laps.map((l) => l.lapTimeS))
+        const bestRecordedTime = Math.min(...lapsComPista.map((l) => l.lapTimeS))
 
         return {
           position: 0,
@@ -1473,16 +1536,24 @@ export const weekendStateService = {
     const varianceScale = (105 - comp.consistency) * 0.004
     const variance = (rng() - 0.5) * varianceScale
 
-    // Evolução da pista conforme a fase e tempo decorrido
-    const stageGripBase =
-      stageCode === 'Q1' || stageCode === 'SQ1'
-        ? 0.08
-        : stageCode === 'Q2' || stageCode === 'SQ2'
-          ? 0.22
-          : 0.38
-    const trackEvolution =
-      Math.min(0.2, (session.timeElapsedMinutes / session.durationMinutes) * 0.15) + stageGripBase
-
+    // TRACK-01 (27/12/2026) — A PISTA AGORA É ESTADO, NÃO ENFEITE.
+    //
+    // O que estava aqui:
+    //   stageGripBase = Q1 ? 0.08 : Q2 ? 0.22 : 0.38
+    //   trackEvolution = min(0.2, minuto/duração*0.15) + stageGripBase
+    //   finalLap = ... - trackEvolution          (até 0,57 s)
+    //
+    // Três defeitos medidos: (1) a pista "evoluía" sem nenhum carro andar — o
+    // bônus vinha do NOME da fase, e entrar na Q3 dava 0,30 s de graça; (2) TODO
+    // carro recebia o mesmo bônus, então a classificação ficava neutra e não
+    // havia estratégia nenhuma; (3) nunca resetava entre TL1/TL2/TL3.
+    //
+    // Agora o desconto vem da superfície de verdade: emborrachamento acumulado
+    // pelos carros que andaram, lavado pela chuva e descontado contra a
+    // referência da sessão (`gripPaceDeltaS`). Quem sai cedo com pista crua
+    // perde; quem sai tarde ganha o que a pista evoluiu.
+    const surfaceState = this.getTrackSurface(event, career, state, stageCode)
+    const trackEvolution = gripPaceDeltaS(surfaceState, sessionTrackPhysicalState.trackTempC)
     // AERO-QUALI-PERFORMANCE-01: Penalidade de assoalho e difusor instalados para o carro do jogador
     const aeroPenaltyS = calculateAeroComponentLapPenalty(
       comp.installedFloorWearPct ?? 0,
@@ -1933,7 +2004,8 @@ export const weekendStateService = {
       attempts: number
       laps: QualifyingAttemptLap[]
     } => {
-      const stageGripBonus = stageCode === 'Q1' ? 0.08 : stageCode === 'Q2' ? 0.22 : 0.38
+      // TRACK-01: mesmo critério — sem bônus fixo por fase.
+      const stageGripBonus = 0
       const overallQuali =
         comp.carPerformance * 0.45 + comp.enginePower * 0.3 + comp.qualifyingPace * 0.25
       const paceDelta = (85 - overallQuali) * 0.045
@@ -3084,6 +3156,110 @@ export const weekendStateService = {
       'Corrida',
       'Podium',
     ]
+  },
+
+  /**
+   * TRACK-01 (27/12/2026) — A SUPERFÍCIE DA PISTA DO FIM DE SEMANA.
+   *
+   * Garante que o estado existe (carreira antiga nasce com a condição inicial do
+   * circuito), roda o relógio parado desde a última leitura — chuva lava, pista
+   * parada seca — e congela a referência de aderência da sessão, que é o zero do
+   * delta de tempo.
+   *
+   * IDEMPOTENTE: chamar duas vezes na mesma sessão devolve a mesma referência.
+   * Não grava no banco: só devolve o estado para quem vai usar (a qualificação e
+   * os treinos registram a passagem dos carros e persistem no fim da sessão).
+   */
+  getTrackSurface(
+    event: SeasonEventRecord,
+    career: CareerRecord,
+    state: WeekendProgressState,
+    sessionCode: string,
+    trackTempC?: number,
+  ): TrackSurfaceState {
+    const circuito = circuits.find((c) => c.id === event.circuit_id) || circuits[0]
+    const temp = typeof trackTempC === 'number' && Number.isFinite(trackTempC) ? trackTempC : 30
+
+    const { state: base } = ensureTrackSurface(state.trackSurface, {
+      circuitId: String(event.circuit_id || circuito?.id || ''),
+      circuitType: circuito?.tipo,
+      trackTempC: temp,
+    })
+
+    // Relógio do intervalo: se a temperatura de solo mudou desde a última
+    // leitura, houve tempo passando entre as sessões — aplica o passo parado.
+    const minutosDecorridos = Math.max(0, Math.min(180, Math.abs(temp - base.lastTrackTempC) * 4))
+    let next = base
+    if (minutosDecorridos > 0) {
+      next = applyIdleStep(
+        next,
+        {
+          minutes: minutosDecorridos,
+          trackTempC: temp,
+          airTempC: temp - 8,
+          rainIntensityPct: 0,
+          trackWaterLevel: 0,
+        },
+        { circuitType: circuito?.tipo },
+      )
+    }
+
+    return freezeReferenceGrip(next, sessionCode, temp)
+  },
+
+  /**
+   * TRACK-01 — REGISTRA QUE UM CARRO PASSOU NA PISTA.
+   *
+   * Chamado para TODOS os carros, inclusive os da IA: é o que faz a pista
+   * evoluir de verdade. Devolve o estado novo (puro) para o chamador guardar.
+   */
+  registerCarPass(
+    surface: TrackSurfaceState,
+    input: {
+      compound: string
+      distanceKm: number
+      offLineFraction?: number
+      trackTempC: number
+      trackWaterLevel?: number
+      rainIntensityPct?: number
+      slip?: number
+      tyreWearPct?: number
+    },
+    circuitType?: string | null,
+  ): TrackSurfaceState {
+    return applyCarPass(
+      surface,
+      {
+        compound: input.compound as never,
+        distanceKm: input.distanceKm,
+        offLineFraction: input.offLineFraction ?? 0,
+        trackTempC: input.trackTempC,
+        trackWaterLevel: input.trackWaterLevel ?? 0,
+        rainIntensityPct: input.rainIntensityPct ?? 0,
+        slip: input.slip ?? 0.05,
+        tyreWearPct: input.tyreWearPct ?? 0,
+      },
+      { circuitType },
+    )
+  },
+
+  /**
+   * TRACK-01 — leitura pronta para a tela (Engenharia de Pneus).
+   */
+  readTrackSurface(surface: TrackSurfaceState, trackTempC: number): ReturnType<typeof readSurface> {
+    return readSurface(surface, { trackTempC })
+  },
+
+  /**
+   * TRACK-01 — guarda a leitura no histórico da sessão (gráfico da tela).
+   */
+  snapshotTrackSurface(
+    surface: TrackSurfaceState,
+    sessionCode: string,
+    trackTempC: number,
+    atMinutes = 0,
+  ): TrackSurfaceState {
+    return recordHistory(surface, { session: sessionCode, trackTempC, atMinutes })
   },
 
   /**
