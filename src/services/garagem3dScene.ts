@@ -15,16 +15,20 @@ import {
   assarLivery,
   coresDaEquipe,
   derivarDestaque,
+  MATERIAIS_PINTAVEIS,
 } from '@/services/garagem3dLivery'
+import { gerarDecalque } from '@/services/garagem3dDecalque'
 
 /**
  * Garagem 3D do APEX 2.01 — o carro no box, com a pintura real da equipe.
  *
  * É SÓ LEITURA: as cores vêm do catálogo da carreira; nada é gravado.
  *
- * LIVERY-05: o material CARBONO passou a entrar na pintura. Medido por área,
- * ele é 72,6% da carroceria e os `PINTURA_*` são 0,1% — por isso a pintura
- * anterior não aparecia. Ver `garagem3dLivery.ts`.
+ * LIVERY-07: a livery passou a ser DECALQUE. O UV original do modelo é feito
+ * de tiras de poucos milímetros, então nenhum desenho 2D cabia nele. Agora o
+ * TEXCOORD_0 é substituído por box projection, a lateral vira uma chapa plana
+ * e o desenho (com o nome no sidepod) pousa nela.
+ * Ver `garagem3dDecalque.ts` e `garagem3dLivery.ts`.
  */
 
 export type Garagem3dCameraId = string
@@ -181,13 +185,10 @@ export function criarGaragem(options: Garagem3dSceneOptions): Garagem3dSceneHand
   const secundaria: THREE.MeshStandardMaterial[] = []
   const destaque: THREE.MeshStandardMaterial[] = []
   const faixaPneu: THREE.MeshStandardMaterial[] = []
-  // LIVERY-05: o CARBONO é a carroceria (72,6% da área). Ele tem UV e recebe
-  // a textura assada como os materiais de pintura.
+  // o CARBONO é a carroceria (72,6% da área medida) e também recebe a livery
   const carbono: THREE.MeshStandardMaterial[] = []
   let descartado = false
 
-  // a textura de livery viva: descartar ao trocar de equipe, senão vaza
-  // 2048×2048 na GPU a cada troca
   let texturaLivery: THREE.CanvasTexture | null = null
 
   const aplicarPintura = () => {
@@ -197,28 +198,34 @@ export function criarGaragem(options: Garagem3dSceneOptions): Garagem3dSceneHand
       options.teamStyle.secundaria,
       options.teamStyle.destaque,
     )
-    // equipe fora da tabela: deriva os filetes da primária
     if (!cores.destaque) cores.destaque = derivarDestaque(cores.principal)
 
     texturaLivery?.dispose()
-    // O CARBONO entra junto: é ele que forma a carroceria.
     const materiais = [...pintura, ...secundaria, ...destaque, ...carbono]
 
-    // ASSA a livery NO PRÓPRIO MODELO — não depende de arquivo nenhum.
-    const assada = carro ? assarLivery(carro, cores) : null
-    if (assada) {
-      texturaLivery = assada
-      aplicarTexturaDeLivery(materiais, assada)
-    } else {
-      // sem UV: pinta por cor, o comportamento anterior
-      for (const m of pintura) m.color.set(options.teamStyle.principal)
-      for (const m of secundaria) m.color.set(options.teamStyle.secundaria)
-      for (const m of destaque) m.color.set(options.teamStyle.destaque)
-      for (const m of carbono) m.color.set(cores.secundaria)
+    // LIVERY-07 — DECALQUE: troca o UV por box projection e desenha o atlas.
+    // É isso que permite escrever o nome no carro; o UV original do modelo
+    // são tiras finas, sem painel onde um texto caiba.
+    const decalque = carro ? gerarDecalque(carro, cores, MATERIAIS_PINTAVEIS) : null
+
+    if (decalque) {
+      texturaLivery = decalque
+      aplicarTexturaDeLivery(materiais, decalque)
+    } else if (carro) {
+      // reserva: se o box projection falhar, pinta por triângulo como antes
+      const assada = assarLivery(carro, cores)
+      if (assada) {
+        texturaLivery = assada
+        aplicarTexturaDeLivery(materiais, assada)
+      } else {
+        for (const m of pintura) m.color.set(options.teamStyle.principal)
+        for (const m of secundaria) m.color.set(options.teamStyle.secundaria)
+        for (const m of destaque) m.color.set(options.teamStyle.destaque)
+        for (const m of carbono) m.color.set(cores.secundaria)
+      }
     }
 
     for (const m of faixaPneu) m.color.set(options.compound.cor)
-    // a placa do fundo acompanha a equipe
     texturaEquipe.dispose()
     texturaEquipe = texturaPlaca(options.teamStyle)
     const matPainel = painel.material as THREE.MeshStandardMaterial
@@ -264,8 +271,7 @@ export function criarGaragem(options: Garagem3dSceneOptions): Garagem3dSceneHand
             else if (nome.includes(GARAGEM_3D_MATERIAL_NAMES.secundaria)) secundaria.push(std)
             else if (nome.includes(GARAGEM_3D_MATERIAL_NAMES.destaque)) destaque.push(std)
             else if (nome.includes(GARAGEM_3D_MATERIAL_NAMES.pneuFaixa)) faixaPneu.push(std)
-            // LIVERY-05: a carroceria é o CARBONO
-            else if (nome === 'CARBONO' || nome.includes('CARBONO')) carbono.push(std)
+            else if (nome.includes('CARBONO')) carbono.push(std)
             return std
           })
           if (copias.length) mesh.material = Array.isArray(original) ? copias : copias[0]

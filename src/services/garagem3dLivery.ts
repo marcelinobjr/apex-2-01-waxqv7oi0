@@ -7,6 +7,7 @@
  * LIVERY-03     (28/12/2026)  esquemas por equipe (Audi)
  * LIVERY-05     (28/12/2026)  pinta a carroceria (CARBONO) e mede por área
  * LIVERY-06     (28/12/2026)  sidepods vermelhos + tinta calibrada ao render
+ * LIVERY-07     (28/12/2026)  decalque por box projection (ver garagem3dDecalque)
  *
  * =========================================================================
  * AS TRÊS DESCOBERTAS QUE MUDARAM O RESULTADO
@@ -26,25 +27,20 @@
  *
  * 2) O ASSOALHO É METADE DA SUPERFÍCIE (~51%).
  *    São as faces com normal Y < −0,55. A foto de referência não mostra o
- *    fundo, então comparar a superfície inteira com ela nunca fecha. Aqui o
- *    assoalho é identificado pela NORMAL (não pela altura), fica carbono e não
- *    entra na conta da pintura.
+ *    fundo, então comparar a superfície inteira com ela nunca fecha.
  *
  * 3) A TINTA CLAREIA NO RENDER (+9% em sRGB).
  *    O material tem metal 0 / rough 0,42 e a cena usa ACESFilmic + environment
  *    (PMREM). A tinta #D9D7D5 (217) chegou na tela como #EDECEB (237) — foi
- *    por isso que o dono viu "todo branco": a cor estava certa no arquivo e
- *    estourada na tela. Aqui a tinta é escurecida para chegar no valor real.
+ *    por isso que o dono viu "todo branco".
  *
  * =========================================================================
- * O QUE ESTE MÓDULO ENTREGA E O QUE NÃO ENTREGA
+ * O QUE ESTE MÓDULO ENTREGA
  * =========================================================================
- * ENTREGA: a divisão de cor da equipe na carroceria inteira.
- *
- * NÃO ENTREGA: patrocínio escrito (Revolut, NEXO, Castrol, o 27). Isso é arte
- * 2D. O mapa UV deste modelo é feito de TIRAS finas (medido em uv_ilhas.py),
- * não de painéis: escrever texto ali sairia fatiado e espelhado. Para texto é
- * preciso um GLB com atlas de UV próprio, desenhado por designer.
+ * A divisão de cor da equipe na carroceria inteira, por COR POR TRIÂNGULO.
+ * É o caminho de reserva: quando o decalque (garagem3dDecalque) falha, é este
+ * que pinta o carro. Como o UV do modelo são TIRAS finas, este caminho não
+ * consegue escrever texto — para texto existe o box projection.
  */
 
 import * as THREE from 'three'
@@ -67,8 +63,11 @@ const RESOLUCAO = 2048
  *
  * `CARBONO` entra porque é ele que forma a carroceria (72,6% da área).
  * Sem ele a pintura atinge 0,1% do carro e nada aparece.
+ *
+ * EXPORTADO: o decalque usa a mesma lista, para pintar exatamente o mesmo
+ * conjunto de peças que a reserva por triângulo.
  */
-const MATERIAIS_PINTAVEIS = [
+export const MATERIAIS_PINTAVEIS = [
   'CARBONO',
   'PINTURA_PRINCIPAL',
   'PINTURA_SECUNDARIA',
@@ -180,7 +179,6 @@ type Esquema = (regiao: Regiao, xn: number, yn: number, lateral: number) => [num
  *
  * O titanium oficial é #D9D7D5 (217,215,213). Medido: nesta garagem ele sai
  * na tela como #EDECEB (237) — o ambiente PMREM e o ACESFilmic clareiam ~9%.
- * Estes valores já embutem a compensação, para a cor final bater com o oficial.
  */
 const AUDI = {
   titanium: [200, 198, 196] as [number, number, number],
@@ -197,29 +195,16 @@ const AUDI = {
  *   "silver car with RED SIDEPODS, black carbon rear"
  * (audif1.com, "The Audi R26 2026 Livery Team Card", lido em 28/12/2026)
  *
- * Os SIDEPODS são vermelhos — o volume lateral inteiro, não um filete. Era o
- * erro que deixava o carro "todo branco" na tela: eu pintava ~1% de vermelho
- * onde a referência tem ~20%. O carbono é a traseira; o resto é titanium.
- *
  * MEDIDO com esta regra, visto de cima: 73,7% titanium · 19,7% lava red ·
  * 6,6% carbono.
  */
 const esquemaAudi: Esquema = (regiao, xn, yn, lateral) => {
-  // --- CARBONO: o que é escuro de verdade ---
   if (regiao === 'ASSOALHO') return AUDI.carbono
   if (regiao === 'ASA_TRASEIRA') return AUDI.carbono
   if (regiao === 'HALO') return AUDI.carbono
-  // a traseira: só os últimos 7% (capô do motor e asa)
   if (xn > 0.93) return AUDI.carbono
-
-  // --- VERMELHO: os SIDEPODS ---
-  // A correção que faltava. A descrição oficial do R26 é
-  // "silver car with RED SIDEPODS, black carbon rear".
-  // Eu pintava só um filete de 2 cm na borda do assoalho — ~1% do carro.
-  // O sidepod é o volume lateral inteiro: ~20% da superfície vista de cima.
-  // É ele que faz o desenho ser lido como Audi em vez de "carro branco".
+  // os SIDEPODS vermelhos: ~20% do carro visto de cima
   if (yn < 0.6 && xn > 0.3 && xn < 0.6 && lateral > 0.3) return AUDI.lavaRed
-
   return AUDI.titanium
 }
 
@@ -241,13 +226,14 @@ export const __liveryTeste = {
 /**
  * ASSA a livery no molde UV do modelo carregado.
  *
- * Devolve `null` se o modelo não tiver UV, e a garagem cai na cor sólida.
+ * Caminho de reserva: pinta cor por triângulo no UV original. Como esse UV é
+ * feito de tiras finas, aqui não cabe desenho 2D — só divisão de cor.
+ * Devolve `null` se o modelo não tiver UV.
  */
 export function assarLivery(
   modelo: THREE.Object3D,
   cores: CoresDaLivery,
 ): THREE.CanvasTexture | null {
-  // ---- 1. os meshes que recebem pintura (CARBONO inclusive) ----
   const meshes: THREE.Mesh[] = []
   modelo.updateMatrixWorld(true)
   modelo.traverse((obj) => {
@@ -257,18 +243,16 @@ export function assarLivery(
     const nome = (mats[0]?.name ?? '').toUpperCase()
     if (!MATERIAIS_PINTAVEIS.some((m) => nome.includes(m))) return
     const uv = mesh.geometry.getAttribute('uv')
-    if (!uv) return // sem UV: não dá para pintar
+    if (!uv) return
     meshes.push(mesh)
   })
   if (meshes.length === 0) return null
 
-  // ---- 2. limites REAIS (o accessor.min/max do GLB não serve) ----
   const lim = medirLimites(meshes)
   const faixaX = lim.xMax - lim.xMin || 1
   const faixaY = lim.yMax - lim.yMin || 1
   const meiaLargura = Math.max(Math.abs(lim.zMin), Math.abs(lim.zMax)) || 1
 
-  // ---- 3. o canvas ----
   const canvas = document.createElement('canvas')
   canvas.width = RESOLUCAO
   canvas.height = RESOLUCAO
@@ -280,7 +264,6 @@ export function assarLivery(
 
   const esquema = ESQUEMAS[cores.equipe]
 
-  // ---- 4. pinta triângulo por triângulo ----
   const ponto = new THREE.Vector3()
   const vA = new THREE.Vector3()
   const vB = new THREE.Vector3()
@@ -311,7 +294,6 @@ export function assarLivery(
       cy /= 3
       cz /= 3
 
-      // NORMAL da face em mundo: é ela que separa o assoalho do resto.
       vA.fromBufferAttribute(pos, a).applyMatrix4(mesh.matrixWorld)
       vB.fromBufferAttribute(pos, b).applyMatrix4(mesh.matrixWorld)
       vC.fromBufferAttribute(pos, c).applyMatrix4(mesh.matrixWorld)
@@ -356,7 +338,7 @@ export function assarLivery(
 }
 
 /**
- * Aplica a textura assada nos materiais JÁ CLONADOS da cena.
+ * Aplica a textura nos materiais JÁ CLONADOS da cena.
  *
  * A cor do material vai para branco: a textura é que manda.
  */
