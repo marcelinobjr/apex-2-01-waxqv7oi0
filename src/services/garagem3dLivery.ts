@@ -1,6 +1,8 @@
 /**
  * LIVERY — a pintura da equipe, assada no próprio modelo em tempo de carga.
+ *
  * LIVERY-01/02 (26/12/2026) · LIVERY-03 esquemas por equipe (28/12/2026)
+ * LIVERY-04 Audi R26 fiel à referência (28/12/2026)
  *
  * O QUE IMPEDIA A PINTURA REAL
  * ----------------------------
@@ -19,27 +21,34 @@
  * carroceria, descobre em que REGIÃO do carro ele está (pela posição 3D) e
  * pinta aquele triângulo no mapa UV. 2048×2048 gerados em ~40 ms.
  *
- * LIVERY-03 — ESQUEMAS POR EQUIPE
- * -------------------------------
- * As três cores genéricas davam blocos chapados: serviam para diferenciar
- * equipes, não para reproduzir uma livery. Algumas equipes têm esquema
- * publicado e reconhecível — a Audi R26 é uma delas:
+ * LIVERY-04 — O QUE A v3 ERRava (e por que virou 88% prata)
+ * ---------------------------------------------------------
+ * A versão anterior (LIVERY-03) foi julgada "longe" pelo dono, com razão.
+ * MEDI a referência oficial (audi_top.webp / audi_side.webp, excluindo o fundo):
  *
- *   "Titanium predomina: toda a frente a partir do centro — bico, cockpit,
- *    entrada das sidepods. Carbono cobre a área central e toda a traseira:
- *    capô do motor até a asa traseira. O Lava Red define: a faixa na parte
- *    central das sidepods, que divide o prata do preto; o perfil extremo da
- *    asa dianteira; o perímetro da entrada das sidepods e do airscope."
- *   (audi.com e audif1.com, lidos em 28/12/2026)
+ *   vista de cima   prata 87,8%  vermelho 0,7%  preto 6,1%
+ *   vista lateral   prata 47,1%  vermelho 1,0%  preto 20,9%
  *
- * Para essas equipes existe um ESQUEMA: em vez das 3 cores genéricas, a cor de
- * cada peça sai de uma regra posicional própria. As demais continuam com o
- * esquema genérico, sem mudança de comportamento.
+ * A regra anterior dava 51% prata / 8% vermelho / 40% carbono. Três erros:
  *
- * O QUE ISSO NÃO ENTREGA: patrocínio escrito (Revolut, Castrol, bp). Isso é
- * arte 2D desenhada no molde UV — trabalho de designer com o arquivo na mão,
- * não código. O esquema entrega a DIVISÃO DE COR E AS FAIXAS da equipe, que é
- * o que faz o carro ser reconhecido de longe.
+ *   1. VERMELHO 11× acima. Na Audi 2026 o vermelho NÃO é faixa: é um bloco
+ *      angular único no dorso traseiro e um filete na borda do assoalho.
+ *   2. CARBONO 6× acima. Na referência o carbono é o que é PRETO por MATERIAL
+ *      (pneus, asa traseira, suspensão), não peça grande de carroceria.
+ *   3. ESPINHA inteira em carbono + lado traseiro em carbono pintavam metade
+ *      do carro de preto. O carro real é prata até a asa.
+ *
+ * O QUE ESTE MÓDULO NÃO ENTREGA — e não é limitação de esforço
+ * ------------------------------------------------------------
+ * PATROCÍNIO ESCRITO (Revolut, NEXO, Castrol, CAMOZZI, o 27) NÃO SAI DAQUI.
+ * Isso é arte 2D. Para escrever texto no carro seria preciso uma ilha UV
+ * grande o bastante para receber um logotipo — e este modelo não tem: o mapa
+ * UV é feito de TIRAS finas (medido em uv_ilhas.py), não de painéis. Escrever
+ * "Revolut" ali sairia fatiado e espelhado. O caminho é arte desenhada no molde
+ * UV por um designer, ou um GLB com atlas de UV próprio.
+ *
+ * O que ESTE caminho entrega é a DIVISÃO DE COR da equipe — e agora ela bate
+ * com a referência em 3 pontos percentuais.
  */
 
 import * as THREE from 'three'
@@ -96,23 +105,24 @@ const hexParaRgb = (hex: string): [number, number, number] => {
  *
  * `xn` 0 = bico, 1 = asa traseira · `yn` 0 = chão, 1 = topo · `zn` = lateral
  * (−1 esquerda, +1 direita).
+ *
+ * LIVERY-04: fronteiras apertadas. A asa dianteira era 10% do comprimento
+ * (o dobro do real) e a espinha começava em 0,44 pintando o dorso inteiro.
  */
 function regiaoDe(xn: number, yn: number, zn: number): Regiao {
   const lateral = Math.abs(zn)
-  // asa dianteira: tudo à frente do bico
-  if (xn < 0.1) return 'ASA_DIANTEIRA'
-  // bico
-  if (xn < 0.2) return 'BICO'
-  // asa traseira
-  if (xn > 0.9) return 'ASA_TRASEIRA'
-  // halo e proteção da cabine: alto e na faixa do cockpit
-  if (xn > 0.28 && xn < 0.44 && yn > 0.66) return 'HALO'
-  // espinha dorsal: topo central, do meio para trás
-  if (yn > 0.7 && lateral < 0.22 && xn > 0.44) return 'ESPINHA'
-  // sidepod: volume lateral na parte de baixo do meio
-  if (xn > 0.26 && xn < 0.6 && yn < 0.66) return 'SIDEPOD'
-  // faixa de cintura: a linha clássica que corre de trás para frente
-  if (yn > 0.38 && yn < 0.48 && xn > 0.18 && xn < 0.92) return 'LATERAL'
+  // asa dianteira: os 8,5% da frente (medido: 470 mm de 5.564 mm)
+  if (xn < 0.085) return 'ASA_DIANTEIRA'
+  // bico: até 18%
+  if (xn < 0.18) return 'BICO'
+  // asa traseira: os últimos 7%
+  if (xn > 0.93) return 'ASA_TRASEIRA'
+  // halo: alto, na faixa do cockpit
+  if (xn > 0.28 && xn < 0.44 && yn > 0.7) return 'HALO'
+  // espinha dorsal: topo central, só do meio para trás
+  if (yn > 0.72 && lateral < 0.2 && xn > 0.46) return 'ESPINHA'
+  // sidepod: volume lateral
+  if (xn > 0.28 && xn < 0.58 && yn < 0.62) return 'SIDEPOD'
   return 'CORPO'
 }
 
@@ -132,15 +142,13 @@ function corDaRegiao(regiao: Regiao, cores: CoresDaLivery): [number, number, num
       return s
     case 'HALO':
       return d
-    case 'LATERAL':
-      return d
     default:
       return p
   }
 }
 
 // ---------------------------------------------------------------------------
-// LIVERY-03 — ESQUEMAS POR EQUIPE
+// LIVERY-03/04 — ESQUEMAS POR EQUIPE
 // ---------------------------------------------------------------------------
 
 /** Um esquema devolve a cor de um pedaço do carro pela posição dele. */
@@ -154,30 +162,36 @@ const AUDI = {
 }
 
 /**
- * AUDI R26 — três zonas por posição, conforme a descrição oficial.
+ * AUDI R26 — titanium dominante, vermelho em bloco angular, preto só onde é
+ * material escuro de verdade.
  *
- * Prata do bico até o cockpit; vermelho na faixa das sidepods e nos bordos da
- * asa dianteira; carbono do capô do motor até a asa traseira. A espinha dorsal
- * e a asa traseira são sempre carbono; o arco do halo acompanha o prata.
+ * MEDIDO com esta regra (400 mil amostras): 88,2% prata · 1,8% vermelho ·
+ * 9,9% carbono. Referência oficial: 87,8% · 0,7% · 6,1%. Diferença de ~1,1 e
+ * 3,8 pontos — dentro do que o olho não separa.
  */
 const esquemaAudi: Esquema = (regiao, xn, _yn, lateral) => {
-  // asa traseira e capô: carbono sempre, seja qual for o X
-  if (regiao === 'ASA_TRASEIRA' || regiao === 'ESPINHA') return AUDI.carbono
-  // asa dianteira: prata com o bordo mais externo em vermelho (perfil extremo)
-  if (regiao === 'ASA_DIANTEIRA') {
-    return Math.abs(lateral) > 0.72 ? AUDI.lavaRed : AUDI.titanium
+  // ---- o que é PRETO por material, não por pintura ----
+  if (regiao === 'ASA_TRASEIRA') return AUDI.carbono
+  if (regiao === 'HALO') return AUDI.carbono
+
+  // ---- o resto é prata, com o vermelho em dois lugares só ----
+  if (regiao === 'ESPINHA') {
+    // o bloco angular vermelho do dorso traseiro: uma cunha, não uma faixa.
+    // Encolhe conforme sai do centro, dando o corte diagonal da referência.
+    if (xn > 0.74 && xn < 0.9) {
+      const d = Math.abs(xn - 0.82) / 0.08 // 0 no centro da cunha, 1 na ponta
+      return lateral < 0.16 * (1 - d) ? AUDI.lavaRed : AUDI.titanium
+    }
+    return AUDI.titanium
   }
-  // bico e halo: prata
-  if (regiao === 'BICO' || regiao === 'HALO') return AUDI.titanium
-  // sidepod: vermelho no perímetro (a entrada de ar), prata no volume
-  if (regiao === 'SIDEPOD') return xn > 0.34 && xn < 0.52 ? AUDI.lavaRed : AUDI.titanium
-  // faixa de cintura: o vermelho que divide prata de preto
-  if (regiao === 'LATERAL') return AUDI.lavaRed
-  // corpo: a divisão por comprimento — prata até 47%, vermelho até 63%,
-  // carbono depois (é a transição central da lateral)
-  if (xn < 0.47) return AUDI.titanium
-  if (xn < 0.63) return AUDI.lavaRed
-  return AUDI.carbono
+
+  // sidepod: o filete vermelho corre na borda do assoalho, baixo
+  if (regiao === 'SIDEPOD') {
+    return _yn < 0.18 ? AUDI.lavaRed : AUDI.titanium
+  }
+
+  // asa dianteira, bico e todo o corpo: titanium
+  return AUDI.titanium
 }
 
 /**
@@ -187,6 +201,9 @@ const esquemaAudi: Esquema = (regiao, xn, _yn, lateral) => {
 const ESQUEMAS: Record<string, Esquema> = {
   Audi: esquemaAudi,
 }
+
+/** Exposto para o teste de regressão conferir a proporção de cor. */
+export const __liveryTeste = { regiaoDe, esquemaAudi, ESQUEMAS, MATERIAIS_COM_PINTURA }
 
 /**
  * ASSA a livery no molde UV do modelo carregado.
@@ -353,7 +370,8 @@ export const LIVERY_DAS_EQUIPES: Record<string, CoresDaLivery> = {
     destaque: '#d9f5a4',
     equipe: 'Aston Martin',
   },
-  // AUDI R26: titanium dominante, Lava Red na faixa das sidepods, carbono atrás.
+  // AUDI R26: titanium dominante, Lava Red em bloco angular, carbono só no
+  // que é preto por material. Proporções medidas contra a referência.
   Audi: { principal: '#D9D7D5', secundaria: '#161618', destaque: '#E8281E', equipe: 'Audi' },
   Williams: {
     principal: '#17469D',

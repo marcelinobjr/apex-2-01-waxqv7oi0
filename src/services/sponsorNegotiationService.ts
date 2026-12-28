@@ -34,7 +34,8 @@
  *   6. Recibo de assinatura idempotente: SPONSOR_CONTRACT_ACCEPTED_{careerId}_{proposalId}.
  */
 
-import { CareerRecord, CareerStateRecord, ContractsLedger, careerService } from '@/services/career'
+import pb from '@/lib/pocketbase/client'
+import { CareerRecord, CareerStateRecord, ContractsLedger } from '@/services/career'
 import {
   SPONSORSHIP_ECONOMY_CONFIG,
   resolveSponsorshipTier,
@@ -466,14 +467,14 @@ export function generateSponsorProposals(params: {
  * marcadas EXPIRED, e os lugares livres recebem oferta nova até o teto de
  * `MAX_OPEN_OFFERS_PER_TEAM`. Assinar um lugar abre oferta para o próximo.
  */
-export function getOrInitializeSponsorProposals(params: {
+export async function getOrInitializeSponsorProposals(params: {
   careerState: CareerStateRecord
   teamId: string
   currentYear: number
   currentRound: number
   teamPosition?: number
   annualBudget?: number
-}): { updatedState: CareerStateRecord; proposals: SponsorProposal[] } {
+}): Promise<{ updatedState: CareerStateRecord; proposals: SponsorProposal[] }> {
   const { careerState, teamId, currentYear, currentRound, teamPosition, annualBudget } = params
   const ledger = (careerState.contracts_ledger || {}) as ContractsLedger & {
     sponsorProposals?: SponsorProposal[]
@@ -527,6 +528,26 @@ export function getOrInitializeSponsorProposals(params: {
       ...ledger,
       sponsorProposals: [...outras, ...daEquipe],
     },
+  }
+
+  // SPONSOR-MAP-03/04 (28/12/2026) — AS OFERTAS PRECISAM EXISTIR NO BANCO.
+  //
+  // MEDIDO: `contracts_ledger.sponsorProposals` tinha ZERO registros nesta
+  // carreira, e a tela mostrava 8 ofertas. A função gerava em memória e devolvia
+  // para o React sem gravar. Recarregar regenerava tudo (id determinístico) e
+  // parecia funcionar, mas nada do que o jogador via estava registrado.
+  //
+  // Grava pelo ID do registro: `careerService.updateCareerState` fazia um
+  // `getFirstListItem('career_id = ...')` antes do update, esse GET falhava e o
+  // catch vazio da função engolia — nenhum PATCH saía.
+  if (geradas.length > 0 && careerState.id) {
+    try {
+      await pb.collection('career_state').update(careerState.id, {
+        contracts_ledger: updatedState.contracts_ledger,
+      })
+    } catch (err) {
+      console.warn('[SPONSOR-MAP-03] falha ao persistir ofertas geradas:', err)
+    }
   }
 
   return { updatedState, proposals: daEquipe }
@@ -924,8 +945,9 @@ export async function acceptSponsorProposal(
     contracts_ledger: updatedLedger,
   }
 
-  if (adapter.updateCareerState) {
-    await adapter.updateCareerState(careerState.id || career.id, {
+  // SPONSOR-MAP-04: grava pelo ID do registro, não por career_id.
+  if (careerState.id) {
+    await pb.collection('career_state').update(careerState.id, {
       contracts_ledger: updatedLedger,
     })
   }
@@ -1031,8 +1053,9 @@ export async function terminateSponsorContract(params: {
   const updatedLedger = { ...ledger, sponsorContracts: atualizados }
   const updatedState: CareerStateRecord = { ...careerState, contracts_ledger: updatedLedger }
 
-  if (adapter.updateCareerState) {
-    await adapter.updateCareerState(careerState.id || career.id, {
+  // SPONSOR-MAP-04: grava pelo ID do registro, não por career_id.
+  if (careerState.id) {
+    await pb.collection('career_state').update(careerState.id, {
       contracts_ledger: updatedLedger,
     })
   }
@@ -1168,12 +1191,27 @@ export async function requestOfferForSlot(params: {
   // MEDIDO: o botão "Buscar oferta" gerava a proposta em memória e a tela
   // recarregava em seguida — como nada tinha ido para o banco, o lugar voltava a
   // "VAGO". Só o que está gravado em `contracts_ledger` existe.
+  // SPONSOR-MAP-04 (28/12/2026) — GRAVAR PELO ID DO REGISTRO, NÃO POR career_id.
+  //
+  // MEDIDO nos logs: `careerService.updateCareerState` NÃO enviava PATCH nenhum.
+  // A causa: ela faz `getFirstListItem('career_id = ...')` antes do update, e esse
+  // GET falhava (o catch vazio da função engolia) — então o `update` nunca rodava.
+  // Aqui o id do career_state já está na mão (`careerState.id`), então o update é
+  // direto: uma requisição, sem descoberta, sem catch mudo.
+  const alvoId = careerState.id
+  if (!alvoId) {
+    return {
+      updatedState: careerState,
+      proposal: null,
+      message: 'Estado da carreira sem identificador — não foi possível salvar.',
+    }
+  }
   try {
-    await careerService.updateCareerState(updatedState.id || careerState.career_id, {
+    await pb.collection('career_state').update(alvoId, {
       contracts_ledger: updatedState.contracts_ledger,
     })
   } catch (err) {
-    console.warn('[SPONSOR-MAP-02] falha ao persistir a oferta sob demanda:', err)
+    console.warn('[SPONSOR-MAP-04] falha ao persistir a oferta sob demanda:', err)
     return {
       updatedState: careerState,
       proposal: null,
