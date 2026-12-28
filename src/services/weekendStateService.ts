@@ -4438,6 +4438,25 @@ export const weekendStateService = {
       }
 
       state.freePracticeData[sessionCode] = session
+
+      // TRACK-01 (28/12/2026) — A SUPERFÍCIE NÃO SE PERDE AO CRIAR O TREINO.
+      //
+      // DEFEITO MEDIDO: depois de rodar o TL1 do GP de Miami, a sessão existia e
+      // o leaderboard tinha tempos, mas `weekendProgress.trackSurface` estava
+      // ausente. Causa: os carros registravam a passagem num acumulador local e
+      // ninguém gravava o resultado no estado — a pista evoluía na memória e
+      // voltava ao zero na sessão seguinte.
+      //
+      // Aqui a leitura é persistida junto com a sessão, então o TL2, a
+      // classificação e a corrida começam de onde o TL1 terminou.
+      if (praticaSuperficieRef.value) {
+        state.trackSurface = this.snapshotTrackSurface(
+          praticaSuperficieRef.value,
+          sessionCode,
+          currentTrackPhysicalState?.trackTempC ?? 30,
+          0,
+        )
+      }
     } else if (!session.trackPhysicalState) {
       // TL-RAIN-FIX-01C1: Preserva sessão existente mas garante estado físico inicial caso ausente
       const sessionWeather = extractPracticeWeatherCondition(event.weather)
