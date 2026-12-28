@@ -76,6 +76,7 @@ import {
 // pneu e o parecer do engenheiro. O `StrategyEditorPanel` continua no código
 // como referência, mas não é mais montado aqui.
 import { StrategyDragPanel } from '@/components/weekend/StrategyDragPanel'
+import { TrackSurfaceCard } from '@/components/weekend/TrackSurfaceCard'
 import {
   buildStrategyPreview,
   type DriverStrategyPreview,
@@ -281,6 +282,18 @@ export function TyreStrategyPanel({
 
   return (
     <div className="space-y-4 max-w-[1700px] mx-auto pb-12">
+      {/* TRACK-01 (28/12/2026): a superfície da pista, antes de tudo. O jogador
+          precisa saber em que pista vai apostar a estratégia — se ela está
+          emborrachando, suja ou lavada pela chuva. */}
+      <TrackSurfaceCard
+        weekendProgress={weekendState}
+        circuitId={event.circuit_id}
+        circuitType={circuit?.tipo}
+        circuitName={event.track_name}
+        sessionCode={weekendState?.currentStage}
+        trackTempC={null}
+      />
+
       {/* Cabeçalho */}
       <div className="rounded-xl border border-slate-700/60 bg-slate-900/80 shadow-lg p-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">

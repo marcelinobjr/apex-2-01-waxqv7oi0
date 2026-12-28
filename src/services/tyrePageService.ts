@@ -24,6 +24,7 @@ import type { PhysicalTyreSet } from '@/services/raceInteractiveModel'
 import { resolveCircuitTyreProfile, type CircuitTyreProfile } from '@/services/tyrePhysicsConfig'
 import { circuitHistory, circuitPhotoUrl } from '@/data/circuitCalendarData'
 import { findCanonicalDriver } from '@/data/game'
+import { readSurface, type SurfaceReading } from '@/services/trackSurfaceService'
 
 /**
  * Nome exibível de um piloto. Regra do dono (25/12/2026): o código técnico
@@ -99,6 +100,14 @@ export interface TyrePageContext {
   inventory: PhysicalTyreSet[]
   /** O que os Treinos Livres mediram — alimenta a cobertura e a comparação. */
   practice: TyrePagePractice
+  /**
+   * TRACK-01 (28/12/2026): superfície da pista do fim de semana, lida do próprio
+   * evento. `null` = nenhum treino/classificação rodou ainda, e a tela diz isso
+   * em vez de mostrar zeros.
+   */
+  surface?: import('@/services/trackSurfaceService').SurfaceReading | null
+  /** Sessão em que a leitura foi feita (TL1, Q1, Corrida…). */
+  surfaceSession?: string | null
 }
 
 /**
