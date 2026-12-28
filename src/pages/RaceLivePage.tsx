@@ -5363,6 +5363,12 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                       <span className="font-bold text-slate-100">
                         {formatLapTimeDisplay(runtime.currentLapTimeS)}
                       </span>
+                      {/* LAPTIME-TYRE-CONTEXT-01: a volta mostrada é a do pneu que
+                          está no carro agora — o composto vai junto para o número
+                          ter significado. */}
+                      <span className="text-[8px] text-muted-foreground block">
+                        {compoundShort(runtime.currentCompound as ReplayCompound)}
+                      </span>
                     </div>
                     <div className="rounded bg-black/30 p-1 border border-border/20">
                       <span className="text-[9px] text-muted-foreground block uppercase">
@@ -5370,6 +5376,14 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                       </span>
                       <span className="font-bold text-purple-300">
                         {formatLapTimeDisplay(runtime.fastestLapS)}
+                      </span>
+                      {/* LAPTIME-TYRE-CONTEXT-01: a MELHOR é da corrida, não do pneu
+                          atual. Depois de uma parada ela pode ter sido feita num jogo
+                          que já saiu do carro — e antes a tela não dizia isso. */}
+                      <span className="text-[8px] text-muted-foreground block">
+                        {runtime.tyreAgeLaps === 0 && runtime.fastestLapS > 0
+                          ? 'de outro jogo'
+                          : compoundShort(runtime.currentCompound as ReplayCompound)}
                       </span>
                     </div>
                     <div className="rounded bg-black/30 p-1 border border-border/20">

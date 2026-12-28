@@ -1638,7 +1638,18 @@ export function initializeInteractiveRaceState(
         if (startingSet) {
           startingSet.isAvailable = false
           d.currentTyreSetId = startingSet.id
-          d.tyreWearPct = startingSet.wearPct
+          // TYRE-WEAR-NAN-02 (28/12/2026) — O NaN DA CLASSIFICAÇÃO AO VIVO.
+          //
+          // `d.tyreWearPct = startingSet.wearPct` atribuía SEM guarda. Um jogo de
+          // pneus sem `wearPct` numérico deixava o campo `undefined` no piloto, e
+          // `Math.round(undefined * 10) / 10` vira NaN — a coluna "Desgaste" da
+          // Classificação ao Vivo imprimia "NaN% dsg" (Sprint do Canadá).
+          //
+          // A linha irmã acima já fazia certo com `typeof ... === 'number'`.
+          d.tyreWearPct =
+            typeof startingSet.wearPct === 'number' && Number.isFinite(startingSet.wearPct)
+              ? startingSet.wearPct
+              : 0
           d.currentCompound = startingSet.compound
           if (!d.tyresUsed.includes(startingSet.compound)) {
             d.tyresUsed = [startingSet.compound]
@@ -5387,8 +5398,15 @@ export function generateCurrentReplayFrame(
       gapToLeaderS: d.gapToLeaderS,
       lapTimeS: d.currentLapTimeS,
       compound: d.currentCompound,
-      tyreWearPct: Math.round(d.tyreWearPct * 10) / 10,
-      tyreLifePct: Math.max(0, Math.round((100 - d.tyreWearPct) * 10) / 10),
+      // TYRE-WEAR-NAN-02: porta de saída também blindada. Se algum caminho futuro
+      // deixar `tyreWearPct` inválido, o frame entrega 0 em vez de NaN — a tela
+      // nunca mais imprime "NaN% dsg".
+      tyreWearPct: Number.isFinite(d.tyreWearPct)
+        ? Math.round((d.tyreWearPct as number) * 10) / 10
+        : 0,
+      tyreLifePct: Number.isFinite(d.tyreWearPct)
+        ? Math.max(0, Math.round((100 - (d.tyreWearPct as number)) * 10) / 10)
+        : 100,
       pitThisLap: Boolean(isPit),
       status: isDns
         ? 'DNS'
