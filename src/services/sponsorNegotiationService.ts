@@ -172,7 +172,13 @@ export function occupiedSlotsForTeam(
         c.status === 'ACTIVE' &&
         (seasonYear === undefined || c.season_year === seasonYear),
     )
-    .map((c) => c.slot || '')
+    .map((c) => {
+      // SPONSOR-SLOTS-01: contrato antigo não tem `slot`, mas se for MAIN ocupa o
+      // título. Sem isto a tela mostra "Título: Ocupado" e o mercado oferece o
+      // título de novo — uma contradição visível na primeira tela.
+      if (c.slot) return c.slot
+      return c.type === 'MAIN' ? TITLE_SLOT_ID : ''
+    })
     .filter(Boolean)
 }
 
