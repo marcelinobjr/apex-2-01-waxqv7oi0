@@ -294,6 +294,105 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
   }
 
   // ==========================================================================
+  // PLANO DO FIM DE SEMANA (dias × sessões)
+  //
+  // Sequência oficial definida pelo dono: QUINTA = chegada/preparação, SEXTA =
+  // TL1 e TL2, SÁBADO = TL3 e Qualificação, DOMINGO = corrida.
+  //
+  // As sessões NÃO são inventadas: saem da MESMA sequência canônica do formato
+  // (weekendStateService.getWeekendStagesSequence, replicada acima), apenas
+  // AGRUPADAS por dia, com o GP projetado no domingo (8/3 + 7 dias por rodada,
+  // a mesma regra da agenda deste hook). `isCurrent` marca o dia do jogo.
+  // ==========================================================================
+  let weekendPlan = []
+  {
+    const gpDaRodada = new Date(Date.UTC(seasonYear, 2, 8) + (currentRound - 1) * 7 * 86400000)
+      .toISOString()
+      .slice(0, 10)
+    const isSprintFmt = (weekendFormat || '').toUpperCase() === 'SPRINT'
+    const seqFmt = isSprintFmt
+      ? [
+          'BRIEFING',
+          'TL1',
+          'SQ1',
+          'SQ2',
+          'SQ3',
+          'GridSprint',
+          'Sprint',
+          'Resultado Sprint',
+          'Q1',
+          'Q2',
+          'Q3',
+          'Grid',
+          'Strategy',
+          'Corrida',
+          'Podium',
+        ]
+      : ['BRIEFING', 'TL1', 'TL2', 'TL3', 'Q1', 'Q2', 'Q3', 'Grid', 'Strategy', 'Corrida', 'Podium']
+    const diaDaEtapa = {
+      BRIEFING: 0,
+      TL1: 1,
+      TL2: 1,
+      TL3: 2,
+      SQ1: 2,
+      SQ2: 2,
+      SQ3: 2,
+      GridSprint: 2,
+      Sprint: 2,
+      'Resultado Sprint': 2,
+      Q1: 2,
+      Q2: 2,
+      Q3: 2,
+      Grid: 3,
+      Strategy: 3,
+      Corrida: 3,
+      Podium: 3,
+    }
+    const nomeCurto = {
+      BRIEFING: 'Briefing',
+      TL1: 'TL1',
+      TL2: 'TL2',
+      TL3: 'TL3',
+      SQ1: 'Qualif. Sprint',
+      SQ2: 'Qualif. Sprint',
+      SQ3: 'Qualif. Sprint',
+      GridSprint: 'Grid da Sprint',
+      Sprint: 'Sprint',
+      'Resultado Sprint': 'Resultado da Sprint',
+      Q1: 'Qualificação',
+      Q2: 'Qualificação',
+      Q3: 'Qualificação',
+      Grid: 'Grid de largada',
+      Strategy: 'Estratégia',
+      Corrida: 'Corrida',
+      Podium: 'Pódio',
+    }
+    const dias = [
+      { offset: -3, fixo: 'Chegada e preparação', stages: [] },
+      { offset: -2, fixo: '', stages: [] },
+      { offset: -1, fixo: '', stages: [] },
+      { offset: 0, fixo: 'Corrida', stages: [] },
+    ]
+    for (let s = 0; s < seqFmt.length; s++) {
+      const etapa = seqFmt[s]
+      const dia = diaDaEtapa[etapa]
+      if (dia === undefined) continue
+      const nome = nomeCurto[etapa] || etapa
+      if (dias[dia].stages.indexOf(nome) === -1) dias[dia].stages.push(nome)
+    }
+    for (let d = 0; d < dias.length; d++) {
+      const data = addDays(gpDaRodada, dias[d].offset)
+      const label = dias[d].fixo || (dias[d].stages.length > 0 ? dias[d].stages.join(' + ') : '')
+      weekendPlan.push({
+        date: data,
+        label: label,
+        stages: dias[d].stages,
+        isCurrent: data === gameDate,
+      })
+    }
+  }
+
+  // ==========================================================================
   // AGENDA DE GESTÃO (R04)
   //
   // P&D, instalações e contratos NÃO guardam data absoluta: guardam RODADAS
@@ -516,6 +615,7 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     blockedRoute: blockedRoute,
     nextEvent: nextEvent,
     agenda: agenda,
+    weekendPlan: weekendPlan,
     calendarAvailable: totalRounds > 0,
     lastAdvanceAt: clock.lastAdvanceAt || '',
     lastAdvanceKind: clock.lastAdvanceKind || '',

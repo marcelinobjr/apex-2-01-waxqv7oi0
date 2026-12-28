@@ -300,15 +300,291 @@ routerAdd('POST', '/backend/v1/career/advance', (c) => {
     }
   }
 
-  const fresh = $app.findFirstRecordByFilter('career_state', 'career_id = "' + careerId + '"')
+  // ---- RECIBO COMPLETO: devolve o relógio inteiro, igual ao GET /clock.
+  //
+  // CAUSA-RAIZ do relato de 29/12/2026 ("cliquei em avançar 1 dia e não foi para
+  // quinta 23/04"): a resposta do avanço NÃO trazia objeto `clock`, e a Central
+  // só re-renderiza a data a partir de `res.clock`. O banco até movia (recibo
+  // 2026-04-22 → 2026-04-23 DAY), mas a tela não atualizava: efeito "botão sem
+  // efeito" na percepção do dono.
+  //
+  // Regra: o avanço NÃO decide fase nem inventa data — os valores derivados aqui
+  // replicam EXATAMENTE a leitura canônica (apex21_game_clock.js), mesma fonte
+  // (season_events), mesma sequência de etapas, mesma projeção 8/3 + 7d/rodada.
+  // A Central re-renderiza deste objeto; se algo divergir, basta recarregar.
+  let fresh = null
+  try {
+    fresh = $app.findFirstRecordByFilter('career_state', 'career_id = "' + careerId + '"')
+  } catch (_) {
+    fresh = null
+  }
+  const novaData = fresh ? fresh.getString('game_date') || target : target
+
+  // ---- fase e progresso da rodada corrente (mesma leitura do GET /clock)
+  let weekendStage = ''
+  let weekendFormat = ''
+  let eventId = ''
+  let homologatedRounds = 0
+  for (let i = 0; i < events.length; i++) {
+    const r = readJson(events[i], 'results', {}) || {}
+    if (r.homologatedResult) homologatedRounds = homologatedRounds + 1
+    if (events[i].getInt('round') !== currentRound) continue
+    eventId = events[i].id
+    weekendFormat = events[i].getString('weekend_format') || ''
+    const progress = r.weekendProgress || null
+    if (progress && progress.currentStage) weekendStage = progress.currentStage
+  }
+
+  let phaseOut = phase
+  let blockedOut = false
+  let blockedReasonOut = ''
+  let blockedRouteOut = ''
+  if (phase === 'WEEKEND') {
+    blockedOut = true
+    blockedReasonOut = blockedReason
+    blockedRouteOut = blockedRoute
+  } else if (weekendStage === 'Podium') {
+    phaseOut = 'POST_GP'
+  }
+
+  // ---- próxima sessão (mesma sequência canônica do GET /clock)
+  let nextStage = ''
+  let nextStageLabel = ''
+  let stageIndex = -1
+  let stageTotal = 0
+  {
+    const isSprint = (weekendFormat || '').toUpperCase() === 'SPRINT'
+    const seq = isSprint
+      ? [
+          'BRIEFING',
+          'TL1',
+          'SQ1',
+          'SQ2',
+          'SQ3',
+          'GridSprint',
+          'Sprint',
+          'Resultado Sprint',
+          'Q1',
+          'Q2',
+          'Q3',
+          'Grid',
+          'Strategy',
+          'Corrida',
+          'Podium',
+        ]
+      : ['BRIEFING', 'TL1', 'TL2', 'TL3', 'Q1', 'Q2', 'Q3', 'Grid', 'Strategy', 'Corrida', 'Podium']
+    const rotulos = {
+      BRIEFING: 'Briefing técnico',
+      TL1: 'Treino Livre 1 (TL1)',
+      TL2: 'Treino Livre 2 (TL2)',
+      TL3: 'Treino Livre 3 (TL3)',
+      SQ1: 'Qualificação Sprint 1 (SQ1)',
+      SQ2: 'Qualificação Sprint 2 (SQ2)',
+      SQ3: 'Qualificação Sprint 3 (SQ3)',
+      GridSprint: 'Grid da Sprint',
+      Sprint: 'Sprint',
+      'Resultado Sprint': 'Resultado da Sprint',
+      Q1: 'Qualificação 1 (Q1)',
+      Q2: 'Qualificação 2 (Q2)',
+      Q3: 'Qualificação 3 (Q3)',
+      Grid: 'Grid de largada',
+      Strategy: 'Estratégia pré-corrida',
+      Corrida: 'Corrida',
+      Podium: 'Pódio',
+    }
+    stageTotal = seq.length
+    const atual = weekendStage || seq[0]
+    const idx = seq.indexOf(atual)
+    if (idx >= 0 && idx < seq.length - 1) {
+      nextStage = seq[idx + 1]
+      stageIndex = idx + 1
+    } else if (idx === seq.length - 1) {
+      nextStage = ''
+      stageIndex = idx
+    } else {
+      nextStage = seq[1] || ''
+      stageIndex = 1
+    }
+    nextStageLabel = nextStage ? rotulos[nextStage] || nextStage : ''
+  }
+
+  // ---- agenda (mesma projeção do GET /clock)
+  const agendaOut = []
+  const startOut = Date.UTC(seasonYear, 2, 8)
+  for (let i = 0; i < events.length; i++) {
+    const roundNumber = events[i].getInt('round') || i + 1
+    const gpIso = new Date(startOut + (roundNumber - 1) * 7 * 86400000).toISOString().slice(0, 10)
+    const roundStatus =
+      roundNumber < currentRound ? 'DONE' : roundNumber === currentRound ? 'CURRENT' : 'PLANNED'
+    agendaOut.push({
+      id: 'GP_R' + roundNumber,
+      date: gpIso,
+      kind: 'GP',
+      title: 'GP — ' + (events[i].getString('track_name') || 'Rodada ' + roundNumber),
+      ownerModule: 'temporada',
+      actionRoute: '/temporada',
+      status: roundStatus,
+      mandatory: true,
+      refId: 'R' + roundNumber,
+      meta: {
+        round: roundNumber,
+        circuitId: events[i].getString('circuit_id') || '',
+        format:
+          (events[i].getString('weekend_format') || 'STANDARD') === 'SPRINT'
+            ? 'SPRINT'
+            : 'CONVENTIONAL',
+        type: 'ESPORTIVO',
+      },
+    })
+  }
+
+  let nextEventOut = null
+  for (let i = 0; i < agendaOut.length; i++) {
+    if (agendaOut[i].kind !== 'GP') continue
+    const rodadaDoItem = agendaOut[i].meta && agendaOut[i].meta.round
+    if (rodadaDoItem === currentRound && agendaOut[i].status !== 'DONE') {
+      nextEventOut = agendaOut[i]
+      break
+    }
+  }
+  if (!nextEventOut) {
+    for (let i = 0; i < agendaOut.length; i++) {
+      if (agendaOut[i].kind !== 'GP') continue
+      const rodadaDoItem = agendaOut[i].meta && agendaOut[i].meta.round
+      if (typeof rodadaDoItem === 'number' && rodadaDoItem > currentRound) {
+        nextEventOut = agendaOut[i]
+        break
+      }
+    }
+  }
+
+  // ---- plano do fim de semana (dias × sessões; idêntico ao GET /clock)
+  let weekendPlanOut = []
+  {
+    const gpDaRodada = new Date(startOut + (currentRound - 1) * 7 * 86400000)
+      .toISOString()
+      .slice(0, 10)
+    const isSprintFmt = (weekendFormat || '').toUpperCase() === 'SPRINT'
+    const seqFmt = isSprintFmt
+      ? [
+          'BRIEFING',
+          'TL1',
+          'SQ1',
+          'SQ2',
+          'SQ3',
+          'GridSprint',
+          'Sprint',
+          'Resultado Sprint',
+          'Q1',
+          'Q2',
+          'Q3',
+          'Grid',
+          'Strategy',
+          'Corrida',
+          'Podium',
+        ]
+      : ['BRIEFING', 'TL1', 'TL2', 'TL3', 'Q1', 'Q2', 'Q3', 'Grid', 'Strategy', 'Corrida', 'Podium']
+    const diaDaEtapa = {
+      BRIEFING: 0,
+      TL1: 1,
+      TL2: 1,
+      TL3: 2,
+      SQ1: 2,
+      SQ2: 2,
+      SQ3: 2,
+      GridSprint: 2,
+      Sprint: 2,
+      'Resultado Sprint': 2,
+      Q1: 2,
+      Q2: 2,
+      Q3: 2,
+      Grid: 3,
+      Strategy: 3,
+      Corrida: 3,
+      Podium: 3,
+    }
+    const nomeCurto = {
+      BRIEFING: 'Briefing',
+      TL1: 'TL1',
+      TL2: 'TL2',
+      TL3: 'TL3',
+      SQ1: 'Qualif. Sprint',
+      SQ2: 'Qualif. Sprint',
+      SQ3: 'Qualif. Sprint',
+      GridSprint: 'Grid da Sprint',
+      Sprint: 'Sprint',
+      'Resultado Sprint': 'Resultado da Sprint',
+      Q1: 'Qualificação',
+      Q2: 'Qualificação',
+      Q3: 'Qualificação',
+      Grid: 'Grid de largada',
+      Strategy: 'Estratégia',
+      Corrida: 'Corrida',
+      Podium: 'Pódio',
+    }
+    const dias = [
+      { offset: -3, fixo: 'Chegada e preparação', stages: [] },
+      { offset: -2, fixo: '', stages: [] },
+      { offset: -1, fixo: '', stages: [] },
+      { offset: 0, fixo: 'Corrida', stages: [] },
+    ]
+    for (let s = 0; s < seqFmt.length; s++) {
+      const etapa = seqFmt[s]
+      const dia = diaDaEtapa[etapa]
+      if (dia === undefined) continue
+      const nome = nomeCurto[etapa] || etapa
+      if (dias[dia].stages.indexOf(nome) === -1) dias[dia].stages.push(nome)
+    }
+    for (let d = 0; d < dias.length; d++) {
+      const data = addDays(gpDaRodada, dias[d].offset)
+      const label = dias[d].fixo || (dias[d].stages.length > 0 ? dias[d].stages.join(' + ') : '')
+      weekendPlanOut.push({
+        date: data,
+        label: label,
+        stages: dias[d].stages,
+        isCurrent: data === novaData,
+      })
+    }
+  }
+
+  const clockOut = {
+    careerId: careerId,
+    seasonYear: seasonYear,
+    seasonId: season ? season.id : '',
+    gameDate: novaData,
+    derived: false,
+    storedGameDate: novaData,
+    dateReconciled: dateReconciled,
+    phase: phaseOut,
+    currentRound: currentRound,
+    totalRounds: totalRounds,
+    eventId: eventId,
+    weekendStage: weekendStage,
+    weekendFormat: weekendFormat,
+    nextStage: nextStage,
+    nextStageLabel: nextStageLabel,
+    stageIndex: stageIndex,
+    stageTotal: stageTotal,
+    homologatedRounds: homologatedRounds,
+    blocked: blockedOut,
+    blockedReason: blockedReasonOut,
+    blockedRoute: blockedRouteOut,
+    nextEvent: nextEventOut,
+    agenda: agendaOut,
+    weekendPlan: weekendPlanOut,
+    calendarAvailable: totalRounds > 0,
+    lastAdvanceAt: new Date().toISOString(),
+    lastAdvanceKind: kind,
+  }
 
   return c.json(200, {
     ok: true,
     alreadyApplied: alreadyApplied,
     from: storedDate,
-    to: fresh.getString('game_date') || target,
+    to: novaData,
     kind: kind,
     receiptKey: receiptKey,
-    phase: phase,
+    phase: phaseOut,
+    clock: clockOut,
   })
 })

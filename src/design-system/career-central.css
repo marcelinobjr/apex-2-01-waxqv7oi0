@@ -143,6 +143,44 @@
   font-weight: 700;
 }
 
+/* WEEKEND-PLAN-01 — plano do fim de semana (quinta a domingo) */
+
+.apxcc-weekend {
+  display: grid;
+  gap: var(--ds-space-2);
+  width: 100%;
+  margin-top: var(--ds-space-3);
+}
+
+.apxcc-weekend-day {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  flex-wrap: wrap;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: var(--ds-border-width) solid hsl(var(--ds-border));
+  border-radius: var(--ds-radius-sm);
+  background: hsl(var(--ds-surface) / 0.6);
+}
+
+.apxcc-weekend-day.is-current {
+  border-color: hsl(var(--ds-primary) / 0.55);
+  background: hsl(var(--ds-primary) / 0.1);
+}
+
+.apxcc-weekend-date {
+  font-size: var(--ds-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.apxcc-weekend-sessions {
+  font-size: var(--ds-text-sm);
+  color: hsl(var(--ds-muted-foreground, 215 15% 62%));
+  text-align: right;
+}
+
 .apxcc-actions {
   display: flex;
   align-items: center;

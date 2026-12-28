@@ -409,6 +409,28 @@ export default function CareerCentralPage() {
               </div>
             </>
           )}
+          {/* WEEKEND-PLAN-01 (29/12/2026): o dono definiu o calendário do fim
+              de semana — QUINTA = chegada/preparação, SEXTA = TL1 + TL2,
+              SÁBADO = TL3 + Qualificação, DOMINGO = corrida. As sessões não
+              são inventadas: vêm do formato real da rodada (season_events),
+              agrupadas por dia pelo backend (weekendPlan do relógio). */}
+          {(clock.weekendPlan || []).length > 0 ? (
+            <div className="apxcc-weekend" aria-label="Plano do fim de semana">
+              {clock.weekendPlan!.map((dia) => (
+                <div
+                  key={dia.date}
+                  className={`apxcc-weekend-day${dia.isCurrent ? ' is-current' : ''}`}
+                >
+                  <span className="apxcc-weekend-date">
+                    {formatGameDate(dia.date)} · {gameWeekday(dia.date)}
+                  </span>
+                  <span className="apxcc-weekend-sessions">
+                    {dia.label || 'Sem sessão programada'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
         </section>
 
         {/* C. Agenda */}

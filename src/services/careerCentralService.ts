@@ -76,6 +76,16 @@ export interface CareerClock {
   blockedRoute: string
   nextEvent: AgendaItem | null
   agenda: AgendaItem[]
+  /**
+   * Plano do fim de semana por dia (quinta a domingo), com as sessões de cada
+   * dia vindas do formato real da rodada (season_events.weekend_format).
+   */
+  weekendPlan?: Array<{
+    date: string
+    label: string
+    stages: string[]
+    isCurrent: boolean
+  }>
   calendarAvailable: boolean
   lastAdvanceAt: string
   lastAdvanceKind: string
