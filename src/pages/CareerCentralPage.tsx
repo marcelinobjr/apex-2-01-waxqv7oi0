@@ -341,7 +341,10 @@ export default function CareerCentralPage() {
 
       <div className="apxcc-grid">
         {/* B. Próxima ação */}
-        <section className="apxcc-card apxcc-card--raised" aria-labelledby="cc-next">
+        <section
+          className="apxcc-card apxcc-card--raised apxcc-card--next"
+          aria-labelledby="cc-next"
+        >
           <div className="apxcc-card-head">
             <div>
               <p className="apxcc-card-eyebrow">Próxima ação</p>
@@ -409,7 +412,7 @@ export default function CareerCentralPage() {
         </section>
 
         {/* C. Agenda */}
-        <section className="apxcc-card" aria-labelledby="cc-agenda">
+        <section className="apxcc-card apxcc-card--agenda" aria-labelledby="cc-agenda">
           <div className="apxcc-card-head">
             <div>
               <p className="apxcc-card-eyebrow">Agenda</p>
@@ -456,7 +459,7 @@ export default function CareerCentralPage() {
         </section>
 
         {/* E. Próximo GP */}
-        <section className="apxcc-card apxcc-card--raised" aria-labelledby="cc-gp">
+        <section className="apxcc-card apxcc-card--raised apxcc-card--gp" aria-labelledby="cc-gp">
           <div className="apxcc-card-head">
             <div>
               <p className="apxcc-card-eyebrow">Próximo GP</p>
@@ -504,7 +507,7 @@ export default function CareerCentralPage() {
         </section>
 
         {/* G. Notícias (NEWS-CENTRAL-01) */}
-        <section className="apxcc-card" aria-labelledby="cc-news">
+        <section className="apxcc-card apxcc-card--news" aria-labelledby="cc-news">
           <div className="apxcc-card-head">
             <div>
               <p className="apxcc-card-eyebrow">Paddock</p>
@@ -542,7 +545,7 @@ export default function CareerCentralPage() {
         </section>
 
         {/* F. Resumo de gestão */}
-        <section className="apxcc-card" aria-labelledby="cc-su">
+        <section className="apxcc-card apxcc-card--summary" aria-labelledby="cc-su">
           <div className="apxcc-card-head">
             <div>
               <p className="apxcc-card-eyebrow">Gestão</p>

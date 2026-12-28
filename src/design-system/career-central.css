@@ -213,6 +213,45 @@
   gap: var(--ds-space-4);
 }
 
+/* APX2CE-CC-ALIGN-01 (30/12/2026) — Desktop: grade retangular fixa com
+ * grid-template-areas e grid-area explícito em TODOS os filhos (mesma
+ * disciplina do .apx2ce-shell do team-hub.css — sem :has, sem área em L).
+ * Antes: auto-placement empilhava "Resumo da equipe" SOZINHO na última
+ * fileira e a célula à direita ficava em branco (print do dono). Agora
+ * "Notícias" ocupa a coluna direita das duas últimas fileiras, então a base
+ * do Resumo coincide com a base da Notícias e nenhuma célula fica vazia.
+ * Mobile (até 900px) permanece uma coluna, sem áreas. */
+@media (min-width: 901px) {
+  .apxcc-grid {
+    grid-template-areas:
+      'next  agenda'
+      'gp    news'
+      'sum   news';
+    grid-template-rows: auto auto 1fr;
+    align-items: stretch;
+  }
+
+  .apxcc-grid > .apxcc-card--next {
+    grid-area: next;
+  }
+
+  .apxcc-grid > .apxcc-card--agenda {
+    grid-area: agenda;
+  }
+
+  .apxcc-grid > .apxcc-card--gp {
+    grid-area: gp;
+  }
+
+  .apxcc-grid > .apxcc-card--news {
+    grid-area: news;
+  }
+
+  .apxcc-grid > .apxcc-card--summary {
+    grid-area: sum;
+  }
+}
+
 @media (max-width: 900px) {
   .apxcc-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -393,6 +432,30 @@
   border-radius: var(--ds-radius-sm);
   border: var(--ds-border-width) solid hsl(var(--ds-border));
   background: hsl(var(--ds-bg));
+}
+
+/* APX2CE-CC-ALIGN-01 (30/12/2026) — No desktop, o quadro "Próxima ação" (grid-area
+ * "next") fica mais compacto: menos respiro interno e a foto do "Próximo GP"
+ * mais baixa. O conteúdo do Resumo sobe (pedido do dono) sem cortar texto nem
+ * botões — as fileiras "next" e "gp" são auto e respeitam o min-content.
+ * Mobile (até 900px) mantém as alturas originais. */
+@media (min-width: 901px) {
+  .apxcc-card--next {
+    gap: var(--ds-space-2);
+    padding: var(--ds-space-3) var(--ds-space-4);
+  }
+
+  .apxcc-card--next .apxcc-card-eyebrow {
+    margin-bottom: 2px;
+  }
+
+  .apxcc-card--next .apxcc-muted {
+    font-size: var(--ds-text-xs);
+  }
+
+  .apxcc-card--gp .apxcc-gp-photo {
+    height: 120px;
+  }
 }
 
 .apxcc-kv {
