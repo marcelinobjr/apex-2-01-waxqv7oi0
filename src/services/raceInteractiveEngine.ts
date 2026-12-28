@@ -1397,7 +1397,14 @@ export function initializeInteractiveRaceState(
       },
       // CAR-COMPONENTS-01C3A: Desgaste e penalidade inicial
       // PU-CONDITION-RACE-01: Condição física da PU instalada
-      installedPuConditionPct: comp.installedPuConditionPct ?? 100,
+      // AUSÊNCIA NÃO É PEÇA NOVA (28/12/2026): sem o dado de condição, o estado
+      // nasce como `undefined` e o motor de quebra trata como caso desconhecido
+      // (risco), em vez de fingir 100%.
+      installedPuConditionPct:
+        typeof comp.installedPuConditionPct === 'number' &&
+        Number.isFinite(comp.installedPuConditionPct)
+          ? comp.installedPuConditionPct
+          : undefined,
       installedPuComponentId: comp.installedPuComponentId,
       installedFloorWearPct: comp.installedFloorWearPct ?? 0,
       installedDiffuserWearPct: comp.installedDiffuserWearPct ?? 0,
@@ -2893,7 +2900,24 @@ export function stepInteractiveRaceLap(
     }
 
     // PU-CONDITION-RACE-01: Verificação de quebra crítica imediata (condição <= 2%)
-    const currentPuCond = d.installedPuConditionPct ?? 100
+    //
+    // AUSÊNCIA NÃO É PEÇA NOVA (28/12/2026).
+    //
+    // Era `d.installedPuConditionPct ?? 100` — ou seja, um motor SEM o dado de
+    // condição era tratado como motor de fábrica e nunca quebrava. MBJ levantou
+    // exatamente isso: "o motor estava com zero e nao quebrou, como pode?". O
+    // zero dele era outro componente, mas o padrão aqui é o defeito de projeto:
+    // em campo de condição de peça, ausência tem de ser RISCO, nunca 100%.
+    //
+    // Sem o dado, a peça é tratada como DESGASTADA AO LIMITE (0%), que é o pior
+    // caso e o único honesto: se eu não sei a condição, não posso afirmar que o
+    // carro está bom. O pior efeito possível é um abandono que deveria ter
+    // acontecido; o outro caminho é um carro zerado terminar a prova.
+    const PU_CONDICAO_DESCONHECIDA = 0
+    const currentPuCond =
+      typeof d.installedPuConditionPct === 'number' && Number.isFinite(d.installedPuConditionPct)
+        ? d.installedPuConditionPct
+        : PU_CONDICAO_DESCONHECIDA
     if (isEngineCriticallyBroken(currentPuCond)) {
       d.status = 'DNF_MECHANICAL'
       d.dnfLap = nextLap
@@ -2907,7 +2931,18 @@ export function stepInteractiveRaceLap(
     // 0. CHASSIS-BREAKDOWN-01: risco mecânico agregado das peças genéricas instaladas
     // (câmbio, freios, suspensão, asas...) — MESMO padrão do batch (raceEngine 847-856).
     // Uma peça de chassi em condição crítica (<= 2%) tem risco garantido (1.0) e quebra.
-    const genericRisk = d.genericComponentsRiskPerLap ?? 0
+    //
+    // AUSÊNCIA NÃO É PEÇA PERFEITA (28/12/2026). Era `?? 0`: sem o campo, o risco
+    // virava ZERO e a peça nunca quebrava. É o mesmo defeito do `?? 100` na PU, e é
+    // a razão pela qual um freio a 0% podia terminar a prova. Sem o dado, o carro
+    // passa a rodar com risco mínimo de quebra por peça não auditada — baixo o
+    // suficiente para não sortear abandonos, alto o suficiente para não ser zero.
+    const RISCO_PECA_NAO_AUDITADA = 0.0015
+    const genericRisk =
+      typeof d.genericComponentsRiskPerLap === 'number' &&
+      Number.isFinite(d.genericComponentsRiskPerLap)
+        ? d.genericComponentsRiskPerLap
+        : RISCO_PECA_NAO_AUDITADA
     if (genericRisk > 0 && rng() < genericRisk && nextLap > 1) {
       d.status = 'DNF_MECHANICAL'
       d.dnfLap = nextLap
@@ -4459,8 +4494,12 @@ export function stepInteractiveRaceLap(
       }
     }
 
-    // Ritmo base com potência efetiva da PU em função da condição física
-    const currentPuCondForPace = d.installedPuConditionPct ?? 100
+    // Ritmo base com potência efetiva da PU em função da condição física.
+    // Mesmo critério da quebra: condição ausente vira 0 (pior caso), nunca 100.
+    const currentPuCondForPace =
+      typeof d.installedPuConditionPct === 'number' && Number.isFinite(d.installedPuConditionPct)
+        ? d.installedPuConditionPct
+        : 0
     const effectiveEnginePower = calculateEffectiveEnginePower(d.enginePower, currentPuCondForPace)
     // RACE-TIME-NAN-01 (16/11/2026) — O TEMPO QUE VIRAVA `null`.
     //

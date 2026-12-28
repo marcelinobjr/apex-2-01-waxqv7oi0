@@ -449,10 +449,14 @@ export function buildCompetitorsList(
       let installedFloorWearPct = 0
       let installedDiffuserWearPct = 0
       // PU-CONDITION-RACE-01: Identificação da PU instalada física e cálculo de potência e confiabilidade efetivas
-      let installedPuConditionPct = 100
+      // AUSÊNCIA NÃO É PEÇA NOVA (28/12/2026). O default era 100 — peça "de
+      // fábrica" enquanto ninguém preenchesse. Se a equipe não tivesse motor ou
+      // freio instalado, o carro corria como novo. Agora o default é 0 (pior caso)
+      // e cada ramo abaixo sobrescreve com o dado real quando ele existe.
+      let installedPuConditionPct = 0
       let installedPuComponentId: string | undefined
-      // FREIO-WEAR-PERF-01: condição do freio instalado (100 = novo).
-      let installedBrakeConditionPct = 100
+      // FREIO-WEAR-PERF-01: condição do freio instalado (0 = sem dado / esgotado).
+      let installedBrakeConditionPct = 0
       let genericComponentsRiskPerLap = 0
       let criticalGenericComponent: string | undefined
 
@@ -469,8 +473,10 @@ export function buildCompetitorsList(
 
         const engineComp = carComps.find((c) => c.component_type === 'engine' && c.is_installed)
         if (engineComp) {
+          // AUSÊNCIA NÃO É PEÇA NOVA (28/12/2026). Sem o dado de condição vira 0,
+          // nunca 100: um motor sem leitura não pode andar como motor de fábrica.
           installedPuConditionPct =
-            typeof engineComp.condition_pct === 'number' ? engineComp.condition_pct : 100
+            typeof engineComp.condition_pct === 'number' ? engineComp.condition_pct : 0
           installedPuComponentId = engineComp.id
         }
 
@@ -481,7 +487,7 @@ export function buildCompetitorsList(
         const brakeComp = carComps.find((c) => c.component_type === 'brakes' && c.is_installed)
         if (brakeComp) {
           installedBrakeConditionPct =
-            typeof brakeComp.condition_pct === 'number' ? brakeComp.condition_pct : 100
+            typeof brakeComp.condition_pct === 'number' ? brakeComp.condition_pct : 0
         }
 
         // ETAPA 2: Risco mecânico agregado de peças genéricas (câmbio, freios, suspensão, asas...)
@@ -507,7 +513,7 @@ export function buildCompetitorsList(
           const engineComp = aiCarComps.find((c) => c.component_type === 'engine')
           if (engineComp) {
             installedPuConditionPct =
-              typeof engineComp.condition_pct === 'number' ? engineComp.condition_pct : 100
+              typeof engineComp.condition_pct === 'number' ? engineComp.condition_pct : 0
             installedPuComponentId = engineComp.id
           }
 
