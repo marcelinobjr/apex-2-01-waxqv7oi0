@@ -59,6 +59,8 @@ export interface OfficialResultEntry {
   hasFastestLapBonus?: boolean
   pitStopsCount?: number
   tyresUsed?: string[]
+  /** TYRE-WEAR-LEDGER-02: livro de pneus da corrida, por stint (dado de auditoria). */
+  stintLedger?: StintLedgerEntry[]
   penaltiesApplied?: OfficialPenaltyApplication[]
 }
 

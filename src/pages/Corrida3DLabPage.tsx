@@ -15,7 +15,7 @@ import { CircuitLiveMap } from '@/components/CircuitLiveMap'
 import { Race3DPanel } from '@/components/race/Race3DPanel'
 import { circuits } from '@/data/game'
 import { buildCompetitorsList, simulateQualifying, simulateRace } from '@/services/raceEngine'
-import { buildRaceReplay, type RaceReplayData } from '@/services/raceReplay'
+import { buildRaceReplay, type RaceReplayData, type ReplayCarStatus } from '@/services/raceReplay'
 /**
  * TEMPO DE VOLTA NO FORMATO DE CORRIDA: 1:28.437, nunca "88.44s".
  *
@@ -69,7 +69,7 @@ interface VoltaLab {
       position: number
       gapToLeaderS: number
       lapTimeS: number
-      status: string
+      status: ReplayCarStatus
     }
     drv: { id: string; nome: string; sigla: string }
     res: { isPlayerTeam: boolean; teamColor: string; teamId?: string }
@@ -134,7 +134,8 @@ export default function Corrida3DLabPage() {
         throw new Error('A carreira não devolveu competidores suficientes.')
 
       // Mesma seed que o fim de semana usa para este circuito.
-      const seed = `${career.master_seed || 'APEX'}_Y${circuito.ano || 2026}_R${circuito.id}`
+      // `Circuit` não tem `ano`: o ano canônico da carreira entra na seed.
+      const seed = `${career.master_seed || 'APEX'}_Y${career.current_year || 2026}_R${circuito.id}`
       const qualifying = simulateQualifying(competitors, circuito, seed)
       const corrida = simulateRace(competitors, qualifying.startingGrid, circuito, seed)
 

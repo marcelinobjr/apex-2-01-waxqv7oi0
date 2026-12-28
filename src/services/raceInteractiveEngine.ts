@@ -2104,7 +2104,11 @@ export function registerPlayerCommand(
       // atrás, `decideTeamOrder` continua decidindo (e o piloto pode recusar) — só
       // não há troca de posição possível, e a resposta de rádio diz isso.
       const relKeyOrder = `${yielder.driverId}|${beneficiary.driverId}`
-      const relationScoreOrder = teammateRelationScores ? teammateRelationScores[relKeyOrder] : null
+      // registerPlayerCommand não recebe o mapa pré-carregado de relações (quem o
+      // tem é stepInteractiveRaceLap, linha 4096). Referenciar aqui era um
+      // ReferenceError latente: sem o mapa, a relação é NEUTRAL — mesmo
+      // comportamento homologado do cenário sem modificador.
+      const relationScoreOrder: number | null = null
       const decisao = decideTeamOrder({
         yielder,
         beneficiary,
@@ -3667,9 +3671,10 @@ export function stepInteractiveRaceLap(
       const setQueSaiu =
         (d as unknown as { lastPitPreviousTyreSetId?: string }).lastPitPreviousTyreSetId || ''
       // O composto do stint é o que estava na pista, não o recém-instalado.
-      const compostoDoStint =
-        (d as unknown as { lastPitPreviousCompound?: string }).lastPitPreviousCompound ||
-        d.currentCompound
+      const compostoDoStint: TyreCompoundExtended =
+        ((d as unknown as { lastPitPreviousCompound?: string }).lastPitPreviousCompound as
+          | TyreCompoundExtended
+          | undefined) || d.currentCompound
       // Fecha o stint no livro de pneus (composto que saiu, voltas e desgaste)
       d.stintLedger = [
         ...(d.stintLedger || []),
@@ -3798,8 +3803,9 @@ export function stepInteractiveRaceLap(
       // (um composto repetido não entra de novo no array, então os dois índices
       // apontavam para o mesmo valor), e o resumo da corrida herdava a mentira.
       previousCompound:
-        (d as unknown as { lastPitPreviousCompound?: string }).lastPitPreviousCompound ||
-        d.currentCompound,
+        ((d as unknown as { lastPitPreviousCompound?: string }).lastPitPreviousCompound as
+          | TyreCompoundExtended
+          | undefined) || d.currentCompound,
       // O desgaste que SAIU foi zerado por `d.tyreWearPct = initialWear` na
       // troca. O valor verdadeiro está no último stint do ledger, fechado no
       // laço anterior com o desgaste exato do momento da parada.

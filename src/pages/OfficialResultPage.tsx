@@ -12,6 +12,7 @@ import {
   Zap,
   Calendar,
   AlertCircle,
+  FileText,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -23,6 +24,8 @@ import { assetsResolver } from '@/services/assetsResolver'
 // DRIVER-FACE-ZOOM-01 (27/12/2026): retrato enquadrado no rosto.
 import { DriverFace } from '@/components/race/DriverFace'
 import { buildRaceSummary } from '@/services/raceSummaryService'
+// compoundShort é o helper canônico do raceReplay (mesmo usado na RaceLivePage).
+import { compoundShort } from '@/services/raceReplay'
 import {
   formatRaceLapTime,
   formatRaceGap,

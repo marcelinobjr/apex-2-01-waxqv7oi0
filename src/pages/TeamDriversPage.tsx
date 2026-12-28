@@ -1890,7 +1890,7 @@ export function TeamDriversPage() {
                 careerId={career.id}
                 teamName={
                   career.teams_config_frozen?.find((tc) => tc.teamId === career.managed_team_id)
-                    ?.nome
+                    ?.teamName
                 }
                 request={async (path, method, body) =>
                   pb.send(path, { method, body: body as Record<string, unknown> | undefined })
