@@ -1,6 +1,6 @@
 /**
  * LIVERY — a pintura da equipe, assada no próprio modelo em tempo de carga.
- * LIVERY-01/02 (26/12/2026)
+ * LIVERY-01/02 (26/12/2026) · LIVERY-03 esquemas por equipe (28/12/2026)
  *
  * O QUE IMPEDIA A PINTURA REAL
  * ----------------------------
@@ -10,37 +10,36 @@
  *   apex_f1_2026_vitrine.glb  PINTURA_* SEM TEXCOORD_0
  *   APEX_F1_2026_UV_CANDIDATO PINTURA_* COM TEXCOORD_0  (mesma geometria)
  *
- * Sem coordenada de textura não há pintura por imagem. E a pasta `carro/` do
- * repositório de assets tem SÓ os GLBs — nenhum `<equipe>.png`. Testei as 10
- * equipes: 404 em todas, com e sem `_foto`. Ou seja, não havia arquivo de
- * livery para carregar: o `GARAGEM-LIVERY-02` apontava para o vazio.
+ * Sem coordenada de textura não há pintura por imagem. A pasta `carro/` do
+ * repositório de assets tem SÓ os GLBs — nenhum `<equipe>.png`.
  *
  * O CAMINHO QUE FUNCIONA: DESENHAR DO PRÓPRIO MODELO
  * --------------------------------------------------
- * Em vez de depender de um arquivo, a textura é ASSADA em memória ao carregar:
- * percorre cada triângulo da carroceria, descobre em que REGIÃO do carro ele
- * está (pela posição 3D) e pinta aquele triângulo no mapa UV, na cor daquela
- * região. O resultado é uma textura de 2048×2048 gerada em ~40 ms.
+ * A textura é ASSADA em memória ao carregar: percorre cada triângulo da
+ * carroceria, descobre em que REGIÃO do carro ele está (pela posição 3D) e
+ * pinta aquele triângulo no mapa UV. 2048×2048 gerados em ~40 ms.
  *
- * É o que os renderizadores chamam de "bake por projeção": pintar no espaço 3D
- * e gravar no espaço UV. Não precisa de arte externa, não faz requisição, não
- * pode dar 404.
+ * LIVERY-03 — ESQUEMAS POR EQUIPE
+ * -------------------------------
+ * As três cores genéricas davam blocos chapados: serviam para diferenciar
+ * equipes, não para reproduzir uma livery. Algumas equipes têm esquema
+ * publicado e reconhecível — a Audi R26 é uma delas:
  *
- * O QUE ESTE MÓDULO ENTREGA, E O QUE NÃO ENTREGA
- * ----------------------------------------------
- * ENTREGA: a cor da equipe na proporção certa, com asa dianteira e traseira em
- * cor de contraste, espinha dorsal, faixa de cintura e halo. Reconhecível como
- * a equipe pela cor e pelo esquema.
+ *   "Titanium predomina: toda a frente a partir do centro — bico, cockpit,
+ *    entrada das sidepods. Carbono cobre a área central e toda a traseira:
+ *    capô do motor até a asa traseira. O Lava Red define: a faixa na parte
+ *    central das sidepods, que divide o prata do preto; o perfil extremo da
+ *    asa dianteira; o perímetro da entrada das sidepods e do airscope."
+ *   (audi.com e audif1.com, lidos em 28/12/2026)
  *
- * NÃO ENTREGA: a réplica exata da livery de fábrica (patrocínio, degradê,
- * linhas específicas). Isso exige arte 2D desenhada no molde UV — trabalho de
- * artista gráfico com o arquivo na mão — ou o arquivo de textura pronto. Não é
- * código, e o conector desta conta não transporta binário para o repositório.
+ * Para essas equipes existe um ESQUEMA: em vez das 3 cores genéricas, a cor de
+ * cada peça sai de uma regra posicional própria. As demais continuam com o
+ * esquema genérico, sem mudança de comportamento.
  *
- * MEDIDO no modelo: as regiões do carro caem numa fatia estreita do mapa
- * (V entre 0,32 e 0,38 na maior parte), por isso o desenho é feito POR
- * TRIÂNGULO e não por retângulos fixos no mapa — retângulo fixo acertaria uma
- * peça e erraria as outras.
+ * O QUE ISSO NÃO ENTREGA: patrocínio escrito (Revolut, Castrol, bp). Isso é
+ * arte 2D desenhada no molde UV — trabalho de designer com o arquivo na mão,
+ * não código. O esquema entrega a DIVISÃO DE COR E AS FAIXAS da equipe, que é
+ * o que faz o carro ser reconhecido de longe.
  */
 
 import * as THREE from 'three'
@@ -140,6 +139,55 @@ function corDaRegiao(regiao: Regiao, cores: CoresDaLivery): [number, number, num
   }
 }
 
+// ---------------------------------------------------------------------------
+// LIVERY-03 — ESQUEMAS POR EQUIPE
+// ---------------------------------------------------------------------------
+
+/** Um esquema devolve a cor de um pedaço do carro pela posição dele. */
+type Esquema = (regiao: Regiao, xn: number, yn: number, lateral: number) => [number, number, number]
+
+/** Paleta oficial da Audi R26 (medida nas imagens da equipe em 28/12/2026). */
+const AUDI = {
+  titanium: [217, 215, 213] as [number, number, number],
+  lavaRed: [232, 40, 30] as [number, number, number],
+  carbono: [22, 22, 24] as [number, number, number],
+}
+
+/**
+ * AUDI R26 — três zonas por posição, conforme a descrição oficial.
+ *
+ * Prata do bico até o cockpit; vermelho na faixa das sidepods e nos bordos da
+ * asa dianteira; carbono do capô do motor até a asa traseira. A espinha dorsal
+ * e a asa traseira são sempre carbono; o arco do halo acompanha o prata.
+ */
+const esquemaAudi: Esquema = (regiao, xn, _yn, lateral) => {
+  // asa traseira e capô: carbono sempre, seja qual for o X
+  if (regiao === 'ASA_TRASEIRA' || regiao === 'ESPINHA') return AUDI.carbono
+  // asa dianteira: prata com o bordo mais externo em vermelho (perfil extremo)
+  if (regiao === 'ASA_DIANTEIRA') {
+    return Math.abs(lateral) > 0.72 ? AUDI.lavaRed : AUDI.titanium
+  }
+  // bico e halo: prata
+  if (regiao === 'BICO' || regiao === 'HALO') return AUDI.titanium
+  // sidepod: vermelho no perímetro (a entrada de ar), prata no volume
+  if (regiao === 'SIDEPOD') return xn > 0.34 && xn < 0.52 ? AUDI.lavaRed : AUDI.titanium
+  // faixa de cintura: o vermelho que divide prata de preto
+  if (regiao === 'LATERAL') return AUDI.lavaRed
+  // corpo: a divisão por comprimento — prata até 47%, vermelho até 63%,
+  // carbono depois (é a transição central da lateral)
+  if (xn < 0.47) return AUDI.titanium
+  if (xn < 0.63) return AUDI.lavaRed
+  return AUDI.carbono
+}
+
+/**
+ * Esquemas publicados, por nome de equipe (mesma chave de `LIVERY_DAS_EQUIPES`).
+ * Equipe fora daqui usa o esquema genérico das três cores.
+ */
+const ESQUEMAS: Record<string, Esquema> = {
+  Audi: esquemaAudi,
+}
+
 /**
  * ASSA a livery no molde UV do modelo carregado.
  *
@@ -192,6 +240,9 @@ export function assarLivery(
   ctx.fillStyle = cores.principal
   ctx.fillRect(0, 0, RESOLUCAO, RESOLUCAO)
 
+  // o esquema da equipe, se houver; senão, a regra genérica das três cores
+  const esquema = ESQUEMAS[cores.equipe]
+
   // ---- 3. pinta triângulo por triângulo ----
   const ponto = new THREE.Vector3()
   for (const mesh of meshes) {
@@ -225,7 +276,8 @@ export function assarLivery(
       const yn = (cy - limites.yMin) / faixaY
       const zn = cz / limites.zMax
 
-      const cor = corDaRegiao(regiaoDe(xn, yn, zn), cores)
+      const regiao = regiaoDe(xn, yn, zn)
+      const cor = esquema ? esquema(regiao, xn, yn, zn) : corDaRegiao(regiao, cores)
       ctx.fillStyle = `rgb(${cor[0]},${cor[1]},${cor[2]})`
 
       // os três UVs do triângulo, no canvas (V invertido: o three usa origem
@@ -301,7 +353,8 @@ export const LIVERY_DAS_EQUIPES: Record<string, CoresDaLivery> = {
     destaque: '#d9f5a4',
     equipe: 'Aston Martin',
   },
-  Audi: { principal: '#D4D6D8', secundaria: '#D82932', destaque: '#ffffff', equipe: 'Audi' },
+  // AUDI R26: titanium dominante, Lava Red na faixa das sidepods, carbono atrás.
+  Audi: { principal: '#D9D7D5', secundaria: '#161618', destaque: '#E8281E', equipe: 'Audi' },
   Williams: {
     principal: '#17469D',
     secundaria: '#F4F5F8',
@@ -340,7 +393,7 @@ export function coresDaEquipe(
   destaqueFallback?: string,
 ): CoresDaLivery {
   const achada = LIVERY_DAS_EQUIPES[nome]
-  if (achada) return achada
+  if (achada) return { ...achada }
   return {
     principal: principalFallback,
     secundaria: secundariaFallback,
