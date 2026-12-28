@@ -3227,8 +3227,32 @@ export const weekendStateService = {
     const circuito = circuits.find((c) => c.id === event.circuit_id) || circuits[0]
     const temp = typeof trackTempC === 'number' && Number.isFinite(trackTempC) ? trackTempC : 30
 
-    const { state: base } = ensureTrackSurface(state.trackSurface, {
-      circuitId: String(event.circuit_id || circuito?.id || ''),
+    // TRACK-01 (28/12/2026) — O CIRCUITO TEM DE SER O DO EVENTO, SEMPRE.
+    //
+    // DEFEITO MEDIDO em produção: a superfície do GP de Miami (evento com
+    // `circuit_id = CIR-0006`) foi gravada como `CIR-0001`. O fallback
+    // `circuits[0]` acima era aplicado quando a busca falhava e, pior: uma vez
+    // criado o estado com o circuito errado, `ensureTrackSurface` o aceitava para
+    // sempre — a pista de Miami passava a evoluir com os coeficientes de Albert
+    // Park.
+    //
+    // Correção em duas partes: (a) o id canônico vem do evento, nunca do
+    // fallback; (b) se o estado persistido tem outro circuito, ele é RECRIADO
+    // com a condição inicial correta.
+    const idDoCircuito = String(event.circuit_id || circuito?.id || '')
+    const estadoExistente = state.trackSurface as TrackSurfaceState | undefined
+    const circuitoMudou =
+      Boolean(estadoExistente) &&
+      Boolean(idDoCircuito) &&
+      estadoExistente?.circuitId !== idDoCircuito
+    if (circuitoMudou) {
+      console.warn(
+        `[TRACK-01] superfície trocada: ${estadoExistente?.circuitId} -> ${idDoCircuito} (evento ${event.id})`,
+      )
+    }
+
+    const { state: base } = ensureTrackSurface(circuitoMudou ? undefined : state.trackSurface, {
+      circuitId: idDoCircuito,
       circuitType: circuito?.tipo,
       trackTempC: temp,
     })
