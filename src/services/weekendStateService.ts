@@ -4470,6 +4470,27 @@ export const weekendStateService = {
       )
     }
 
+    // TRACK-01 (28/12/2026) — A SUPERFÍCIE EXISTE PARA TODA SESSÃO, SEMPRE.
+    //
+    // DEFEITO MEDIDO no GP de Miami: a sessão do TL1 já existia no banco
+    // (`leaderboard[0].bestTimeS = 89.586`) e `weekendProgress.trackSurface`
+    // continuava AUSENTE. O acumulador de superfície só é montado no ramo de
+    // CRIAÇÃO da sessão — numa etapa já iniciada esse ramo nunca roda, então a
+    // pista nunca era gravada e a evolução se perdia entre sessões.
+    //
+    // Aqui o estado é garantido no FIM do método, cobrindo os dois caminhos:
+    // sessão nova e sessão que já existia. Idempotente, porque `getTrackSurface`
+    // devolve o estado existente quando ele já está correto.
+    if (!state.trackSurface) {
+      state.trackSurface = this.getTrackSurface(
+        event,
+        career,
+        state,
+        sessionCode,
+        session.trackPhysicalState?.trackTempC,
+      )
+    }
+
     return { state, session }
   },
 
