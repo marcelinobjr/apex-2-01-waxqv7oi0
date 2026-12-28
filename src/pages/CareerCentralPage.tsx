@@ -48,40 +48,64 @@ import {
   tituloDoItem,
   type ManagementSummary,
 } from '@/services/careerCentralData'
+import '@/design-system/career-central.css'
+
+type AdvanceKind = 'DAY' | 'EVENT' | 'GP'
+type Aviso = { tipo: 'erro' | 'info' | 'ok'; texto: string; rota?: string }
+
+const FILTROS = [
+  { id: 'todos', label: 'Tudo' },
+  { id: 'esportivo', label: 'Esportivo' },
+  { id: 'gestao', label: 'Gestão' },
+] as const
+
+/**
+ * Compromisso esportivo × compromisso de gestão.
+ *
+ * Todo item da agenda é datado; o que muda é o tipo. `meta.type` manda quando
+ * existe (o backend marca GESTAO nos itens de P&D, obras e contratos) e, para
+ * os itens antigos sem esse campo, o critério é o formato do GP.
+ */
+const isEsportivo = (item: AgendaItem) => {
+  const tipo = item.meta?.type
+  if (tipo === 'GESTAO') return false
+  if (tipo === 'ESPORTIVO') return true
+  return item.kind === 'GP'
+}
 
 export default function CareerCentralPage() {
   const navigate = useNavigate()
   const [state, setState] = useState<CentralState | null>(null)
   const [summary, setSummary] = useState<ManagementSummary | null>(null)
-  const [carregando, setCarregando] = useState(true)
-  const [avancando, setAvancando] = useState<'DAY' | 'EVENT' | 'GP' | null>(null)
-  const [aviso, setAviso] = useState<{
-    tipo: 'info' | 'ok' | 'erro'
-    texto: string
-    rota?: string
-  } | null>(null)
 
   /**
    * NEWS-CENTRAL-01 (28/12/2026) — AS NOTÍCIAS TÊM CHAMADA NA CENTRAL.
    *
    * PEDIDO DO DONO: "as notícias tem que ter chamada em central".
    *
-   * A Central responde "o que aconteceu" desde o começo, mas só mostrava AGENDA
-   * e PRÓXIMO GP — o que já passou nunca aparecia. O feed existe em `/noticias`
-   * (coleção `paddock_news`, alimentada por `news_sync.js`); aqui é só LEITURA:
-   * as três mais recentes com título e resumo, e um atalho para o feed completo.
-   * Sem notícia, a seção diz isso — não inventa manchete.
+   * A Central só mostrava AGENDA e PRÓXIMO GP — o que já passou nunca aparecia.
+   * O feed existe em `/noticias` (coleção `paddock_news`, alimentada por
+   * `news_sync.js`); aqui é só LEITURA das três mais recentes. Sem notícia, a
+   * seção diz isso — não inventa manchete.
    */
   const [noticias, setNoticias] = useState<
     Array<{ id: string; headline: string; resumo: string; round: number | null }>
   >([])
 
+  const [carregando, setCarregando] = useState(true)
+  const [avancando, setAvancando] = useState<AdvanceKind | null>(null)
+  const [aviso, setAviso] = useState<Aviso | null>(null)
+  const [filtro, setFiltro] = useState<(typeof FILTROS)[number]['id']>('todos')
+
   const carregar = useCallback(async () => {
     setCarregando(true)
+    setAviso(null)
     const next = await loadCentralState()
     setState(next)
 
     if (next.career) {
+      // Lido aqui (não do estado de render) para o resumo receber o valor real
+      // já na primeira carga.
       let st: CareerStateRecord | null = null
       try {
         st = await careerService.getCareerState(next.career.id)
@@ -144,7 +168,7 @@ export default function CareerCentralPage() {
   }, [carregar])
 
   const avancar = useCallback(
-    async (kind: 'DAY' | 'EVENT' | 'GP') => {
+    async (kind: AdvanceKind) => {
       if (!state?.career) return
       setAvancando(kind)
       setAviso(null)
@@ -186,9 +210,14 @@ export default function CareerCentralPage() {
   const agenda = useMemo<AgendaItem[]>(() => {
     if (!clock) return []
     const todos = clock.agenda || []
-    const proximos = todos.filter((i) => i.date >= clock.gameDate)
-    return (proximos.length > 0 ? proximos : todos.slice(-1)).slice(0, 6)
-  }, [clock])
+    const filtrados =
+      filtro === 'todos'
+        ? todos
+        : todos.filter((i) => (filtro === 'esportivo' ? isEsportivo(i) : !isEsportivo(i)))
+    const proximos = filtrados.filter((i) => i.date >= clock.gameDate)
+    const lista = proximos.length > 0 ? proximos : filtrados.slice(-1)
+    return lista.slice(0, 12)
+  }, [clock, filtro])
 
   /** O próximo GP: a rodada corrente ainda não disputada, senão a seguinte. */
   const proxGp = useMemo(() => {
@@ -391,16 +420,33 @@ export default function CareerCentralPage() {
             <span className="apxcc-tag">{agenda.length}</span>
           </div>
 
-          <ol className="apxcc-list">
+          <div className="apxcc-filters">
+            {FILTROS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className="apxcc-filter"
+                aria-pressed={filtro === f.id}
+                onClick={() => setFiltro(f.id)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <ol className="apxcc-timeline">
             {agenda.map((item) => (
-              <li key={item.id} className={`apxcc-list-item apxcc-list-item--${item.status}`}>
-                <span className="apxcc-list-date">{formatGameDate(item.date)}</span>
-                <span className="apxcc-list-title">{tituloDoItem(item)}</span>
-                <span className="apxcc-list-meta">{item.ownerModule}</span>
+              <li key={item.id} className={`apxcc-tl-item is-${item.status.toLowerCase()}`}>
+                <span className="apxcc-tl-dot" aria-hidden="true" />
+                <div className="apxcc-tl-body">
+                  <span className="apxcc-tl-date">{formatGameDate(item.date)}</span>
+                  <span className="apxcc-tl-title">{tituloDoItem(item)}</span>
+                  <span className="apxcc-tl-meta">{item.ownerModule}</span>
+                </div>
               </li>
             ))}
             {agenda.length === 0 ? (
-              <li className="apxcc-muted">Nenhum compromisso futuro na agenda.</li>
+              <li className="apxcc-muted">Nenhum compromisso neste filtro.</li>
             ) : null}
           </ol>
 
@@ -475,12 +521,16 @@ export default function CareerCentralPage() {
               provas — nada é inventado aqui.
             </p>
           ) : (
-            <ul className="apxcc-news">
+            <ul className="apxcc-decisions">
               {noticias.map((n) => (
-                <li key={n.id} className="apxcc-news-item">
-                  <span className="apxcc-news-round">{n.round ? `R${n.round}` : 'Paddock'}</span>
-                  <strong className="apxcc-news-title">{n.headline}</strong>
-                  {n.resumo ? <p className="apxcc-muted">{n.resumo}</p> : null}
+                <li key={n.id} className="apxcc-decision">
+                  <div>
+                    <span className="apxcc-dec-kind apxcc-dec-kind--informativa">
+                      {n.round ? `R${n.round}` : 'Paddock'}
+                    </span>
+                    <strong className="apxcc-dec-title">{n.headline}</strong>
+                    {n.resumo ? <p className="apxcc-muted">{n.resumo}</p> : null}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -506,27 +556,57 @@ export default function CareerCentralPage() {
           {!summary ? (
             <p className="apxcc-muted">Resumo indisponível no momento.</p>
           ) : (
-            <ul className="apxcc-kv">
-              <dt>
-                <Coins size={13} aria-hidden="true" /> Caixa
-              </dt>
-              <dd>
-                {typeof summary.cash === 'number'
-                  ? `US$ ${summary.cash.toLocaleString('pt-BR')}`
-                  : 'Indisponível'}
-              </dd>
-              <dt>
-                <Wrench size={13} aria-hidden="true" /> Peças em risco
-              </dt>
-              <dd>
-                {typeof summary.carsAtRisk === 'number' ? summary.carsAtRisk : 'Indisponível'}
-              </dd>
-              <dt>
-                <Flag size={13} aria-hidden="true" /> Pontos
-              </dt>
-              <dd>{typeof summary.points === 'number' ? summary.points : 'Indisponível'}</dd>
-            </ul>
+            <div className="apxcc-sum-grid">
+              <div className="apxcc-sum-item">
+                <span className="apxcc-sum-label">
+                  <Coins size={12} aria-hidden="true" /> Caixa
+                </span>
+                <strong>
+                  {typeof summary.cash === 'number'
+                    ? `US$ ${summary.cash.toLocaleString('pt-BR')}`
+                    : 'Indisponível'}
+                </strong>
+              </div>
+              <div className="apxcc-sum-item">
+                <span className="apxcc-sum-label">
+                  <Wrench size={12} aria-hidden="true" /> Peças em risco
+                </span>
+                <strong>
+                  {typeof summary.carsAtRisk === 'number' ? summary.carsAtRisk : 'Indisponível'}
+                </strong>
+              </div>
+              <div className="apxcc-sum-item">
+                <span className="apxcc-sum-label">
+                  <Flag size={12} aria-hidden="true" /> Pontos
+                </span>
+                <strong>
+                  {typeof summary.points === 'number' ? summary.points : 'Indisponível'}
+                </strong>
+              </div>
+              <div className="apxcc-sum-item">
+                <span className="apxcc-sum-label">
+                  <CircleDot size={12} aria-hidden="true" /> P&D
+                </span>
+                <strong>
+                  {typeof summary.rdActive === 'number' ? summary.rdActive : 'Indisponível'}
+                </strong>
+              </div>
+            </div>
           )}
+
+          {summary && summary.drivers.length > 0 ? (
+            <div className="apxcc-drivers">
+              {summary.drivers.map((d) => (
+                <div key={d.id} className="apxcc-driver">
+                  <span>{d.name}</span>
+                  <span className="apxcc-muted">
+                    {d.role}
+                    {d.endSeason ? ` · até ${d.endSeason}` : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
 
           <div className="apxcc-row">
             <Link className="apxcc-btn" to="/equipe/financas">
