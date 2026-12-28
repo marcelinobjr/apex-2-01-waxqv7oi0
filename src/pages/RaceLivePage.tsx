@@ -3459,7 +3459,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
       {/* Layout de 3 colunas canônico */}
       <div className="max-w-[1700px] mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)_440px] gap-4 items-start">
         {/* ==== COLUNA ESQUERDA: Classificação Completa ==== */}
-        <div className="rounded-2xl border border-border/50 bg-card/40 backdrop-blur overflow-hidden flex flex-col lg:h-[calc(100vh-8.5rem)] lg:sticky lg:top-16 shadow-lg">
+        <div className="order-2 lg:order-none rounded-2xl border border-border/50 bg-card/40 backdrop-blur overflow-hidden flex flex-col lg:h-[calc(100vh-8.5rem)] lg:sticky lg:top-16 shadow-lg">
           <div className="px-4 py-3 border-b border-border/40 flex items-center justify-between shrink-0 bg-black/20">
             <h3 className="font-bold text-sm flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-400" /> Classificação ao Vivo
@@ -3600,7 +3600,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
         </div>
 
         {/* ==== COLUNA CENTRAL: Traçado SVG e Controles ==== */}
-        <div className="space-y-4 min-w-0">
+        <div className="order-1 lg:order-none space-y-4 min-w-0">
           <div className="rounded-2xl border border-border/50 bg-card/40 p-4 backdrop-blur relative overflow-hidden shadow-lg">
             <div className="flex items-center justify-between mb-2">
               <h3 className="font-bold text-sm flex items-center gap-2">
