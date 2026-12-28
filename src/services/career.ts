@@ -1,5 +1,8 @@
 import pb from '@/lib/pocketbase/client'
 import { teams, drivers, engines, managers } from '@/data/game'
+// TEAM-CASH-BY-SIZE-01 (28/12/2026) — caixa inicial por tamanho de equipe.
+import { initialCashForTeam } from '@/config/teamFinanceConfig'
+import { buildInitialAiWallets } from '@/services/teamWalletSeedService'
 import {
   VersionedRuleset,
   FrozenRulesSnapshot,
@@ -966,8 +969,25 @@ export const careerService = {
     const isEmpresario = managerObj?.archetypeCode === 'empresario'
 
     // Caixa inicial protegido sem dinheiro mágico (INV-05)
-    // Equipes de ponta começam com caixa maior, equipes menores com orçamento desafiador
-    const initialCash = isEmpresario ? 45_000_000 : 35_000_000
+    //
+    // TEAM-CASH-BY-SIZE-01 (28/12/2026) — O CAIXA SEGUE O TAMANHO DA EQUIPE.
+    //
+    // PEDIDO DO DONO: "acho que o caixa esta desproporcional, as equipes nao terão
+    // dinheiro para terminar a temporada... 300M para a maior equipe e 145M para a
+    // menor, distribuímos conforme o tamanho."
+    //
+    // ANTES: `isEmpresario ? 45M : 35M` — o caixa dependia do ARQUÉTIPO DO MANAGER,
+    // nunca da equipe. Mercedes e Copersucar começavam com os mesmos 35 milhões,
+    // apesar do comentário acima prometer o contrário.
+    //
+    // AGORA: a força do carro (média de `carBaseline`, escala 0–100) ordena o
+    // caixa, interpolado entre 300M e 145M. Ver `teamFinanceConfig.ts` para o
+    // modelo e para a conta que justifica os dois números.
+    //
+    // O bônus do arquétipo NÃO sumiu: ele continua existindo como receita de
+    // patrocínio anual (`sponsorIncome`), que é onde ele faz sentido — o empresário
+    // traz patrocínio, não um cofre maior no primeiro dia.
+    const initialCash = initialCashForTeam(input.managedTeamId, teams)
     const sponsorIncome = isEmpresario ? 85_000_000 : 75_000_000
 
     const initialFacilitiesState: Record<string, number> = managedTeamObj
@@ -1024,6 +1044,26 @@ export const careerService = {
       ...contractsLedger,
       sponsorContracts: initialSponsors,
       otherRevenues: [],
+    }
+
+    // TEAM-CASH-BY-SIZE-01 (28/12/2026) — TODA EQUIPE NASCE COM CARTEIRA.
+    //
+    // MEDIDO: `aiWallets` estava VAZIO nesta carreira. Sem carteira, a equipe de IA
+    // não tem saldo nem crédito — `authorizeAndDebitAiExpense` não tem o que debitar.
+    // O caixa por tamanho de nada serviria guardado num campo que ninguém inicializa.
+    //
+    // Aqui cada equipe do grid nasce com a MESMA regra do jogador: força do carro
+    // -> caixa interpolado entre 300M e 145M. O jogador já recebeu o dele em
+    // `initialCash` acima; por isso ele fica de fora deste laço.
+    contractsLedgerWithSponsors = {
+      ...contractsLedgerWithSponsors,
+      aiWallets: buildInitialAiWallets({
+        careerId: createdCareer.id,
+        seasonYear: input.initialYear,
+        teamIds: teamsConfigFrozen.map((tc) => tc.teamId),
+        catalogo: teams,
+        managedTeamId: input.managedTeamId,
+      }),
     }
 
     // ENTREGA-04 — LENDAS NO LEDGER
