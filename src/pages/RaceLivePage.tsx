@@ -205,7 +205,6 @@ export const StandaloneRaceLivePage: React.FC<StandaloneRaceLiveWrapperProps> = 
   const [career, setCareer] = useState<CareerRecord | null>(null)
   const [event, setEvent] = useState<SeasonEventRecord | null>(null)
   const [simResult, setSimResult] = useState<RaceSimulationResult | null>(null)
-  const [officializing, setOfficializing] = useState(false)
   /**
    * WIRE-COMPONENTS-01 (28/12/2026) — A CORRIDA AO VIVO PRECISA DAS PEÇAS REAIS.
    *
