@@ -461,7 +461,16 @@ export const StandaloneRaceLivePage: React.FC<StandaloneRaceLiveWrapperProps> = 
         setups,
       )
       toast.success(`GP Oficial #${event.round} oficializado com sucesso!`)
-      navigate(`/temporada/resultado/${event.id}`)
+      // PÓS-PROVA-01 (28/12/2026) — TERMINOU A PROVA, VOLTA PARA A CENTRAL.
+      //
+      // PEDIDO DO DONO: "sempre que terminamos uma prova o jogo tem que voltar
+      // para central".
+      //
+      // Antes ia para `/temporada/resultado/:id`, que é a classificação oficial:
+      // o jogador terminava o GP e caía numa tabela de tempos, sem o que fazer
+      // em seguida. A Central é o lugar que responde "o que aconteceu e qual é a
+      // próxima ação", e é para lá que o fluxo volta agora.
+      navigate('/central-carreira', { replace: true })
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Falha na oficialização.'
       toast.error(msg)
@@ -3450,7 +3459,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
       {/* Layout de 3 colunas canônico */}
       <div className="max-w-[1700px] mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)_440px] gap-4 items-start">
         {/* ==== COLUNA ESQUERDA: Classificação Completa ==== */}
-        <div className="rounded-2xl border border-border/50 bg-card/40 backdrop-blur overflow-hidden flex flex-col h-[calc(100vh-8.5rem)] sticky top-16 shadow-lg">
+        <div className="rounded-2xl border border-border/50 bg-card/40 backdrop-blur overflow-hidden flex flex-col lg:h-[calc(100vh-8.5rem)] lg:sticky lg:top-16 shadow-lg">
           <div className="px-4 py-3 border-b border-border/40 flex items-center justify-between shrink-0 bg-black/20">
             <h3 className="font-bold text-sm flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-400" /> Classificação ao Vivo
