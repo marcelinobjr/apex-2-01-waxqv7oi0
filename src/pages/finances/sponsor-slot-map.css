@@ -1,0 +1,269 @@
+/* SPONSOR-MAP-01 — estilos do mapa de lugares de patrocínio.
+   Segue o vocabulário já usado nas Finanças (cantos 6px, borda 1px, fundo
+   escuro translúcido) para não parecer uma tela de outro produto. */
+
+.apxsm-root {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(18, 24, 33, 0.9), rgba(11, 14, 18, 0.9));
+}
+
+.apxsm-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.apxsm-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #e8edf4;
+}
+
+.apxsm-sub {
+  margin: 2px 0 0;
+  font-size: 11px;
+  font-family: var(--apx-font-mono, ui-monospace, monospace);
+  color: #94a3b8;
+}
+
+.apxsm-head-money {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.apxsm-money-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #64748b;
+}
+
+.apxsm-money-value {
+  font-size: 18px;
+  font-weight: 900;
+  font-family: var(--apx-font-mono, ui-monospace, monospace);
+  color: #34d399;
+}
+
+.apxsm-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.apxsm-chip {
+  padding: 5px 10px;
+  font-size: 11px;
+  font-family: var(--apx-font-mono, ui-monospace, monospace);
+  color: #94a3b8;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.apxsm-chip:hover {
+  color: #e8edf4;
+  border-color: rgba(148, 163, 184, 0.5);
+}
+
+.apxsm-chip--on {
+  color: #0b0e12;
+  background: #e8edf4;
+  border-color: #e8edf4;
+  font-weight: 700;
+}
+
+.apxsm-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.apxsm-group-title {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.apxsm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.apxsm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(0, 0, 0, 0.32);
+  min-width: 0;
+}
+
+/* O estado é lido pela BORDA — é o que permite ver o mapa inteiro de longe
+   e saber onde falta (âmbar) e onde já tem (verde). */
+.apxsm-card--ocupado {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.apxsm-card--oferta {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.07);
+}
+
+.apxsm-card--vago {
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.3);
+}
+
+.apxsm-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.apxsm-card-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e8edf4;
+  line-height: 1.2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.apxsm-badge {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-radius: 4px;
+}
+
+.apxsm-badge--ocupado {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.2);
+}
+
+.apxsm-badge--oferta {
+  color: #fcd34d;
+  background: rgba(251, 191, 36, 0.2);
+}
+
+.apxsm-badge--vago {
+  color: #94a3b8;
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.apxsm-card-surface {
+  font-size: 9px;
+  font-family: var(--apx-font-mono, ui-monospace, monospace);
+  color: #64748b;
+}
+
+.apxsm-card-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e8edf4;
+  overflow-wrap: anywhere;
+}
+
+.apxsm-card-money {
+  font-size: 11px;
+  font-family: var(--apx-font-mono, ui-monospace, monospace);
+  font-weight: 700;
+  color: #34d399;
+}
+
+.apxsm-card-meta {
+  font-size: 9px;
+  font-family: var(--apx-font-mono, ui-monospace, monospace);
+  color: #64748b;
+}
+
+.apxsm-card-empty {
+  font-size: 11px;
+  font-style: italic;
+  color: #64748b;
+}
+
+.apxsm-action {
+  margin-top: 5px;
+  padding: 5px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.apxsm-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.apxsm-action--primary {
+  color: #06281d;
+  background: #34d399;
+  border-color: #34d399;
+}
+
+.apxsm-action--primary:hover:not(:disabled) {
+  background: #6ee7b7;
+}
+
+.apxsm-action--danger {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.apxsm-action--danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.24);
+}
+
+.apxsm-action--ghost {
+  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+.apxsm-action--ghost:hover:not(:disabled) {
+  background: rgba(148, 163, 184, 0.24);
+}
+
+.apxsm-empty {
+  margin: 0;
+  padding: 12px;
+  text-align: center;
+  font-size: 11px;
+  font-family: var(--apx-font-mono, ui-monospace, monospace);
+  color: #64748b;
+}

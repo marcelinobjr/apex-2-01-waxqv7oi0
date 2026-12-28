@@ -336,6 +336,17 @@ function TeamFinancesPageInner() {
                 fixedPaymentUsd: Number(c.fixedPaymentUsd) || 0,
                 paymentFrequency: c.paymentFrequency,
               }))}
+            career={snapshot.career}
+            careerState={snapshot.state}
+            contracts={snapshot.sponsorContracts}
+            proposals={snapshot.sponsorProposals}
+            seasonYear={snapshot.seasonYear}
+            currentRound={snapshot.currentRound}
+            onStateUpdated={(s) => {
+              setState(s)
+              setSnapshot((prev) => (prev ? { ...prev, state: s } : prev))
+              setReloadToken((t) => t + 1)
+            }}
           />
         )}
       </div>

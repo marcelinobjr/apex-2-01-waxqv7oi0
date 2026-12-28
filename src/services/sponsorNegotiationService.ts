@@ -980,3 +980,188 @@ export function selectBestProposalForAi(
     return scoreB - scoreA
   })[0]
 }
+
+/**
+ * SPONSOR-MAP-01 (28/12/2026) — ENCERRAR UM CONTRATO.
+ *
+ * O mapa de lugares precisa deixar o lugar vago de novo — sem isso, um
+ * patrocinador mal assinado fica preso até o fim da temporada, porque a
+ * rescisão não existia em lugar nenhum do código.
+ *
+ * O contrato vira TERMINATED (não é apagado: o histórico de quem pagou o quê
+ * é registro contábil) e o lugar fica livre para um novo acordo.
+ */
+export async function terminateSponsorContract(params: {
+  career: CareerRecord
+  careerState: CareerStateRecord
+  contractId: string
+  adapter?: FinancialAdapter
+}): Promise<{ updatedState: CareerStateRecord; message: string }> {
+  const { career, careerState, contractId } = params
+  const adapter = params.adapter || getDefaultFinancialAdapter()
+
+  const ledger = (careerState.contracts_ledger || {}) as ContractsLedger & {
+    sponsorContracts?: SponsorContract[]
+  }
+  const contratos = ledger.sponsorContracts || []
+  const alvo = contratos.find((c) => c.id === contractId)
+
+  if (!alvo) {
+    throw new Error('Contrato não encontrado no ledger.')
+  }
+  if (alvo.status !== 'ACTIVE') {
+    throw new Error('Este contrato já não está ativo.')
+  }
+
+  await adapter.executeFinancialOperation({
+    careerId: career.id,
+    idempotencyKey: `SPONSOR_CONTRACT_TERMINATED_${career.id}_${contractId}`,
+    actionType: 'SPONSOR_CONTRACT_TERMINATED',
+    cost: 0,
+    income: 0,
+    countsAgainstCostCap: false,
+    description: `Encerramento do contrato com ${alvo.sponsorName}`,
+    metadata: { contractId, sponsorName: alvo.sponsorName, slot: alvo.slot || null },
+  })
+
+  const atualizados = contratos.map((c) =>
+    c.id === contractId ? { ...c, status: 'TERMINATED' as const } : c,
+  )
+
+  const updatedLedger = { ...ledger, sponsorContracts: atualizados }
+  const updatedState: CareerStateRecord = { ...careerState, contracts_ledger: updatedLedger }
+
+  if (adapter.updateCareerState) {
+    await adapter.updateCareerState(careerState.id || career.id, {
+      contracts_ledger: updatedLedger,
+    })
+  }
+
+  return {
+    updatedState,
+    message: `Contrato com ${alvo.sponsorName} encerrado. O lugar está livre novamente.`,
+  }
+}
+
+/**
+ * SPONSOR-MAP-01 — PEDIR OFERTA PARA UM LUGAR ESPECÍFICO.
+ *
+ * O mercado só abria oferta para os lugares mais valiosos (oito por vez). Se o
+ * jogador quisesse vender justamente o halo ou a coxa, não havia como pedir.
+ *
+ * Aqui a oferta é gerada SOB DEMANDA para o lugar pedido, com um nome de
+ * patrocinador diferente dos já usados (para dois lugares não receberem o mesmo
+ * nome). A oferta entra no ledger como as outras, com a mesma validade.
+ */
+export function requestOfferForSlot(params: {
+  careerState: CareerStateRecord
+  teamId: string
+  slotId: string
+  currentYear: number
+  currentRound: number
+  teamPosition?: number
+  annualBudget?: number
+  slot?: SponsorSlot
+}): { updatedState: CareerStateRecord; proposal: SponsorProposal | null; message: string } {
+  const { careerState, teamId, slotId, currentYear, currentRound } = params
+  const ledger = (careerState.contracts_ledger || {}) as ContractsLedger & {
+    sponsorProposals?: SponsorProposal[]
+    sponsorContracts?: SponsorContract[]
+  }
+  const propostas = ledger.sponsorProposals || []
+  const contratos = ledger.sponsorContracts || []
+
+  const ocupados = new Set(occupiedSlotsForTeam(contratos, teamId, currentYear))
+  if (ocupados.has(slotId)) {
+    return { updatedState: careerState, proposal: null, message: 'Este lugar já tem patrocinador.' }
+  }
+
+  const jaTemOferta = propostas.find(
+    (p) => p.teamId === teamId && p.slot === slotId && p.status === 'OPEN',
+  )
+  if (jaTemOferta) {
+    return {
+      updatedState: careerState,
+      proposal: jaTemOferta,
+      message: 'Já existe oferta para este lugar.',
+    }
+  }
+
+  // Gera apenas para o lugar pedido: usa o gerador com o slot como único alvo.
+  const slot = params.slot || SPONSOR_SLOTS.find((s) => s.id === slotId) || null
+  if (!slot) {
+    return { updatedState: careerState, proposal: null, message: 'Lugar desconhecido.' }
+  }
+
+  const tier = resolveSponsorshipTier({
+    teamId,
+    position: params.teamPosition,
+    annualBudget: params.annualBudget,
+  })
+  const tierCfg = getSponsorshipTierConfig(tier)
+  const bonusCfg = SPONSORSHIP_ECONOMY_CONFIG.bonuses
+  const peso = slot.valueWeight
+  const anual = Math.round(
+    tierCfg.secondary2AnnualRange.baseline +
+      (peso / 1.25) * (tierCfg.secondary1AnnualRange.max - tierCfg.secondary2AnnualRange.baseline),
+  )
+
+  // Nome diferente dos já usados nesta equipe, para não repetir patrocinador.
+  const nomesUsados = new Set([
+    ...propostas.filter((p) => p.teamId === teamId).map((p) => p.sponsorName),
+    ...contratos.filter((c) => c.team_id === teamId).map((c) => c.sponsorName),
+  ])
+  const livre = SPONSOR_NAMES_CATALOG.SECONDARY.find((n) => !nomesUsados.has(n))
+  if (!livre) {
+    return {
+      updatedState: careerState,
+      proposal: null,
+      message: 'Não há patrocinador disponível no mercado para este lugar agora.',
+    }
+  }
+
+  const nova: SponsorProposal = {
+    id: `PROP_ONDEMAND_${slot.id.toUpperCase().replace(/-/g, '_')}_${teamId}_${currentYear}_${currentRound}`,
+    careerId: careerState.career_id,
+    teamId,
+    sponsorId: `SPON_ONDEMAND_${slot.id.toUpperCase()}`,
+    sponsorName: livre,
+    sponsorType: 'SECONDARY',
+    riskProfile: 'BALANCED',
+    status: 'OPEN',
+    fixedValueAnnual: anual,
+    durationYears: 2,
+    paymentFrequency: 'PER_RACE',
+    performanceTargets: [`Visibilidade em ${slot.label.toLowerCase()}`, slot.surface],
+    bonuses: [
+      {
+        type: 'TOP_10',
+        description: 'Top 10 no GP',
+        rewardUsd: Math.round(bonusCfg.top10RewardUsd * peso),
+      },
+    ],
+    expiryRound: currentRound + 6,
+    targetSeasonYear: currentYear,
+    negotiationRound: 1,
+    maxNegotiationRounds: MAX_SPONSOR_NEGOTIATION_ROUNDS,
+    negotiationHistory: [],
+    tierId: tier,
+    baseValueTier: tierCfg.secondary1AnnualRange.baseline,
+    slot: slot.id,
+    slotLabel: slot.label,
+  }
+
+  const updatedState: CareerStateRecord = {
+    ...careerState,
+    contracts_ledger: {
+      ...ledger,
+      sponsorProposals: [...propostas, nova],
+    },
+  }
+
+  return {
+    updatedState,
+    proposal: nova,
+    message: `Oferta de ${livre} para ${slot.label}: US$ ${(anual / 1_000_000).toFixed(2)}M/ano.`,
+  }
+}

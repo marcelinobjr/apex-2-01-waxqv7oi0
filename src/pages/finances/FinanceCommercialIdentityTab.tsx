@@ -1,8 +1,10 @@
 /* ============================================================
    Identidade Comercial — componente da quinta aba de Finanças
-   (Fase A: interface somente — NÃO persiste, NÃO altera receita)
 
    Organização (pranchas aprovadas):
+   - MAPA DE LUGARES no topo (SPONSOR-MAP-01): 25 lugares com estado
+     visível — ocupado / com oferta / vago — e a ação de cada um.
+     É a resposta para "onde tem e onde não tem patrocínio".
    - Coluna esquerda ~25%: patrocinadores ativos da temporada
      (principal vs secundários, valores, periodicidade) e a
      receita-base anual identificada separadamente.
@@ -11,6 +13,7 @@
    - Região inferior: tabela de áreas + detalhes do espaço.
    ============================================================ */
 import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { fmtM, fmtSmart, paymentFrequencyLabel } from './financesFormat'
 import { type CarViewId, type CommercialIdentitySnapshot } from './commercialIdentityModel'
 import {
@@ -20,6 +23,13 @@ import {
   SponsorAreaTable,
   areaOrder,
 } from './identityParts'
+import { SponsorSlotMap } from './SponsorSlotMap'
+import { requestOfferForSlot, terminateSponsorContract } from '@/services/sponsorNegotiationService'
+import type { SponsorProposal } from '@/services/sponsorNegotiationService'
+import type { SponsorContract } from '@/services/sponsorRevenueService'
+import type { SponsorSlot } from '@/config/sponsorSlotsConfig'
+import type { CareerRecord, CareerStateRecord } from '@/services/career'
+import './sponsor-slot-map.css'
 
 type Entity = 'car' | 'driver1' | 'driver2'
 
@@ -41,6 +51,15 @@ interface FinanceCommercialIdentityTabProps {
   baseIncomeAnnual: number
   /** Contratos ativos que alimentaram o snapshot (para periodicidade). */
   activeContracts: ActiveSponsorContractInfo[]
+  /* ---- SPONSOR-MAP-01: para o mapa de lugares poder agir ---- */
+  career?: CareerRecord
+  careerState?: CareerStateRecord
+  contracts?: SponsorContract[]
+  proposals?: SponsorProposal[]
+  seasonYear?: number
+  currentRound?: number
+  onStateUpdated?: (state: CareerStateRecord) => void
+  onAcceptProposal?: (proposal: SponsorProposal) => Promise<void> | void
 }
 
 export default function FinanceCommercialIdentityTab({
@@ -51,10 +70,19 @@ export default function FinanceCommercialIdentityTab({
   driver2Number = null,
   baseIncomeAnnual,
   activeContracts,
+  career,
+  careerState,
+  contracts = [],
+  proposals = [],
+  seasonYear,
+  currentRound = 1,
+  onStateUpdated,
+  onAcceptProposal,
 }: FinanceCommercialIdentityTabProps) {
   const [entity, setEntity] = useState<Entity>('car')
   const [carView, setCarView] = useState<CarViewId>('side-right')
   const [selected, setSelected] = useState<string | null>(null)
+  const [ocupado, setOcupado] = useState(false)
 
   const driverName = entity === 'driver1' ? driver1Name : driver2Name
   const driverNumber = entity === 'driver1' ? driver1Number : driver2Number
@@ -66,7 +94,6 @@ export default function FinanceCommercialIdentityTab({
 
   const selectedRow = useMemo(() => rows.find((r) => r.id === selected) ?? null, [rows, selected])
 
-  // Periodicidade por contrato (fonte: contrato ativo do ledger).
   const frequencyBySponsorId = useMemo(() => {
     const map = new Map<string, string>()
     for (const c of activeContracts) map.set(c.id, paymentFrequencyLabel(c.paymentFrequency))
@@ -77,8 +104,75 @@ export default function FinanceCommercialIdentityTab({
     setSelected((prev) => (prev === id ? null : id))
   }
 
+  /* ---------------- Ações do mapa de lugares ---------------- */
+
+  const handleRequestOffer = async (slot: SponsorSlot) => {
+    if (!careerState || !career || !onStateUpdated) {
+      toast.error('Não foi possível abrir oferta agora. Recarregue a página.')
+      return
+    }
+    setOcupado(true)
+    try {
+      const res = requestOfferForSlot({
+        careerState,
+        teamId: career.managed_team_id,
+        slotId: slot.id,
+        currentYear: seasonYear || career.current_year || 2026,
+        currentRound,
+        slot,
+      })
+      if (res.proposal) {
+        onStateUpdated(res.updatedState)
+        toast.success(res.message)
+      } else {
+        toast.info(res.message)
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Falha ao buscar oferta.')
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  const handleTerminate = async (contract: SponsorContract) => {
+    if (!careerState || !career || !onStateUpdated) {
+      toast.error('Não foi possível encerrar o contrato agora.')
+      return
+    }
+    setOcupado(true)
+    try {
+      const res = await terminateSponsorContract({
+        career,
+        careerState,
+        contractId: contract.id,
+      })
+      onStateUpdated(res.updatedState)
+      toast.success(res.message)
+    } catch (err: any) {
+      toast.error(err?.message || 'Falha ao encerrar o contrato.')
+    } finally {
+      setOcupado(false)
+    }
+  }
+
   return (
     <div className="apx2ci-root">
+      {/* SPONSOR-MAP-01 — ONDE TEM E ONDE NÃO TEM, numa vista só */}
+      {career && careerState && (
+        <SponsorSlotMap
+          contracts={contracts}
+          proposals={proposals}
+          teamId={career.managed_team_id}
+          seasonYear={seasonYear || career.current_year || 2026}
+          onAccept={(p) => {
+            if (onAcceptProposal) void onAcceptProposal(p)
+          }}
+          onTerminate={handleTerminate}
+          onRequestOffer={handleRequestOffer}
+          submitting={ocupado}
+        />
+      )}
+
       {/* Seletor de entidade: Carro / Piloto 1 / Piloto 2 */}
       <div
         className="apx2ci-entity-switcher"
@@ -144,7 +238,6 @@ export default function FinanceCommercialIdentityTab({
 
       {/* Layout da prancha: patrocinadores 25% (esquerda) | palco 75% */}
       <div className="apx2ci-layout">
-        {/* Coluna esquerda ~25%: patrocinadores ativos da temporada */}
         <aside className="apx2ci-col apx2ci-col--sponsors" aria-label="Patrocinadores da temporada">
           <h3 className="apx2ci-panel-title">Patrocinadores da temporada</h3>
           <ul className="apx2ci-season-sponsors">
@@ -182,7 +275,6 @@ export default function FinanceCommercialIdentityTab({
             )}
           </ul>
 
-          {/* Receita-base anual identificada separadamente dos contratos */}
           <div className="apx2ci-base-income">
             <p className="apx2ci-base-income-label">Receita-base anual</p>
             <p className="apx2ci-base-income-value">
@@ -191,7 +283,6 @@ export default function FinanceCommercialIdentityTab({
           </div>
         </aside>
 
-        {/* Área principal ~75%: palco com imagem e pontos */}
         <div className="apx2ci-col apx2ci-col--stage">
           {entity === 'car' ? (
             <CarStageWithThumbs
