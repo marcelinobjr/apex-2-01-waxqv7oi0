@@ -24,7 +24,12 @@ import {
   areaOrder,
 } from './identityParts'
 import { SponsorSlotMap } from './SponsorSlotMap'
-import { requestOfferForSlot, terminateSponsorContract } from '@/services/sponsorNegotiationService'
+import {
+  requestOfferForSlot,
+  terminateSponsorContract,
+  acceptSponsorProposal,
+  getOrInitializeSponsorProposals,
+} from '@/services/sponsorNegotiationService'
 import type { SponsorProposal } from '@/services/sponsorNegotiationService'
 import type { SponsorContract } from '@/services/sponsorRevenueService'
 import type { SponsorSlot } from '@/config/sponsorSlotsConfig'
@@ -134,6 +139,39 @@ export default function FinanceCommercialIdentityTab({
     }
   }
 
+  // SPONSOR-MAP-07 — ACEITAR NA PRÓPRIA TELA.
+  //
+  // MEDIDO: `onAcceptProposal` era opcional e a página não passava nada, então o
+  // botão "Aceitar" do mapa não fazia absolutamente nada — sem toast, sem erro,
+  // sem contrato. Aqui a ação é local: assina pelo serviço (que grava no banco) e
+  // recarrega as ofertas para o mapa refletir o lugar ocupado e o próximo livre.
+  const handleAcceptProposal = async (proposal: SponsorProposal) => {
+    if (!careerState || !career || !onStateUpdated) {
+      toast.error('Não foi possível assinar agora. Recarregue a página.')
+      return
+    }
+    setOcupado(true)
+    try {
+      const res = await acceptSponsorProposal({
+        career,
+        careerState,
+        proposalId: proposal.id,
+      })
+      const recomposto = await getOrInitializeSponsorProposals({
+        careerState: res.updatedState,
+        teamId: career.managed_team_id,
+        currentYear: seasonYear || career.current_year || 2026,
+        currentRound,
+      })
+      onStateUpdated(recomposto.updatedState)
+      toast.success(res.message)
+    } catch (err: any) {
+      toast.error(err?.message || 'Falha ao assinar o contrato.')
+    } finally {
+      setOcupado(false)
+    }
+  }
+
   const handleTerminate = async (contract: SponsorContract) => {
     if (!careerState || !career || !onStateUpdated) {
       toast.error('Não foi possível encerrar o contrato agora.')
@@ -164,9 +202,7 @@ export default function FinanceCommercialIdentityTab({
           proposals={proposals}
           teamId={career.managed_team_id}
           seasonYear={seasonYear || career.current_year || 2026}
-          onAccept={(p) => {
-            if (onAcceptProposal) void onAcceptProposal(p)
-          }}
+          onAccept={(p) => void handleAcceptProposal(p)}
           onTerminate={handleTerminate}
           onRequestOffer={handleRequestOffer}
           submitting={ocupado}
