@@ -1,11 +1,14 @@
-import React, { useState } from 'react'
-import { Handshake } from 'lucide-react'
+import React, { useMemo, useState } from 'react'
+import { Handshake, MapPin } from 'lucide-react'
 import {
   SponsorProposal,
   evaluateSponsorCounterProposal,
   acceptSponsorProposal,
+  getOrInitializeSponsorProposals,
 } from '@/services/sponsorNegotiationService'
 import { CareerRecord, CareerStateRecord, ContractsLedger } from '@/services/career'
+import { SPONSOR_SLOTS, MAX_SECONDARY_SLOTS, TITLE_SLOT_ID } from '@/config/sponsorSlotsConfig'
+import type { SponsorContract } from '@/services/sponsorRevenueService'
 import { toast } from 'sonner'
 
 interface SponsorNegotiationPanelProps {
@@ -34,6 +37,23 @@ export function SponsorNegotiationPanel({
     return p.sponsorType === filterType
   })
 
+  // SPONSOR-SLOTS-01: mapa de lugares — quantos estão ocupados e quais estão livres.
+  const board = useMemo(() => {
+    const ledger = (careerState.contracts_ledger || {}) as ContractsLedger & {
+      sponsorContracts?: SponsorContract[]
+    }
+    const contratos = (ledger.sponsorContracts || []).filter(
+      (c) => c.team_id === career.managed_team_id && c.status === 'ACTIVE',
+    )
+    const tituloOcupado = contratos.some((c) => c.slot === TITLE_SLOT_ID || c.type === 'MAIN')
+    return {
+      tituloOcupado,
+      secundariosOcupados: contratos.filter((c) => c.type === 'SECONDARY'),
+      total: MAX_SECONDARY_SLOTS,
+      livres: MAX_SECONDARY_SLOTS - contratos.filter((c) => c.type === 'SECONDARY').length,
+    }
+  }, [careerState, career.managed_team_id])
+
   const openModal = (p: SponsorProposal) => {
     setSelectedProposal(p)
     setCounterFixedAnnual(p.fixedValueAnnual)
@@ -57,7 +77,6 @@ export function SponsorNegotiationPanel({
         currentRound,
       })
 
-      // Atualiza proposta no estado local do ledger
       const ledger = (careerState.contracts_ledger || {}) as ContractsLedger
       const existingProposals = (ledger.sponsorProposals || []).map((p) =>
         p.id === res.updatedProposal.id ? res.updatedProposal : p,
@@ -100,8 +119,19 @@ export function SponsorNegotiationPanel({
         proposalId: p.id,
       })
 
+      // SPONSOR-SLOTS-01: depois de assinar, o mercado se recompõe na hora —
+      // o lugar que acabou de ser vendido sai da fila e o próximo lugar livre
+      // ganha oferta. Antes, a lista ficava vazia e o jogador não tinha como
+      // contratar de novo sem trocar de tela.
+      const recomposto = getOrInitializeSponsorProposals({
+        careerState: res.updatedState,
+        teamId: career.managed_team_id,
+        currentYear: res.updatedState.contracts_ledger ? career.current_year || 2026 : 2026,
+        currentRound,
+      })
+
       toast.success(res.message)
-      onProposalUpdated(res.updatedState)
+      onProposalUpdated(recomposto.updatedState)
       closeModal()
     } catch (err: any) {
       toast.error(err.message || 'Erro ao formalizar contrato de patrocínio.')
@@ -112,6 +142,41 @@ export function SponsorNegotiationPanel({
 
   return (
     <div className="rounded-2xl border border-border/50 bg-card/40 p-4 sm:p-6 backdrop-blur space-y-6 overflow-hidden">
+      {/* SPONSOR-SLOTS-01 — QUANTOS LUGARES EXISTEM E QUANTOS ESTÃO LIVRES */}
+      <div className="rounded-xl border border-border/40 bg-black/30 p-3.5 space-y-2">
+        <div className="flex items-center gap-2">
+          <MapPin className="w-3.5 h-3.5 text-primary" />
+          <span className="text-[11px] font-black uppercase tracking-wider text-foreground">
+            Lugares de patrocínio
+          </span>
+        </div>
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-lg bg-black/40 border border-border/30 py-2">
+            <span className="block text-[9px] uppercase text-muted-foreground">Título</span>
+            <strong
+              className={`text-sm font-black ${board.tituloOcupado ? 'text-emerald-400' : 'text-amber-300'}`}
+            >
+              {board.tituloOcupado ? 'Ocupado' : 'Livre'}
+            </strong>
+          </div>
+          <div className="rounded-lg bg-black/40 border border-border/30 py-2">
+            <span className="block text-[9px] uppercase text-muted-foreground">Preenchidos</span>
+            <strong className="text-sm font-black text-foreground">
+              {board.secundariosOcupados.length}/{board.total}
+            </strong>
+          </div>
+          <div className="rounded-lg bg-black/40 border border-border/30 py-2">
+            <span className="block text-[9px] uppercase text-muted-foreground">Livres</span>
+            <strong className="text-sm font-black text-primary">{board.livres}</strong>
+          </div>
+        </div>
+        <p className="text-[10px] font-mono text-muted-foreground leading-relaxed pt-1">
+          Cada patrocinador ocupa um lugar: asa dianteira, sidepods, asa traseira, bico, cobertura
+          do motor, difusor, halo, e oito áreas no macacão de cada piloto. Assinar um lugar não
+          fecha os outros.
+        </p>
+      </div>
+
       {/* Filtro */}
       <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-black/40 border border-border/40 text-xs font-mono">
         <button
@@ -146,18 +211,26 @@ export function SponsorNegotiationPanel({
         </button>
       </div>
 
-      {/* Tabela Resumo Comparativo — rolagem contida no bloco da tabela, nunca na página */}
+      {activeProposals.length === 0 && (
+        <div className="rounded-xl border border-border/40 bg-black/20 p-4 text-center">
+          <p className="text-xs font-mono text-muted-foreground">
+            {board.livres === 0 && board.tituloOcupado
+              ? 'Todos os lugares estão ocupados. Nenhuma oferta pendente.'
+              : 'Nenhuma oferta nesta categoria agora. O mercado se recompõe a cada rodada.'}
+          </p>
+        </div>
+      )}
+
+      {/* Tabela — rolagem contida no bloco da tabela, nunca na página */}
       <div className="overflow-x-auto rounded-xl border border-border/30 -mx-1 px-1">
         <table className="w-full text-xs font-mono text-left border-collapse">
           <thead>
             <tr className="border-b border-border/40 text-muted-foreground uppercase text-[10px] tracking-wider bg-black/20">
+              <th className="py-2.5 px-3">Lugar</th>
               <th className="py-2.5 px-3">Patrocinador</th>
               <th className="py-2.5 px-3">Tipo</th>
-              <th className="py-2.5 px-3">Perfil de Risco</th>
               <th className="py-2.5 px-3 text-right">Fixo Anual</th>
               <th className="py-2.5 px-3 text-center">Duração</th>
-              <th className="py-2.5 px-3">Metas Principais</th>
-              <th className="py-2.5 px-3 text-right">Bônus Potencial</th>
               <th className="py-2.5 px-3 text-center">Validade</th>
               <th className="py-2.5 px-3 text-center">Status</th>
               <th className="py-2.5 px-3 text-center">Ações</th>
@@ -165,7 +238,6 @@ export function SponsorNegotiationPanel({
           </thead>
           <tbody className="divide-y divide-border/20">
             {activeProposals.map((p) => {
-              const totalBonusPotential = p.bonuses.reduce((acc, b) => acc + b.rewardUsd, 0)
               const isExpired = currentRound > p.expiryRound || p.status === 'EXPIRED'
               return (
                 <tr
@@ -178,6 +250,9 @@ export function SponsorNegotiationPanel({
                         : ''
                   }`}
                 >
+                  <td className="py-3 px-3 text-[10px] font-bold text-primary">
+                    {p.slotLabel || (p.sponsorType === 'MAIN' ? 'Patrocinador principal' : '—')}
+                  </td>
                   <td className="py-3 px-3 font-bold text-foreground">{p.sponsorName}</td>
                   <td className="py-3 px-3">
                     <span
@@ -190,39 +265,11 @@ export function SponsorNegotiationPanel({
                       {p.sponsorType === 'MAIN' ? 'Principal' : 'Secundário'}
                     </span>
                   </td>
-                  <td className="py-3 px-3">
-                    <span
-                      className={`text-[10px] font-bold ${
-                        p.riskProfile === 'CONSERVATIVE'
-                          ? 'text-emerald-400'
-                          : p.riskProfile === 'BALANCED'
-                            ? 'text-blue-400'
-                            : 'text-rose-400'
-                      }`}
-                    >
-                      {p.riskProfile === 'CONSERVATIVE'
-                        ? 'Conservador'
-                        : p.riskProfile === 'BALANCED'
-                          ? 'Equilibrado'
-                          : 'Agressivo'}
-                    </span>
-                  </td>
                   <td className="py-3 px-3 text-right font-bold text-emerald-400">
                     ${(p.fixedValueAnnual / 1_000_000).toFixed(2)}M/ano
                   </td>
                   <td className="py-3 px-3 text-center">
                     {p.durationYears} {p.durationYears === 1 ? 'ano' : 'anos'}
-                  </td>
-                  <td
-                    className="py-3 px-3 max-w-[200px] truncate text-muted-foreground"
-                    title={p.performanceTargets.join(', ')}
-                  >
-                    {p.performanceTargets[0] || 'Visibilidade'}
-                  </td>
-                  <td className="py-3 px-3 text-right font-bold text-amber-300">
-                    {totalBonusPotential > 0
-                      ? `+US$ ${(totalBonusPotential / 1_000).toFixed(0)}k`
-                      : '—'}
                   </td>
                   <td className="py-3 px-3 text-center text-muted-foreground">
                     GP {p.expiryRound}
@@ -289,24 +336,17 @@ export function SponsorNegotiationPanel({
               </button>
             </div>
 
-            {/* Informações da proposta atual */}
             <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-black/30 border border-border/30">
+              <div>
+                <span className="text-muted-foreground block text-[10px]">Lugar:</span>
+                <strong className="text-primary">
+                  {selectedProposal.slotLabel || 'Patrocinador principal'}
+                </strong>
+              </div>
               <div>
                 <span className="text-muted-foreground block text-[10px]">Tipo de Contrato:</span>
                 <strong className="text-foreground">
                   {selectedProposal.sponsorType === 'MAIN' ? 'Principal' : 'Secundário'}
-                </strong>
-              </div>
-              <div>
-                <span className="text-muted-foreground block text-[10px]">Perfil de Risco:</span>
-                <strong className="text-amber-300">
-                  {selectedProposal.riskProfile === 'CONSERVATIVE'
-                    ? 'Conservador'
-                    : selectedProposal.riskProfile === 'BALANCED'
-                      ? 'Equilibrado'
-                      : selectedProposal.riskProfile === 'AGGRESSIVE'
-                        ? 'Agressivo'
-                        : 'Não informado'}
                 </strong>
               </div>
               <div>
@@ -323,7 +363,6 @@ export function SponsorNegotiationPanel({
               </div>
             </div>
 
-            {/* Histórico da Negociação */}
             {selectedProposal.negotiationHistory.length > 0 && (
               <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
                 <span className="text-[10px] uppercase font-bold text-muted-foreground block">
@@ -343,7 +382,6 @@ export function SponsorNegotiationPanel({
               </div>
             )}
 
-            {/* Controles de Contraproposta */}
             <div className="space-y-3 pt-2 border-t border-border/30">
               <div>
                 <div className="flex justify-between mb-1">
@@ -390,7 +428,6 @@ export function SponsorNegotiationPanel({
               </div>
             </div>
 
-            {/* Ações */}
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-border/40">
               <button
                 type="button"

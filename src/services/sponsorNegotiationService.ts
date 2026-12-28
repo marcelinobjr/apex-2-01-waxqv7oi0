@@ -2,25 +2,36 @@
  * src/services/sponsorNegotiationService.ts
  * APEX GP Manager 2.0 — NEGOTIATION-SPONSOR-01
  *
- * Módulo canônico de negociação de patrocinadores.
- * Regras e Diretrizes:
- * 1. Opera DENTRO das faixas já definidas em SPONSORSHIP_ECONOMY_CONFIG (REC-03).
- * 2. Suporta Patrocinador Principal (MAIN) e Secundários (SECONDARY).
- * 3. Propostas divididas em espectro real de risco x retorno (Conservador, Balanceado, Agressivo).
- * 4. Contratos de 1, 2 ou 3 temporadas:
- *    - 1 temporada: flexibilidade máxima, valor anual nominal ligeiramente superior (+5%).
- *    - 2 temporadas: estabilidade padrão (valor baseline do tier).
- *    - 3 temporadas: alta previsibilidade plurianual, valor anual com desconto de segurança (-6%).
- * 5. Metas canônicas reutilizadas do FIN-SPONSOR-01 (POINTS, Q3, TOP_10, PODIUM, VICTORY, POLE_POSITION, CHAMPIONSHIP_MIN_POS).
- * 6. Contrapropostas limitadas a no máximo 4 rodadas (padrão driverNegotiationEngine).
- * 7. Decisão determinística de contraproposta: ACCEPTED / COUNTER / REJECTED.
- * 8. Limite estrito de mercado: nenhuma negociação ultrapassa a faixa máxima do tier.
- * 9. Exclusividade: 1 patrocinador principal ativo; se assinar outro, começa no próximo ano/término do atual.
- * 10. Limite de secundários: máximo de 3 ou 4 ativos simultâneos.
- * 11. Recibo de assinatura idempotente: "SPONSOR_CONTRACT_ACCEPTED_{careerId}_{proposalId}".
- * 12. Persistência em contracts_ledger.sponsorProposals (sobrevive a reload sem regenerar propostas abertas).
- * 13. Expiração de propostas: propostas têm validade por rodada/data.
- * 14. Seleção de IA integrada com aiSolvencyService.
+ * SPONSOR-SLOTS-01 (28/12/2026) — TODO LUGAR É CONTRATÁVEL, SE HOUVER OFERTA.
+ *
+ * PEDIDO DO DONO: "tenho que poder contratar patrocinios para todos os lugares
+ * disponíveis se tiver oferta."
+ *
+ * O DEFEITO MEDIDO nesta carreira (28/12/2026):
+ *   - `MAX_ACTIVE_SECONDARY_SPONSORS = 3` bloqueava o 4º secundário, com 24
+ *     lugares desenhados na aba Identidade Comercial e vazios.
+ *   - `acceptSponsorProposal` marcava REJECTED todas as outras ofertas do mesmo
+ *     tipo: assinar um secundário matava os outros cinco da lista.
+ *   - `getOrInitializeSponsorProposals` só gerava ofertas quando a equipe não
+ *     tinha NENHUMA. Resultado medido: 3 contratos ativos, **0 propostas**, e o
+ *     mercado travado para sempre — o jogador nunca mais conseguia contratar.
+ *
+ * O MODELO AGORA
+ * ---------------
+ *   - 25 lugares: 1 título (exclusivo) + 24 posições de patrocinador.
+ *   - Cada contrato ocupa um slot; slot ocupado não recebe oferta.
+ *   - Assinar um slot não invalida ofertas de outros slots.
+ *   - O mercado se recompõe: assinou, o próximo lugar ganha oferta.
+ *   - O valor de cada lugar reflete o peso da área (peito > asa > halo) aplicado
+ *     sobre a faixa do tier — o teto econômico continua sendo o do tier.
+ *
+ * Regras mantidas do desenho original:
+ *   1. Opera DENTRO das faixas de SPONSORSHIP_ECONOMY_CONFIG (REC-03).
+ *   2. Propostas em espectro de risco x retorno (Conservador, Equilibrado, Agressivo).
+ *   3. Contratos de 1, 2 ou 3 temporadas (1: +5%, 2: base, 3: -6%).
+ *   4. Contrapropostas limitadas a 4 rodadas, decisão determinística.
+ *   5. 1 patrocinador principal ativo (title) por equipe.
+ *   6. Recibo de assinatura idempotente: SPONSOR_CONTRACT_ACCEPTED_{careerId}_{proposalId}.
  */
 
 import { CareerRecord, CareerStateRecord, ContractsLedger } from '@/services/career'
@@ -31,6 +42,13 @@ import {
   type SponsorshipTierId,
 } from '@/config/sponsorshipEconomyConfig'
 import {
+  TITLE_SLOT_ID,
+  SPONSOR_SLOTS,
+  MAX_OPEN_OFFERS_PER_TEAM,
+  availableSlots,
+  type SponsorSlot,
+} from '@/config/sponsorSlotsConfig'
+import {
   SponsorContract,
   SponsorContractType,
   PaymentFrequency,
@@ -38,7 +56,6 @@ import {
   PerformanceBonusType,
   FinancialAdapter,
   getDefaultFinancialAdapter,
-  getTeamSponsorContracts,
 } from '@/services/sponsorRevenueService'
 import { AiFinancialStatus } from '@/services/aiSolvencyService'
 
@@ -79,12 +96,24 @@ export interface SponsorProposal {
   replacesContractId?: string
   tierId: SponsorshipTierId
   baseValueTier: number
+  /** SPONSOR-SLOTS-01: lugar que esta oferta ocupa. */
+  slot?: string
+  /** Rótulo do lugar, para a tela. */
+  slotLabel?: string
 }
 
 export const MAX_SPONSOR_NEGOTIATION_ROUNDS = 4
-export const MAX_ACTIVE_SECONDARY_SPONSORS = 3
 
-// Nomes temáticos de patrocinadores canônicos para variedade do mercado
+/**
+ * SPONSOR-SLOTS-01: o limite de 3 secundários MORREU.
+ *
+ * Com 24 lugares no carro e no macacão, um teto de 3 deixava 21 superfícies
+ * impossíveis de vender. O limite real agora é o número de lugares livres, que é
+ * calculado por `availableSlots` a partir dos slots já ocupados.
+ */
+export const MAX_ACTIVE_SECONDARY_SPONSORS = SPONSOR_SLOTS.length
+
+// Nomes temáticos de patrocinadores canônicos (determinístico: mesma ordem, mesma oferta)
 const SPONSOR_NAMES_CATALOG: Record<SponsorContractType, string[]> = {
   MAIN: [
     'Apex Telecom Global',
@@ -107,6 +136,14 @@ const SPONSOR_NAMES_CATALOG: Record<SponsorContractType, string[]> = {
     'Vector Precision Tools',
     'Vortex Audio Systems',
     'Solstice Carbon Optics',
+    'Helios Solar Group',
+    'Meridian Insurance',
+    'Northwind Airlines',
+    'Cobalt Industrial',
+    'Pinnacle Fitness Group',
+    'Argent Energy Drinks',
+    'Sable Textiles',
+    'Orion Semiconductors',
   ],
 }
 
@@ -122,9 +159,29 @@ export function getDurationMultiplier(durationYears: number): number {
   return 1.0
 }
 
+/** Slots já ocupados por contratos ativos de uma equipe. */
+export function occupiedSlotsForTeam(
+  contracts: SponsorContract[],
+  teamId: string,
+  seasonYear?: number,
+): string[] {
+  return contracts
+    .filter(
+      (c) =>
+        c.team_id === teamId &&
+        c.status === 'ACTIVE' &&
+        (seasonYear === undefined || c.season_year === seasonYear),
+    )
+    .map((c) => c.slot || '')
+    .filter(Boolean)
+}
+
 /**
- * Gera as propostas de patrocínio abertas para a equipe com base em tier e performance.
- * Gera de 2 a 4 propostas para o Patrocinador Principal e de 3 a 6 para Secundários.
+ * Gera ofertas para os lugares LIVRES de uma equipe.
+ *
+ * A ordem é determinística: os lugares mais valiosos recebem oferta primeiro,
+ * até o teto de `MAX_OPEN_OFFERS_PER_TEAM` ofertas simultâneas. Se o título está
+ * livre, a primeira oferta é sempre para ele.
  */
 export function generateSponsorProposals(params: {
   careerId: string
@@ -134,6 +191,10 @@ export function generateSponsorProposals(params: {
   tierId?: SponsorshipTierId
   teamPosition?: number
   annualBudget?: number
+  /** Slots já ocupados — nenhuma oferta é gerada para eles. */
+  occupiedSlots?: string[]
+  /** Quantas ofertas gerar (padrão MAX_OPEN_OFFERS_PER_TEAM). */
+  limit?: number
   isRenewal?: boolean
   existingContractId?: string
   roundsCount?: number
@@ -146,6 +207,8 @@ export function generateSponsorProposals(params: {
     tierId: explicitTier,
     teamPosition,
     annualBudget,
+    occupiedSlots = [],
+    limit = MAX_OPEN_OFFERS_PER_TEAM,
     isRenewal = false,
     existingContractId,
     roundsCount = 24,
@@ -161,284 +224,241 @@ export function generateSponsorProposals(params: {
 
   const tierCfg = getSponsorshipTierConfig(tier)
   const bonusCfg = SPONSORSHIP_ECONOMY_CONFIG.bonuses
-
   const mainBaseline = tierCfg.mainSponsorAnnualRange.baseline
-  const mainMin = tierCfg.mainSponsorAnnualRange.min
-  const mainMax = tierCfg.mainSponsorAnnualRange.max
-
   const sec1Baseline = tierCfg.secondary1AnnualRange.baseline
-  const sec1Min = tierCfg.secondary1AnnualRange.min
+  const sec2Baseline = tierCfg.secondary2AnnualRange.baseline
   const sec1Max = tierCfg.secondary1AnnualRange.max
 
-  const sec2Baseline = tierCfg.secondary2AnnualRange.baseline
-  const sec2Min = tierCfg.secondary2AnnualRange.min
-  const sec2Max = tierCfg.secondary2AnnualRange.max
+  const ocupados = new Set(occupiedSlots.filter(Boolean))
+  const livres = availableSlots([...ocupados])
+  const expiryRound = currentRound + 6
 
-  const proposals: SponsorProposal[] = []
-  const expiryRound = currentRound + 6 // validade de 6 etapas
+  // O título tem prioridade absoluta na fila.
+  const tituloLivre = !ocupados.has(TITLE_SLOT_ID)
+  const filaSecundarios = livres
+    .filter((s) => s.category !== 'SUPPORT' || livres.length <= limit)
+    .sort((a, b) => b.valueWeight - a.valueWeight)
 
-  // 1. PROPOSTAS PARA PATROCINADOR PRINCIPAL (3 opções espectro real: Conservadora, Balanceada, Agressiva)
-  // Oferta A (Conservadora): Fixo seguro (ligeiramente menor), metas fáceis (Top 10 / Pontos), bônus moderado, duração 2-3 anos
-  const mainConservativeAnnual = Math.round(
-    ((mainMin + mainBaseline) / 2) * getDurationMultiplier(3),
-  )
-  proposals.push({
-    id: `PROP_MAIN_CONS_${careerId}_${teamId}_${currentYear}_${currentRound}`,
-    careerId,
-    teamId,
-    sponsorId: 'SPON_CORP_CONS_MAIN',
-    sponsorName: SPONSOR_NAMES_CATALOG.MAIN[0],
-    sponsorType: 'MAIN',
-    riskProfile: 'CONSERVATIVE',
-    status: 'OPEN',
-    fixedValueAnnual: mainConservativeAnnual,
-    durationYears: 3,
-    paymentFrequency: 'PER_RACE',
-    performanceTargets: ['Pontuar regularmente em corrida', 'Terminar corridas no Top 10'],
-    bonuses: [
-      {
-        type: 'POINTS',
-        description: 'Pontos marcados no GP',
-        rewardUsd: Math.round(bonusCfg.pointsRewardUsd * 0.9),
-      },
-      {
-        type: 'TOP_10',
-        description: 'Chegada no Top 10',
-        rewardUsd: Math.round(bonusCfg.top10RewardUsd * 0.9),
-      },
-    ],
-    expiryRound,
-    targetSeasonYear: currentYear,
-    negotiationRound: 1,
-    maxNegotiationRounds: MAX_SPONSOR_NEGOTIATION_ROUNDS,
-    negotiationHistory: [],
-    isRenewal,
-    replacesContractId: existingContractId,
-    tierId: tier,
-    baseValueTier: mainBaseline,
+  const propostas: SponsorProposal[] = []
+  const baseId = `${careerId}_${teamId}_${currentYear}_${currentRound}`
+
+  // ---------- TÍTULO (patrocinador principal) ----------
+  if (tituloLivre) {
+    const mainMin = tierCfg.mainSponsorAnnualRange.min
+    const mainMax = tierCfg.mainSponsorAnnualRange.max
+
+    // A (Conservadora): fixo seguro, metas fáceis, 3 anos
+    propostas.push({
+      id: `PROP_TITLE_CONS_${baseId}`,
+      careerId,
+      teamId,
+      sponsorId: 'SPON_TITLE_CONS',
+      sponsorName: SPONSOR_NAMES_CATALOG.MAIN[0],
+      sponsorType: 'MAIN',
+      riskProfile: 'CONSERVATIVE',
+      status: 'OPEN',
+      fixedValueAnnual: Math.round(((mainMin + mainBaseline) / 2) * getDurationMultiplier(3)),
+      durationYears: 3,
+      paymentFrequency: 'PER_RACE',
+      performanceTargets: ['Pontuar regularmente em corrida', 'Terminar corridas no Top 10'],
+      bonuses: [
+        {
+          type: 'POINTS',
+          description: 'Pontos marcados no GP',
+          rewardUsd: Math.round(bonusCfg.pointsRewardUsd * 0.9),
+        },
+        {
+          type: 'TOP_10',
+          description: 'Chegada no Top 10',
+          rewardUsd: Math.round(bonusCfg.top10RewardUsd * 0.9),
+        },
+      ],
+      expiryRound,
+      targetSeasonYear: currentYear,
+      negotiationRound: 1,
+      maxNegotiationRounds: MAX_SPONSOR_NEGOTIATION_ROUNDS,
+      negotiationHistory: [],
+      isRenewal,
+      replacesContractId: existingContractId,
+      tierId: tier,
+      baseValueTier: mainBaseline,
+      slot: TITLE_SLOT_ID,
+      slotLabel: 'Patrocinador principal (title)',
+    })
+
+    // B (Equilibrada): baseline, metas equilibradas, 2 anos
+    propostas.push({
+      id: `PROP_TITLE_BAL_${baseId}`,
+      careerId,
+      teamId,
+      sponsorId: 'SPON_TITLE_BAL',
+      sponsorName: SPONSOR_NAMES_CATALOG.MAIN[1],
+      sponsorType: 'MAIN',
+      riskProfile: 'BALANCED',
+      status: 'OPEN',
+      fixedValueAnnual: Math.round(mainBaseline * getDurationMultiplier(2)),
+      durationYears: 2,
+      paymentFrequency: 'PER_RACE',
+      performanceTargets: ['Pontuar regularmente', 'Classificar no Q3', 'Top 10 frequente'],
+      bonuses: [
+        {
+          type: 'POINTS',
+          description: 'Pontos marcados no GP',
+          rewardUsd: bonusCfg.pointsRewardUsd,
+        },
+        { type: 'Q3', description: 'Presença no Q3', rewardUsd: bonusCfg.q3RewardUsd },
+        { type: 'TOP_10', description: 'Top 10 no GP', rewardUsd: bonusCfg.top10RewardUsd },
+        {
+          type: 'PODIUM',
+          description: 'Pódio no GP (P1, P2 ou P3)',
+          rewardUsd: bonusCfg.podiumRewardUsd,
+        },
+      ],
+      expiryRound,
+      targetSeasonYear: currentYear,
+      negotiationRound: 1,
+      maxNegotiationRounds: MAX_SPONSOR_NEGOTIATION_ROUNDS,
+      negotiationHistory: [],
+      isRenewal,
+      replacesContractId: existingContractId,
+      tierId: tier,
+      baseValueTier: mainBaseline,
+      slot: TITLE_SLOT_ID,
+      slotLabel: 'Patrocinador principal (title)',
+    })
+
+    // C (Agressiva): fixo no teto, metas ambiciosas, 1 ano
+    propostas.push({
+      id: `PROP_TITLE_AGG_${baseId}`,
+      careerId,
+      teamId,
+      sponsorId: 'SPON_TITLE_AGG',
+      sponsorName: SPONSOR_NAMES_CATALOG.MAIN[2],
+      sponsorType: 'MAIN',
+      riskProfile: 'AGGRESSIVE',
+      status: 'OPEN',
+      fixedValueAnnual: Math.round(mainMax * getDurationMultiplier(1)),
+      durationYears: 1,
+      paymentFrequency: 'PER_RACE',
+      performanceTargets: ['Lutar por pódios', 'Vitórias e Pole Positions', 'Chegar ao Q3'],
+      bonuses: [
+        {
+          type: 'Q3',
+          description: 'Chegar ao Q3',
+          rewardUsd: Math.round(bonusCfg.q3RewardUsd * 1.25),
+        },
+        {
+          type: 'PODIUM',
+          description: 'Pódio no GP (P1-P3)',
+          rewardUsd: Math.round(bonusCfg.podiumRewardUsd * 1.3),
+        },
+        {
+          type: 'VICTORY',
+          description: 'Vitória no GP',
+          rewardUsd: Math.round(bonusCfg.victoryRewardUsd * 1.25),
+        },
+        {
+          type: 'POLE_POSITION',
+          description: 'Pole Position',
+          rewardUsd: Math.round(bonusCfg.poleRewardUsd * 1.25),
+        },
+      ],
+      expiryRound,
+      targetSeasonYear: currentYear,
+      negotiationRound: 1,
+      maxNegotiationRounds: MAX_SPONSOR_NEGOTIATION_ROUNDS,
+      negotiationHistory: [],
+      isRenewal,
+      replacesContractId: existingContractId,
+      tierId: tier,
+      baseValueTier: mainBaseline,
+      slot: TITLE_SLOT_ID,
+      slotLabel: 'Patrocinador principal (title)',
+    })
+  }
+
+  // ---------- LUGARES SECUNDÁRIOS ----------
+  // Cada lugar recebe UMA oferta. O valor sai do peso do lugar na faixa do tier.
+  const vagasParaOferta = Math.max(0, limit - propostas.length)
+  const slotsParaOfertar = filaSecundarios.slice(0, vagasParaOferta)
+
+  slotsParaOfertar.forEach((slot, idx) => {
+    // Faixa do secundário: o peso do lugar escolhe entre o piso do secundário 2
+    // (áreas de apoio) e o teto do secundário 1 (áreas nobres).
+    const peso = slot.valueWeight
+    const anual = Math.round(
+      (sec2Baseline + (peso / 1.25) * (sec1Max - sec2Baseline)) * getDurationMultiplier(2),
+    )
+
+    // Perfil de risco alterna por posição na fila, para o mercado não ser uniforme.
+    const perfil: ProposalRiskProfile =
+      idx % 3 === 0 ? 'CONSERVATIVE' : idx % 3 === 1 ? 'BALANCED' : 'AGGRESSIVE'
+
+    const bonusSet: PerformanceBonusObjective[] =
+      perfil === 'CONSERVATIVE'
+        ? []
+        : perfil === 'BALANCED'
+          ? [
+              {
+                type: 'TOP_10',
+                description: 'Top 10 no GP',
+                rewardUsd: Math.round(bonusCfg.top10RewardUsd * peso),
+              },
+            ]
+          : [
+              {
+                type: 'Q3',
+                description: 'Presença no Q3',
+                rewardUsd: Math.round(bonusCfg.q3RewardUsd * peso),
+              },
+              {
+                type: 'PODIUM',
+                description: 'Pódio em GP',
+                rewardUsd: Math.round(bonusCfg.podiumRewardUsd * peso),
+              },
+            ]
+
+    const nomeIndice = idx % SPONSOR_NAMES_CATALOG.SECONDARY.length
+    propostas.push({
+      id: `PROP_SLOT_${slot.id.toUpperCase().replace(/-/g, '_')}_${baseId}`,
+      careerId,
+      teamId,
+      sponsorId: `SPON_SLOT_${slot.id.toUpperCase()}`,
+      sponsorName: SPONSOR_NAMES_CATALOG.SECONDARY[nomeIndice],
+      sponsorType: 'SECONDARY',
+      riskProfile: perfil,
+      status: 'OPEN',
+      fixedValueAnnual: anual,
+      durationYears: perfil === 'AGGRESSIVE' ? 1 : perfil === 'CONSERVATIVE' ? 3 : 2,
+      paymentFrequency: idx % 4 === 0 ? 'MONTHLY' : 'PER_RACE',
+      performanceTargets: [`Visibilidade em ${slot.label.toLowerCase()}`, slot.surface],
+      bonuses: bonusSet,
+      expiryRound,
+      targetSeasonYear: currentYear,
+      negotiationRound: 1,
+      maxNegotiationRounds: MAX_SPONSOR_NEGOTIATION_ROUNDS,
+      negotiationHistory: [],
+      tierId: tier,
+      baseValueTier: sec1Baseline,
+      slot: slot.id,
+      slotLabel: slot.label,
+    })
   })
 
-  // Oferta B (Balanceada): Fixo calibrado no baseline, metas equilibradas (Pontos, Q3, Top 10), bônus padrão, duração 2 anos
-  const mainBalancedAnnual = Math.round(mainBaseline * getDurationMultiplier(2))
-  proposals.push({
-    id: `PROP_MAIN_BAL_${careerId}_${teamId}_${currentYear}_${currentRound}`,
-    careerId,
-    teamId,
-    sponsorId: 'SPON_CORP_BAL_MAIN',
-    sponsorName: SPONSOR_NAMES_CATALOG.MAIN[1],
-    sponsorType: 'MAIN',
-    riskProfile: 'BALANCED',
-    status: 'OPEN',
-    fixedValueAnnual: mainBalancedAnnual,
-    durationYears: 2,
-    paymentFrequency: 'PER_RACE',
-    performanceTargets: ['Pontuar regularmente', 'Classificar no Q3', 'Top 10 frequente'],
-    bonuses: [
-      {
-        type: 'POINTS',
-        description: 'Pontos marcados no GP',
-        rewardUsd: bonusCfg.pointsRewardUsd,
-      },
-      {
-        type: 'Q3',
-        description: 'Presença no Q3',
-        rewardUsd: bonusCfg.q3RewardUsd,
-      },
-      {
-        type: 'TOP_10',
-        description: 'Top 10 no GP',
-        rewardUsd: bonusCfg.top10RewardUsd,
-      },
-      {
-        type: 'PODIUM',
-        description: 'Pódio no GP (P1, P2 ou P3)',
-        rewardUsd: bonusCfg.podiumRewardUsd,
-      },
-    ],
-    expiryRound,
-    targetSeasonYear: currentYear,
-    negotiationRound: 1,
-    maxNegotiationRounds: MAX_SPONSOR_NEGOTIATION_ROUNDS,
-    negotiationHistory: [],
-    isRenewal,
-    replacesContractId: existingContractId,
-    tierId: tier,
-    baseValueTier: mainBaseline,
-  })
-
-  // Oferta C (Agressiva): Fixo mais alto (próximo ao max), metas ambiciosas (Pódios, Vitórias, Pole), bônus altos, 1 temporada
-  const mainAggressiveAnnual = Math.round(mainMax * getDurationMultiplier(1))
-  proposals.push({
-    id: `PROP_MAIN_AGG_${careerId}_${teamId}_${currentYear}_${currentRound}`,
-    careerId,
-    teamId,
-    sponsorId: 'SPON_CORP_AGG_MAIN',
-    sponsorName: SPONSOR_NAMES_CATALOG.MAIN[2],
-    sponsorType: 'MAIN',
-    riskProfile: 'AGGRESSIVE',
-    status: 'OPEN',
-    fixedValueAnnual: mainAggressiveAnnual,
-    durationYears: 1,
-    paymentFrequency: 'PER_RACE',
-    performanceTargets: ['Lutar por pódios', 'Vitórias e Pole Positions', 'Chegar ao Q3'],
-    bonuses: [
-      {
-        type: 'Q3',
-        description: 'Chegar ao Q3',
-        rewardUsd: Math.round(bonusCfg.q3RewardUsd * 1.25),
-      },
-      {
-        type: 'PODIUM',
-        description: 'Pódio no GP (P1-P3)',
-        rewardUsd: Math.round(bonusCfg.podiumRewardUsd * 1.3),
-      },
-      {
-        type: 'VICTORY',
-        description: 'Vitória no GP',
-        rewardUsd: Math.round(bonusCfg.victoryRewardUsd * 1.25),
-      },
-      {
-        type: 'POLE_POSITION',
-        description: 'Pole Position',
-        rewardUsd: Math.round(bonusCfg.poleRewardUsd * 1.25),
-      },
-    ],
-    expiryRound,
-    targetSeasonYear: currentYear,
-    negotiationRound: 1,
-    maxNegotiationRounds: MAX_SPONSOR_NEGOTIATION_ROUNDS,
-    negotiationHistory: [],
-    isRenewal,
-    replacesContractId: existingContractId,
-    tierId: tier,
-    baseValueTier: mainBaseline,
-  })
-
-  // 2. PROPOSTAS PARA PATROCINADORES SECUNDÁRIOS (4 opções diversificadas)
-  // Secundário 1A (Conservador - Mensal, 2 anos)
-  proposals.push({
-    id: `PROP_SEC_1_CONS_${careerId}_${teamId}_${currentYear}_${currentRound}`,
-    careerId,
-    teamId,
-    sponsorId: 'SPON_CORP_SEC_1',
-    sponsorName: SPONSOR_NAMES_CATALOG.SECONDARY[0],
-    sponsorType: 'SECONDARY',
-    riskProfile: 'CONSERVATIVE',
-    status: 'OPEN',
-    fixedValueAnnual: Math.round(sec2Baseline * getDurationMultiplier(2)),
-    durationYears: 2,
-    paymentFrequency: 'MONTHLY',
-    performanceTargets: ['Presença institucional contínua'],
-    bonuses: [],
-    expiryRound,
-    targetSeasonYear: currentYear,
-    negotiationRound: 1,
-    maxNegotiationRounds: MAX_SPONSOR_NEGOTIATION_ROUNDS,
-    negotiationHistory: [],
-    tierId: tier,
-    baseValueTier: sec2Baseline,
-  })
-
-  // Secundário 2A (Balanceado - Por corrida, 1 ano)
-  proposals.push({
-    id: `PROP_SEC_2_BAL_${careerId}_${teamId}_${currentYear}_${currentRound}`,
-    careerId,
-    teamId,
-    sponsorId: 'SPON_CORP_SEC_2',
-    sponsorName: SPONSOR_NAMES_CATALOG.SECONDARY[1],
-    sponsorType: 'SECONDARY',
-    riskProfile: 'BALANCED',
-    status: 'OPEN',
-    fixedValueAnnual: Math.round(sec1Baseline * getDurationMultiplier(1)),
-    durationYears: 1,
-    paymentFrequency: 'PER_RACE',
-    performanceTargets: ['Visibilidade em corrida e Top 10'],
-    bonuses: [
-      {
-        type: 'TOP_10',
-        description: 'Top 10 no GP',
-        rewardUsd: Math.round(bonusCfg.top10RewardUsd * 0.7),
-      },
-    ],
-    expiryRound,
-    targetSeasonYear: currentYear,
-    negotiationRound: 1,
-    maxNegotiationRounds: MAX_SPONSOR_NEGOTIATION_ROUNDS,
-    negotiationHistory: [],
-    tierId: tier,
-    baseValueTier: sec1Baseline,
-  })
-
-  // Secundário 3A (Agressivo - Por corrida, metas Q3 e Pódio, 1 ano)
-  proposals.push({
-    id: `PROP_SEC_3_AGG_${careerId}_${teamId}_${currentYear}_${currentRound}`,
-    careerId,
-    teamId,
-    sponsorId: 'SPON_CORP_SEC_3',
-    sponsorName: SPONSOR_NAMES_CATALOG.SECONDARY[2],
-    sponsorType: 'SECONDARY',
-    riskProfile: 'AGGRESSIVE',
-    status: 'OPEN',
-    fixedValueAnnual: Math.round(sec1Max * getDurationMultiplier(1)),
-    durationYears: 1,
-    paymentFrequency: 'PER_RACE',
-    performanceTargets: ['Q3 e pódios em destaque'],
-    bonuses: [
-      {
-        type: 'Q3',
-        description: 'Presença no Q3',
-        rewardUsd: Math.round(bonusCfg.q3RewardUsd * 1.1),
-      },
-      {
-        type: 'PODIUM',
-        description: 'Pódio em GP',
-        rewardUsd: Math.round(bonusCfg.podiumRewardUsd * 1.15),
-      },
-    ],
-    expiryRound,
-    targetSeasonYear: currentYear,
-    negotiationRound: 1,
-    maxNegotiationRounds: MAX_SPONSOR_NEGOTIATION_ROUNDS,
-    negotiationHistory: [],
-    tierId: tier,
-    baseValueTier: sec1Baseline,
-  })
-
-  // Secundário 4A (Estabilidade de longo prazo - 3 anos)
-  proposals.push({
-    id: `PROP_SEC_4_LONG_${careerId}_${teamId}_${currentYear}_${currentRound}`,
-    careerId,
-    teamId,
-    sponsorId: 'SPON_CORP_SEC_4',
-    sponsorName: SPONSOR_NAMES_CATALOG.SECONDARY[3],
-    sponsorType: 'SECONDARY',
-    riskProfile: 'CONSERVATIVE',
-    status: 'OPEN',
-    fixedValueAnnual: Math.round(((sec1Baseline + sec2Baseline) / 2) * getDurationMultiplier(3)),
-    durationYears: 3,
-    paymentFrequency: 'MONTHLY',
-    performanceTargets: ['Parceria técnica e institucional'],
-    bonuses: [
-      {
-        type: 'POINTS',
-        description: 'Pontos marcados no GP',
-        rewardUsd: Math.round(bonusCfg.pointsRewardUsd * 0.75),
-      },
-    ],
-    expiryRound,
-    targetSeasonYear: currentYear,
-    negotiationRound: 1,
-    maxNegotiationRounds: MAX_SPONSOR_NEGOTIATION_ROUNDS,
-    negotiationHistory: [],
-    tierId: tier,
-    baseValueTier: (sec1Baseline + sec2Baseline) / 2,
-  })
-
-  return proposals
+  return propostas
 }
 
 /**
- * Garante ou recupera as propostas ativas da equipe no contracts_ledger sem regenerar a cada reload
+ * Garante que existam ofertas para os lugares livres da equipe.
+ *
+ * SPONSOR-SLOTS-01 — O MERCADO SE RECOMPÕE.
+ *
+ * ANTES: se havia QUALQUER proposta para a equipe, nada era gerado. Medido nesta
+ * carreira: 3 contratos ativos, 0 propostas, mercado travado para sempre.
+ *
+ * AGORA: a cada chamada, as ofertas abertas são mantidas, as vencidas são
+ * marcadas EXPIRED, e os lugares livres recebem oferta nova até o teto de
+ * `MAX_OPEN_OFFERS_PER_TEAM`. Assinar um lugar abre oferta para o próximo.
  */
 export function getOrInitializeSponsorProposals(params: {
   careerState: CareerStateRecord
@@ -451,53 +471,83 @@ export function getOrInitializeSponsorProposals(params: {
   const { careerState, teamId, currentYear, currentRound, teamPosition, annualBudget } = params
   const ledger = (careerState.contracts_ledger || {}) as ContractsLedger & {
     sponsorProposals?: SponsorProposal[]
+    sponsorContracts?: SponsorContract[]
   }
 
   const existing = ledger.sponsorProposals || []
-  const teamProposals = existing.filter((p) => p.teamId === teamId)
+  const contratos = ledger.sponsorContracts || []
 
-  // Se já existem propostas para esta equipe, apenas atualiza status de expiração conforme round
-  if (teamProposals.length > 0) {
-    const updatedTeamProposals = teamProposals.map((p) => {
-      if (p.status === 'OPEN' && currentRound > p.expiryRound) {
-        return { ...p, status: 'EXPIRED' as SponsorProposalStatus }
-      }
-      return p
-    })
-
-    const otherProposals = existing.filter((p) => p.teamId !== teamId)
-    const newAll = [...otherProposals, ...updatedTeamProposals]
-    const updatedState: CareerStateRecord = {
-      ...careerState,
-      contracts_ledger: {
-        ...ledger,
-        sponsorProposals: newAll,
-      },
+  // 1. Atualiza expiração das ofertas da equipe
+  const atualizadas = existing.map((p) => {
+    if (p.teamId !== teamId) return p
+    if (p.status === 'OPEN' && currentRound > p.expiryRound) {
+      return { ...p, status: 'EXPIRED' as SponsorProposalStatus }
     }
-
-    return { updatedState, proposals: updatedTeamProposals }
-  }
-
-  // Gera novas propostas canônicas se não existirem no ledger
-  const generated = generateSponsorProposals({
-    careerId: careerState.career_id,
-    teamId,
-    currentYear,
-    currentRound,
-    teamPosition,
-    annualBudget,
+    return p
   })
 
-  const newAll = [...existing, ...generated]
+  // 2. Slots já ocupados por contrato ativo OU por oferta aceita
+  const ocupadosContrato = occupiedSlotsForTeam(contratos, teamId, currentYear)
+  const ocupadosProposta = atualizadas
+    .filter((p) => p.teamId === teamId && p.status === 'ACCEPTED' && p.slot)
+    .map((p) => p.slot as string)
+  const ocupados = new Set([...ocupadosContrato, ...ocupadosProposta])
+
+  // 3. Quantas ofertas abertas a equipe já tem
+  const abertas = atualizadas.filter((p) => p.teamId === teamId && p.status === 'OPEN')
+
+  // 4. Gera ofertas para os lugares livres, se houver espaço
+  const vagas = MAX_OPEN_OFFERS_PER_TEAM - abertas.length
+  let geradas: SponsorProposal[] = []
+  if (vagas > 0) {
+    geradas = generateSponsorProposals({
+      careerId: careerState.career_id,
+      teamId,
+      currentYear,
+      currentRound,
+      teamPosition,
+      annualBudget,
+      occupiedSlots: [...ocupados],
+      limit: vagas,
+    })
+  }
+
+  const outras = atualizadas.filter((p) => p.teamId !== teamId)
+  const daEquipe = [...atualizadas.filter((p) => p.teamId === teamId), ...geradas]
+
   const updatedState: CareerStateRecord = {
     ...careerState,
     contracts_ledger: {
       ...ledger,
-      sponsorProposals: newAll,
+      sponsorProposals: [...outras, ...daEquipe],
     },
   }
 
-  return { updatedState, proposals: generated }
+  return { updatedState, proposals: daEquipe }
+}
+
+/** Slots livres informados para a tela (mapa lugar -> oferta, se houver). */
+export function slotBoard(params: {
+  contracts: SponsorContract[]
+  proposals: SponsorProposal[]
+  teamId: string
+  seasonYear: number
+}): Array<{
+  slot: SponsorSlot
+  contract: SponsorContract | null
+  proposal: SponsorProposal | null
+}> {
+  const { contracts, proposals, teamId, seasonYear } = params
+  const ativos = contracts.filter(
+    (c) => c.team_id === teamId && c.status === 'ACTIVE' && c.season_year === seasonYear,
+  )
+  const abertas = proposals.filter((p) => p.teamId === teamId && p.status === 'OPEN')
+
+  return SPONSOR_SLOTS.map((slot) => ({
+    slot,
+    contract: ativos.find((c) => c.slot === slot.id) || null,
+    proposal: abertas.find((p) => p.slot === slot.id) || null,
+  }))
 }
 
 export interface CounterProposalInput {
@@ -546,7 +596,6 @@ export function evaluateSponsorCounterProposal(
     throw new Error(`Proposta com ID ${proposalId} não encontrada.`)
   }
 
-  // Verificação de expiração ou status não aberto
   if (proposal.status !== 'OPEN') {
     return {
       updatedProposal: proposal,
@@ -564,7 +613,6 @@ export function evaluateSponsorCounterProposal(
     }
   }
 
-  // Verificação do limite de rodadas (máximo 4 rodadas)
   if (proposal.negotiationRound >= MAX_SPONSOR_NEGOTIATION_ROUNDS) {
     const terminatedProposal: SponsorProposal = {
       ...proposal,
@@ -587,7 +635,6 @@ export function evaluateSponsorCounterProposal(
 
   const history = [...proposal.negotiationHistory]
 
-  // Adiciona a rodada do jogador ao histórico
   history.push({
     round: proposal.negotiationRound,
     fixedValueAnnual: requestedFixedAnnual,
@@ -597,7 +644,6 @@ export function evaluateSponsorCounterProposal(
     message: `Jogador solicitou US$ ${(requestedFixedAnnual / 1_000_000).toFixed(2)}M/ano por ${requestedDurationYears} ano(s).`,
   })
 
-  // 1. Proposta absurda (> absoluteMarketCap ou aumento > 30% em relação ao valor da oferta inicial)
   if (requestedFixedAnnual > absoluteMarketCap || requestedCapRatio > 1.35) {
     const rejectedProposal: SponsorProposal = {
       ...proposal,
@@ -623,7 +669,6 @@ export function evaluateSponsorCounterProposal(
     }
   }
 
-  // 2. Proposta aceitável imediatamente (aumento <= 4% sobre a última oferta do patrocinador e dentro da margem)
   const isAcceptableDirectly =
     requestedFixedAnnual <= range.max && requestedFixedAnnual <= proposal.fixedValueAnnual * 1.05
 
@@ -653,8 +698,7 @@ export function evaluateSponsorCounterProposal(
     }
   }
 
-  // 3. Patrocinador contrapropõe (ponto médio de concessão)
-  const concessionStep = 0.5 // aproximação de 50% entre o valor atual e o pedido
+  const concessionStep = 0.5
   const counterFixed = Math.round(
     Math.min(
       range.max,
@@ -713,10 +757,15 @@ export interface AcceptSponsorProposalResult {
 
 /**
  * Assina e formaliza a proposta de patrocínio no contracts_ledger.
- * Preserva estrita idempotência com recibo "SPONSOR_CONTRACT_ACCEPTED_{careerId}_{proposalId}".
- * Exclusividade do Principal: 1 ativo simultâneo.
- * Secundários: respeita limite de no máximo 3 ou 4 ativos.
- * Nenhum pagamento integral imediato é depositado (fluxo segue FIN-SPONSOR-01 via sponsorRevenueService).
+ *
+ * SPONSOR-SLOTS-01 — O QUE MUDOU:
+ *   ANTES: assinar invalidava (REJECTED) todas as outras ofertas do mesmo tipo.
+ *          Um secundário assinado matava os outros cinco da lista.
+ *   AGORA: só as ofertas do MESMO SLOT são invalidadas (não faz sentido ter duas
+ *          ofertas disputando a mesma superfície). Os outros lugares seguem.
+ *
+ * Exclusividade do título mantida: 1 principal ativo por equipe.
+ * Nenhum pagamento integral imediato é depositado (fluxo segue via sponsorRevenueService).
  */
 export async function acceptSponsorProposal(
   params: AcceptSponsorProposalParams,
@@ -742,7 +791,6 @@ export async function acceptSponsorProposal(
 
   const idempotencyKey = `SPONSOR_CONTRACT_ACCEPTED_${career.id}_${proposal.id}`
 
-  // 1. Executa operação no ledger com verificação de idempotência (duplo clique / replay protegido)
   const finOp = await adapter.executeFinancialOperation({
     careerId: career.id,
     idempotencyKey,
@@ -755,13 +803,13 @@ export async function acceptSponsorProposal(
       proposalId: proposal.id,
       sponsorName: proposal.sponsorName,
       type: proposal.sponsorType,
+      slot: proposal.slot || null,
       fixedValueAnnual: proposal.fixedValueAnnual,
       durationYears: proposal.durationYears,
       frequency: proposal.paymentFrequency,
     },
   })
 
-  // Se já foi executado e processado anteriormente (duplo clique / idempotência)
   if (finOp.idempotentReplayed) {
     const existingContracts = ledger.sponsorContracts || []
     const existingContract = existingContracts.find((c) => c.id.includes(proposal.id))
@@ -778,29 +826,40 @@ export async function acceptSponsorProposal(
   const existingContracts = ledger.sponsorContracts || []
   const teamContracts = existingContracts.filter((c) => c.team_id === proposal.teamId)
 
-  // 2. Regras de Exclusividade e Limites
+  // 2. Regras por slot
   if (proposal.sponsorType === 'MAIN') {
     const activeMain = teamContracts.find(
       (c) =>
         c.type === 'MAIN' && c.status === 'ACTIVE' && c.season_year === proposal.targetSeasonYear,
     )
     if (activeMain && !proposal.isRenewal) {
-      // Exclusividade do Principal: encerra ou marca anterior como substituído
       activeMain.status = 'TERMINATED'
     }
   } else {
-    // Patrocinadores secundários: limite de no máximo MAX_ACTIVE_SECONDARY_SPONSORS ativos simultâneos
+    // SPONSOR-SLOTS-01: o limite agora é o dos LUGARES, não uma constante de 3.
+    const slotAlvo = proposal.slot || ''
+    if (slotAlvo) {
+      const jaOcupado = teamContracts.find(
+        (c) =>
+          c.status === 'ACTIVE' &&
+          c.season_year === proposal.targetSeasonYear &&
+          c.slot === slotAlvo,
+      )
+      if (jaOcupado) {
+        throw new Error(`O lugar "${proposal.slotLabel || slotAlvo}" já tem patrocinador ativo.`)
+      }
+    }
     const activeSecondaries = teamContracts.filter(
       (c) => c.type === 'SECONDARY' && c.status === 'ACTIVE',
     )
     if (activeSecondaries.length >= MAX_ACTIVE_SECONDARY_SPONSORS) {
       throw new Error(
-        `Limite máximo de ${MAX_ACTIVE_SECONDARY_SPONSORS} patrocinadores secundários simultâneos já atingido.`,
+        `Todos os ${MAX_ACTIVE_SECONDARY_SPONSORS} lugares de patrocínio já estão ocupados.`,
       )
     }
   }
 
-  // 3. Criação do contrato no modelo canônico do FIN-SPONSOR-01
+  // 3. Contrato canônico
   const roundsCount = 24
   const fixedPerPeriod =
     proposal.paymentFrequency === 'PER_RACE'
@@ -825,19 +884,21 @@ export async function acceptSponsorProposal(
     paymentFrequency: proposal.paymentFrequency,
     objectives: proposal.performanceTargets,
     bonuses: proposal.bonuses,
+    slot: proposal.slot,
+    annualValueUsd: proposal.fixedValueAnnual,
   }
 
-  // 4. Atualização de status da proposta e invalidação de propostas concorrentes diretas
+  // 4. Só invalida as ofertas do MESMO slot. Os outros lugares seguem em aberto.
   const updatedProposals = proposals.map((p) => {
     if (p.id === proposal.id) {
       return { ...p, status: 'ACCEPTED' as SponsorProposalStatus }
     }
-    // Invalida outras propostas concorrentes do mesmo tipo para o mesmo ano
     if (
       p.teamId === proposal.teamId &&
-      p.sponsorType === proposal.sponsorType &&
       p.targetSeasonYear === proposal.targetSeasonYear &&
-      p.status === 'OPEN'
+      p.status === 'OPEN' &&
+      (p.slot || '') === (proposal.slot || '') &&
+      (proposal.slot || '') !== ''
     ) {
       return { ...p, status: 'REJECTED' as SponsorProposalStatus }
     }
@@ -869,16 +930,12 @@ export async function acceptSponsorProposal(
     newContract,
     idempotencyReceiptKey: idempotencyKey,
     idempotentReplayed: false,
-    message: `Contrato assinado com ${proposal.sponsorName} com sucesso!`,
+    message: `Contrato assinado com ${proposal.sponsorName} para ${proposal.slotLabel || 'o patrocínio'}!`,
   }
 }
 
 /**
  * Lógica da IA para selecionar propostas de patrocínio com base no estado financeiro (aiSolvencyService).
- * - HEALTHY: busca melhor retorno balanceado / bônus moderados.
- * - WATCH: prioriza previsibilidade e contratos de maior duração.
- * - DISTRESSED / RECOVERY: prioriza valor fixo garantido e metas de baixo risco (CONSERVATIVE).
- * - FAILED / ADMINISTRATION: recusa propostas agressivas especulativas; prioriza fixo e segurança total.
  */
 export function selectBestProposalForAi(
   proposals: SponsorProposal[],
@@ -887,26 +944,20 @@ export function selectBestProposalForAi(
   const openProposals = proposals.filter((p) => p.status === 'OPEN')
   if (openProposals.length === 0) return null
 
-  // 1. Em crise severa ou sob intervenção (DISTRESSED / RECOVERY / FAILED / INSOLVENT)
   if (
     aiStatus === 'DISTRESSED' ||
     aiStatus === 'RECOVERY' ||
     aiStatus === 'FAILED' ||
     aiStatus === 'INSOLVENT'
   ) {
-    // Escolhe estritamente propostas conservadoras com maior fixo garantido e metas fáceis
     const conservative = openProposals.filter((p) => p.riskProfile === 'CONSERVATIVE')
     if (conservative.length > 0) {
-      // Ordena por maior fixo garantido
       return conservative.sort((a, b) => b.fixedValueAnnual - a.fixedValueAnnual)[0]
     }
-    // Fallback: proposta com menor risco disponível
     return openProposals.sort((a, b) => b.fixedValueAnnual - a.fixedValueAnnual)[0]
   }
 
-  // 2. Em observação (WATCH)
   if (aiStatus === 'WATCH') {
-    // Prioriza previsibilidade: contratos mais longos (3 ou 2 anos) e perfil balanceado/conservador
     return openProposals.sort((a, b) => {
       if (b.durationYears !== a.durationYears) {
         return b.durationYears - a.durationYears
@@ -915,8 +966,6 @@ export function selectBestProposalForAi(
     })[0]
   }
 
-  // 3. Saudável (HEALTHY)
-  // Busca o melhor equilíbrio entre fixo e potencial de bônus (BALANCED ou AGGRESSIVE)
   return openProposals.sort((a, b) => {
     const aTotalBonus = a.bonuses.reduce((acc, curr) => acc + curr.rewardUsd, 0)
     const bTotalBonus = b.bonuses.reduce((acc, curr) => acc + curr.rewardUsd, 0)

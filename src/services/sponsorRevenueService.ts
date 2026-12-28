@@ -75,6 +75,16 @@ export interface SponsorContract {
   paymentFrequency: PaymentFrequency
   objectives?: string[]
   bonuses?: PerformanceBonusObjective[]
+  /**
+   * SPONSOR-SLOTS-01 (28/12/2026) — LUGAR DO PATROCÍNIO.
+   *
+   * Cada contrato ocupa UM lugar: `title` para o principal, ou um dos 24 ids de
+   * `sponsorSlotsConfig`. Ausente em contratos antigos (criados antes dos slots),
+   * que continuam válidos e são tratados como já alocados sem lugar definido.
+   */
+  slot?: string
+  /** Valor anual contratado — o pagamento por período é derivado dele. */
+  annualValueUsd?: number
 }
 
 export type OtherRevenueCategory =
