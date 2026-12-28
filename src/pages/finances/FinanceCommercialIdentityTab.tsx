@@ -113,7 +113,7 @@ export default function FinanceCommercialIdentityTab({
     }
     setOcupado(true)
     try {
-      const res = requestOfferForSlot({
+      const res = await requestOfferForSlot({
         careerState,
         teamId: career.managed_team_id,
         slotId: slot.id,

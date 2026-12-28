@@ -34,7 +34,7 @@
  *   6. Recibo de assinatura idempotente: SPONSOR_CONTRACT_ACCEPTED_{careerId}_{proposalId}.
  */
 
-import { CareerRecord, CareerStateRecord, ContractsLedger } from '@/services/career'
+import { CareerRecord, CareerStateRecord, ContractsLedger, careerService } from '@/services/career'
 import {
   SPONSORSHIP_ECONOMY_CONFIG,
   resolveSponsorshipTier,
@@ -1053,7 +1053,7 @@ export async function terminateSponsorContract(params: {
  * patrocinador diferente dos já usados (para dois lugares não receberem o mesmo
  * nome). A oferta entra no ledger como as outras, com a mesma validade.
  */
-export function requestOfferForSlot(params: {
+export async function requestOfferForSlot(params: {
   careerState: CareerStateRecord
   teamId: string
   slotId: string
@@ -1062,7 +1062,11 @@ export function requestOfferForSlot(params: {
   teamPosition?: number
   annualBudget?: number
   slot?: SponsorSlot
-}): { updatedState: CareerStateRecord; proposal: SponsorProposal | null; message: string } {
+}): Promise<{
+  updatedState: CareerStateRecord
+  proposal: SponsorProposal | null
+  message: string
+}> {
   const { careerState, teamId, slotId, currentYear, currentRound } = params
   const ledger = (careerState.contracts_ledger || {}) as ContractsLedger & {
     sponsorProposals?: SponsorProposal[]
@@ -1157,6 +1161,24 @@ export function requestOfferForSlot(params: {
       ...ledger,
       sponsorProposals: [...propostas, nova],
     },
+  }
+
+  // SPONSOR-MAP-02 (28/12/2026) — A OFERTA SOB DEMANDA PRECISA SOBREVIVER AO RELOAD.
+  //
+  // MEDIDO: o botão "Buscar oferta" gerava a proposta em memória e a tela
+  // recarregava em seguida — como nada tinha ido para o banco, o lugar voltava a
+  // "VAGO". Só o que está gravado em `contracts_ledger` existe.
+  try {
+    await careerService.updateCareerState(updatedState.id || careerState.career_id, {
+      contracts_ledger: updatedState.contracts_ledger,
+    })
+  } catch (err) {
+    console.warn('[SPONSOR-MAP-02] falha ao persistir a oferta sob demanda:', err)
+    return {
+      updatedState: careerState,
+      proposal: null,
+      message: 'Não foi possível registrar a oferta no servidor. Tente novamente.',
+    }
   }
 
   return {
