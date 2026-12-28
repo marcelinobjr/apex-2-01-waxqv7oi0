@@ -26,6 +26,8 @@ import type {
   TyreCompound,
   RaceDriverResult,
   RaceSimulationResult,
+  // SEM-LEITURA-NAO-E-DNF: condição de PU quando não existe leitura da peça.
+  CONDICAO_PU_NAO_AUDITADA,
 } from './raceEngine'
 import { type Circuit, findCanonicalDriver } from '@/data/game'
 import {
@@ -1405,6 +1407,13 @@ export function initializeInteractiveRaceState(
         Number.isFinite(comp.installedPuConditionPct)
           ? comp.installedPuConditionPct
           : undefined,
+      // PU-WEAR-LIVE-01: o valor que ANDA durante a prova. Nasce do mesmo dado, mas
+      // com o valor de ausência resolvido (65) — e é ele que cai volta a volta.
+      currentPuConditionPct:
+        typeof comp.installedPuConditionPct === 'number' &&
+        Number.isFinite(comp.installedPuConditionPct)
+          ? comp.installedPuConditionPct
+          : CONDICAO_PU_NAO_AUDITADA,
       installedPuComponentId: comp.installedPuComponentId,
       installedFloorWearPct: comp.installedFloorWearPct ?? 0,
       installedDiffuserWearPct: comp.installedDiffuserWearPct ?? 0,
@@ -2907,21 +2916,26 @@ export function stepInteractiveRaceLap(
     //
     // AUSÊNCIA NÃO É PEÇA NOVA (28/12/2026).
     //
-    // Era `d.installedPuConditionPct ?? 100` — ou seja, um motor SEM o dado de
-    // condição era tratado como motor de fábrica e nunca quebrava. MBJ levantou
-    // exatamente isso: "o motor estava com zero e nao quebrou, como pode?". O
-    // zero dele era outro componente, mas o padrão aqui é o defeito de projeto:
-    // em campo de condição de peça, ausência tem de ser RISCO, nunca 100%.
+    // SEM-LEITURA-NAO-E-DNF (28/12/2026) — 0 aqui era sentença de morte.
     //
-    // Sem o dado, a peça é tratada como DESGASTADA AO LIMITE (0%), que é o pior
-    // caso e o único honesto: se eu não sei a condição, não posso afirmar que o
-    // carro está bom. O pior efeito possível é um abandono que deveria ter
-    // acontecido; o outro caminho é um carro zerado terminar a prova.
-    const PU_CONDICAO_DESCONHECIDA = 0
+    // Na Sprint de Miami (R6) a lista de competidores chegou SEM os componentes, a
+    // condição ficou 0 em todos os 22 e `isEngineCriticallyBroken(0)` derrubou todo
+    // mundo na volta 1. "Não sei a condição" não é "o motor explodiu".
+    //
+    // Agora o valor de ausência é `CONDICAO_PU_NAO_AUDITADA` (65): não quebra por
+    // limiar crítico, perde potência moderada e continua sujeito à curva de risco
+    // por desgaste. Peça realmente zerada continua chegando como 0 numérico e
+    // quebrando como deve.
+    // PU-WEAR-LIVE-01: prefere o valor que ANDA; cai no de largada quando o estado
+    // veio de um checkpoint antigo, gravado antes deste campo existir.
+    const puCondQueAnda =
+      typeof d.currentPuConditionPct === 'number' && Number.isFinite(d.currentPuConditionPct)
+        ? d.currentPuConditionPct
+        : d.installedPuConditionPct
     const currentPuCond =
-      typeof d.installedPuConditionPct === 'number' && Number.isFinite(d.installedPuConditionPct)
-        ? d.installedPuConditionPct
-        : PU_CONDICAO_DESCONHECIDA
+      typeof puCondQueAnda === 'number' && Number.isFinite(puCondQueAnda)
+        ? puCondQueAnda
+        : CONDICAO_PU_NAO_AUDITADA
     if (isEngineCriticallyBroken(currentPuCond)) {
       d.status = 'DNF_MECHANICAL'
       d.dnfLap = nextLap
@@ -2930,6 +2944,34 @@ export function stepInteractiveRaceLap(
         `ABANDONO: ${d.driverShort} (${d.teamCode}) abandonou por falha mecânica crítica na PU (condição esgotada).`,
       )
       continue
+    }
+
+    // PU-WEAR-LIVE-01 (28/12/2026) — O MOTOR AO VIVO TAMBÉM GASTA A PEÇA.
+    //
+    // DEFEITO MEDIDO: o batch (`raceEngine`) desgasta a PU por volta desde a
+    // PU-CONDITION-RACE-01, com `extensaoKm * 0.012` (≈0,055% por volta). O motor
+    // ao vivo só LIA a condição: um motor entrava a 68,6% e terminava a prova
+    // exatamente em 68,6%. Ou seja, dirigir a corrida custava zero de motor —
+    // enquanto a simulação batch cobrava. Duas provas do mesmo fim de semana
+    // gastavam coisas diferentes.
+    //
+    // A fórmula é a MESMA do batch, de propósito: um único modelo de desgaste, dois
+    // executores. `d.currentPuConditionPct` é o valor que anda; `installedPuConditionPct`
+    // continua sendo o de largada e não é reescrito (é o retrato do início).
+    const puWearPorVolta = circuit.extensaoKm ? circuit.extensaoKm * 0.012 : 0.055
+    if (typeof d.currentPuConditionPct === 'number' && Number.isFinite(d.currentPuConditionPct)) {
+      d.currentPuConditionPct = Math.max(0, d.currentPuConditionPct - puWearPorVolta)
+      // Se o desgaste da própria volta cruzou o limiar crítico, o abandono é legítimo
+      // — mas só a partir da volta 2, para a largada nunca matar o carro sozinha.
+      if (nextLap > 1 && isEngineCriticallyBroken(d.currentPuConditionPct)) {
+        d.status = 'DNF_MECHANICAL'
+        d.dnfLap = nextLap
+        d.dnfReason = 'Falha mecânica crítica na unidade de potência (Condição física esgotada)'
+        eventsThisLap.push(
+          `ABANDONO: ${d.driverShort} (${d.teamCode}) abandonou por falha mecânica crítica na PU (condição esgotada).`,
+        )
+        continue
+      }
     }
 
     // 0. CHASSIS-BREAKDOWN-01: risco mecânico agregado das peças genéricas instaladas
@@ -4502,10 +4544,16 @@ export function stepInteractiveRaceLap(
 
     // Ritmo base com potência efetiva da PU em função da condição física.
     // Mesmo critério da quebra: condição ausente vira 0 (pior caso), nunca 100.
+    // PU-WEAR-LIVE-01: o RITMO também segue a peça que desgasta. Antes o carro corria
+    // a prova inteira com a potência da condição de largada.
+    const puCondPaceQueAnda =
+      typeof d.currentPuConditionPct === 'number' && Number.isFinite(d.currentPuConditionPct)
+        ? d.currentPuConditionPct
+        : d.installedPuConditionPct
     const currentPuCondForPace =
-      typeof d.installedPuConditionPct === 'number' && Number.isFinite(d.installedPuConditionPct)
-        ? d.installedPuConditionPct
-        : 0
+      typeof puCondPaceQueAnda === 'number' && Number.isFinite(puCondPaceQueAnda)
+        ? puCondPaceQueAnda
+        : CONDICAO_PU_NAO_AUDITADA
     const effectiveEnginePower = calculateEffectiveEnginePower(d.enginePower, currentPuCondForPace)
     // RACE-TIME-NAN-01 (16/11/2026) — O TEMPO QUE VIRAVA `null`.
     //

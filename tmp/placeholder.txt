@@ -1,1 +1,14 @@
-PLACEHOLDER
+/**
+ * SEM-LEITURA-NAO-E-DNF (28/12/2026) — condição usada quando NÃO há leitura da PU.
+ *
+ * A Sprint de Miami (R6) provou o custo de confundir "não sei" com "destruído": a
+ * lista de competidores chegou sem `managedComponents`, a condição caiu para 0 e os
+ * 22 carros abandonaram na volta 1 (`isEngineCriticallyBroken: <= 2%`).
+ *
+ * O número não é arbitrário: 65% fica logo acima do limiar de risco severo (35%) e
+ * abaixo do nominal (80%), então uma peça não auditada:
+ *   - NÃO quebra por limiar crítico (nada de DNF na largada);
+ *   - perde potência de forma moderada (fator ≈ 0,99), não anda como nova;
+ *   - carrega risco de falha real na curva de desgaste — é o meio honesto.
+ */
+export const CONDICAO_PU_NAO_AUDITADA = 65

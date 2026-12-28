@@ -409,8 +409,18 @@ export interface InteractiveDriverRuntimeState {
   damage?: import('./raceIncidentModel').CarDamageState
   // CAR-COMPONENTS-01C3A: Desgaste e penalidade dos componentes aerodinâmicos instalados (início da sessão)
   // PU-CONDITION-RACE-01: Condição mecânica efetiva da unidade de potência instalada
+  // (valor de LARGADA — retrato do início, não é reescrito durante a prova).
   installedPuConditionPct?: number
   installedPuComponentId?: string
+  /**
+   * PU-WEAR-LIVE-01 (28/12/2026): condição da PU que ANDA com a corrida.
+   *
+   * Nasce igual a `installedPuConditionPct` e é decrementada a cada volta com a
+   * MESMA fórmula do motor batch (`extensaoKm * 0.012`). Antes, o painel ao vivo
+   * só lia a condição: um motor de 68,6% terminava a prova em 68,6%, enquanto a
+   * simulação batch cobrava o desgaste. Duas provas iguais gastavam diferente.
+   */
+  currentPuConditionPct?: number
   installedFloorWearPct?: number
   installedDiffuserWearPct?: number
   aeroWearPenaltyS?: number

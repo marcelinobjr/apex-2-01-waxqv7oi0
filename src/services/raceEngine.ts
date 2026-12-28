@@ -80,6 +80,20 @@ export function createRNG(seedStr: string) {
   }
 }
 
+/**
+ * SEM-LEITURA-NAO-E-DNF (28/12/2026) — condição usada quando NÃO há leitura da PU.
+ *
+ * A Sprint de Miami (R6) provou o custo de confundir "não sei" com "destruído": a
+ * lista de competidores chegou sem `managedComponents`, a condição caiu para 0 e os
+ * 22 carros abandonaram na volta 1 (`isEngineCriticallyBroken: <= 2%`).
+ *
+ * O número não é arbitrário: 65% fica logo acima do limiar de risco severo (35%) e
+ * abaixo do nominal (80%), então uma peça não auditada:
+ *   - NÃO quebra por limiar crítico (nada de DNF na largada);
+ *   - perde potência de forma moderada (fator ≈ 0,99), não anda como nova;
+ *   - carrega risco de falha real na curva de desgaste — é o meio honesto.
+ */
+export const CONDICAO_PU_NAO_AUDITADA = 65
 export type TyreCompound = 'SOFT' | 'MEDIUM' | 'HARD' | 'INTERMEDIATE' | 'WET'
 export interface CarSetupConfig {
   startingTyre: TyreCompound
@@ -451,12 +465,24 @@ export function buildCompetitorsList(
       // PU-CONDITION-RACE-01: Identificação da PU instalada física e cálculo de potência e confiabilidade efetivas
       // AUSÊNCIA NÃO É PEÇA NOVA (28/12/2026). O default era 100 — peça "de
       // fábrica" enquanto ninguém preenchesse. Se a equipe não tivesse motor ou
-      // freio instalado, o carro corria como novo. Agora o default é 0 (pior caso)
-      // e cada ramo abaixo sobrescreve com o dado real quando ele existe.
-      let installedPuConditionPct = 0
+      // freio instalado, o carro corria como novo.
+      //
+      // SEM-LEITURA-NAO-E-DNF (28/12/2026) — a primeira correção trocou 100 por 0,
+      // e 0 absoluto é DNF GARANTIDO na volta 1 (`isEngineCriticallyBroken: <= 2%`).
+      // Isso transformou "não sei a condição" em "o motor explodiu": foi a causa
+      // dos 22 abandonos na Sprint de Miami quando a lista chegou vazia.
+      //
+      // Agora `undefined` significa "sem leitura", e é tratado em três degraus:
+      //   1. motor instalado com `condition_pct` numérico  -> usa o valor real;
+      //   2. motor existe na lista mas sem `condition_pct` -> 50 (mediana honesta);
+      //   3. nenhum motor na lista                          -> `undefined`, e o motor
+      //      de corrida aplica `CONDICAO_PU_NAO_AUDITADA` (65) — nunca 0.
+      // "Não sei" não pode ser nem peça de fábrica nem peça destruída.
+      let installedPuConditionPct: number | undefined = undefined
       let installedPuComponentId: string | undefined
-      // FREIO-WEAR-PERF-01: condição do freio instalado (0 = sem dado / esgotado).
-      let installedBrakeConditionPct = 0
+      // FREIO-WEAR-PERF-01: condição do freio instalado. Mesmo critério: ausência de
+      // leitura não é freio zerado.
+      let installedBrakeConditionPct: number | undefined = undefined
       let genericComponentsRiskPerLap = 0
       let criticalGenericComponent: string | undefined
 
@@ -473,10 +499,10 @@ export function buildCompetitorsList(
 
         const engineComp = carComps.find((c) => c.component_type === 'engine' && c.is_installed)
         if (engineComp) {
-          // AUSÊNCIA NÃO É PEÇA NOVA (28/12/2026). Sem o dado de condição vira 0,
-          // nunca 100: um motor sem leitura não pode andar como motor de fábrica.
+          // SEM-LEITURA-NAO-E-DNF (28/12/2026): motor encontrado, mas sem o campo de
+          // condição em número -> 50 é a mediana honesta. NUNCA 0, que é DNF na largada.
           installedPuConditionPct =
-            typeof engineComp.condition_pct === 'number' ? engineComp.condition_pct : 0
+            typeof engineComp.condition_pct === 'number' ? engineComp.condition_pct : 50
           installedPuComponentId = engineComp.id
         }
 
@@ -487,7 +513,7 @@ export function buildCompetitorsList(
         const brakeComp = carComps.find((c) => c.component_type === 'brakes' && c.is_installed)
         if (brakeComp) {
           installedBrakeConditionPct =
-            typeof brakeComp.condition_pct === 'number' ? brakeComp.condition_pct : 0
+            typeof brakeComp.condition_pct === 'number' ? brakeComp.condition_pct : 50
         }
 
         // ETAPA 2: Risco mecânico agregado de peças genéricas (câmbio, freios, suspensão, asas...)
@@ -513,7 +539,7 @@ export function buildCompetitorsList(
           const engineComp = aiCarComps.find((c) => c.component_type === 'engine')
           if (engineComp) {
             installedPuConditionPct =
-              typeof engineComp.condition_pct === 'number' ? engineComp.condition_pct : 0
+              typeof engineComp.condition_pct === 'number' ? engineComp.condition_pct : 50
             installedPuComponentId = engineComp.id
           }
 
@@ -538,13 +564,16 @@ export function buildCompetitorsList(
         ? Number(puContratada.reliability)
         : Number(engineObj.confiabilidade)
 
-      const effectiveEnginePower = calculateEffectiveEnginePower(
-        potenciaNominal,
-        installedPuConditionPct,
-      )
+      // SEM-LEITURA-NAO-E-DNF: `installedPuConditionPct` pode ser `undefined` (motor
+      // não encontrado na lista). Neste ponto do cálculo NÃO se inventa 0 nem 100:
+      // potência e confiabilidade de catálogo ficam sem o fator de desgaste, e a
+      // marca de "não auditada" viaja no campo, para o motor de corrida aplicar o
+      // risco próprio. Sem isto, `undefined` virava `NaN` na interpolação.
+      const puCondParaCalculo = installedPuConditionPct ?? 100
+      const effectiveEnginePower = calculateEffectiveEnginePower(potenciaNominal, puCondParaCalculo)
       const effectiveEngineReliability = calculateEffectiveEngineReliability(
         confiabilidadeNominal,
-        installedPuConditionPct,
+        puCondParaCalculo,
       )
 
       entries.push({
@@ -587,9 +616,12 @@ export function buildCompetitorsList(
         installedFloorWearPct,
         installedDiffuserWearPct,
         // FREIO-WEAR-PERF-01 (27/12/2026): freio desgastado custa tempo.
+        // SEM-LEITURA-NAO-E-DNF: sem leitura do freio, `undefined` não pode virar
+        // penalidade de freio destruído. Usa 100 aqui (sem penalidade de ritmo) e
+        // deixa o RISCO de falha por peça não auditada no motor de corrida.
         installedBrakeConditionPct,
         brakeWearPenaltyS: brakeWearLapPenaltyForCircuit(
-          installedBrakeConditionPct,
+          installedBrakeConditionPct ?? 100,
           brakingIntensityDoCircuito(circuitDoEvento),
         ),
       })
