@@ -112,6 +112,11 @@ export interface Cena {
   danos: Record<string, { asa: number; suspensao: number }>
   linhas: Record<string, LinhaDeCorrida>
   vacuoAtual: Record<string, number>
+  /** Instante simulado em segundos. Serve para não punir duas vezes o mesmo
+   *  contato: o toque só tira velocidade quando é NOVO. */
+  tempo: number
+  /** Último instante em que cada carro teve contato com outro. */
+  ultimoContato: Record<string, number>
   clima: CondicaoDeChuva
   totalVoltas: number
 }
@@ -227,6 +232,7 @@ export function montarCena(
   const danos: Cena['danos'] = {}
   const linhas: Cena['linhas'] = {}
   const vacuoAtual: Cena['vacuoAtual'] = {}
+  const ultimoContato: Cena['ultimoContato'] = {}
   const agua = CHUVA_DO_JOGO[clima].agua
   const meioL = pista.larguraM / 2
 
@@ -272,6 +278,7 @@ export function montarCena(
     danos[p.driverId] = { asa: 0, suspensao: 0 }
     linhas[p.driverId] = p.linha ?? 'PADRAO'
     vacuoAtual[p.driverId] = 0
+    ultimoContato[p.driverId] = -999
   })
 
   return {
@@ -286,6 +293,8 @@ export function montarCena(
     danos,
     linhas,
     vacuoAtual,
+    tempo: 0,
+    ultimoContato,
     clima,
     totalVoltas,
   }
@@ -344,6 +353,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
   const aderenciaPista = CHUVA_DO_JOGO[cena.clima].aderenciaPista
   const ctxBase: Omit<Contexto, 'dt'> = { aderenciaPista, temperaturaAr: 22, chuva }
   const meioL = pista.larguraM / 2
+  cena.tempo += dtSim
 
   for (const p of cena.pilotos) {
     let est = cena.estados[p.driverId]
@@ -508,13 +518,42 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         da.suspensao = Math.min(1, da.suspensao + r.danoSuspensaoA)
         db.suspensao = Math.min(1, db.suspensao + r.danoSuspensaoB)
       }
-      cena.estados[a.driverId] = { ...ea, v: Math.max(0, ea.v - r.perdaVA) }
-      cena.estados[b.driverId] = { ...eb, v: Math.max(0, eb.v - r.perdaVB) }
+      // ===== SEPARAR EM VEZ DE SÓ PUNIR (29/12/2026) =====================
+      // ISTO ERA A CAUSA DOS DOIS SINTOMAS: o carro parado e os dois no mesmo
+      // lugar do espaço. O código anterior só descontava velocidade — 7 m/s por
+      // QUADRO zerava o carro em menos de um segundo — e nada separava os dois,
+      // então batiam de novo no quadro seguinte, para sempre.
+      //
+      // Agora o contato EMPURRA cada carro para o seu lado, resolvendo a
+      // sobreposição na hora (é o que acaba com o fantasma), e a perda de
+      // velocidade só acontece no contato NOVO.
+      const dOff2 = eb.off - ea.off
+      let offA = ea.off
+      let offB = eb.off
+      if (Math.abs(dOff2) < CARRO.larguraM) {
+        const falta = (CARRO.larguraM - Math.abs(dOff2)) / 2 + 0.05
+        const lado = dOff2 === 0 ? (ea.off <= 0 ? -1 : 1) : Math.sign(dOff2)
+        const lim = Math.max(1, meioL - CARRO.larguraM * 0.5)
+        offA = Math.max(-lim, Math.min(lim, ea.off - lado * falta))
+        offB = Math.max(-lim, Math.min(lim, eb.off + lado * falta))
+      }
+      const contatoNovo = cena.ultimoContato[a.driverId] < cena.tempo - 0.0001
+      cena.estados[a.driverId] = {
+        ...ea,
+        off: offA,
+        v: Math.max(4, ea.v - (contatoNovo ? Math.min(2.5, r.perdaVA) : 0)),
+      }
+      cena.estados[b.driverId] = {
+        ...eb,
+        off: offB,
+        v: Math.max(4, eb.v - (contatoNovo ? Math.min(2.5, r.perdaVB) : 0)),
+      }
+      cena.ultimoContato[a.driverId] = cena.tempo
+      cena.ultimoContato[b.driverId] = cena.tempo
       tocouAgora[a.driverId] = true
       tocouAgora[b.driverId] = true
     }
   }
-
   const progressos = cena.pilotos.map((p) => ({
     id: p.driverId,
     v: progressoTotal(cena, p.driverId),
