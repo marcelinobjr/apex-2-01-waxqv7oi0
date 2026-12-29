@@ -1,29 +1,16 @@
 /**
- * CENA DA CORRIDA — v2 (29/12/2026)
+ * CENA DA CORRIDA — v3 (29/12/2026): TRÊS LINHAS, VÁCUO E TOQUE.
  *
- * O QUE ESTA VERSÃO ACRESCENTA, em cima dos pedidos do dono:
+ * PEDIDO DO DONO:
+ *   "a largura da pista tá muito estreita... dois corpos não podem ocupar o
+ *    mesmo lugar no espaço. Se tem toque, te danifica o carro... tem que ter
+ *    ultrapassagem. Tem que pegar vácuo no outro na reta, e aí tem aquelas três
+ *    tipos de formas de fazer curva que eu mandei pra você, pro outro que você
+ *    usou no 3D."
  *
- *   "vamos usar o carro da audi e o carro branco"
- *     → `livery` por carro: 'branco' usa o carro base dele, 'audi' usa o
- *       template da Audi. O desenho está em `PistaFisica`.
- *
- *   "quero uma miniatura do traçado pra saber onde estamos (os dois carros somente)"
- *     → `fronteira()` e `pontoRelativo()`: o mini-mapa usa estas duas.
- *
- *   "o asfalto esta deslocado"
- *     → MEDIDO e corrigido no componente: a fita da pista somava a largura para
- *       o lado errado quando o offset era negativo
- *       (`offset + (largura if offset >= 0 else -largura)`), então
- *       `fita(-7.5, 15)` ia de −7,5 a −22,5 em vez de −7,5 a +7,5 — a pista
- *       inteira era desenhada 15 m ao lado do traçado.
- *
- *   "insere no sistema os parâmetros do jogo"
- *     → `parametrosDoJogo.ts`: desgaste por km do composto, gestão de pneu e
- *       consistência do piloto, curva de potência da PU, aquaplanagem.
- *
- *   "box com troca de pneus, troca de bico e chuvas"
- *     → `boxClima.ts` + estado de parada por carro + condição de chuva que muda
- *       a aderência em tempo real.
+ * 1. AS TRÊS LINHAS (`tracado.ts`): INTERNA / PADRAO / EXTERNA, como no 3D.
+ * 2. VÁCUO: até 100 m alinhado, o de trás perde arrasto e alcança.
+ * 3. TOQUE: colisão medida em metros; dano de asa, suspensão e velocidade.
  */
 
 import {
@@ -37,9 +24,8 @@ import {
   type Contexto,
   type DadosPista,
   type EstadoDoCarro,
-  type Linha,
 } from '@/services/fisicaCarro'
-import { faseDaCurva, offsetLinha, perfilIdeal, vDoPerfil } from '@/services/pilotoVirtual'
+import { faseDaCurva, perfilIdeal, vDoPerfil } from '@/services/pilotoVirtual'
 import {
   aderenciaDoComposto,
   desgasteDoPasso,
@@ -55,8 +41,15 @@ import {
   perfilDoPiloto,
   type EstadoDoBox,
 } from '@/services/boxClima'
+import {
+  CARRO,
+  detectarToque,
+  limitarPorProa,
+  offsetDaLinha,
+  vacuo,
+  type LinhaDeCorrida,
+} from '@/services/tracado'
 
-/** Qual arte de carro usar. */
 export type Livery = 'branco' | 'audi' | 'equipe'
 
 export interface PilotoDaCena {
@@ -66,7 +59,7 @@ export interface PilotoDaCena {
   cor: string
   livery: Livery
   composto: Composto
-  linha: Linha
+  linha: LinhaDeCorrida
   atributos: AtributosDoPiloto
   gapS: number
 }
@@ -82,10 +75,8 @@ export interface CarroDesenhado {
   y: number
   angulo: number
   velKmh: number
-  /** Desgaste do pneu em % (0..100) — escala do modelo canônico. */
   desgastePct: number
   temperaturaPneuC: number
-  /** Mu efetivo agora, para a HUD mostrar o que a aderência está fazendo. */
   mu: number
   aquaplanando: boolean
   escorregamento: number
@@ -96,12 +87,13 @@ export interface CarroDesenhado {
   noBox: boolean
   progressoBox: number
   acaoBox: EstadoDoBox['acao']
-  /** Asa dianteira: 100 = inteira, 0 = destruída. */
   asaDianteiraPct: number
+  vacuoPct: number
+  linha: LinhaDeCorrida
+  tocou: boolean
   voltas: number
   tempoVolta: number
   melhorVolta: number
-  /** Posição em pista, derivada do progresso (1 = na frente). */
   posicao: number
 }
 
@@ -117,6 +109,9 @@ export interface Cena {
     { t: number; tVolta: number; melhor: number; voltas: number; totalM: number }
   >
   box: Record<string, EstadoDoBox>
+  danos: Record<string, { asa: number; suspensao: number }>
+  linhas: Record<string, LinhaDeCorrida>
+  vacuoAtual: Record<string, number>
   clima: CondicaoDeChuva
   totalVoltas: number
 }
@@ -229,7 +224,11 @@ export function montarCena(
   const perfis: Record<string, number[]> = {}
   const cron: Cena['cron'] = {}
   const box: Record<string, EstadoDoBox> = {}
+  const danos: Cena['danos'] = {}
+  const linhas: Cena['linhas'] = {}
+  const vacuoAtual: Cena['vacuoAtual'] = {}
   const agua = CHUVA_DO_JOGO[clima].agua
+  const meioL = pista.larguraM / 2
 
   pilotos.forEach((p, idx) => {
     const composto: Composto =
@@ -240,11 +239,11 @@ export function montarCena(
         : p.composto
     cfg[p.driverId] = configPadrao(composto)
     perfis[p.driverId] = perfilIdeal(pista, cfg[p.driverId], cfg[p.driverId].muBase)
-    const atrasM = Math.max(0, p.gapS) * 27
+    // GRADE LARGA: um de cada lado, para a primeira curva mostrar as linhas
     estados[p.driverId] = {
-      s: (pista.comprimentoM - (atrasM % pista.comprimentoM)) % pista.comprimentoM,
+      s: 0,
       v: 0,
-      off: idx === 0 ? -2.4 : 2.4,
+      off: idx % 2 === 0 ? -meioL * 0.45 : meioL * 0.45,
       vLat: 0,
       guinada: 0,
       yaw: 0,
@@ -270,9 +269,26 @@ export function montarCena(
       acao: 'NENHUMA',
       decorridoS: 0,
     }
+    danos[p.driverId] = { asa: 0, suspensao: 0 }
+    linhas[p.driverId] = p.linha
+    vacuoAtual[p.driverId] = 0
   })
 
-  return { pista, circuitoId, pilotos, estados, cfg, perfis, cron, box, clima, totalVoltas }
+  return {
+    pista,
+    circuitoId,
+    pilotos,
+    estados,
+    cfg,
+    perfis,
+    cron,
+    box,
+    danos,
+    linhas,
+    vacuoAtual,
+    clima,
+    totalVoltas,
+  }
 }
 
 /** Muda a condição de chuva em tempo real. */
@@ -280,7 +296,7 @@ export function mudarClima(cena: Cena, clima: CondicaoDeChuva): void {
   cena.clima = clima
 }
 
-/** Põe um carro no box agora. */
+/** Põe um carro no box. Trocar o bico conserta a asa danificada. */
 export function mandarAoBox(cena: Cena, driverId: string, trocarPneu = true, trocarBico = false) {
   const box = cena.box[driverId]
   if (!box) return
@@ -291,7 +307,32 @@ export function mandarAoBox(cena: Cena, driverId: string, trocarPneu = true, tro
     acao: trocarBico ? 'TROCAR_AMBOS' : trocarPneu ? 'TROCAR_PNEU' : 'NENHUMA',
     decorridoS: 0,
   }
+  if (trocarBico && cena.danos[driverId]) {
+    cena.danos[driverId].asa = 0
+  }
 }
+
+function progressoTotal(cena: Cena, driverId: string): number {
+  return cena.cron[driverId].voltas * cena.pista.comprimentoM + cena.estados[driverId].s
+}
+
+/** Quem está à frente, e a quantos metros (só até 140 m). */
+function carroDaFrente(cena: Cena, driverId: string): { id: string; metros: number } | null {
+  const meu = progressoTotal(cena, driverId)
+  let melhor: { id: string; metros: number } | null = null
+  for (const outro of cena.pilotos) {
+    if (outro.driverId === driverId) continue
+    if (cena.box[outro.driverId].noBox) continue
+    const volta = cena.pista.comprimentoM
+    let d = progressoTotal(cena, outro.driverId) - meu
+    d = ((d % volta) + volta) % volta
+    if (d <= 0.5 || d > 140) continue
+    if (!melhor || d < melhor.metros) melhor = { id: outro.driverId, metros: d }
+  }
+  return melhor
+}
+
+/* AVANCAR_MARCADOR */
 
 /** Avança a cena e devolve os carros prontos para desenhar. */
 export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): CarroDesenhado[] {
@@ -302,6 +343,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
   const agua = CHUVA_DO_JOGO[cena.clima].agua
   const aderenciaPista = CHUVA_DO_JOGO[cena.clima].aderenciaPista
   const ctxBase: Omit<Contexto, 'dt'> = { aderenciaPista, temperaturaAr: 22, chuva }
+  const meioL = pista.larguraM / 2
 
   for (const p of cena.pilotos) {
     let est = cena.estados[p.driverId]
@@ -312,7 +354,6 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
     let bx = cena.box[p.driverId]
 
     for (let k = 0; k < SUB; k++) {
-      // ---- box: parado, o carro não anda e a parada avança ----
       if (bx.noBox) {
         bx = avancarParada({ box: bx, dt: dtSim, trocarBico: bx.acao === 'TROCAR_AMBOS' })
         cena.box[p.driverId] = bx
@@ -325,25 +366,57 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         continue
       }
 
-      const antecipa = Math.max(18, Math.min(55, est.v * 1.3))
-      const sAlvo = est.s + antecipa
-      const curvAlvo = curvaturaEm(pista, sAlvo)
-      const fase = faseDaCurva(pista, sAlvo, curvAlvo)
+      // ============================== VÁCUO ================================
+      const frente = carroDaFrente(cena, p.driverId)
+      const vc = frente
+        ? vacuo({
+            sDeTras: est.s,
+            sDaFrente: cena.estados[frente.id].s,
+            offDeTras: est.off,
+            offDaFrente: cena.estados[frente.id].off,
+            comprimentoM: pista.comprimentoM,
+            meiaLargura: meioL,
+          })
+        : 0
+      cena.vacuoAtual[p.driverId] = vc
+
+      // ========================= INTENÇÃO E LINHA ==========================
+      const alcancando = frente != null && frente.metros < 60 && est.v > 8
+      const linha: LinhaDeCorrida = alcancando && perfilP.agressividade > 0.42 ? 'INTERNA' : p.linha
+      cena.linhas[p.driverId] = linha
+
+      // ================= A LINHA DO 3D: fora → dentro → fora ===============
+      const curvAqui = curvaturaEm(pista, est.s)
+      const faseAqui = faseDaCurva(pista, est.s, curvAqui)
+      const offsetBase = offsetDaLinha({
+        curvatura: curvAqui,
+        fase: faseAqui,
+        meiaLargura: meioL,
+        linha,
+      })
 
       const semente = (p.atributos.consistency ?? 70) * 0.01
       const tremida =
-        Math.sin(est.t * 0.41 + semente) * perfilP.erro * 3 +
-        Math.sin(est.t * 1.13) * perfilP.erro * 1.1
-      const lateralLivre = Math.max(1.4, pista.larguraM / 2 - 0.35)
-      const alvoLinha = offsetLinha(p.linha, curvAlvo, lateralLivre * 0.62, fase)
-      const offAlvo = Math.max(
-        -lateralLivre,
-        Math.min(lateralLivre, alvoLinha + tremida * (1.2 - perfilP.agressividade * 0.4)),
-      )
+        Math.sin(est.t * 0.41 + semente) * perfilP.erro * 1.4 +
+        Math.sin(est.t * 1.13) * perfilP.erro * 0.5
 
-      // ---- velocidade: perfil da volta, descontada a penalidade do pneu ----
+      const limiteLateral = Math.max(1, meioL - CARRO.larguraM * 0.55)
+      let offAlvo = Math.max(-limiteLateral, Math.min(limiteLateral, offsetBase + tremida))
+
+      // ============= PROA TAMPADA: não atravessar o outro carro ============
+      if (frente) {
+        offAlvo = limitarPorProa({
+          offPedido: offAlvo,
+          offOutro: cena.estados[frente.id].off,
+          dsOutro: cena.estados[frente.id].s - est.s,
+          comprimentoM: pista.comprimentoM,
+        })
+        offAlvo = Math.max(-meioL, Math.min(meioL, offAlvo))
+      }
+
+      // ============================ VELOCIDADE =============================
       const pena = penalidadePorDesgaste(est.desgaste * 100)
-      const folga = 0.86 + 0.14 * perfilP.agressividade
+      const folga = 0.9 + 0.1 * perfilP.agressividade
       const alvo =
         Math.max(
           vDoPerfil(perfil, pista, est.s),
@@ -359,16 +432,19 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       else acelerador = 0.35
       if (est.usoPneu > 1.02) acelerador = Math.min(acelerador, 0.2)
 
+      // o vácuo reduz o ARRASTO — é assim que o de trás alcança
+      const cfgComVacuo: ConfigCarro =
+        vc > 0.02 ? { ...cfgCarro, arrastoK: cfgCarro.arrastoK * (1 - 0.5 * vc) } : cfgCarro
+
       est = passo(
         est,
-        cfgCarro,
+        cfgComVacuo,
         pista,
         { dt: dtSim, ...ctxBase },
-        { acelerador, freio, offAlvo, faseCurva: fase },
+        { acelerador, freio, offAlvo, faseCurva: faseAqui },
       )
       est.i = amostraEm(pista, est.s)
 
-      // ---- desgaste pelo MODELO DO JOGO (por km, composto, gestão) ----
       const demanda = Math.min(1, Math.abs(curvaturaEm(pista, est.s)) * 55)
       const desgastePp = desgasteDoPasso({
         composto: cfgCarro.composto,
@@ -389,7 +465,6 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         if (cr.melhor === 0 || cr.tVolta < cr.melhor) cr.melhor = cr.tVolta
         cr.tVolta = 0
 
-        // ---- decisão de box ao fechar a volta ----
         const restantes = Math.max(1, cena.totalVoltas - cr.voltas)
         const penaAgora = penalidadePorDesgaste(est.desgaste * 100)
         if (
@@ -404,18 +479,44 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       }
     }
 
-    // ESTA LINHA É O QUE FAZ O CARRO ANDAR. Sem salvar o estado de volta na
-    // cena, cada quadro recomeça do zero: a velocidade nunca sobe e o carro
-    // fica em 0 km/h para sempre, com o botão em "Pausar". Ela foi apagada por
-    // acidente quando removi um bloco morto, e foi a causa do congelamento de
-    // 29/12 — não o laço de animação.
+    // SALVAR O ESTADO É O QUE FAZ O CARRO ANDAR.
     cena.estados[p.driverId] = est
   }
 
-  // posição em pista pelo progresso total (voltas completas + metros da atual)
+  // ==================== TOQUE: dois corpos, um lugar ========================
+  const tocouAgora: Record<string, boolean> = {}
+  const lista = cena.pilotos
+  for (let i = 0; i < lista.length; i++) {
+    for (let j = i + 1; j < lista.length; j++) {
+      const a = lista[i]
+      const b = lista[j]
+      const ea = cena.estados[a.driverId]
+      const eb = cena.estados[b.driverId]
+      const r = detectarToque({
+        a: { s: ea.s, off: ea.off, movendoParaDentro: ea.vLat * ea.off < 0 },
+        b: { s: eb.s, off: eb.off, movendoParaDentro: eb.vLat * eb.off < 0 },
+        comprimentoM: pista.comprimentoM,
+      })
+      if (!r.houve) continue
+
+      const da = cena.danos[a.driverId]
+      const db = cena.danos[b.driverId]
+      if (!(da.asa > 0.02 || db.asa > 0.02)) {
+        da.asa = Math.min(1, da.asa + r.danoAsaA)
+        db.asa = Math.min(1, db.asa + r.danoAsaB)
+        da.suspensao = Math.min(1, da.suspensao + r.danoSuspensaoA)
+        db.suspensao = Math.min(1, db.suspensao + r.danoSuspensaoB)
+      }
+      cena.estados[a.driverId] = { ...ea, v: Math.max(0, ea.v - r.perdaVA) }
+      cena.estados[b.driverId] = { ...eb, v: Math.max(0, eb.v - r.perdaVB) }
+      tocouAgora[a.driverId] = true
+      tocouAgora[b.driverId] = true
+    }
+  }
+
   const progressos = cena.pilotos.map((p) => ({
     id: p.driverId,
-    v: cena.cron[p.driverId].voltas * cena.pista.comprimentoM + cena.estados[p.driverId].s,
+    v: progressoTotal(cena, p.driverId),
   }))
   const ordenado = [...progressos].sort((a, b) => b.v - a.v)
 
@@ -424,6 +525,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
     const cfgCarro = cena.cfg[p.driverId]
     const cr = cena.cron[p.driverId]
     const bx = cena.box[p.driverId]
+    const dano = cena.danos[p.driverId]
     const pt = pontoEm(cena.pista, est.s)
     const muInfo = aderenciaDoComposto({
       composto: cfgCarro.composto,
@@ -454,7 +556,10 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       noBox: bx.noBox,
       progressoBox: bx.progresso,
       acaoBox: bx.acao,
-      asaDianteiraPct: 100,
+      asaDianteiraPct: Math.max(0, 100 - dano.asa * 100),
+      vacuoPct: Math.round((cena.vacuoAtual[p.driverId] || 0) * 100),
+      linha: cena.linhas[p.driverId],
+      tocou: !!tocouAgora[p.driverId],
       voltas: cr.voltas,
       tempoVolta: cr.tVolta,
       melhorVolta: cr.melhor,

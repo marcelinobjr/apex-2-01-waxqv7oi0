@@ -48,6 +48,7 @@ import {
   type AtributosDoPiloto,
   type CondicaoDeChuva,
 } from '@/services/parametrosDoJogo'
+import { CARRO } from '@/services/tracado'
 
 export interface PistaFisicaProps {
   circuit: Circuit
@@ -101,6 +102,9 @@ const CARRO_BRANCO =
   'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/brand_assets/tbzafsevrni79uz/carro_base_2d_v2_kcbkr7182s.png'
 const SPRITE_33 =
   'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/brand_assets/kcrcjp9t3s07sdh/carros_f1_2d_v1_hfasntqdzh.webp'
+
+const CARRO_AUDI =
+  'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/pbc_2915124614/pmp6hr7qorh1hw2/audi_a_5ck3ae36ru.png'
 
 const imagens: Record<string, HTMLImageElement> = {}
 
@@ -518,21 +522,30 @@ export function PistaFisica({
         }
 
         if (c.livery === 'branco' || c.livery === 'audi') {
-          const base = carregarImagem(CARRO_BRANCO)
+          const base = carregarImagem(c.livery === 'audi' ? CARRO_AUDI : CARRO_BRANCO)
           if (base) {
-            const altDes = comprimentoPx * 0.95
-            const largDes = altDes * (2144 / 715)
+            // ===== O CONSERTO DO CARRO GIGANTE (29/12/2026) =====
+            //
+            // MEDIDO: o carro era desenhado com 16,0 m de comprimento e 5,3 m de
+            // largura, na pista de 15 m. A causa é que a arte é um carro DEITADO
+            // (comprimento na horizontal, 2144 px), mas o código usava `altDes`
+            // (que era a LARGURA) como se fosse o comprimento, e depois
+            // multiplicava pela razão 2144/715 no eixo errado.
+            //
+            // Agora sai das dimensões REAIS de um F1:
+            //   comprimento 5,60 m | largura 1,87 m (razão 3,0 da própria arte)
+            // A 6 px/m isso dá 33,6 × 11,2 px — proporcional à pista de 90 px.
+            // É o que permite ver dois carros lado a lado sem se sobrepor.
+            // a proporção vem da ARTE de cada carro: branco 2144×715,
+            // Audi 1513×523. Usar a razão de uma arte na outra deforma o carro.
+            const compPx = Math.max(18, CARRO.comprimentoM * ppmAtual)
+            const largPx = compPx * (c.livery === 'audi' ? 523 / 1513 : 715 / 2144)
             g.save()
             g.translate(t.x, t.y)
             g.rotate(c.angulo)
             g.shadowColor = 'rgba(0,0,0,.6)'
-            g.shadowBlur = Math.max(2, comprimentoPx * 0.2)
-            g.drawImage(base, -largDes / 2, -altDes / 2, largDes, altDes)
-            if (c.livery === 'audi') {
-              g.fillStyle = 'rgba(245,19,17,0.92)'
-              g.fillRect(-largDes * 0.42, -altDes * 0.1, largDes * 0.24, altDes * 0.2)
-              g.fillRect(largDes * 0.16, -altDes * 0.1, largDes * 0.2, altDes * 0.2)
-            }
+            g.shadowBlur = Math.max(2, compPx * 0.12)
+            g.drawImage(base, -compPx / 2, -largPx / 2, compPx, largPx)
             g.restore()
           }
         } else {
