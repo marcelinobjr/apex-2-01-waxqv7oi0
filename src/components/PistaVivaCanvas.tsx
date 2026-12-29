@@ -375,7 +375,9 @@ export function PistaVivaCanvas({
     const gaps = pos.map((p) => p.carro.gapS).sort((a, b) => a - b)
     const medianaGap = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0
     const spreadM = (medianaGap / Math.max(1, duracaoVoltaS)) * pista.comprimentoM
-    const base = Math.max(1.35, 3.6 - spreadM * 0.0016)
+    // 9 px/m é "de perto": a pista de 15 m ocupa 135 px e o carro, ~50 px.
+    // 1,2 px/m é o limite em que o carro vira bolinha (regra do dono).
+    const base = Math.max(1.2, 9 - spreadM * 0.0042)
     const escalaTela = Math.max(0.6, Math.min(1.65, larguraCss / 390))
     const ppmAtual = Math.max(1.15, Math.min(9, base * escalaTela * zoomManual))
     if (Math.abs(ppmAtual - ppm) > 0.02) setPpm(ppmAtual)
