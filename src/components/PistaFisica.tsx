@@ -72,6 +72,14 @@ export interface PistaFisicaProps {
   aoAtualizar?: (carros: CarroDesenhado[]) => void
   /** Recebe as ultimas frases da narracao a cada quadro. */
   aoNarrar?: (eventos: Array<{ volta: number; texto: string; tipo: string }>) => void
+  /**
+   * Qual piloto a câmera segue (índice em `pilotos`). O dono pediu:
+   * "a câmera tem que seguir o piloto 1 ou 2 podendo alternar entre eles".
+   * A troca é feita na página, por botão e pela tecla C.
+   */
+  foco?: number
+  /** Avisa a página quando o usuário troca o foco pela tecla. */
+  aoTrocarFoco?: () => void
 }
 
 const GRAMA_A = '#244a2a'
@@ -386,6 +394,8 @@ export function PistaFisica({
   totalVoltas,
   aoAtualizar,
   aoNarrar,
+  foco = 0,
+  aoTrocarFoco,
 }: PistaFisicaProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const miniRef = useRef<HTMLCanvasElement | null>(null)
@@ -524,10 +534,14 @@ export function PistaFisica({
       // Agora o centro é o ponto médio dos carros, e o zoom já vem fixo: só o
       // centro muda, deslizando 18% da distância a cada quadro — a imagem anda
       // suave, sem saltar.
-      const alvoX =
-        vivos.length > 0 ? vivos.reduce((s, c) => s + c.x, 0) / vivos.length : camRef.current.x
-      const alvoY =
-        vivos.length > 0 ? vivos.reduce((s, c) => s + c.y, 0) / vivos.length : camRef.current.y
+      // ---- CÂMERA: segue O PILOTO ESCOLHIDO, com suavização ----------------
+      // O dono pediu: "a câmera tem que seguir o piloto 1 ou 2 podendo alternar
+      // entre eles". Então o alvo é o carro do índice `foco`, e não mais o
+      // ponto médio dos dois. A troca é instantânea no alvo, mas o centro
+      // desliza 18% por quadro — dá tempo de o olho acompanhar.
+      const alvoCarro = vivos[foco] ?? vivos[0]
+      const alvoX = alvoCarro ? alvoCarro.x : camRef.current.x
+      const alvoY = alvoCarro ? alvoCarro.y : camRef.current.y
       camRef.current.x += (alvoX - camRef.current.x) * 0.18
       camRef.current.y += (alvoY - camRef.current.y) * 0.18
       const cx = camRef.current.x
