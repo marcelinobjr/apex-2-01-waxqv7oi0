@@ -1,3 +1,32 @@
+/**
+ * src/pages/AcademySeriesPage.tsx
+ * APEX GP Manager 2.0 — CHALLENGER-MERGE-01 (28/12/2026)
+ *
+ * A "F1 Academy" É A CHALLENGER.
+ *
+ * Palavras do dono: "esta f1 academy na verdade é a mesma coisa que a challenge,
+ * logo, pode remover a f1 academy da categoria de base e renomeá-la para
+ * challenger e deixar na página challenger".
+ *
+ * POR QUE ELE ESTAVA CERTO: a categoria não era degrau da pirâmide F3 → F2 → F1.
+ * A grade dela é formada pelas equipes do catálogo que NÃO estão na F1, com motor
+ * padronizado (`ACADEMY_SPEC_ENGINE`) e sem contrato de PU — o desenho da
+ * Challenger, não o de uma categoria de formação. Ficava em Categorias de Base
+ * sugerindo uma progressão que não existe, e duplicava o menu.
+ *
+ * O QUE MUDOU
+ * -----------
+ *   - nome para o jogador: APEX Challenger (nada de "F1 Academy", "pilota",
+ *     "Série Feminina");
+ *   - linguagem neutra: o grid tem pilotos de ambos os sexos, e chamar todos de
+ *     "pilota" era herança do nome antigo;
+ *   - emoji/badge de "Categoria de Base Formativa" removido — ela não é base;
+ *   - a página continua lendo o MESMO `academyState` do ledger, então o
+ *     campeonato em andamento (22 equipes, 44 pilotos, 3 rodadas) não se perde.
+ *
+ * A rota de entrada é /challenger (ver `ChallengerHubPage`), que mostra esta
+ * categoria junto do campeonato independente quando ele existir.
+ */
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -28,10 +57,8 @@ import {
   Flag,
   CheckCircle2,
   Clock,
-  Sparkles,
   AlertCircle,
 } from 'lucide-react'
-import { BaseNavTabs } from '@/components/career/BaseNavTabs'
 import { careerService, type CareerRecord, type CareerStateRecord } from '@/services/career'
 import {
   getAcademyPageData,
@@ -39,6 +66,9 @@ import {
   type AcademyPageData,
   type AcademyTeamProfileData,
 } from '@/services/academySeriesService'
+
+/** O X dourado da Challenger — mesma constante visual usada na página da F1. */
+const CHALLENGER_GOLD = '#D4AF37'
 
 export default function AcademySeriesPage() {
   const [currentCareer, setCurrentCareer] = useState<CareerRecord | null>(null)
@@ -60,7 +90,7 @@ export default function AcademySeriesPage() {
           setCareerState(st)
         }
       } catch (err) {
-        console.error('Erro ao carregar carreira na AcademySeriesPage:', err)
+        console.error('Erro ao carregar carreira na página da Challenger:', err)
       } finally {
         if (active) setLoading(false)
       }
@@ -76,7 +106,6 @@ export default function AcademySeriesPage() {
 
   const academyState = (careerState?.contracts_ledger as any)?.academyState
 
-  // Sincronizar temporada selecionada com URL param ou dados disponíveis
   useEffect(() => {
     const seasonFromQuery = searchParams.get('temporada')
     if (seasonFromQuery && Number(seasonFromQuery)) {
@@ -114,7 +143,7 @@ export default function AcademySeriesPage() {
   if (loading) {
     return (
       <div className="container mx-auto px-4 py-8 text-center text-muted-foreground">
-        Carregando categoria Fórmula Academy...
+        Carregando a APEX Challenger...
       </div>
     )
   }
@@ -125,7 +154,7 @@ export default function AcademySeriesPage() {
         <ShieldAlert className="w-12 h-12 text-amber-500 mx-auto mb-3" />
         <h2 className="text-xl font-bold mb-2">Nenhuma carreira ativa selecionada</h2>
         <p className="text-sm text-muted-foreground">
-          Selecione ou crie uma carreira para acompanhar a Fórmula Academy simulada.
+          Selecione ou crie uma carreira para acompanhar a APEX Challenger.
         </p>
       </div>
     )
@@ -133,28 +162,30 @@ export default function AcademySeriesPage() {
 
   return (
     <div className="container mx-auto px-4 py-6 max-w-7xl space-y-6">
-      {/* Cabeçalho */}
+      {/* Cabeçalho — identidade Challenger (X dourado), sem rótulo de "categoria de base" */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-border/60 pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <Badge
-              variant="outline"
-              className="text-xs uppercase tracking-wider text-rose-400 border-rose-500/30"
+            <span
+              className="text-xl font-heading font-black leading-none"
+              style={{ color: CHALLENGER_GOLD }}
+              aria-hidden
             >
-              Categoria de Base Formativa
-            </Badge>
-            <span className="text-xs text-muted-foreground">
-              Série Feminina e Desenvolvimento Monomarca
+              ✕
+            </span>
+            <span className="text-xs uppercase tracking-wider text-muted-foreground">
+              Campeonato paralelo · motor padronizado
             </span>
           </div>
-          <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight mt-1">F1 Academy</h1>
+          <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight mt-1">
+            APEX <span style={{ color: CHALLENGER_GOLD }}>Challenger</span>
+          </h1>
           <p className="text-xs md:text-sm text-muted-foreground">
-            Calendário de {pageData.scheduledRounds} etapas vinculado às rodadas da F1, com
-            motorização padronizada e grid monomarca.
+            {pageData.scheduledRounds} provas disputadas nas etapas da F1, com equipes que não estão
+            no grid principal e motorização única para todas.
           </p>
         </div>
 
-        {/* Seletor de Temporada */}
         {pageData.availableSeasons.length > 0 && (
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-muted-foreground uppercase">
@@ -179,9 +210,6 @@ export default function AcademySeriesPage() {
         )}
       </div>
 
-      {/* Navegação por Abas unificada */}
-      <BaseNavTabs activeTab="academy" />
-
       {/* Badge de Status da Temporada */}
       <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-card/60 border border-border/50 text-xs">
         <div className="flex items-center gap-2">
@@ -205,7 +233,7 @@ export default function AcademySeriesPage() {
           )}
           <span className="text-muted-foreground">
             Temporada {effectiveSeason} • {pageData.teams.length} equipes •{' '}
-            {pageData.drivers.length} pilotas
+            {pageData.drivers.length} pilotos
           </span>
         </div>
 
@@ -218,28 +246,26 @@ export default function AcademySeriesPage() {
         </div>
       </div>
 
-      {/* Estado sem dados */}
       {!pageData.hasData ? (
         <Card className="border-dashed bg-card/40">
           <CardContent className="py-12 text-center space-y-3">
             <History className="w-12 h-12 text-muted-foreground mx-auto opacity-60" />
             <h3 className="text-lg font-bold">Temporada {effectiveSeason} ainda não iniciada</h3>
             <p className="text-sm text-muted-foreground max-w-md mx-auto">
-              As etapas da F1 Academy são processadas progressivamente ao longo das rodadas
-              correspondentes do calendário da F1 ({pageData.scheduledRounds} etapas planejadas).
+              As provas da Challenger são processadas progressivamente ao longo das etapas
+              correspondentes do calendário da F1 ({pageData.scheduledRounds} provas planejadas).
             </p>
           </CardContent>
         </Card>
       ) : (
         <>
-          {/* Destaques da Temporada (apenas dados existentes reais) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {pageData.highlights.driverChampion && (
               <Card className="bg-gradient-to-br from-amber-500/10 to-transparent border-amber-500/20">
                 <CardHeader className="p-4 pb-2">
                   <div className="flex items-center gap-2 text-xs font-semibold uppercase text-amber-400">
                     <Trophy className="w-4 h-4" />
-                    Campeã de Pilotas
+                    Campeão de Pilotos
                   </div>
                 </CardHeader>
                 <CardContent className="p-4 pt-0">
@@ -311,13 +337,11 @@ export default function AcademySeriesPage() {
             )}
           </div>
 
-          {/* Tabelas de Classificação (responsivo: mobile em cards empilháveis sem scroll horizontal) */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Classificação de Pilotos */}
             <Card>
               <CardHeader className="pb-3 border-b border-border/40">
                 <CardTitle className="text-base md:text-lg flex items-center justify-between">
-                  <span>Classificação de Pilotas</span>
+                  <span>Classificação de Pilotos</span>
                   <Badge variant="secondary" className="text-xs">
                     {pageData.drivers.length} participantes
                   </Badge>
@@ -326,17 +350,16 @@ export default function AcademySeriesPage() {
               <CardContent className="p-0">
                 {pageData.drivers.length === 0 ? (
                   <div className="p-6 text-center text-xs text-muted-foreground">
-                    Nenhuma pilota pontuou ou classificação ainda não disponível.
+                    Nenhum piloto pontuou ou classificação ainda não disponível.
                   </div>
                 ) : (
                   <>
-                    {/* Desktop / Tablet */}
                     <div className="hidden sm:block overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead className="bg-muted/40 text-xs uppercase text-muted-foreground">
                           <tr>
                             <th className="py-2.5 px-3 text-center w-12">Pos</th>
-                            <th className="py-2.5 px-3 text-left">Pilota</th>
+                            <th className="py-2.5 px-3 text-left">Piloto</th>
                             <th className="py-2.5 px-3 text-left">Equipe</th>
                             <th className="py-2.5 px-3 text-center w-14">Vit</th>
                             <th className="py-2.5 px-3 text-center w-14">Pod</th>
@@ -368,7 +391,6 @@ export default function AcademySeriesPage() {
                       </table>
                     </div>
 
-                    {/* Mobile: cards empilháveis sem overflow horizontal */}
                     <div className="sm:hidden divide-y divide-border/40">
                       {pageData.drivers.map((d) => (
                         <div
@@ -400,7 +422,6 @@ export default function AcademySeriesPage() {
               </CardContent>
             </Card>
 
-            {/* Classificação de Equipes */}
             <Card>
               <CardHeader className="pb-3 border-b border-border/40">
                 <CardTitle className="text-base md:text-lg flex items-center justify-between">
@@ -417,7 +438,6 @@ export default function AcademySeriesPage() {
                   </div>
                 ) : (
                   <>
-                    {/* Desktop / Tablet */}
                     <div className="hidden sm:block overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead className="bg-muted/40 text-xs uppercase text-muted-foreground">
@@ -439,7 +459,7 @@ export default function AcademySeriesPage() {
                             >
                               <td className="py-2.5 px-3 text-center font-bold">
                                 {t.position === 1 ? (
-                                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-rose-500/20 text-rose-400 text-xs">
+                                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 text-xs">
                                     1
                                   </span>
                                 ) : (
@@ -470,7 +490,6 @@ export default function AcademySeriesPage() {
                       </table>
                     </div>
 
-                    {/* Mobile: cards empilháveis */}
                     <div className="sm:hidden divide-y divide-border/40">
                       {pageData.teams.map((t) => (
                         <div
@@ -513,12 +532,11 @@ export default function AcademySeriesPage() {
             </Card>
           </div>
 
-          {/* Calendário e Resultados por Etapa (12 rodadas da configuração efetiva) */}
           <Card>
             <CardHeader className="pb-3 border-b border-border/40">
               <CardTitle className="text-base md:text-lg flex items-center justify-between">
                 <span className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-rose-400" />
+                  <Calendar className="w-4 h-4 text-amber-400" />
                   Calendário e Resultados por Etapa ({pageData.scheduledRounds} Etapas)
                 </span>
                 <Badge variant="outline" className="text-xs font-mono">
@@ -552,7 +570,7 @@ export default function AcademySeriesPage() {
                         <div>
                           <div className="text-[11px] text-muted-foreground flex items-center gap-1">
                             <Flag className="w-3 h-3 text-emerald-400" />
-                            Vencedora:
+                            Vencedor:
                           </div>
                           <div className="font-semibold text-foreground truncate mt-0.5">
                             {ev.winnerDriverName || 'Resultado homologado'}
@@ -578,13 +596,12 @@ export default function AcademySeriesPage() {
             </CardContent>
           </Card>
 
-          {/* Histórico de Temporadas e Campeãs */}
           {pageData.historySeasons.length > 0 && (
             <Card>
               <CardHeader className="pb-3 border-b border-border/40">
                 <CardTitle className="text-base md:text-lg flex items-center gap-2">
                   <History className="w-4 h-4 text-amber-400" />
-                  Histórico de Temporadas da F1 Academy
+                  Histórico de Temporadas da Challenger
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
@@ -603,8 +620,8 @@ export default function AcademySeriesPage() {
                         </Badge>
                         <span className="font-semibold text-sm">
                           {h.driverChampion
-                            ? `Campeã: ${h.driverChampion.driverName}`
-                            : 'Temporada em andamento ou sem campeã declarada'}
+                            ? `Campeão: ${h.driverChampion.driverName}`
+                            : 'Temporada em andamento ou sem campeão declarado'}
                         </span>
                       </div>
                       <div className="flex items-center gap-4 text-muted-foreground">
@@ -638,7 +655,6 @@ export default function AcademySeriesPage() {
         </>
       )}
 
-      {/* Modal / Ficha Simplificada da Equipe ao Clicar */}
       <Dialog open={teamModalOpen} onOpenChange={setTeamModalOpen}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           {teamProfile ? (
@@ -663,7 +679,6 @@ export default function AcademySeriesPage() {
               </DialogHeader>
 
               <div className="space-y-4 pt-2">
-                {/* Desempenho no ano */}
                 <div className="grid grid-cols-2 gap-3 text-center">
                   <div className="p-3 rounded-lg bg-muted/40">
                     <div className="text-xs uppercase text-muted-foreground">Posição no Ano</div>
@@ -675,7 +690,6 @@ export default function AcademySeriesPage() {
                   </div>
                 </div>
 
-                {/* Pilotos da equipe */}
                 <div>
                   <h4 className="text-xs font-semibold uppercase text-muted-foreground mb-2">
                     Lineup de Pilotos ({teamProfile.seasonYear})
@@ -706,11 +720,10 @@ export default function AcademySeriesPage() {
                   </div>
                 </div>
 
-                {/* Histórico da equipe na Academy */}
                 {teamProfile.history.length > 0 && (
                   <div>
                     <h4 className="text-xs font-semibold uppercase text-muted-foreground mb-2">
-                      Histórico na Fórmula Academy
+                      Histórico na Challenger
                     </h4>
                     <div className="border border-border/40 rounded-lg overflow-hidden text-xs">
                       <table className="w-full">

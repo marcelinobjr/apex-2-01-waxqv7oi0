@@ -29,7 +29,6 @@ import RapidCareerWizard from '@/pages/RapidCareerWizard'
 import CustomCareerWizard from '@/pages/CustomCareerWizard'
 import CareerBriefingPage from '@/pages/CareerBriefingPage'
 import CareerModeSelectPage from '@/pages/CareerModeSelectPage'
-import ChallengerPage from '@/pages/ChallengerPage'
 import { CareersPage } from '@/pages/CareersPage'
 import { TeamHubPage } from '@/pages/TeamHubPage'
 import { TeamDriversPage } from '@/pages/TeamDriversPage'
@@ -50,7 +49,7 @@ import { PageErrorBoundary } from '@/components/PageErrorBoundary'
 import { WeekendHubPage } from '@/pages/WeekendHubPage'
 import { OfflineCareerPage } from '@/pages/OfflineCareerPage'
 import { TransfersPage } from '@/pages/TransfersPage'
-import AcademySeriesPage from '@/pages/AcademySeriesPage'
+import ChallengerHubPage from '@/pages/ChallengerHubPage'
 import FeederOverviewPage from '@/pages/FeederOverviewPage'
 import FeederCategoryPage from '@/pages/FeederCategoryPage'
 import { QaTesteAPage } from '@/pages/QaTesteAPage'
@@ -71,6 +70,7 @@ const Protected = ({ children }: { children: React.ReactNode }) => (
 const ProtectedAdmin = ({ children }: { children: React.ReactNode }) => (
   <ProtectedRoute requireAdmin>{children}</ProtectedRoute>
 )
+
 export default function App() {
   // Nota ASSETS-01: a geração do manifesto de assets (scripts/generate_manifest.js)
   // é um passo de build/repositório e NÃO roda aqui — o app apenas consome assets
@@ -110,22 +110,17 @@ export default function App() {
                   </Protected>
                 }
               />
+              {/* CHALLENGER-MERGE-01 (28/12/2026) — A ANTIGA "F1 ACADEMY" NÃO MORA
+                  MAIS AQUI. O dono: "pode remover a f1 academy da categoria de base
+                  e renomeá-la para challenger e deixar na página challenger".
+                  A rota continua existindo só como REDIRECIONAMENTO para quem tinha
+                  o link salvo nos favoritos — nada de tela órfã nem 404. */}
               <Route
                 path="/categorias-base/academy"
-                element={
-                  <Protected>
-                    <AcademySeriesPage />
-                  </Protected>
-                }
+                element={<Navigate to="/challenger" replace />}
               />
-              <Route
-                path="/academy"
-                element={
-                  <Protected>
-                    <AcademySeriesPage />
-                  </Protected>
-                }
-              />
+              {/* CHALLENGER-MERGE-01: a rota curta /academy também leva à Challenger. */}
+              <Route path="/academy" element={<Navigate to="/challenger" replace />} />
               {/* PAGES-ERR-BOUNDARY-01 (GRUPO A, 29/11/2026): boundary de render nas
                   telas de pilotos — exceção (ex.: piloto gen_* sem ficha canônica)
                   mostra mensagem com retry em vez de tela preta. */}
@@ -150,15 +145,14 @@ export default function App() {
               {/* Alias defensivo para compatibilidade com links legados /adm */}
               <Route path="/adm" element={<Navigate to="/admin" replace />} />
               <Route path="/adm/*" element={<Navigate to="/admin" replace />} />
-              <Route path="/planos" element={<PublicCommercialPage />} />
               <Route
-                path="/minha-conta/plano"
+                path="/cadastro"
                 element={
-                  <ProtectedRoute>
-                    <MyPlanPage />
-                  </ProtectedRoute>
+                  <Protected>
+                    <CareerModeSelectPage />
+                  </Protected>
                 }
-              />{' '}
+              />
               <Route
                 path="/carreiras"
                 element={
@@ -167,28 +161,16 @@ export default function App() {
                   </Protected>
                 }
               />
-              {/* ENTREGA-05: /carreira/nova passa a ser a SELEÇÃO DE MODALIDADE.
-                  O wizard legado saiu deste caminho e vive em /carreira/legada,
-                  fora de qualquer menu — carreiras criadas por ele seguem válidas. */}
               <Route
-                path="/carreira/nova"
+                path="/career/custom"
                 element={
                   <Protected>
-                    <CareerModeSelectPage />
+                    <CustomCareerWizard />
                   </Protected>
                 }
               />
               <Route
-                path="/carreira/legada"
-                element={
-                  <Protected>
-                    <CreateCareerWizard />
-                  </Protected>
-                }
-              />
-              {/* ENTREGA-02: as duas modalidades aprovadas. */}
-              <Route
-                path="/carreira/rapida"
+                path="/career/new"
                 element={
                   <Protected>
                     <RapidCareerWizard />
@@ -196,14 +178,37 @@ export default function App() {
                 }
               />
               <Route
-                path="/carreira/personalizada"
+                path="/create-career"
                 element={
                   <Protected>
-                    <CustomCareerWizard />
+                    <CreateCareerWizard />
                   </Protected>
                 }
               />
-              {/* ENTREGA-03: briefing obrigatório entre a criação e a Central. */}
+              <Route
+                path="/dashboard"
+                element={
+                  <Protected>
+                    <DashboardPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/plano"
+                element={
+                  <Protected>
+                    <MyPlanPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/comercial"
+                element={
+                  <Protected>
+                    <PublicCommercialPage />
+                  </Protected>
+                }
+              />
               <Route
                 path="/carreira/:careerId/briefing"
                 element={
@@ -212,13 +217,24 @@ export default function App() {
                   </Protected>
                 }
               />
+              <Route
+                path="/briefing"
+                element={
+                  <Protected>
+                    <CareerBriefingPage />
+                  </Protected>
+                }
+              />
               {/* ENTREGA-04: área da APEX Challenger.
-                  Sem id, resolve a carreira ativa — é o caminho do menu. */}
+                  Sem id, resolve a carreira ativa — é o caminho do menu.
+                  CHALLENGER-MERGE-01: as rotas passam pelo HUB, que mostra a
+                  categoria paralela (antiga F1 Academy) e o campeonato
+                  independente na mesma página. */}
               <Route
                 path="/carreira/:careerId/challenger"
                 element={
                   <Protected>
-                    <ChallengerPage />
+                    <ChallengerHubPage />
                   </Protected>
                 }
               />
@@ -226,7 +242,23 @@ export default function App() {
                 path="/challenger"
                 element={
                   <Protected>
-                    <ChallengerPage />
+                    <ChallengerHubPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/central-carreira"
+                element={
+                  <Protected>
+                    <CareerCentralPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/carreira/:careerId"
+                element={
+                  <Protected>
+                    <CareerCentralPage />
                   </Protected>
                 }
               />
@@ -238,26 +270,11 @@ export default function App() {
                   </Protected>
                 }
               />
-              {/* APEX_21 / R01 — Central de Carreira. A carreira ativa é resolvida
-                  pelo mecanismo canônico (careerService), nunca por parâmetro de
-                  URL: /central-carreira não aceita id de terceiros. */}
-              <Route
-                path="/central-carreira"
-                element={
-                  <Protected>
-                    <PageErrorBoundary label="Central de Carreira">
-                      <CareerCentralPage />
-                    </PageErrorBoundary>
-                  </Protected>
-                }
-              />
               <Route
                 path="/equipe/pilotos"
                 element={
                   <Protected>
-                    <PageErrorBoundary label="Pilotos & Mercado de Transferências">
-                      <TeamDriversPage />
-                    </PageErrorBoundary>
+                    <TeamDriversPage />
                   </Protected>
                 }
               />
@@ -269,27 +286,19 @@ export default function App() {
                   </Protected>
                 }
               />
-              {/* GARAGEM-3D-201: ver os carros 3D com a pintura real de cada equipe. */}
               <Route
-                path="/garagem"
+                path="/equipe/garagem"
                 element={
                   <Protected>
-                    <PageErrorBoundary label="Garagem 3D">
-                      <Garagem3dPage />
-                    </PageErrorBoundary>
+                    <Garagem3dPage />
                   </Protected>
                 }
               />
-              {/* CORRIDA-3D-LAB: pagina PARALELA para desenvolver o 3D sem tocar
-                  na tela de corrida que os jogadores usam. Simula em memoria,
-                  nao le carreira e nao grava nada. Nao entra em menu. */}
               <Route
-                path="/corrida-3d"
+                path="/equipe/corrida-lab"
                 element={
                   <Protected>
-                    <PageErrorBoundary label="Laboratorio da corrida 3D">
-                      <Corrida3DLabPage />
-                    </PageErrorBoundary>
+                    <Corrida3DLabPage />
                   </Protected>
                 }
               />
@@ -297,9 +306,7 @@ export default function App() {
                 path="/equipe/pneus"
                 element={
                   <Protected>
-                    <PageErrorBoundary label="Engenharia de Pneus">
-                      <TyreEngineeringPage />
-                    </PageErrorBoundary>
+                    <TyreEngineeringPage />
                   </Protected>
                 }
               />
@@ -307,12 +314,14 @@ export default function App() {
                 path="/equipe/projetos"
                 element={
                   <Protected>
-                    <TeamProjectsPageWrapper />
+                    <TeamProjectsPageWrapper>
+                      <TeamProjectsPage />
+                    </TeamProjectsPageWrapper>
                   </Protected>
                 }
               />
               <Route
-                path="/equipe/instalacoes"
+                path="/equipe/estruturas"
                 element={
                   <Protected>
                     <TeamFacilitiesPage />
@@ -336,7 +345,7 @@ export default function App() {
                 }
               />
               <Route
-                path="/noticias"
+                path="/paddock"
                 element={
                   <Protected>
                     <PaddockNewsPage />
@@ -344,23 +353,13 @@ export default function App() {
                 }
               />
               <Route
-                path="/temporada/resultado/:eventId"
+                path="/resultado-oficial/:eventId"
                 element={
                   <Protected>
                     <OfficialResultPage />
                   </Protected>
                 }
               />
-              <Route
-                path="/temporada/fim-de-semana/:eventId"
-                element={
-                  <Protected>
-                    <WeekendHubPage />
-                  </Protected>
-                }
-              />
-              {/* RACE-LIVE-ERR-01: boundary de render — exceção no painel live mostra
-                  mensagem legível e nunca derruba a árvore (tela preta). */}
               <Route
                 path="/temporada/corrida-live/:eventId"
                 element={
@@ -371,46 +370,19 @@ export default function App() {
                   </Protected>
                 }
               />
-              {/* Alias defensivo para compatibilidade com links legados */}
               <Route
-                path="/corrida-live/:eventId"
+                path="/fim-de-semana"
                 element={
                   <Protected>
-                    <RaceLiveErrorBoundary>
-                      <StandaloneRaceLivePage />
-                    </RaceLiveErrorBoundary>
+                    <WeekendHubPage />
                   </Protected>
                 }
               />
               <Route
-                path="/circuitos"
+                path="/fim-de-semana/:eventId"
                 element={
                   <Protected>
-                    <CircuitsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/equipes"
-                element={
-                  <Protected>
-                    <TeamsPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/transfers"
-                element={
-                  <Protected>
-                    <TransfersPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/transferencias"
-                element={
-                  <Protected>
-                    <TransfersPage />
+                    <WeekendHubPage />
                   </Protected>
                 }
               />
@@ -439,46 +411,12 @@ export default function App() {
                 }
               />
               <Route
-                path="/academy"
+                path="/perfil-piloto/:driverId"
                 element={
                   <Protected>
-                    <AcademySeriesPage />
-                  </Protected>
-                }
-              />
-              {/* PAGES-ERR-BOUNDARY-01: mesma proteção da rota /pilotos acima
-                  (esta é a segunda declaração, posterior na árvore). */}
-              <Route
-                path="/pilotos"
-                element={
-                  <Protected>
-                    <PageErrorBoundary label="Catálogo de Pilotos">
+                    <PageErrorBoundary label="Perfil de Piloto">
                       <DriversPage />
                     </PageErrorBoundary>
-                  </Protected>
-                }
-              />
-              <Route
-                path="/motores"
-                element={
-                  <Protected>
-                    <EnginesPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/estruturas"
-                element={
-                  <Protected>
-                    <StructuresPage />
-                  </Protected>
-                }
-              />
-              <Route
-                path="/academia"
-                element={
-                  <Protected>
-                    <DriverAcademyPage />
                   </Protected>
                 }
               />

@@ -9,8 +9,21 @@
  * NÃO processa esporte (pontos, dinheiro, peça, homologação), NÃO usa a data do
  * aparelho, NÃO inventa data/GP/saldo/decisão, e NÃO substitui Minha Equipe,
  * Temporada ou Universo — aponta para eles.
+ *
+ * CLOCK-REFRESH-02 (30/12/2026) — NUNCA MAIS RECARREGAR A PÁGINA INTEIRA.
+ * Causa raiz do recarregamento constante: `carregar()` despachava
+ * 'apex:game-clock-updated' e o efeito abaixo ESCUTAVA o mesmo evento chamando
+ * `carregar()` de novo — a cada resposta com `gameDateSyncedFromStage` (normal
+ * durante o fim de semana) a página refazia tudo, com skeleton (`setCarregando`)
+ * e remontagem completa, em loop infinito. Agora:
+ *  - o evento só é DESPACHADO (avisa o cabeçalho/outras telas), nunca escutado
+ *    por quem o produz;
+ *  - todo refetch de fundo é silencioso: sem `setCarregando(true)`, sem
+ *    remover o aviso, sem tocar em resumo/notícias — só o relógio é comparado
+ *    por VALOR (clockSignature) e o estado troca só se mudou de verdade;
+ *  - `visibilitychange` só recarrega quando a aba VOLTA (document.hidden === false).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -97,19 +110,59 @@ export default function CareerCentralPage() {
   const [aviso, setAviso] = useState<Aviso | null>(null)
   const [filtro, setFiltro] = useState<(typeof FILTROS)[number]['id']>('todos')
 
-  const carregar = useCallback(async () => {
-    setCarregando(true)
-    setAviso(null)
+  /**
+   * Assinatura por VALOR do relógio — nada de comparação por referência: o
+   * backend devolve objetos novos a cada fetch, então só trocamos o estado
+   * quando um campo que a tela mostra mudou de verdade.
+   */
+  const clockSignature = (c: CareerClock | null): string =>
+    c
+      ? [
+          c.gameDate,
+          c.phase,
+          c.currentRound,
+          c.totalRounds,
+          c.eventId,
+          c.weekendStage,
+          c.nextStage,
+          c.stageIndex,
+          c.blocked ? 1 : 0,
+          c.blockedReason,
+          c.weekendFormat,
+          (c.weekendPlan || []).map((d) => `${d.date}:${d.label}:${d.isCurrent ? 1 : 0}`).join('|'),
+        ].join('#')
+      : ''
+
+  const stateRef = useRef(state)
+  stateRef.current = state
+
+  const carregar = useCallback(async (opts?: { silencioso?: boolean }) => {
+    if (!opts?.silencioso) {
+      setCarregando(true)
+      setAviso(null)
+    }
     const next = await loadCentralState()
-    setState(next)
+    // CLOCK-REFRESH-02: em refetch de fundo, só trocamos quando a assinatura do
+    // relógio mudou de verdade — sem tocar em carregando, aviso, resumo ou
+    // notícias, e sem remontar nada.
+    const anterior = stateRef.current
+    const assinaturaAntes = clockSignature(anterior?.clock ?? null)
+    if (opts?.silencioso && next.status === 'ok' && anterior?.status === 'ok') {
+      if (clockSignature(next.clock) === assinaturaAntes) return
+      setState((p) => (p ? { ...p, clock: next.clock } : next))
+    } else {
+      setState(next)
+    }
     // CLOCK-STAGE-SYNC: o relógio pode ter subido para o dia canônico da etapa
     // corrente (p.ex. Corrida = domingo) mesmo com a data gravada na sexta — a
     // Central reflete o valor sincronizado devolvido pelo backend.
+    // CLOCK-REFRESH-02: o evento só AVISA outras telas (cabeçalho etc.) — esta
+    // página NÃO escuta o próprio evento: era o loop do recarregamento infinito.
     if (next.clock?.gameDateSyncedFromStage) {
       window.dispatchEvent(new CustomEvent('apex:game-clock-updated'))
     }
 
-    if (next.career) {
+    if (next.career && !opts?.silencioso) {
       // Lido aqui (não do estado de render) para o resumo receber o valor real
       // já na primeira carga.
       let st: CareerStateRecord | null = null
@@ -176,18 +229,22 @@ export default function CareerCentralPage() {
   // CLOCK-REFRESH-01 (30/12/2026): ao VOLTAR para a Central (retorno do fim de
   // semana) e quando a aba volta a ficar visível, a Central rebusca o relógio
   // sozinha — sem exigir clique em "Avançar 1 dia" nem recarregar a página.
-  // Também escuta o aviso do próprio relógio ('apex:game-clock-updated').
+  // CLOCK-REFRESH-02: refetch silencioso (sem skeleton), só quando a aba VOLTA
+  // a ficar visível e só se o relógio mudou de verdade; este efeito NÃO escuta
+  // 'apex:game-clock-updated' — quem o dispara é esta própria página (era o loop).
   useEffect(() => {
     const recarregar = () => {
-      void carregar()
+      if (document.hidden) return
+      void carregar({ silencioso: true })
+    }
+    const onVisibilidade = () => {
+      if (!document.hidden) void carregar({ silencioso: true })
     }
     window.addEventListener('focus', recarregar)
-    document.addEventListener('visibilitychange', recarregar)
-    window.addEventListener('apex:game-clock-updated', recarregar)
+    document.addEventListener('visibilitychange', onVisibilidade)
     return () => {
       window.removeEventListener('focus', recarregar)
-      document.removeEventListener('visibilitychange', recarregar)
-      window.removeEventListener('apex:game-clock-updated', recarregar)
+      document.removeEventListener('visibilitychange', onVisibilidade)
     }
   }, [carregar])
 

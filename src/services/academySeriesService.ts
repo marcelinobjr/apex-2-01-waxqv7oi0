@@ -38,7 +38,16 @@ import type { GeneratedDriverCandidate } from '@/types/rookieGeneration'
 
 export const ACADEMY_SERIES_CONFIG = {
   seriesType: 'ACADEMY' as const,
-  label: 'Fórmula Academy',
+  // CHALLENGER-MERGE-01 (28/12/2026): a categoria é a APEX Challenger.
+  //
+  // O dono foi direto: "esta f1 academy na verdade é a mesma coisa que a
+  // challenge, logo, pode remover a f1 academy da categoria de base e renomeá-la
+  // para challenger e deixar na página challenger". O `seriesType` continua
+  // 'ACADEMY' de propósito — é a CHAVE dos dados já gravados em
+  // `contracts_ledger.academyState` (22 equipes, 44 pilotos, 3 rodadas na
+  // carreira atual). Mudar a chave perderia o campeonato em andamento; o que
+  // muda para o jogador é o NOME.
+  label: 'APEX Challenger',
   totalRounds: 12,
   // APEX-ROSTER-2028-01 (Etapa 2): limite fixo de 8 equipes removido. A Academy
   // inclui DINAMICAMENTE todas as equipes do catálogo que não participam da F1
