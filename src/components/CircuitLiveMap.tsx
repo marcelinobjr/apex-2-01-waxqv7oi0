@@ -523,14 +523,6 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
                     />
                   )}
                   {isPit && <circle r="7" fill="#059669" stroke="#ffffff" strokeWidth="1.6" />}
-                  {false && (
-                    <circle
-                      r={car.isPlayer ? 16 : 11}
-                      fill={isPit ? '#059669' : car.teamColor}
-                      stroke="#0f172a"
-                      strokeWidth="2"
-                    />
-                  )}
 
                   {/* Posição no grid / corrida dentro do círculo */}
                   <text
