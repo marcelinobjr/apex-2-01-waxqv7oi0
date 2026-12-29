@@ -48,7 +48,7 @@ import {
   type AtributosDoPiloto,
   type CondicaoDeChuva,
 } from '@/services/parametrosDoJogo'
-import { CARRO } from '@/services/tracado'
+import { CARRO, type LinhaDeCorrida } from '@/services/tracado'
 
 export interface PistaFisicaProps {
   circuit: Circuit
@@ -366,7 +366,9 @@ export function PistaFisica({
         cor: p.cor,
         livery: p.livery,
         composto: p.composto || (idx === 0 ? 'SOFT' : 'MEDIUM'),
-        linha: idx === 0 ? 'tangente' : 'interna',
+        // TRÊS LINHAS: o carro 1 faz a PADRAO, o carro 2 a EXTERNA.
+        // A INTERNA entra sozinha quando um deles está alcançando o outro.
+        linha: (idx === 0 ? 'PADRAO' : 'EXTERNA') as LinhaDeCorrida,
         atributos: p.atributos || {},
         gapS: p.gapS || 0,
       }))
