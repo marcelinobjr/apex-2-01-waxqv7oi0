@@ -346,6 +346,12 @@ export function aplicarTexturaDeLivery(
   materiais: THREE.MeshStandardMaterial[],
   textura: THREE.CanvasTexture,
 ): void {
+  // MATFIX-GARAGEM-01: um valor sem .matrix (não-Texture) num slot de map
+  // explode no render — refreshTransformUniform → Matrix3.copy lê
+  // map.matrix.elements e recebe undefined ("reading 'elements'"). Aqui um
+  // texture-like inválido nunca entra em material.map: o carro fica na cor
+  // sólida já aplicada, sem tela quebrada.
+  if (!textura || !(textura instanceof THREE.Texture) || !textura.matrix) return
   for (const mat of materiais) {
     mat.map = textura
     mat.color.set('#ffffff')
