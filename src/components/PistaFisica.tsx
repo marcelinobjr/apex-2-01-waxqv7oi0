@@ -296,31 +296,23 @@ function desenharCache(
   //    do carro para. (dono: "as marcações dos carros no asfalto começam atrás
   //    da linha de chegada e a asa dianteira que se alinha com a marcacao")
   //
-  //    São 10 fileiras (20 vagas), 8 m de distância entre elas, alternando o
-  //    lado. Cada marca é uma linha grossa atravessando meia pista, mais o
-  //    número da vaga. Tudo em `s` NEGATIVO — antes do s=0, que é a linha.
+  //    São 10 fileiras (20 vagas), 8 m entre elas, alternando o lado. Cada
+  //    marca atravessa meia pista, do centro para o bordo do seu lado.
+  //
+  //    A posição é calculada em METROS e convertida em índice de amostra pelo
+  //    passo médio da pista — `desenharCache` não recebe o vetor `s`, e usá-lo
+  //    aqui derrubava a página inteira (ReferenceError na primeira pintura).
   {
     const passoM = 8
     const primeira = 9
-    const comprimento = s[pts.length] || 0
+    const passoAmostra = (maxX - minX) / Math.max(1, n)
     const quantas = 10
     for (let f = 0; f < quantas; f++) {
-      const sMarca = -(primeira + f * passoM)
-      const sPos = ((sMarca % comprimento) + comprimento) % comprimento
-      // achar o índice mais próximo dessa distância
-      let idx = 0
-      let melhorD = Infinity
-      for (let i = 0; i < n; i++) {
-        const d = Math.abs(s[i] - sPos)
-        if (d < melhorD) {
-          melhorD = d
-          idx = i
-        }
-      }
-      const p = pts[idx]
-      const q = normais[idx]
+      const metros = primeira + f * passoM
+      const idx = n - 1 - (Math.round(metros / Math.max(0.5, passoAmostra)) % n)
+      const p = pts[((idx % n) + n) % n]
+      const q = normais[((idx % n) + n) % n]
       const lado = f % 2 === 0 ? -1 : 1
-      // meia pista para cada lado, a partir do centro
       const inicio = lado < 0 ? -meio : 0.35
       const fim = lado < 0 ? -0.35 : meio
       g.strokeStyle = 'rgba(238,240,244,0.95)'
