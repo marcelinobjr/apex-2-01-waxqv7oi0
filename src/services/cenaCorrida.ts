@@ -648,3 +648,26 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
     }
   })
 }
+
+/** Fronteira do traçado — o mini-mapa usa isto para caber o desenho. */
+export function fronteira(pista: DadosPista) {
+  const xs = pista.pts.map((p) => p[0])
+  const ys = pista.pts.map((p) => p[1])
+  return {
+    minX: Math.min(...xs),
+    maxX: Math.max(...xs),
+    minY: Math.min(...ys),
+    maxY: Math.max(...ys),
+    larg: Math.max(...xs) - Math.min(...xs),
+    alt: Math.max(...ys) - Math.min(...ys),
+  }
+}
+
+/** Posição normalizada 0..1 dentro da fronteira — para o mini-mapa. */
+export function pontoRelativo(pista: DadosPista, x: number, y: number) {
+  const f = fronteira(pista)
+  return {
+    u: (x - f.minX) / Math.max(1, f.larg),
+    v: (y - f.minY) / Math.max(1, f.alt),
+  }
+}
