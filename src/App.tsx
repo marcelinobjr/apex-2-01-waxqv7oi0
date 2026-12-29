@@ -37,6 +37,8 @@ import Garagem3dPage from '@/pages/Garagem3dPage'
 import Corrida3DLabPage from '@/pages/Corrida3DLabPage'
 // CORRIDA-2D-02 (29/12/2026) — a corrida vista de cima, com os carros do acervo.
 import Corrida2DPage from '@/pages/Corrida2DPage'
+// GARAGEM-2D-01 (29/12/2026) — a garagem onde se pinta o carro da equipe.
+import Garagem2DPage from '@/pages/Garagem2DPage'
 import TyreEngineeringPage from '@/pages/TyreEngineeringPage'
 import { TeamProjectsPage } from '@/pages/TeamProjectsPage'
 import { TeamProjectsPageWrapper } from '@/pages/TeamProjectsPageWrapper'
@@ -281,10 +283,10 @@ export default function App() {
                 }
               />
               <Route
-                path="/equipe/garagem"
+                path="/garagem-2d"
                 element={
                   <Protected>
-                    <Garagem3dPage />
+                    <Garagem2DPage />
                   </Protected>
                 }
               />

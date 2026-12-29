@@ -55,6 +55,7 @@ const baseNavItems = [
   // ATALHOS-3D-01 (26/12/2026) — pedido do dono: "faz um atalho para corrida 3d
   // e garagem 3d". As duas páginas existiam e eram alcançáveis apenas digitando
   // a URL (`/corrida-3d` e `/garagem`); ninguém as encontrava no menu.
+  ['/garagem-2d', 'Garagem 2D'],
   ['/corrida-2d', 'Corrida 2D'],
   ['/corrida-3d', 'Corrida 3D'],
   ['/garagem', 'Garagem 3D'],
