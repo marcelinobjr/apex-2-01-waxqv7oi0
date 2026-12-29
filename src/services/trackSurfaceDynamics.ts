@@ -151,9 +151,7 @@ export function computeTrackSurface(params: {
   // Tempo: ganho por borracha, perda por sujeira e perda menor por resíduos
   // (os resíduos só atrapalham quem sai da linha, então pesam menos no ritmo médio).
   const paceDeltaS =
-    -rubberEfetivo * RUBBER_MAX_PACE_GAIN_S +
-    dirtEfetivo * DIRT_MAX_PACE_LOSS_S +
-    marbles * 0.12
+    -rubberEfetivo * RUBBER_MAX_PACE_GAIN_S + dirtEfetivo * DIRT_MAX_PACE_LOSS_S + marbles * 0.12
 
   // Desgaste: pista emborrachada gasta menos; suja e com resíduo gasta mais.
   const wearMultiplier =

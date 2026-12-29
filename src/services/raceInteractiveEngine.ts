@@ -1892,6 +1892,68 @@ export function initializeInteractiveRaceState(
  * Pneus, desgaste e dados do box passam a corresponder ao piloto-alvo real, porque
  * todo o resto da decisão é construído a partir do driver retornado aqui.
  */
+/**
+ * CAR-CONDITION-LIVE-01 (28/12/2026) — CONDIÇÃO DO CARRO A PARTIR DAS PEÇAS.
+ *
+ * O painel do carro mostrava "Condição do carro 100%" com o carro gasto, porque
+ * a função só olhava `damage` (asa/suspensão/potência, isto é, acidente). Peça
+ * desgastada não é acidente — mas é condição do carro.
+ *
+ * PESOS: o que para o carro vale mais que o que só atrapalha.
+ *   motor 3 · câmbio 2,5 · freio 2 · suspensão 2 · asa dianteira 1,5
+ *   asa traseira 1,2 · assoalho 1 · difusor 0,8
+ *
+ * AUSÊNCIA = 0, mantendo a regra já homologada de que peça sem auditoria não pode
+ * ser tratada como peça nova. Mas a média ponderada é SUAVIZADA: uma única peça
+ * sem dado não derruba a leitura para zero, porque isso mentiria na outra direção.
+ * Peças ausentes entram com o valor 0 apenas se nenhuma outra informar nada.
+ */
+function comporCondicaoDoCarro(comp: {
+  installedPuConditionPct?: number
+  installedFloorWearPct?: number
+  installedDiffuserWearPct?: number
+  installedBrakeConditionPct?: number
+  installedGearboxConditionPct?: number
+  installedSuspensionConditionPct?: number
+  installedFrontWingConditionPct?: number
+  installedRearWingConditionPct?: number
+}): number | undefined {
+  const pecas: Array<{ valor: number | undefined; peso: number }> = [
+    { valor: comp.installedPuConditionPct, peso: 3 },
+    { valor: comp.installedGearboxConditionPct, peso: 2.5 },
+    { valor: comp.installedBrakeConditionPct, peso: 2 },
+    { valor: comp.installedSuspensionConditionPct, peso: 2 },
+    { valor: comp.installedFrontWingConditionPct, peso: 1.5 },
+    { valor: comp.installedRearWingConditionPct, peso: 1.2 },
+    {
+      valor:
+        typeof comp.installedFloorWearPct === 'number'
+          ? 100 - comp.installedFloorWearPct
+          : undefined,
+      peso: 1,
+    },
+    {
+      valor:
+        typeof comp.installedDiffuserWearPct === 'number'
+          ? 100 - comp.installedDiffuserWearPct
+          : undefined,
+      peso: 0.8,
+    },
+  ]
+
+  let soma = 0
+  let pesos = 0
+  let temAlguma = false
+  for (const p of pecas) {
+    if (typeof p.valor !== 'number' || !Number.isFinite(p.valor)) continue
+    temAlguma = true
+    soma += Math.max(0, Math.min(100, p.valor)) * p.peso
+    pesos += p.peso
+  }
+  if (!temAlguma) return undefined
+  return Math.round((soma / pesos) * 10) / 10
+}
+
 export function selectWeatherDecisionTarget(
   p1Driver: InteractiveDriverRuntimeState | undefined,
   p2Driver: InteractiveDriverRuntimeState | undefined,

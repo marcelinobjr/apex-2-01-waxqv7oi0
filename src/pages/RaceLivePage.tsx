@@ -3185,6 +3185,25 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
     trackWaterCondition: mapWaterLevelToCondition(derivedWaterLevel),
   }
 
+  // PISTA-VIVA-01 (28/12/2026) — A PISTA NA TELA.
+  //
+  // O dono pediu a variação de "emborrachamento, sujeira e resíduos de forma
+  // dinâmica". O motor calcula a superfície a cada volta e a guarda no estado da
+  // sessão (`trackSurface`); aqui ela é lida para o jogador VER o efeito:
+  // de pista verde/suja nas primeiras voltas até emborrachada com resíduo alto
+  // no fim. Sem esta linha, o modelo existiria só nos números.
+  const pistaDaVolta = (
+    interactiveState as unknown as {
+      trackSurface?: {
+        rubberIn: number
+        dirt: number
+        marbles: number
+        paceDeltaS: number
+        label: string
+      }
+    }
+  ).trackSurface
+
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-background text-foreground relative">
       <SessionSaveOverlay isSaving={isPersistingTransition} message="Salvando progresso..." />
@@ -3324,6 +3343,30 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                       ? 'Úmida'
                       : 'Seca'}
             </span>
+
+            {/* PISTA-VIVA-01: o estado da superfície, ao lado do clima. É a linha
+                que responde "e a pista como está?" durante a corrida. */}
+            {pistaDaVolta && (
+              <span className="text-[10px] text-muted-foreground hidden md:inline">
+                · <strong className="text-foreground">{pistaDaVolta.label}</strong>
+                <span className="font-mono ml-1.5">
+                  borracha {Math.round(pistaDaVolta.rubberIn * 100)}% · sujeira{' '}
+                  {Math.round(pistaDaVolta.dirt * 100)}% · resíduo{' '}
+                  {Math.round(pistaDaVolta.marbles * 100)}%
+                  {pistaDaVolta.paceDeltaS !== 0 && (
+                    <span
+                      className={
+                        pistaDaVolta.paceDeltaS < 0 ? 'text-emerald-400' : 'text-amber-400'
+                      }
+                    >
+                      {' '}
+                      ({pistaDaVolta.paceDeltaS > 0 ? '+' : ''}
+                      {pistaDaVolta.paceDeltaS.toFixed(2)}s)
+                    </span>
+                  )}
+                </span>
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -5294,28 +5337,46 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                 {/* APEX-UX-RACE-01 · D: condição do carro a partir do dano
                     REAL registrado pelo modelo de incidentes. Sem dano
                     registrado, não há número a exibir — mostramos "Íntegro". */}
+                {/* CAR-CONDITION-LIVE-01 (28/12/2026) — O "100%" ERA MENTIRA.
+                    O painel só olhava dano de ACIDENTE: com o carro sem batida ele
+                    dizia "Íntegro" para sempre, mesmo com o motor a 60%, o freio a
+                    15% e o pneu no arame. Agora a condição é a média ponderada das
+                    peças INSTALADAS (motor pesa mais que difusor), e o dano de
+                    acidente desconta por cima — as duas coisas somam no mesmo carro. */}
                 {(() => {
                   const dmg = (runtime as unknown as { damage?: Record<string, number> }).damage
-                  if (!dmg) {
+                  const condPecas = (runtime as unknown as { __componentConditionPct?: number })
+                    .__componentConditionPct
+                  const danoAcidente = dmg
+                    ? Math.max(
+                        Number(dmg.frontWingPct) || 0,
+                        Number(dmg.suspensionPct) || 0,
+                        Number(dmg.powerLossPct) || 0,
+                      )
+                    : 0
+
+                  if (!dmg && (condPecas === undefined || condPecas === null)) {
+                    // Sem nenhuma origem de dado, não inventamos número.
                     return (
                       <div className="p-2 rounded-xl bg-black/40 border border-border/30 font-mono text-[10px] flex items-center justify-between">
                         <span className="text-muted-foreground flex items-center gap-1">
                           <Wrench className="w-3 h-3" /> Condição do carro
                         </span>
-                        <span className="font-bold text-emerald-400">Íntegro</span>
+                        <span className="font-bold text-muted-foreground">sem leitura</span>
                       </div>
                     )
                   }
+                  // As duas fontes no MESMO carro: peça desgastada e peça amassada.
+                  // O pior caso manda (min), para não punir duas vezes a mesma peça
+                  // quando a asa aparece no desgaste E no dano de batida.
                   const cond = Math.max(
                     0,
-                    100 -
-                      Math.max(
-                        Number(dmg.frontWingPct) || 0,
-                        Number(dmg.suspensionPct) || 0,
-                        Number(dmg.powerLossPct) || 0,
-                      ),
+                    Math.min(
+                      condPecas === undefined || condPecas === null ? 100 : condPecas,
+                      100 - danoAcidente,
+                    ),
                   )
-                  const furo = Boolean(dmg.hasPuncture)
+                  const furo = Boolean(dmg?.hasPuncture)
                   return (
                     <div className="p-2 rounded-xl bg-black/40 border border-border/30 font-mono text-[10px] space-y-1">
                       <div className="flex items-center justify-between">
@@ -5329,14 +5390,14 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                         </span>
                       </div>
                       <Progress value={cond} className="h-1" />
-                      {(furo || dmg.needsWingReplacement) && (
+                      {(furo || dmg?.needsWingReplacement) && (
                         <div className="flex gap-1.5 pt-0.5">
                           {furo && (
                             <span className="px-1.5 py-0.5 rounded bg-red-500/20 border border-red-500/40 text-red-300 text-[9px] font-bold">
                               FURO
                             </span>
                           )}
-                          {dmg.needsWingReplacement && (
+                          {dmg?.needsWingReplacement && (
                             <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[9px] font-bold">
                               ASA DANIFICADA
                             </span>
