@@ -19,7 +19,7 @@ import type { AtributosDoPiloto } from '@/services/parametrosDoJogo'
  *     → O primeiro carro usa o base branco dele; o segundo, o template Audi.
  *
  *   "quero uma miniatura do traçado pra saber onde estamos (os dois carros somente)"
- *     → O mini-mapa fica dentro de `PistaFisica`.
+ *     → O mini-mapa fica dentro de `PistaFisica`, no canto do canvas.
  *
  *   "o asfalto esta deslocado"
  *     → Corrigido em `PistaFisica`: a fita da pista somava a largura para o lado
@@ -33,19 +33,20 @@ import type { AtributosDoPiloto } from '@/services/parametrosDoJogo'
  *     → Botões no canvas e a condição de chuva alterando a aderência na hora.
  */
 
+interface CarroDaVolta {
+  driverId: string
+  position: number
+  gapToLeaderS: number
+  lapTimeS: number
+  compound: string
+  status: string
+}
+
 interface Volta2D {
   lap: number
   duracaoS: number
   carros: Array<{
-    car: {
-      driverId: string
-      position: number
-      gapToLeaderS: number
-      lapTimeS: number
-      compound: string
-      status: string
-      tyreWearPct: number
-    }
+    car: CarroDaVolta
     drv: { id: string; nome: string; sigla: string }
     res: RaceDriverResult
   }>
@@ -129,42 +130,38 @@ export default function Corrida2DPage() {
         pontos = pontos.map(([x, y]) => [x - cx, y - cy] as [number, number])
         setTracejado(pontos)
 
-        // ---- resultado oficial: de onde vêm os dois pilotos e os gaps ----
+        // ---- resultado oficial: quem são os pilotos e os gaps ----
+        // `simulateRace` devolve `results` (não um frame por volta). Para a
+        // física, o que importa é quem está na equipe e qual é o gap.
         const competidores = buildCompetitorsList(car, [], null)
         const seed = `${car.master_seed || 'APEX'}_2D_${circ.id}_${car.current_year || 2026}`
         const quali = simulateQualifying(competidores, circ, seed)
         const corrida = simulateRace(competidores, quali.startingGrid, circ, seed)
-        const montadas: Volta2D[] = corrida.lapSnapshots.map((snap) => ({
-          lap: snap.lap,
+
+        const montada: Volta2D = {
+          lap: 1,
           duracaoS: circ.tempoVoltaRefS || 85,
-          carros: snap.order
-            .map((driverId) => {
-              const c = snap.cars[driverId]
-              if (!c) return null
-              const r = corrida.results.find((x) => x.driverId === driverId)
-              if (!r) return null
-              return {
-                car: {
-                  driverId,
-                  position: c.position,
-                  gapToLeaderS: c.gapToLeaderS || 0,
-                  lapTimeS: c.lapTimeS || 0,
-                  compound: c.compound || 'MEDIUM',
-                  status: c.status || 'RUNNING',
-                  tyreWearPct: c.tyreWearPct || 0,
-                },
-                drv: {
-                  id: driverId,
-                  nome: r.driverName,
-                  sigla: r.driverShort || driverId.slice(0, 3).toUpperCase(),
-                },
-                res: r,
-              }
-            })
-            .filter(Boolean) as Volta2D['carros'],
-        }))
+          carros: [...corrida.results]
+            .sort((a, b) => a.position - b.position)
+            .map((r) => ({
+              car: {
+                driverId: r.driverId,
+                position: r.position,
+                gapToLeaderS: r.gapToLeaderS || 0,
+                lapTimeS: circ.tempoVoltaRefS || 85,
+                compound: 'MEDIUM',
+                status: r.status || 'RUNNING',
+              },
+              drv: {
+                id: r.driverId,
+                nome: r.driverName,
+                sigla: r.driverShort || r.driverId.slice(0, 3).toUpperCase(),
+              },
+              res: r,
+            })),
+        }
         if (!ativo) return
-        setVoltas(montadas)
+        setVoltas([montada])
       } catch (e) {
         if (ativo) setErro(e instanceof Error ? e.message : 'Falha ao montar a corrida.')
       } finally {
@@ -194,7 +191,7 @@ export default function Corrida2DPage() {
    * OS DOIS CARROS.
    *
    * "vamos usar o carro da audi e o carro branco" — o primeiro é o base branco
-   * ele, o segundo leva o template Audi.
+   * dele, o segundo leva o template Audi.
    */
   const doisCarros = useMemo(() => {
     if (!atual) return []
