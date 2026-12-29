@@ -5352,8 +5352,55 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                   // Ordem: o campo que o motor grava no estado da sessão, e depois o
                   // que vem direto do competidor. Antes da correção nenhum dos dois
                   // existia e a tela caía no "Íntegro" para sempre.
-                  const condPecas =
-                    runtimeBruto.componentConditionPct ?? runtimeBruto.__componentConditionPct
+                  // CAR-CONDITION-LIVE-05 (28/12/2026) — O NÚMERO NÃO PODE ESPERAR
+                  // A PRÓXIMA VOLTA.
+                  //
+                  // `componentConditionPct` é gravado quando uma volta roda. Com a
+                  // corrida parada (bandeira vermelha, safety car), nenhuma volta
+                  // passa e o painel ficaria em 100% até a relargada — medido na
+                  // volta 22 de Mônaco.
+                  //
+                  // Rede de segurança aqui na tela: se o campo não veio, a condição
+                  // é montada com as leituras de peça que o PRÓPRIO runtime já tem
+                  // (PU, freio, assoalho, difusor). É pior em cobertura que a média
+                  // completa, mas é um número real do carro, nunca 100% inventado.
+                  const condPecas = (() => {
+                    const direto =
+                      runtimeBruto.componentConditionPct ?? runtimeBruto.__componentConditionPct
+                    if (typeof direto === 'number') return direto
+                    const rt = runtime as unknown as {
+                      installedPuConditionPct?: number
+                      installedBrakeConditionPct?: number
+                      installedFloorWearPct?: number
+                      installedDiffuserWearPct?: number
+                    }
+                    const partes: Array<{ v?: number; p: number }> = [
+                      { v: rt.installedPuConditionPct, p: 3 },
+                      { v: rt.installedBrakeConditionPct, p: 2 },
+                      {
+                        v:
+                          typeof rt.installedFloorWearPct === 'number'
+                            ? 100 - rt.installedFloorWearPct
+                            : undefined,
+                        p: 1,
+                      },
+                      {
+                        v:
+                          typeof rt.installedDiffuserWearPct === 'number'
+                            ? 100 - rt.installedDiffuserWearPct
+                            : undefined,
+                        p: 0.8,
+                      },
+                    ]
+                    let soma = 0
+                    let pesos = 0
+                    for (const x of partes) {
+                      if (typeof x.v !== 'number' || !Number.isFinite(x.v)) continue
+                      soma += Math.max(0, Math.min(100, x.v)) * x.p
+                      pesos += x.p
+                    }
+                    return pesos > 0 ? Math.round((soma / pesos) * 10) / 10 : undefined
+                  })()
                   const danoAcidente = dmg
                     ? Math.max(
                         Number(dmg.frontWingPct) || 0,
