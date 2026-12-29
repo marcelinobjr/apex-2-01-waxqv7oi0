@@ -292,7 +292,47 @@ function desenharCache(
     g.stroke()
   }
 
-  // 7. linha de chegada em xadrez
+  // 7. MARCAÇÕES DO GRID — atrás da linha de chegada, onde a ASA DIANTEIRA
+  //    do carro para. (dono: "as marcações dos carros no asfalto começam atrás
+  //    da linha de chegada e a asa dianteira que se alinha com a marcacao")
+  //
+  //    São 10 fileiras (20 vagas), 8 m de distância entre elas, alternando o
+  //    lado. Cada marca é uma linha grossa atravessando meia pista, mais o
+  //    número da vaga. Tudo em `s` NEGATIVO — antes do s=0, que é a linha.
+  {
+    const passoM = 8
+    const primeira = 9
+    const comprimento = s[pts.length] || 0
+    const quantas = 10
+    for (let f = 0; f < quantas; f++) {
+      const sMarca = -(primeira + f * passoM)
+      const sPos = ((sMarca % comprimento) + comprimento) % comprimento
+      // achar o índice mais próximo dessa distância
+      let idx = 0
+      let melhorD = Infinity
+      for (let i = 0; i < n; i++) {
+        const d = Math.abs(s[i] - sPos)
+        if (d < melhorD) {
+          melhorD = d
+          idx = i
+        }
+      }
+      const p = pts[idx]
+      const q = normais[idx]
+      const lado = f % 2 === 0 ? -1 : 1
+      // meia pista para cada lado, a partir do centro
+      const inicio = lado < 0 ? -meio : 0.35
+      const fim = lado < 0 ? -0.35 : meio
+      g.strokeStyle = 'rgba(238,240,244,0.95)'
+      g.lineWidth = Math.max(1.5, 0.42 * e)
+      g.beginPath()
+      g.moveTo(X(p[0] + q[0] * inicio), Y(p[1] + q[1] * inicio))
+      g.lineTo(X(p[0] + q[0] * fim), Y(p[1] + q[1] * fim))
+      g.stroke()
+    }
+  }
+
+  // 8. linha de chegada em xadrez
   {
     const p = pts[0]
     const q = normais[0]
@@ -662,8 +702,12 @@ export function PistaFisica({
       {
         const larg = cena.largada
         if (larg && larg.fase !== 'CORRIDA') {
+          // O HUD de velocidade fica no canto superior esquerdo, em cima do
+          // canvas, e cobria o painel das luzes (apontado pelo dono: "o semaforo
+          // esta coberto"). O semáforo passou para o centro, abaixo dos dois
+          // cards de carro, que ocupam cerca de 56 px de altura.
           const cxLuz = larguraCss / 2
-          const yLuz = 34
+          const yLuz = Math.max(104, Math.min(altura * 0.32, 170))
           const raio = 11
           const espaco = 30
           const total = 5 * espaco
