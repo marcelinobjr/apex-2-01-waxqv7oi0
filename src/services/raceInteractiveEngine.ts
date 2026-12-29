@@ -83,6 +83,11 @@ import {
 } from './aeroWearPerformanceService'
 // FREIO-WEAR-PERF-01 (27/12/2026): freio desgastado custa tempo de volta.
 import { brakeWearLapPenaltyForCircuit } from '@/config/brakeWearConfig'
+import {
+  getLiveTrackSurface,
+  computeTrackSurface,
+  type TrackSurfaceState,
+} from './trackSurfaceDynamics'
 import { brakingIntensityDoCircuito } from './raceEngine'
 import {
   camberPhysicalModel,
@@ -1417,6 +1422,19 @@ export function initializeInteractiveRaceState(
       installedPuComponentId: comp.installedPuComponentId,
       installedFloorWearPct: comp.installedFloorWearPct ?? 0,
       installedDiffuserWearPct: comp.installedDiffuserWearPct ?? 0,
+      // CAR-CONDITION-LIVE-01 (28/12/2026) — CONDIÇÃO DO CARRO DE VERDADE.
+      //
+      // O dono apontou: "a condicao do carro esta 100%, verifica a funcao e se
+      // funciona". A função existe (o painel lê `runtime.damage`), mas ela só
+      // considera DANO DE ACIDENTE (asa, suspensão, perda de potência). Com o
+      // carro sem acidente, o painel mostra "Íntegro" para sempre — mesmo com o
+      // motor a 60%, o freio a 15% e o pneu no arame. Uma peça de 2026 que diz
+      // "100%" para um carro gasto é um número inventado.
+      //
+      // Aqui nasce a condição REAL: média ponderada das peças instaladas, com peso
+      // por importância mecânica (o motor pesa mais que o difusor). Sem o dado de
+      // uma peça, ela entra como 0 — ausência continua sendo risco, não peça nova.
+      __componentConditionPct: comporCondicaoDoCarro(comp),
       // CHASSIS-BREAKDOWN-01: risco agregado de falha por volta das peças genéricas
       // (gearbox, brakes, suspension, asas...) e o componente crítico — MESMA origem
       // canônica do batch: buildCompetitorsList calcula com
@@ -3908,6 +3926,28 @@ export function stepInteractiveRaceLap(
     }
   }
 
+  // PISTA-VIVA-01 (28/12/2026): a superfície da pista desta volta é calculada UMA
+  // vez para a frota inteira — é a pista, não o carro — e distribuída a todos.
+  // O desgaste acumulado da prova alimenta os resíduos fora da linha.
+  {
+    const voltaAtual = (state.currentSimulatedLap ?? 1) + 1
+    let desgasteAcumulado = 0
+    for (const drv of updatedDrivers) {
+      desgasteAcumulado += Number(drv.tyreWearPct) || 0
+    }
+    const superficie = computeTrackSurface({
+      seed: `${state.careerId ?? 'RACE'}:R${state.currentSimulatedLap ?? 1}`,
+      lap: voltaAtual,
+      totalLaps: state.totalLaps || circuit.laps || 60,
+      weather: trackWeather,
+      cumulativeWear: desgasteAcumulado,
+    })
+    for (const drv of updatedDrivers) {
+      ;(drv as unknown as { __trackSurface?: TrackSurfaceState }).__trackSurface = superficie
+    }
+    ;(state as unknown as { trackSurface?: TrackSurfaceState }).trackSurface = superficie
+  }
+
   // D. Simulação dos tempos de volta de todos os pilotos ativos
   for (const d of updatedDrivers) {
     if (d.status !== 'FINISHED') continue
@@ -3967,10 +4007,36 @@ export function stepInteractiveRaceLap(
       paceTimeDelta = Math.max(0.15, saveCost)
     }
 
+    // PISTA-VIVA-01 (28/12/2026) — A PISTA MUDA DURANTE A CORRIDA.
+    //
+    // PEDIDO DO DONO: "durante a corrida seria legal termos a variação do
+    // emborrachamento, sujeira e resíduos de forma dinâmica".
+    //
+    // O QUE EXISTIA: a pista era estática do início ao fim. `sectorGrip` era 1 (ou
+    // menos, só com chuva) e nunca subia. O desgaste por volta era
+    // `baseWearRate × skill × postura`, sem nenhum efeito da pista. Ou seja:
+    //  - a borracha que os carros depositam não aquecia o asfalto nem dava aderência;
+    //  - não havia sujeira / poeira fora da linha ideal (o "clag" das largadas);
+    //  - o pneu gastava igual na volta 1 e na volta 40, com a mesma pista;
+    //  - a condição de 100% do carro era só o dano de acidente (asa/suspensão/potência),
+    //    não o desgaste mecânico acumulado.
+    //
+    // O MODELO (delta por volta, determinístico pela seed da prova):
+    //  - EMBORRACHAMENTO: a cada volta a pista ganha aderência, com retorno
+    //    decrescente — rápido nas primeiras voltas, quase nada depois de assentar.
+    //  - SUJEIRA / CLAG: nas primeiras voltas há poeira e resíduos fora da linha,
+    //    que caem rápido conforme os carros passam e limpam o traçado.
+    //  - RESÍDUOS (marbles) FORA DA LINHA: quanto mais desgaste já foi depositado,
+    //    mais bolinhas de borracha ficam fora do traçado — quem sai da linha paga.
+    //  Esses três entram no DESGASTE do pneu (a pista "come" o composto) e no
+    //  tempo de volta (aderência). Na chuva o emborrachamento não forma e a
+    //  sujeira é lavada, então o efeito é atenuado pela água na pista.
+    const pista = getLiveTrackSurface(d)
     if (pitTimeThisLap === 0) {
+      const efeitoPista = 1 + pista.wearMultiplier
       d.tyreWearPct = Math.min(
         100,
-        d.tyreWearPct + baseWearRate * driverTyreSkill * paceWearMultiplier,
+        d.tyreWearPct + baseWearRate * driverTyreSkill * paceWearMultiplier * efeitoPista,
       )
     }
     // (desgaste por clima aplicado mais abaixo, junto à fitness composto x pista)
@@ -4601,6 +4667,8 @@ export function stepInteractiveRaceLap(
 
     // FREIO-WEAR-PERF-01 (27/12/2026): perda do freio desgastado nesta volta.
     const brakeWearLapPenaltyS = d.brakeWearPenaltyS ?? 0
+    // PISTA-VIVA-01: o tempo de volta sente a pista (borracha × sujeira × resíduo).
+    const pistaPaceDeltaS = getLiveTrackSurface(d).paceDeltaS
 
     // SETUP-CAMBER-01E2A1: Aplicação da penalidade de cambagem UMA ÚNICA VEZ por volta
     const camberLapDeltaS = d.camberNetLapDeltaS ?? 0
@@ -4630,6 +4698,8 @@ export function stepInteractiveRaceLap(
       aeroWearLapPenaltyS +
       // FREIO-WEAR-PERF-01: freio desgastado custa tempo em TODA volta.
       brakeWearLapPenaltyS +
+      // PISTA-VIVA-01: emborrachamento (ganha), sujeira e resíduos (perdem).
+      pistaPaceDeltaS +
       camberLapDeltaS +
       yellowFlagLapPenaltyS +
       // FRONT-WING-ADJUST-01 (25/12/2026): grau de asa fora da janela ideal custa
