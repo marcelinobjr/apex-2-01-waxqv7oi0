@@ -1,29 +1,17 @@
 /**
- * CENA DA CORRIDA — v4 (29/12/2026)
+ * CENA DA CORRIDA — v5 (29/12/2026)
  *
- * OS PEDIDOS DO DONO QUE ESTA VERSÃO ATENDE:
+ * O que esta versão atende, item por item do que o dono apontou:
  *
- * 1. "os boxes, o carro esta parando na pista, ele tem que parar nos boxes"
- *    → O carro agora vai para a VIA DE BOXES ao lado da pista e cumpre a
- *      parada lá, não congelado no meio da reta. Ver o bloco `bx.noBox`.
- *
- * 2. "a largada ... volta de apresentação ... as 5 luzes vermelhas de forma
- *    sussurrada e, quando apagarem, há a largada. esta depende dos pneus,
- *    aderência, piloto, etc"
- *    → `largada.ts`: APRESENTACAO (5 s) → GRADE (4 s) → LUZES (5 vermelhas,
- *      uma a cada 0,9 s) → CORRIDA. O tempo de reação de cada carro é
- *      `tempoDeReacao()`, calculado de `starts`, composto, temperatura e
- *      aderência — nunca sorteado.
- *
- * 3. "ainda estou vendo dois carros ocuparem o mesmo lugar no espaço"
- *    → O toque SEPARA os carros: cada um é empurrado para o seu lado até a
- *      sobreposição acabar. E a punição só acontece no contato NOVO — antes
- *      ela se repetia a cada quadro e prendia o carro em 0 km/h.
- *
- * 4. "o contato do carro com o solo são os pneus ... as curvas têm que levar
- *    isto em conta, hoje fazem curva como se fossem um ponto"
- *    → `pneuContato.ts`: raio real de cada roda, velocidade limitada pela roda
- *      de dentro, desgaste diferente nas quatro rodas e o ângulo do chassi.
+ * 1. "o semaforo esta coberto" → `PistaFisica` desenha as 5 luzes abaixo do HUD.
+ * 2. "as marcações começam atrás da linha e a asa dianteira se alinha com a
+ *    marcação" → `posicaoNoGrid()` devolve `centroS` já descontando os 2,80 m.
+ * 3. "o carro tem que entrar, parar e sair, não é teletransportado" →
+ *    `paradaBox.ts`, três fases medidas por distância.
+ * 4. "olha o box" (vídeo do GPRO) → a via de boxes existe SÓ na reta dos
+ *    boxes, achada por `acharRetaDosBoxes()` no traçado carregado. Fora dela o
+ *    pedido fica guardado até o carro chegar na boca.
+ * 5. "olha a ultrapassagem ... a linha de texto" → `narracao.ts`.
  */
 
 import {
@@ -63,9 +51,10 @@ import {
   avancarLargada,
   criarLargada,
   posicaoNoGrid,
-  tempoDeReacao,
   type EstadoDaLargada,
 } from '@/services/largada'
+import { acharRetaDosBoxes, dentroDoTrecho, type TrechoDaVia } from '@/services/viaDeBoxes'
+import { Narrador, narrarBox, narrarDisputa, type EventoDeCorrida } from '@/services/narracao'
 import {
   CARRO,
   detectarToque,
@@ -116,8 +105,8 @@ export interface CarroDesenhado {
   vacuoPct: number
   linha: LinhaDeCorrida
   tocou: boolean
-  /** O carro está na VIA DE BOXES, não na pista. */
   naViaDeBox: boolean
+  faseBox?: EstadoDaParada['fase']
   voltas: number
   tempoVolta: number
   melhorVolta: number
@@ -139,12 +128,14 @@ export interface Cena {
   danos: Record<string, { asa: number; suspensao: number }>
   linhas: Record<string, LinhaDeCorrida>
   vacuoAtual: Record<string, number>
-  /** Instante simulado em segundos — evita punir duas vezes o mesmo contato. */
   tempo: number
-  /** Último instante em que cada carro teve contato com outro. */
   ultimoContato: Record<string, number>
-  /** Volta de apresentação, grid e as 5 luzes. */
   largada: EstadoDaLargada
+  /** Onde fica a via de boxes: só na reta dos boxes. */
+  via: TrechoDaVia
+  /** A linha de texto embaixo, no formato do vídeo. */
+  narrador: Narrador
+  eventos: EventoDeCorrida[]
   clima: CondicaoDeChuva
   totalVoltas: number
 }
@@ -244,8 +235,6 @@ export function prepararPista(brutos: Array<[number, number]>, larguraM: number)
   }
 }
 
-/* CORPO_DA_CENA */
-
 /** Monta a cena. */
 export function montarCena(
   pista: DadosPista,
@@ -258,7 +247,7 @@ export function montarCena(
   const cfg: Record<string, ConfigCarro> = {}
   const perfis: Record<string, number[]> = {}
   const cron: Cena['cron'] = {}
-  const box: Record<string, EstadoDoBox> = {}
+  const box: Cena['box'] = {}
   const danos: Cena['danos'] = {}
   const linhas: Cena['linhas'] = {}
   const vacuoAtual: Cena['vacuoAtual'] = {}
@@ -275,9 +264,7 @@ export function montarCena(
         : p.composto
     cfg[p.driverId] = configPadrao(composto)
     perfis[p.driverId] = perfilIdeal(pista, cfg[p.driverId], cfg[p.driverId].muBase)
-    // GRADE: com a ASA DIANTEIRA alinhada à marcação, atrás da linha de
-    // chegada. `centroS` já desconta metade do carro (2,80 m), então o centro
-    // fica atrás e a asa cai exatamente na marca pintada no asfalto.
+
     const grid = posicaoNoGrid(idx)
     estados[p.driverId] = {
       s: ((grid.centroS % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM,
@@ -314,6 +301,13 @@ export function montarCena(
     ultimoContato[p.driverId] = -999
   })
 
+  // A VIA DE BOXES: uma só, na reta mais reta do circuito.
+  const via = acharRetaDosBoxes({
+    s: pista.s,
+    curvaturas: pista.curvaturas,
+    comprimentoM: pista.comprimentoM,
+  })
+
   return {
     largada: criarLargada(`${circuitoId}_${pilotos.length}_${totalVoltas}`),
     pista,
@@ -329,6 +323,9 @@ export function montarCena(
     vacuoAtual,
     tempo: 0,
     ultimoContato,
+    via,
+    narrador: new Narrador(60),
+    eventos: [],
     clima,
     totalVoltas,
   }
@@ -340,27 +337,23 @@ export function mudarClima(cena: Cena, clima: CondicaoDeChuva): void {
 }
 
 /**
- * Põe um carro no box.
+ * Pede que um carro vá ao box.
  *
- * CORRIGIDO em 29/12/2026: agora ele não teleporta. Cria a parada de três
- * fases (ENTRANDO → PARADO → SAINDO) e deixa o `avancar` conduzir o carro por
- * ela quadro a quadro. A asa só é consertada ao fim da fase parada, quando a
- * troca realmente acontece — antes eu consertava no instante do clique, e o
- * carro ganhava a asa nova sem ter parado na baia.
+ * A REGRA DO VÍDEO: o carro entra pela boca da via, que fica NA RETA DOS BOXES.
+ * Então este pedido NÃO move o carro: só marca a intenção. O `avancar` executa
+ * quando o carro chega ao trecho da via.
  */
 export function mandarAoBox(cena: Cena, driverId: string, trocarPneu = true, trocarBico = false) {
   const box = cena.box[driverId]
   if (!box) return
-  if (box.noBox) return // já está no box, não reinicia
+  if (box.noBox) return
   const acao = trocarBico ? 'TROCAR_AMBOS' : trocarPneu ? 'TROCAR_PNEU' : 'NENHUMA'
   cena.box[driverId] = {
-    noBox: true,
-    progresso: 0,
-    duracaoS: 0,
+    ...box,
     acao,
-    decorridoS: 0,
-    parada: iniciarParada(acao),
     trocou: false,
+    parada: undefined,
+    noBox: false,
   }
 }
 
@@ -419,13 +412,32 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         continue
       }
 
-      // ===== BOX: ENTRAR → PARAR → SAIR (29/12/2026) ==================
-      // O dono viu o carro TELEPORTAR para a via de boxes. Era verdade: eu
-      // fazia `est.off = meioL + 7` num quadro só. Agora a parada tem três
-      // fases medidas por DISTÂNCIA percorrida, em `paradaBox.ts`:
-      //   ENTRANDO (120 m abrindo para a via) → PARADO (baia, troca) →
-      //   SAINDO (90 m voltando para a pista).
+      // ===== BOX: SÓ NA RETA DOS BOXES, E EM TRÊS FASES ====================
+      //
+      //  (a) "entrar, parar e sair, não é teletransportado" → paradaBox.ts,
+      //      ENTRANDO 120 m → PARADO → SAINDO 90 m.
+      //  (b) "olha o box" (vídeo) → só entra se estiver no trecho da via. Fora
+      //      dele o pedido fica guardado: é o que impede o carro de sumir de
+      //      uma curva e aparecer nos boxes.
+      const pedido = bx.acao !== 'NENHUMA' && !bx.parada && !bx.noBox
+      if (pedido && dentroDoTrecho(cena.via, est.s, pista.comprimentoM)) {
+        bx = { ...bx, noBox: true, parada: iniciarParada(bx.acao), trocou: false }
+        cena.box[p.driverId] = bx
+        cena.narrador.adicionar(
+          narrarBox({
+            volta: cr.voltas + 1,
+            t: cena.tempo,
+            nome: p.nome,
+            id: p.driverId,
+            fase: 'ENTRANDO',
+            acao: bx.acao,
+            desgastePct: est.desgaste * 100,
+          }),
+        )
+      }
+
       if (bx.noBox && bx.parada) {
+        const antes = bx.parada.fase
         const passo = avancarParadaBox({
           estado: bx.parada,
           dt: dtSim,
@@ -436,8 +448,22 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         cr.t += dtSim
         cr.tVolta += dtSim
         est = { ...est, off: passo.offM, v: passo.velMS }
-        // a troca é aplicada só quando efetivamente termina a fase parada
-        if (bx.parada?.fase === 'SAINDO' && !bx.trocou) {
+
+        if (antes !== bx.parada.fase) {
+          cena.narrador.adicionar(
+            narrarBox({
+              volta: cr.voltas + 1,
+              t: cena.tempo,
+              nome: p.nome,
+              id: p.driverId,
+              fase: bx.parada.fase,
+              acao: bx.acao,
+              desgastePct: est.desgaste * 100,
+            }),
+          )
+        }
+
+        if (bx.parada.fase === 'SAINDO' && !bx.trocou) {
           bx = { ...bx, trocou: true }
           cena.box[p.driverId] = bx
           est = { ...est, desgaste: 0, temperatura: 80 }
@@ -451,7 +477,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
             progresso: 0,
             duracaoS: 0,
             acao: 'NENHUMA',
-            decorridoS: 0,
+            decorrido: 0,
           }
         }
         cena.estados[p.driverId] = est
@@ -477,7 +503,6 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       const linha: LinhaDeCorrida = alcancando && perfilP.agressividade > 0.42 ? 'INTERNA' : p.linha
       cena.linhas[p.driverId] = linha
 
-      // ================= A LINHA DO 3D: fora → dentro → fora ===============
       const curvAqui = curvaturaEm(pista, est.s)
       const faseAqui = faseDaCurva(pista, est.s, curvAqui)
       const offsetBase = offsetDaLinha({
@@ -495,7 +520,6 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       const limiteLateral = Math.max(1, meioL - CARRO.larguraM * 0.55)
       let offAlvo = Math.max(-limiteLateral, Math.min(limiteLateral, offsetBase + tremida))
 
-      // ============= PROA TAMPADA: não atravessar o outro carro ============
       if (frente) {
         offAlvo = limitarPorProa({
           offPedido: offAlvo,
@@ -524,10 +548,10 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       else acelerador = 0.35
       if (est.usoPneu > 1.02) acelerador = Math.min(acelerador, 0.2)
 
-      // o vácuo reduz o ARRASTO — é assim que o de trás alcança
       const cfgComVacuo: ConfigCarro =
         vc > 0.02 ? { ...cfgCarro, arrastoK: cfgCarro.arrastoK * (1 - 0.5 * vc) } : cfgCarro
 
+      const vAntes = est.v
       est = passo(
         est,
         cfgComVacuo,
@@ -536,6 +560,29 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         { acelerador, freio, offAlvo, faseCurva: faseAqui },
       )
       est.i = amostraEm(pista, est.s)
+
+      // ================= NARRAÇÃO DA DISPUTA (formato do vídeo) ============
+      if (frente && frente.metros < 12) {
+        const dvKmh = (est.v - cena.estados[frente.id].v) * 3.6
+        const alvoP = cena.pilotos.find((x) => x.driverId === frente.id)
+        if (alvoP) {
+          cena.narrador.adicionar(
+            narrarDisputa({
+              volta: cr.voltas + 1,
+              t: cena.tempo,
+              autorNome: p.nome,
+              autorId: p.driverId,
+              alvoNome: alvoP.nome,
+              alvoId: alvoP.driverId,
+              dsAtrasM: frente.metros,
+              dvKmh,
+              vacuo: vc,
+              naReta: Math.abs(curvAqui) < 0.004,
+              passou: vAntes > 0 && frente.metros < 0.5,
+            }),
+          )
+        }
+      }
 
       const demanda = Math.min(1, Math.abs(curvaturaEm(pista, est.s)) * 55)
       const desgastePp = desgasteDoPasso({
@@ -598,11 +645,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         da.suspensao = Math.min(1, da.suspensao + r.danoSuspensaoA)
         db.suspensao = Math.min(1, db.suspensao + r.danoSuspensaoB)
       }
-      // ===== SEPARAR, NÃO SÓ PUNIR (29/12/2026) ======================
-      // Causa dos DOIS sintomas que o dono viu: o carro parado e os dois no
-      // mesmo lugar do espaço. O código anterior só descontava velocidade, e
-      // 7 m/s por QUADRO zerava o carro em menos de um segundo; e nada separava
-      // os dois, então batiam de novo no quadro seguinte, para sempre.
+      // ===== SEPARAR, NÃO SÓ PUNIR ========================================
       const dOff = eb.off - ea.off
       let offA = ea.off
       let offB = eb.off
@@ -632,6 +675,8 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       tocouAgora[b.driverId] = true
     }
   }
+
+  cena.eventos = cena.narrador.ultimos(3)
 
   const progressos = cena.pilotos.map((p) => ({
     id: p.driverId,
@@ -679,7 +724,8 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       vacuoPct: Math.round((cena.vacuoAtual[p.driverId] || 0) * 100),
       linha: cena.linhas[p.driverId],
       tocou: !!tocouAgora[p.driverId],
-      naViaDeBox: bx.noBox,
+      naViaDeBox: bx.noBox && !!bx.parada && bx.parada.progresso > 0,
+      faseBox: bx.parada?.fase,
       voltas: cr.voltas,
       tempoVolta: cr.tVolta,
       melhorVolta: cr.melhor,
