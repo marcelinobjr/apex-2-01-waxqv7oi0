@@ -165,22 +165,11 @@ export default function AcademySeriesPage() {
       {/* Cabeçalho — identidade Challenger (X dourado), sem rótulo de "categoria de base" */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-border/60 pb-4">
         <div>
-          <div className="flex items-center gap-2">
-            <span
-              className="text-xl font-heading font-black leading-none"
-              style={{ color: CHALLENGER_GOLD }}
-              aria-hidden
-            >
-              ✕
-            </span>
-            <span className="text-xs uppercase tracking-wider text-muted-foreground">
-              Campeonato paralelo · motor padronizado
-            </span>
-          </div>
-          <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight mt-1">
-            APEX <span style={{ color: CHALLENGER_GOLD }}>Challenger</span>
-          </h1>
-          <p className="text-xs md:text-sm text-muted-foreground">
+          {/* CHALLENGER-MERGE-04: o título NÃO se repete.
+              O hub já mostra "✕ APEX Challenger" no topo; repetir a mesma marca
+              aqui criava dois cabeçalhos iguais na mesma tela — o dono pede
+              "intuitivo e não repetitivo". Fica só a linha explicativa. */}
+          <p className="text-xs md:text-sm text-muted-foreground max-w-2xl">
             {pageData.scheduledRounds} provas disputadas nas etapas da F1, com equipes que não estão
             no grid principal e motorização única para todas.
           </p>
