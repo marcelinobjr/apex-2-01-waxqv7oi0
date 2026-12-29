@@ -406,8 +406,11 @@ export function PistaFisica({
   const [zoomManual, setZoomManual] = useState(1)
   const [pronto, setPronto] = useState(false)
   const ppmRef = useRef(6)
+  /** Posição da câmera em metros — acompanha os dois carros com suavização. */
+  const camRef = useRef({ x: 0, y: 0 })
 
   const pistaRef = useRef<ReturnType<typeof prepararPista> | null>(null)
+
   // ------------------------------------------------------------- montar cena
   useEffect(() => {
     let ativo = true
@@ -515,9 +518,20 @@ export function PistaFisica({
       // Foi exatamente este o defeito de 29/12.
       ppmRef.current = ppmAtual
 
-      const foco = vivos[0] || { x: 0, y: 0 }
-      const cx = foco.x
-      const cy = foco.y
+      // ---- CÂMERA: enquadra OS DOIS carros, com suavização -----------------
+      // Antes ela seguia só `vivos[0]`, e o segundo carro saía da tela assim
+      // que se afastava. Em Interlagos (4.309 m) isso acontece na primeira reta.
+      // Agora o centro é o ponto médio dos carros, e o zoom já vem fixo: só o
+      // centro muda, deslizando 18% da distância a cada quadro — a imagem anda
+      // suave, sem saltar.
+      const alvoX =
+        vivos.length > 0 ? vivos.reduce((s, c) => s + c.x, 0) / vivos.length : camRef.current.x
+      const alvoY =
+        vivos.length > 0 ? vivos.reduce((s, c) => s + c.y, 0) / vivos.length : camRef.current.y
+      camRef.current.x += (alvoX - camRef.current.x) * 0.18
+      camRef.current.y += (alvoY - camRef.current.y) * 0.18
+      const cx = camRef.current.x
+      const cy = camRef.current.y
       const k = ppmAtual / e
       const meiaLarg = larguraCss / 2
       const meiaAlt = altura / 2
