@@ -1,47 +1,62 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Gauge, Pause, Play, RotateCcw, Trophy, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { CircuitLiveMap } from '@/components/CircuitLiveMap'
+import { PistaVivaCanvas, type CarroNaPista } from '@/components/PistaVivaCanvas'
 import { circuits, type Circuit } from '@/data/game'
 import { buildCompetitorsList, simulateQualifying, simulateRace } from '@/services/raceEngine'
 import { buildRaceReplay } from '@/services/raceReplay'
 import { careerService, type CareerRecord } from '@/services/career'
-import type { ReplayCarFrame, ReplayCompound } from '@/services/raceReplay'
+import type { ReplayCarFrame } from '@/services/raceReplay'
 import type { RaceDriverResult } from '@/services/raceEngine'
 
 /**
- * CORRIDA-2D-02 (29/12/2026) — A PÁGINA DE CORRIDA VISTA DE CIMA.
+ * CORRIDA-2D-03 (29/12/2026) — A CORRIDA DE VERDADE, VISTA DE CIMA.
  *
- * PEDIDO DO DONO: "crie a página de corrida 2d com modelos do novo carro de f1
- * vistos de cima".
+ * O QUE O DONO DISSE, olhando a versão anterior: "a corrida 2d nao ficou nada do
+ * que queríamos... acho que temos que construir as pistas de perto, com largura,
+ * zebras, arquibancadas, áreas de escape. a visualização deve ser de perto
+ * mostrando os meus carros, podendo alternar entre eles."
  *
- * O QUE ELA É: a corrida inteira, renderizada pelo mapa 2D do jogo
- * (`CircuitLiveMap`), com os monopostos do ACERVO dele (`vista_superior/`, 33
- * artes em vista superior servidas num sprite único de 672 KB). Carro visto de
- * cima, virado no sentido da pista, com o número e o composto de pneu.
+ * Depois, sobre o zoom: "1, sim, 2 zoom variável, se tornando bolinhas quando
+ * muito distante".
  *
- * O QUE ELA NÃO É: um motor novo. O resultado vem de `simulateQualifying` +
- * `simulateRace` do motor REAL — as mesmas funções do fim de semana — e o mapa
- * apenas desenha o replay que o motor produziu. Não há física paralela: é
- * por isso que a 2D nunca diverge do resultado oficial, ao contrário da 3D, que
- * tem motor próprio em `src/lib/race3d/`.
+ * O QUE ESTAVA ERRADO (e por que a versão anterior não era uma corrida):
  *
- * É SÓ LEITURA: `simulateRace` é função pura em memória. Nada é gravado, nada
- * é homologado. Serve para ver a corrida; oficializar continua sendo no fim de
- * semana.
+ * 1. NÃO HAVIA PISTA. O `CircuitLiveMap` desenhava o traçado como um risco de 4
+ *    px num SVG de 1600×900. Sem largura, sem zebra, sem escape, sem escala.
+ *    Aqui a pista é construída em METROS (`pistaViva.ts`) e desenhada uma vez
+ *    num canvas de detalhe; a câmera é um recorte dele.
+ *
+ * 2. OS CARROS NÃO ANDAVAM. O cálculo de posição era
+ *    `leaderFrac = currentLap - Math.floor(currentLap)` e o componente recebia
+ *    uma VOLTA INTEIRA (`currentLap={atual.lap}`), então a subtração dava sempre
+ *    0 e todos os carros ficavam no mesmo ponto — a linha de chegada. Aqui existe
+ *    um RELÓGIO: `fracaoVolta` vai de 0 a 1 em tempo real dentro da volta, e o
+ *    índice da volta só avança quando ela fecha.
+ *
+ * 3. A POSIÇÃO ERA A DO LÍDER PARA TODOS. Cada carro agora sai do seu próprio
+ *    gap ao líder sobre a duração da volta — quem está 8,4 s atrás num circuito
+ *    de 72 s aparece 11,7% de volta atrás. É a mesma matemática que a
+ *    classificação mostra ao lado.
+ *
+ * O MOTOR NÃO MUDOU: o resultado vem de `simulateQualifying` + `simulateRace`,
+ * as funções do fim de semana. Nada aqui grava, oficializa ou cria recibo — é
+ * uma janela para ver a corrida que o motor produziu.
  */
 
 interface Volta2D {
   lap: number
   duracaoS: number
-  frame: ReplayCarFrame[]
   carros: Array<{
     car: ReplayCarFrame
     drv: { id: string; nome: string; sigla: string; codigoPais?: string }
     res: RaceDriverResult
   }>
 }
+
+/** Segundos reais por volta a 1x (a cadência que o dono já conhece do jogo). */
+const SEGUNDOS_REAIS_POR_VOLTA = 20
 
 export default function Corrida2DPage() {
   const navigate = useNavigate()
@@ -51,9 +66,11 @@ export default function Corrida2DPage() {
   const [erro, setErro] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [indice, setIndice] = useState(0)
+  const [fracao, setFracao] = useState(0)
   const [tocando, setTocando] = useState(false)
   const [velocidade, setVelocidade] = useState(1)
   const [idCircuito, setIdCircuito] = useState<string>('')
+  const [foco, setFoco] = useState<string | null>(null)
 
   // ---------------------------------------------------------------- carregar
   useEffect(() => {
@@ -116,13 +133,13 @@ export default function Corrida2DPage() {
           return {
             lap: frame.lap,
             duracaoS: duracao > 5 ? duracao : replay.referenceLapTimeS,
-            frame: frame.order.map((d) => frame.cars[d]).filter(Boolean),
             carros,
           }
         })
         if (!ativo) return
         setVoltas(montadas)
         setIndice(0)
+        setFracao(0)
       } catch (e) {
         if (ativo) setErro(e instanceof Error ? e.message : 'Falha ao montar a corrida.')
       } finally {
@@ -136,48 +153,96 @@ export default function Corrida2DPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idCircuito])
 
-  // ---------------------------------------------------------------- relógio
-  // 1x = 20 s reais por volta (mesma cadência da corrida ao vivo do jogo).
-  const timerRef = useRef<number | null>(null)
-  useEffect(() => {
-    if (!tocando || voltas.length === 0) return
-    const atual = voltas[indice]
-    const ms = Math.max(120, ((atual?.duracaoS || 90) / 20 / velocidade) * 1000)
-    timerRef.current = window.setTimeout(() => {
-      setIndice((i) => {
-        if (i + 1 >= voltas.length) {
-          setTocando(false)
-          return i
-        }
-        return i + 1
-      })
-    }, ms)
-    return () => {
-      if (timerRef.current) window.clearTimeout(timerRef.current)
-    }
-  }, [tocando, indice, voltas, velocidade])
-
   const atual = voltas[indice]
   const totalVoltas = voltas.length
   const ultimo = indice >= totalVoltas - 1
 
-  // Pilotos da equipe do jogador, para destacar no mapa.
+  // ---------------------------------------------------------------- relógio
+  // O RELÓGIO DA VOLTA. Antes disso não existia: o mapa recebia a volta inteira e
+  // todos os carros caíam no mesmo ponto. Aqui a fração da volta avança em tempo
+  // real e o índice só muda quando ela fecha.
+  const rafRef = useRef<number | null>(null)
+  const ultimoTsRef = useRef<number>(0)
+  useEffect(() => {
+    if (!tocando || voltas.length === 0) {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+      return
+    }
+    const durVoltaS = Math.max(30, atual?.duracaoS || 90)
+
+    const passo = (ts: number) => {
+      if (!ultimoTsRef.current) ultimoTsRef.current = ts
+      const dtS = Math.min(0.25, (ts - ultimoTsRef.current) / 1000)
+      ultimoTsRef.current = ts
+      // fração da volta por segundo real: a volta inteira dura
+      // SEGUNDOS_REAIS_POR_VOLTA em tempo real a 1x, independente do tempo
+      // simulado dela (senão Mônaco levaria mais tempo na tela que Spa).
+      const avanco = (dtS / SEGUNDOS_REAIS_POR_VOLTA) * velocidade
+      setFracao((f) => {
+        const nf = f + avanco
+        if (nf >= 1) {
+          setIndice((i) => {
+            if (i + 1 >= voltas.length) {
+              setTocando(false)
+              return i
+            }
+            return i + 1
+          })
+          return nf % 1
+        }
+        return nf
+      })
+      rafRef.current = requestAnimationFrame(passo)
+    }
+    ultimoTsRef.current = 0
+    rafRef.current = requestAnimationFrame(passo)
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+    }
+  }, [tocando, atual?.duracaoS, velocidade, voltas.length])
+
+  // ---------------------------------------------------------- carros na pista
   const pilotosDoJogador = useMemo(() => {
     const cfg = career?.teams_config_frozen?.find((tc) => tc.teamId === career?.managed_team_id)
     return [cfg?.driver1Id, cfg?.driver2Id].filter(Boolean) as string[]
   }, [career])
+
+  const corDaEquipe = useCallback(
+    (driverId: string): string => {
+      const cfg = career?.teams_config_frozen?.find(
+        (tc) => tc.driver1Id === driverId || tc.driver2Id === driverId,
+      )
+      return cfg?.primaryColor || '#8b93a7'
+    },
+    [career],
+  )
+
+  const carrosNaPista = useMemo<CarroNaPista[]>(() => {
+    if (!atual) return []
+    const lider = [...atual.carros].sort((a, b) => a.car.position - b.car.position)[0]
+    // O líder é a referência do relógio; os outros entram pelo gap real.
+    const gapLider = lider?.car.gapToLeaderS || 0
+    return atual.carros.map(({ car, drv, res }) => ({
+      driverId: car.driverId,
+      sigla: res.driverShort || drv.sigla,
+      cor: corDaEquipe(car.driverId),
+      gapS: Math.max(0, (car.gapToLeaderS || 0) - gapLider),
+      posicao: car.position,
+      isPlayer: Boolean(res.isPlayerTeam) || pilotosDoJogador.includes(car.driverId),
+      dnf: car.status === 'DNF',
+      noBox: car.status === 'PIT',
+      composto: car.compound ? String(car.compound) : undefined,
+    }))
+  }, [atual, corDaEquipe, pilotosDoJogador])
 
   const topping = useMemo(() => {
     if (!atual) return []
     return [...atual.carros].sort((a, b) => a.car.position - b.car.position).slice(0, 10)
   }, [atual])
 
-  const corDaEquipe = (driverId: string): string => {
-    const cfg = career?.teams_config_frozen?.find(
-      (tc) => tc.driver1Id === driverId || tc.driver2Id === driverId,
-    )
-    return cfg?.primaryColor || '#8b93a7'
-  }
+  const duracaoVoltaS = atual?.duracaoS || 90
 
   return (
     <div className="space-y-4 animate-in fade-in pb-10">
@@ -188,7 +253,7 @@ export default function Corrida2DPage() {
               <ArrowLeft className="w-4 h-4" /> Voltar
             </Button>
             <span className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-              Corrida 2D · vista de cima
+              Corrida 2D · pista em metros
             </span>
           </div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2 mt-1">
@@ -196,7 +261,10 @@ export default function Corrida2DPage() {
             {circuito?.nome || 'Circuito'}
           </h1>
           <p className="text-xs font-mono text-muted-foreground">
-            {circuito?.pais} · {circuito?.voltas} voltas · carros do acervo APEX vistos de cima
+            {circuito?.pais} · {circuito?.voltas} voltas · {circuito?.extensaoKm} km · pista de{' '}
+            {circuito?.sentidoCorrida === 'anti-horario'
+              ? 'sentido anti-horário'
+              : 'sentido horário'}
           </p>
         </div>
 
@@ -227,7 +295,13 @@ export default function Corrida2DPage() {
             size="sm"
             className="h-9 gap-1.5 font-bold"
             disabled={carregando || voltas.length === 0}
-            onClick={() => setTocando((t) => !t)}
+            onClick={() => {
+              if (ultimo && fracao > 0.98) {
+                setIndice(0)
+                setFracao(0)
+              }
+              setTocando((t) => !t)
+            }}
           >
             {tocando ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
             {tocando ? 'Pausar' : ultimo ? 'Reiniciar' : 'Correr'}
@@ -240,6 +314,7 @@ export default function Corrida2DPage() {
             onClick={() => {
               setTocando(false)
               setIndice(0)
+              setFracao(0)
             }}
           >
             <RotateCcw className="w-4 h-4" /> Do início
@@ -259,19 +334,20 @@ export default function Corrida2DPage() {
         </div>
       )}
 
-      {!carregando && !erro && atual && (
+      {!carregando && !erro && atual && circuito && (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-4 items-start">
           <div className="space-y-3">
-            <div className="rounded-2xl border border-border/50 bg-card/40 backdrop-blur overflow-hidden p-2">
-              <CircuitLiveMap
-                circuitObj={circuito as Circuit}
-                liveOrder={atual.carros}
-                currentLap={atual.lap}
-                totalLaps={circuito?.voltas || atual.lap}
-                referenceLapTimeS={circuito?.tempoVoltaRefS || 85}
-                isFinished={ultimo && !tocando}
-              />
-            </div>
+            <PistaVivaCanvas
+              circuit={circuito}
+              carros={carrosNaPista}
+              volta={atual.lap}
+              fracaoVolta={fracao}
+              duracaoVoltaS={duracaoVoltaS}
+              totalVoltas={circuito?.voltas || totalVoltas}
+              focoDriverId={foco}
+              onFocar={setFoco}
+              alturaPx={420}
+            />
 
             {/* Barra de progresso da corrida */}
             <div className="rounded-2xl border border-border/50 bg-card/40 backdrop-blur p-3">
@@ -291,10 +367,17 @@ export default function Corrida2DPage() {
                 onChange={(e) => {
                   setTocando(false)
                   setIndice(Number(e.target.value))
+                  setFracao(0)
                 }}
                 className="w-full accent-primary"
                 aria-label="Volta da corrida"
               />
+              <div className="mt-2 h-1.5 rounded-full bg-black/50 overflow-hidden">
+                <div
+                  className="h-full bg-primary transition-[width] duration-100"
+                  style={{ width: `${Math.min(100, fracao * 100)}%` }}
+                />
+              </div>
             </div>
           </div>
 
@@ -310,11 +393,14 @@ export default function Corrida2DPage() {
               {topping.map(({ car, drv }) => {
                 const ehJogador = pilotosDoJogador.includes(car.driverId)
                 return (
-                  <div
+                  <button
                     key={car.driverId}
-                    className={`px-3 py-1.5 flex items-center gap-2 text-[11px] font-mono ${
+                    type="button"
+                    onClick={() => setFoco(car.driverId)}
+                    className={`w-full text-left px-3 py-1.5 flex items-center gap-2 text-[11px] font-mono hover:bg-white/5 ${
                       ehJogador ? 'bg-primary/10 border-l-2 border-primary' : ''
                     }`}
+                    title={`Acompanhar ${drv.sigla} na pista`}
                   >
                     <span className="w-5 text-center font-black text-muted-foreground">
                       {car.status === 'DNF' ? '—' : car.position}
@@ -336,15 +422,15 @@ export default function Corrida2DPage() {
                         ? 'DNF'
                         : car.position === 1
                           ? 'líder'
-                          : `+${(car.gapToLeaderS || 0).toFixed(1)}s`}
+                          : `+${(car.gapToLeaderSec ?? car.gapToLeaderS ?? 0).toFixed(1)}s`}
                     </span>
-                  </div>
+                  </button>
                 )
               })}
             </div>
             <div className="px-3 py-2 text-[9.5px] font-mono text-muted-foreground border-t border-border/30 leading-relaxed">
-              Motor oficial (<code>simulateRace</code>) · só leitura, nada é gravado. A 3D continua
-              em{' '}
+              Motor oficial (<code>simulateRace</code>) · só leitura, nada é gravado. Toque num
+              piloto para a câmera segui-lo. A 3D continua em{' '}
               <button className="underline" onClick={() => navigate('/corrida-3d')}>
                 Corrida 3D
               </button>
