@@ -314,9 +314,7 @@ export default function App() {
                 path="/equipe/projetos"
                 element={
                   <Protected>
-                    <TeamProjectsPageWrapper>
-                      <TeamProjectsPage />
-                    </TeamProjectsPageWrapper>
+                    <TeamProjectsPageWrapper />
                   </Protected>
                 }
               />

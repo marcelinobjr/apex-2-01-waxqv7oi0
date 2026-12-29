@@ -1463,10 +1463,8 @@ export function initializeInteractiveRaceState(
       aeroWearPenaltyS,
       brakeWearPenaltyS,
       // CAR-CONDITION-LIVE-01: condição do carro vinda das peças, para a tela.
-      componentConditionPct:
-        typeof (comp as { componentConditionPct?: number }).componentConditionPct === 'number'
-          ? (comp as { componentConditionPct?: number }).componentConditionPct
-          : undefined,
+      // (TS1117: declarada UMA vez neste literal — a versão canônica com rede de
+      // segurança `comporCondicaoDoCarro` já foi gravada acima, campo 1358.)
       // SETUP-CAMBER-01E2A1: Cambagem específica do carro
       camberLevel: carCamberLevel,
       camberNetLapDeltaS,
@@ -4024,12 +4022,12 @@ export function stepInteractiveRaceLap(
     const superficie = computeTrackSurface({
       seed: `${state.careerId ?? 'RACE'}:R${state.currentSimulatedLap ?? 1}`,
       lap: voltaAtual,
-      totalLaps: state.totalLaps || circuit.laps || 60,
+      totalLaps: state.totalLaps || circuit.voltas || 60,
       weather: trackWeather,
       cumulativeWear: desgasteAcumulado,
     })
     for (const drv of updatedDrivers) {
-      ;(drv as unknown as { __trackSurface?: TrackSurfaceState }).__trackSurface = superficie
+      drv.__trackSurface = superficie
       // CAR-CONDITION-LIVE-04 (28/12/2026) — SESSÃO ANTIGA NÃO TEM O CAMPO.
       //
       // O objeto do piloto é criado no INÍCIO da sessão. Uma corrida que já estava
@@ -4037,13 +4035,14 @@ export function stepInteractiveRaceLap(
       // `componentConditionPct` — e o painel seguiria em 100% até o fim da prova.
       // Aqui o campo é preenchido a cada volta, a partir dos dados de peça que o
       // runtime JÁ tem. Válido para sessões velhas e novas.
-      const drvBruto = drv as unknown as { componentConditionPct?: number }
-      if (typeof drvBruto.componentConditionPct !== 'number') {
+      // TS2559: InteractiveDriverRuntimeState já declara `componentConditionPct?`,
+      // então o preenchimento para sessões antigas é tipado direto, sem cast.
+      if (typeof drv.componentConditionPct !== 'number') {
         const calculada = comporCondicaoDoCarro(drv as unknown as Record<string, number>)
-        if (typeof calculada === 'number') drvBruto.componentConditionPct = calculada
+        if (typeof calculada === 'number') drv.componentConditionPct = calculada
       }
     }
-    ;(state as unknown as { trackSurface?: TrackSurfaceState }).trackSurface = superficie
+    state.trackSurface = superficie
   }
 
   // D. Simulação dos tempos de volta de todos os pilotos ativos
@@ -5467,7 +5466,7 @@ export function stepInteractiveRaceLap(
     // PISTA-VIVA-01: a superfície da pista da volta fica no estado da sessão para
     // a tela mostrar (borracha/sujeira/resíduo). Sem isto o modelo rodava e o
     // jogador nunca via a pista mudar.
-    trackSurface: (state as unknown as { trackSurface?: TrackSurfaceState }).trackSurface,
+    trackSurface: state.trackSurface,
     pitStopHistory: [...(state.pitStopHistory || []), ...newPitRecords],
     activeYellowFlags: currentYellowFlags,
     activeNeutralization: activeNeut,

@@ -12,6 +12,7 @@
  */
 
 import type { TyreCompound } from './raceEngine'
+import type { TrackSurfaceState } from './trackSurfaceDynamics'
 
 export type TyreCompoundExtended = 'SOFT' | 'MEDIUM' | 'HARD' | 'INTERMEDIATE' | 'WET'
 
@@ -439,6 +440,13 @@ export interface InteractiveDriverRuntimeState {
   // crítico que quebra quando o risco dispara. Mesmo modelo do batch (raceEngine).
   genericComponentsRiskPerLap?: number
   criticalGenericComponent?: string
+  // CAR-CONDITION-LIVE-04: condição do carro (média das peças instaladas) que o
+  // painel lê. Nasce no início da sessão; sessões antigas recebem o valor por
+  // backfill a cada volta (preenchimento tipado, sem cast no motor).
+  componentConditionPct?: number
+  // PISTA-VIVA-01: estado da superfície da pista calculado para este piloto na
+  // última volta processada (escrito pelo motor, lido por getLiveTrackSurface).
+  __trackSurface?: TrackSurfaceState
 }
 
 export interface InteractiveRaceSessionState {
@@ -457,6 +465,8 @@ export interface InteractiveRaceSessionState {
   rulesetFrozen?: import('@/data/ruleset').FrozenRulesSnapshot // snapshot regulamentar da sessão
   pendingDecisions: PendingPlayerDecision[]
   weatherState?: TrackWeatherState
+  // PISTA-VIVA-01: superfície da pista da última volta processada, para a tela.
+  trackSurface?: TrackSurfaceState
   // INJURY-PAUSE-01: roster de lesões vigentes injetado pelo chamador (o motor
   // não fala com o banco) — driverId -> registro de lesão do injuryService.
   injuryRoster?: Record<string, unknown>

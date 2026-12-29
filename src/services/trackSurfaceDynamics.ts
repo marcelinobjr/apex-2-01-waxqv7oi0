@@ -53,7 +53,9 @@
  * molhada tem os próprios problemas, e empilhar os dois seria punir duas vezes.
  */
 
-import type { TrackWeatherState } from './raceInteractiveEngine'
+// TS2459: TrackWeatherState é declarado em raceInteractiveModel (fonte canônica),
+// não em raceInteractiveEngine (que apenas o re-exporta por importação).
+import type { TrackWeatherState } from './raceInteractiveModel'
 
 /** Estado da superfície da pista numa volta. */
 export interface TrackSurfaceState {
@@ -146,7 +148,8 @@ export function computeTrackSurface(params: {
   const agua = weather?.trackWaterLevel ?? 0
   const secoFactor = Math.max(0, 1 - agua * 1.8) // 0,5 de água já zera o efeito
   const chuva = weather?.condition ?? 'SECO'
-  const molhado = chuva !== 'SECO' && chuva !== 'NUBLADO'
+  // TS2367: 'NUBLADO' não existe no contrato de condition — só SECO e as chuvas.
+  const molhado = chuva !== 'SECO'
 
   // Em pista molhada o emborrachamento não existe, mas a sujeira também some.
   const rubberEfetivo = molhado ? 0 : rubberIn * secoFactor

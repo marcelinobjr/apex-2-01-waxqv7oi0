@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom'
 
 interface BaseNavTabsProps {
-  activeTab: 'overview' | 'f2' | 'f3'
+  // CHALLENGER-MERGE-01: 'academy' permanece aceito só para compatibilidade de
+  // tipo — a aba Academy saiu do menu (vive em /challenger) e nunca fica ativa.
+  activeTab: 'overview' | 'f2' | 'f3' | 'academy'
 }
 
 export function BaseNavTabs({ activeTab }: BaseNavTabsProps) {
