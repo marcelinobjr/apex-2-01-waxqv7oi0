@@ -308,7 +308,26 @@ function desenharCache(
     }
   }
 
-  // 8. véu de pista molhada
+  // 8. VIA DE BOXES — o carro para AQUI, ao lado da pista, não na pista
+  //     (dono: "o carro esta parando na pista, ele tem que parar nos boxes")
+  {
+    const faixaIni = meio + 3.4
+    g.fillStyle = '#3a3d45'
+    fita(faixaIni, 11)
+    g.fill()
+    // zebra branca na borda da via
+    for (let i = 0; i < n; i += 8) {
+      g.fillStyle = '#c9ccd4'
+      fita(faixaIni, 0.55, i, Math.min(n, i + 4))
+      g.fill()
+    }
+    // faixa amarela no centro da via
+    g.fillStyle = '#c9a63a'
+    fita(faixaIni + 5.3, 0.35, 0, n)
+    g.fill()
+  }
+
+  // 9. véu de pista molhada
   if (chuva) {
     g.fillStyle = MOLHADO
     fita(-meio, larguraM)
@@ -634,6 +653,58 @@ export function PistaFisica({
           g.fill()
           g.fillStyle = cor
           g.fillText(aviso, t.x, t.y + comprimentoPx * 0.7 + 10)
+        }
+      }
+
+      // ================== AS 5 LUZES DE LARGADA ======================
+      // Pedido do dono: "ascendente as 5 luzes vermelhas de forma sussurrada
+      // e, quando apagarem, há a largada". Acendem uma a uma e apagam juntas.
+      {
+        const larg = cena.largada
+        if (larg && larg.fase !== 'CORRIDA') {
+          const cxLuz = larguraCss / 2
+          const yLuz = 34
+          const raio = 11
+          const espaco = 30
+          const total = 5 * espaco
+          g.save()
+          // painel escuro atrás das luzes
+          g.fillStyle = 'rgba(6,8,12,0.92)'
+          g.beginPath()
+          g.roundRect(cxLuz - total / 2 - 14, yLuz - raio - 10, total + 28, raio * 2 + 20, 8)
+          g.fill()
+          g.strokeStyle = 'rgba(255,255,255,0.18)'
+          g.lineWidth = 1
+          g.stroke()
+          for (let i = 0; i < 5; i++) {
+            const px = cxLuz - total / 2 + espaco / 2 + i * espaco
+            const aceso = larg.fase === 'LUZES' && i < larg.luzes
+            g.beginPath()
+            g.arc(px, yLuz, raio, 0, Math.PI * 2)
+            g.fillStyle = aceso ? '#f01924' : 'rgba(255,255,255,0.06)'
+            g.fill()
+            if (aceso) {
+              g.shadowColor = '#f01924'
+              g.shadowBlur = 16
+              g.fill()
+              g.shadowBlur = 0
+            }
+            g.strokeStyle = aceso ? '#ff7a80' : 'rgba(255,255,255,0.22)'
+            g.lineWidth = 1.5
+            g.stroke()
+          }
+          // rótulo da fase
+          const rotulo =
+            larg.fase === 'APRESENTACAO'
+              ? 'VOLTA DE APRESENTACAO'
+              : larg.fase === 'GRADE'
+                ? 'NA GRADE'
+                : 'LUZES'
+          g.font = '800 9px ui-monospace, monospace'
+          g.textAlign = 'center'
+          g.fillStyle = '#9aa4b4'
+          g.fillText(rotulo, cxLuz, yLuz + raio + 16)
+          g.restore()
         }
       }
 
