@@ -328,7 +328,12 @@ export function PistaFisica({
 }: PistaFisicaProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const miniRef = useRef<HTMLCanvasElement | null>(null)
-  const cacheRef = useRef<{ canvas: HTMLCanvasElement; minX: number; minY: number; escala: number } | null>(null)
+  const cacheRef = useRef<{
+    canvas: HTMLCanvasElement
+    minX: number
+    minY: number
+    escala: number
+  } | null>(null)
   const cenaRef = useRef<Cena | null>(null)
   const rafRef = useRef<number | null>(null)
   const ultimoTsRef = useRef(0)
@@ -394,3 +399,423 @@ export function PistaFisica({
       clima !== 'SECO',
     )
   }, [clima])
+
+  // ------------------------------------------------------------- desenhar
+  const desenhar = useCallback(
+    (lista: CarroDesenhado[]) => {
+      const cv = canvasRef.current
+      const mini = miniRef.current
+      const cache = cacheRef.current
+      const cena = cenaRef.current
+      if (!cv || !cache || !cena) return
+      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      const larguraCss = cv.clientWidth || 360
+      const altura = alturaPx
+      if (cv.width !== Math.round(larguraCss * dpr) || cv.height !== Math.round(altura * dpr)) {
+        cv.width = Math.round(larguraCss * dpr)
+        cv.height = Math.round(altura * dpr)
+      }
+      const g = cv.getContext('2d')
+      if (!g) return
+      g.setTransform(dpr, 0, 0, dpr, 0, 0)
+      g.fillStyle = '#0b0d11'
+      g.fillRect(0, 0, larguraCss, altura)
+
+      const e = cache.escala
+      const { minX, minY } = cache
+
+      const vivos = lista.filter((c) => Number.isFinite(c.x) && Number.isFinite(c.y))
+      let separacao = 0
+      for (let i = 0; i < vivos.length; i++)
+        for (let j = i + 1; j < vivos.length; j++)
+          separacao = Math.max(
+            separacao,
+            Math.hypot(vivos[i].x - vivos[j].x, vivos[i].y - vivos[j].y),
+          )
+
+      const base = Math.max(1.2, 8.5 - separacao * 0.014)
+      const escalaTela = Math.max(0.6, Math.min(1.7, larguraCss / 390))
+      const ppmAtual = Math.max(1.15, Math.min(9.5, base * escalaTela * zoomManual))
+      if (Math.abs(ppmAtual - ppm) > 0.02) setPpm(ppmAtual)
+
+      const foco = vivos[0] || { x: 0, y: 0 }
+      const cx = foco.x
+      const cy = foco.y
+      const k = ppmAtual / e
+      const meiaLarg = larguraCss / 2
+      const meiaAlt = altura / 2
+      g.save()
+      g.imageSmoothingEnabled = true
+      g.imageSmoothingQuality = 'high'
+      g.drawImage(
+        cache.canvas,
+        (cx - minX) * e - meiaLarg / k,
+        (cy - minY) * e - meiaAlt / k,
+        larguraCss / k,
+        altura / k,
+        0,
+        0,
+        larguraCss,
+        altura,
+      )
+      g.restore()
+
+      if (clima !== 'SECO') {
+        const qt = clima === 'CHUVA_FORTE' ? 140 : clima === 'CHUVA_MODERADA' ? 80 : 40
+        g.strokeStyle = 'rgba(180,210,235,0.35)'
+        g.lineWidth = 1
+        for (let i = 0; i < qt; i++) {
+          const x = (i * 89 + (Date.now() / 12) * 3) % larguraCss
+          const y = (i * 137 + Date.now() / 4) % altura
+          g.beginPath()
+          g.moveTo(x, y)
+          g.lineTo(x - 2, y + 7)
+          g.stroke()
+        }
+      }
+
+      const paraTela = (x: number, y: number) => ({
+        x: (x - cx) * ppmAtual + meiaLarg,
+        y: (y - cy) * ppmAtual + meiaAlt,
+      })
+      const modoBolinha = ppmAtual < LIMITE_BOLINHA
+
+      for (const c of vivos) {
+        const t = paraTela(c.x, c.y)
+        const comprimentoPx = Math.max(16, 5.6 * ppmAtual)
+        const ehFoco = c === vivos[0]
+
+        if (c.escorregamento > 1.2) {
+          g.beginPath()
+          g.arc(t.x, t.y, comprimentoPx * 1.1, 0, Math.PI * 2)
+          g.fillStyle = `rgba(0,0,0,${Math.min(0.35, c.escorregamento * 0.06)})`
+          g.fill()
+        }
+
+        if (modoBolinha) {
+          g.beginPath()
+          g.arc(t.x, t.y, ehFoco ? 6 : 4.5, 0, Math.PI * 2)
+          g.fillStyle = c.livery === 'audi' ? '#B4B9BE' : c.cor
+          g.fill()
+          g.lineWidth = 1.6
+          g.strokeStyle = ehFoco ? '#ffffff' : 'rgba(0,0,0,.7)'
+          g.stroke()
+          const pc = CORES_PNEU[c.composto]
+          if (pc) {
+            g.beginPath()
+            g.arc(t.x, t.y, ehFoco ? 8.5 : 7, 0, Math.PI * 2)
+            g.strokeStyle = pc
+            g.lineWidth = 1.4
+            g.stroke()
+          }
+          continue
+        }
+
+        if (c.livery === 'branco' || c.livery === 'audi') {
+          const base = carregarImagem(CARRO_BRANCO)
+          if (base) {
+            const altDes = comprimentoPx * 0.95
+            const largDes = altDes * (2144 / 715)
+            g.save()
+            g.translate(t.x, t.y)
+            g.rotate(c.angulo)
+            g.shadowColor = 'rgba(0,0,0,.6)'
+            g.shadowBlur = Math.max(2, comprimentoPx * 0.2)
+            g.drawImage(base, -largDes / 2, -altDes / 2, largDes, altDes)
+            if (c.livery === 'audi') {
+              g.fillStyle = 'rgba(245,19,17,0.92)'
+              g.fillRect(-largDes * 0.42, -altDes * 0.1, largDes * 0.24, altDes * 0.2)
+              g.fillRect(largDes * 0.16, -altDes * 0.1, largDes * 0.2, altDes * 0.2)
+            }
+            g.restore()
+          }
+        } else {
+          const sprite = carregarImagem(SPRITE_33)
+          if (sprite) {
+            const { col, row } = carroPorCor(c.cor)
+            const celL = 160
+            const celA = 256
+            const hDes = comprimentoPx * 1.1
+            const lDes = hDes * (celL / celA)
+            g.save()
+            g.translate(t.x, t.y)
+            g.rotate(c.angulo + Math.PI / 2)
+            g.shadowColor = 'rgba(0,0,0,.65)'
+            g.shadowBlur = Math.max(2, comprimentoPx * 0.2)
+            g.drawImage(
+              sprite,
+              col * celL,
+              row * celA,
+              celL,
+              celA,
+              -lDes / 2,
+              -hDes / 2,
+              lDes,
+              hDes,
+            )
+            g.restore()
+          }
+        }
+
+        if (ehFoco) {
+          g.beginPath()
+          g.arc(t.x, t.y, comprimentoPx * 0.85, 0, Math.PI * 2)
+          g.strokeStyle = 'rgba(0,214,190,.9)'
+          g.lineWidth = 1.6
+          g.setLineDash([4, 3])
+          g.stroke()
+          g.setLineDash([])
+        }
+
+        const txt = `${c.sigla} · ${Math.round(c.velKmh)}`
+        g.font = '700 10px ui-monospace, monospace'
+        const w = g.measureText(txt).width + 10
+        const bx = t.x - w / 2
+        const by = t.y - comprimentoPx * 1.05
+        g.fillStyle = 'rgba(8,10,14,.9)'
+        g.beginPath()
+        g.roundRect(bx, by, w, 15, 4)
+        g.fill()
+        g.strokeStyle = ehFoco ? 'rgba(0,214,190,.9)' : 'rgba(255,255,255,.2)'
+        g.lineWidth = 1
+        g.stroke()
+        g.fillStyle = ehFoco ? '#00d6be' : '#dfe3ea'
+        g.textAlign = 'center'
+        g.fillText(txt, t.x, by + 11)
+
+        const aviso = c.noBox
+          ? `BOX ${Math.round(c.progressoBox * 100)}%`
+          : c.rodando
+            ? 'RODOU'
+            : c.saindoDeFrente
+              ? 'DE FRENTE'
+              : c.aquaplanando
+                ? 'AQUAPLANA'
+                : c.naZebra
+                  ? 'ZEBRA'
+                  : ''
+        if (aviso) {
+          g.font = '800 9px ui-monospace, monospace'
+          g.textAlign = 'center'
+          const cor = c.noBox
+            ? '#5fd1e8'
+            : c.rodando
+              ? '#f25f5c'
+              : c.saindoDeFrente
+                ? '#f4a259'
+                : c.aquaplanando
+                  ? '#3a7de3'
+                  : '#9aa3b2'
+          g.fillStyle = 'rgba(8,10,14,.9)'
+          const w2 = g.measureText(aviso).width + 8
+          g.beginPath()
+          g.roundRect(t.x - w2 / 2, t.y + comprimentoPx * 0.7, w2, 13, 3)
+          g.fill()
+          g.fillStyle = cor
+          g.fillText(aviso, t.x, t.y + comprimentoPx * 0.7 + 10)
+        }
+      }
+
+      if (mini && pistaRef.current) {
+        const pista = pistaRef.current
+        const f = fronteira(pista)
+        const mw = mini.clientWidth || 96
+        const mh = mini.clientHeight || 72
+        if (mini.width !== Math.round(mw * dpr) || mini.height !== Math.round(mh * dpr)) {
+          mini.width = Math.round(mw * dpr)
+          mini.height = Math.round(mh * dpr)
+        }
+        const mg = mini.getContext('2d')
+        if (mg) {
+          mg.setTransform(dpr, 0, 0, dpr, 0, 0)
+          mg.clearRect(0, 0, mw, mh)
+          const pad = 6
+          const esc = Math.min((mw - pad * 2) / f.larg, (mh - pad * 2) / f.alt)
+          const ox = pad + (mw - pad * 2 - f.larg * esc) / 2
+          const oy = pad + (mh - pad * 2 - f.alt * esc) / 2
+          const MX = (x: number) => ox + (x - f.minX) * esc
+          const MY = (y: number) => oy + (y - f.minY) * esc
+          mg.beginPath()
+          pista.pts.forEach((p, i) => {
+            if (i === 0) mg.moveTo(MX(p[0]), MY(p[1]))
+            else mg.lineTo(MX(p[0]), MY(p[1]))
+          })
+          mg.closePath()
+          mg.strokeStyle = 'rgba(255,255,255,0.42)'
+          mg.lineWidth = 1.2
+          mg.stroke()
+          for (const c of vivos) {
+            const r = pontoRelativo(pista, c.x, c.y)
+            const px = ox + r.u * f.larg * esc
+            const py = oy + r.v * f.alt * esc
+            mg.beginPath()
+            mg.arc(px, py, 3.2, 0, Math.PI * 2)
+            mg.fillStyle = c.livery === 'audi' ? '#F51311' : '#00D6BE'
+            mg.fill()
+            mg.lineWidth = 1
+            mg.strokeStyle = 'rgba(0,0,0,.8)'
+            mg.stroke()
+          }
+        }
+      }
+    },
+    [alturaPx, ppm, zoomManual, clima],
+  )
+
+  useEffect(() => {
+    if (!pronto) return
+    if (!tocando) {
+      desenhar(carros)
+      return
+    }
+    let vivo = true
+    const loop = (ts: number) => {
+      if (!vivo) return
+      if (!ultimoTsRef.current) ultimoTsRef.current = ts
+      const dt = Math.min(0.05, (ts - ultimoTsRef.current) / 1000)
+      ultimoTsRef.current = ts
+      const cena = cenaRef.current
+      if (cena) {
+        const lista = avancar(cena, dt, velocidadeTela)
+        setCarros(lista)
+        aoAtualizar?.(lista)
+        desenhar(lista)
+      }
+      rafRef.current = requestAnimationFrame(loop)
+    }
+    ultimoTsRef.current = 0
+    rafRef.current = requestAnimationFrame(loop)
+    return () => {
+      vivo = false
+      if (rafRef.current) cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pronto, tocando, velocidadeTela, desenhar])
+
+  const hud = useMemo(() => carros, [carros])
+
+  return (
+    <div className="relative rounded-2xl overflow-hidden border border-border/50 bg-[#0b0d11]">
+      {erro && <div className="p-6 text-xs font-mono text-red-300">{erro}</div>}
+      <canvas
+        ref={canvasRef}
+        className="w-full block touch-manipulation"
+        style={{ height: alturaPx }}
+        aria-label={`Pista de ${circuit.nome} com física`}
+      />
+
+      <div className="absolute top-2 left-2 flex flex-col gap-1 pointer-events-none">
+        {hud.map((c) => (
+          <div
+            key={c.driverId}
+            className="flex items-center gap-2 rounded-lg border border-white/15 bg-black/70 px-2 py-1 backdrop-blur"
+          >
+            <span
+              className="w-2 h-2 rounded-sm"
+              style={{ background: c.livery === 'audi' ? '#B4B9BE' : c.cor }}
+            />
+            <span className="text-[10px] font-black font-mono text-white">{c.sigla}</span>
+            <span className="text-[10px] font-mono text-slate-300">
+              {Math.round(c.velKmh)} km/h
+            </span>
+            <span
+              className="text-[10px] font-mono"
+              style={{
+                color: c.desgastePct > 88 ? '#f25f5c' : c.desgastePct > 60 ? '#f4a259' : '#69c779',
+              }}
+              title="Desgaste do pneu"
+            >
+              {Math.round(c.desgastePct)}%
+            </span>
+            <span className="text-[9px] font-mono text-slate-500" title="Aderência">
+              μ{c.mu.toFixed(2)}
+            </span>
+            <span className="text-[9px] font-mono text-slate-500">
+              {c.temperaturaPneuC.toFixed(0)}°
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <div className="absolute top-2 right-2 rounded-lg border border-white/15 bg-black/70 p-1 backdrop-blur">
+        <div className="text-[8px] font-mono text-slate-500 uppercase tracking-wider px-0.5">
+          traçado
+        </div>
+        <canvas ref={miniRef} className="block" style={{ width: 96, height: 72 }} />
+      </div>
+
+      <div className="absolute bottom-2 left-2 right-2 flex flex-wrap items-end justify-between gap-1.5">
+        <div className="flex flex-wrap gap-1">
+          {pilotos.map((p) => (
+            <div
+              key={p.driverId}
+              className="flex gap-0.5 rounded-lg border border-white/15 bg-black/70 p-1 backdrop-blur"
+            >
+              <span className="text-[9px] font-mono text-slate-400 self-center px-1">
+                {p.sigla}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  cenaRef.current && mandarAoBox(cenaRef.current, p.driverId, true, false)
+                }
+                className="rounded px-1.5 py-0.5 text-[9px] font-mono font-bold text-slate-200 hover:bg-white/15"
+                title="Trocar pneu no box"
+              >
+                PNEU
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  cenaRef.current && mandarAoBox(cenaRef.current, p.driverId, true, true)
+                }
+                className="rounded px-1.5 py-0.5 text-[9px] font-mono font-bold text-slate-200 hover:bg-white/15"
+                title="Trocar pneu e bico (asa dianteira)"
+              >
+                +BICO
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-0.5 rounded-lg border border-white/15 bg-black/70 p-1 backdrop-blur">
+          {(Object.keys(CHUVA_DO_JOGO) as CondicaoDeChuva[]).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setClima(k)}
+              className={`rounded px-1.5 py-0.5 text-[9px] font-mono font-bold ${
+                clima === k ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-white/15'
+              }`}
+              title={`Aderência ${(CHUVA_DO_JOGO[k].aderenciaPista * 100).toFixed(0)}%`}
+            >
+              {CHUVA_DO_JOGO[k].rotulo}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="absolute bottom-14 right-2 flex items-center gap-1 rounded-lg border border-white/15 bg-black/70 px-1.5 py-1 backdrop-blur">
+        <button
+          type="button"
+          onClick={() => setZoomManual((z) => Math.max(0.55, z / 1.35))}
+          className="w-6 h-6 rounded text-slate-200 hover:bg-white/10 font-bold leading-none"
+          title="Afastar"
+        >
+          −
+        </button>
+        <span className="text-[9px] font-mono text-slate-400 w-12 text-center">
+          {ppm.toFixed(1)} px/m
+        </span>
+        <button
+          type="button"
+          onClick={() => setZoomManual((z) => Math.min(2.6, z * 1.35))}
+          className="w-6 h-6 rounded text-slate-200 hover:bg-white/10 font-bold leading-none"
+          title="Aproximar"
+        >
+          +
+        </button>
+      </div>
+    </div>
+  )
+}
