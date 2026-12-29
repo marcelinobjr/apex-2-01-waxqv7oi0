@@ -1333,6 +1333,17 @@ export function initializeInteractiveRaceState(
       return Number.isFinite(v) && v > 0 ? Math.round(v) : 5
     })()
 
+    // CAR-CONDITION-LIVE-01 (28/12/2026) — A CONDIÇÃO PRECISA ENTRAR NO RUNTIME.
+    //
+    // Eu calculava a condição em `buildCompetitorsList` e no corpo do motor, mas
+    // ela nunca era COPIADA para o objeto do piloto — medido no estado gravado:
+    // `componentConditionPct` ausente em todos os 22 carros, e a tela continuava
+    // mostrando 100%. Cálculo que não chega ao runtime não existe.
+    const condicaoDasPecas =
+      typeof (comp as { componentConditionPct?: number }).componentConditionPct === 'number'
+        ? (comp as { componentConditionPct?: number }).componentConditionPct
+        : comporCondicaoDoCarro(comp)
+
     return {
       driverId: comp.driverId,
       driverName: comp.driverName,
@@ -1343,6 +1354,8 @@ export function initializeInteractiveRaceState(
       teamCode: comp.teamCode,
       teamColor: comp.teamColor,
       isPlayerTeam: isPlayer,
+      /** Condição do carro medida nas peças instaladas (undefined = sem leitura). */
+      componentConditionPct: condicaoDasPecas,
       carIndex: comp.carIndex,
       qualifyingPace: comp.qualifyingPace,
       racePace: comp.racePace,
@@ -5439,6 +5452,10 @@ export function stepInteractiveRaceLap(
     commands: updatedCommands,
     radioMessages: newRadio,
     weatherState: trackWeather,
+    // PISTA-VIVA-01: a superfície da pista da volta fica no estado da sessão para
+    // a tela mostrar (borracha/sujeira/resíduo). Sem isto o modelo rodava e o
+    // jogador nunca via a pista mudar.
+    trackSurface: (state as unknown as { trackSurface?: TrackSurfaceState }).trackSurface,
     pitStopHistory: [...(state.pitStopHistory || []), ...newPitRecords],
     activeYellowFlags: currentYellowFlags,
     activeNeutralization: activeNeut,
