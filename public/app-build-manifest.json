@@ -1,12 +1,12 @@
 {
   "manifestType": "apex-build-manifest",
-  "appVersion": "v0.0.967",
-  "buildId": "19f8bed3e60bca25",
-  "cacheName": "apex-app-build-v0.0.967-19f8bed3e60bca25",
-  "generatedAt": "2026-12-29T14:15:57.413Z",
+  "appVersion": "v0.0.968",
+  "buildId": "666cc1a31a90b738",
+  "cacheName": "apex-app-build-v0.0.968-666cc1a31a90b738",
+  "generatedAt": "2026-12-29T14:17:20.294Z",
   "buildMode": "production",
   "totalFiles": 85,
-  "totalSizeBytes": 10283371,
+  "totalSizeBytes": 10289331,
   "files": [
     {
       "url": "/apple-touch-icon.png",
@@ -65,10 +65,10 @@
       "required": true
     },
     {
-      "url": "/assets/aiDriverMarketService-Bq5ROFuz.js",
+      "url": "/assets/aiDriverMarketService-DwYACnSR.js",
       "category": "js-chunk",
       "sizeBytes": 24181,
-      "sha256": "2ff435649c163be6058d8b3c26ead93f9fcd73d60efc3ee649f838a6770553ac",
+      "sha256": "4c50988806adcc69bb942de57fc9b44bcae2fcdc19627bcd4e4f6ff4faceb0d1",
       "expectedMimeType": "text/javascript",
       "required": true
     },
@@ -129,18 +129,18 @@
       "required": false
     },
     {
-      "url": "/assets/career-BC09o_Mc.js",
+      "url": "/assets/career-B4O2Picr.js",
       "category": "js-chunk",
-      "sizeBytes": 68,
-      "sha256": "12e85d2b602f083d8e2223e6c3cc17715bdf206702558f44f6dff11097c68639",
+      "sizeBytes": 25064,
+      "sha256": "f0324d8ca6436ba072bc60b4ca5c401bfacd3e8e24e00fdffcc538caaae54eeb",
       "expectedMimeType": "text/javascript",
       "required": true
     },
     {
-      "url": "/assets/career-Cuz71Zqh.js",
+      "url": "/assets/career-CIOct1hX.js",
       "category": "js-chunk",
-      "sizeBytes": 25064,
-      "sha256": "429068d942d4aa39437907c2698174b79892f9743a5baba1eab5f1c7d848b0c5",
+      "sizeBytes": 68,
+      "sha256": "28116b71117c5b960b675108f197f90604969472eefa6e6788168c540827edc5",
       "expectedMimeType": "text/javascript",
       "required": true
     },
@@ -169,10 +169,10 @@
       "required": true
     },
     {
-      "url": "/assets/challengerSyncService-UQn7P0lx.js",
+      "url": "/assets/challengerSyncService-IKLjx68Q.js",
       "category": "js-chunk",
       "sizeBytes": 4369,
-      "sha256": "80651151d7d71cd5985dafa49ad3858d293b06aecd42c74ee84a2043a11a34b0",
+      "sha256": "e9f6139da161453457fad7c1a5f788ff4c50cd6c1a49d70358a72f81c411db59",
       "expectedMimeType": "text/javascript",
       "required": true
     },
@@ -201,10 +201,10 @@
       "required": true
     },
     {
-      "url": "/assets/commercialRevenueService-BdQ_flv-.js",
+      "url": "/assets/commercialRevenueService-DSH4Q283.js",
       "category": "js-chunk",
       "sizeBytes": 7665,
-      "sha256": "0c06a9b63360d12a756da349f6a27b18219b5a13bd9945baa08f644fed9cb1fc",
+      "sha256": "03cd3836d2adfcd533583c2a2ebd3d38980863c9f7caaa6c5a85a499d3c97621",
       "expectedMimeType": "text/javascript",
       "required": true
     },
@@ -225,18 +225,18 @@
       "required": true
     },
     {
-      "url": "/assets/driverProgressionService-B88mo4ab.js",
+      "url": "/assets/driverProgressionService-CzRareYi.js",
       "category": "js-chunk",
-      "sizeBytes": 97,
-      "sha256": "5d1708b1881cdcb724631f261a394a56620e3fbc86d373f9655b25bc337a4669",
+      "sizeBytes": 7377,
+      "sha256": "e2a946269f5bfced4b60eca600601537143c83b785cf476bda2a42ed0357358a",
       "expectedMimeType": "text/javascript",
       "required": true
     },
     {
-      "url": "/assets/driverProgressionService-CTq-xBU1.js",
+      "url": "/assets/driverProgressionService-nL0lz6De.js",
       "category": "js-chunk",
-      "sizeBytes": 7377,
-      "sha256": "aa6ed8973a298c6fddcbd7c3e5f4ad142e2ef1922d042c20ea026988521a2f17",
+      "sizeBytes": 97,
+      "sha256": "fb62571e1e21e159299f73b4baace70eb557d043dbb213f21983f4929ff1fbc8",
       "expectedMimeType": "text/javascript",
       "required": true
     },
@@ -257,10 +257,10 @@
       "required": true
     },
     {
-      "url": "/assets/financialSpendingService-BcgS-LUx.js",
+      "url": "/assets/financialSpendingService-BlyiXEaX.js",
       "category": "js-chunk",
       "sizeBytes": 6983,
-      "sha256": "94821fe629648e3a841e61087d99aade33ad2d9aa0427fb8df27fdd23ebb2e3c",
+      "sha256": "2b421f51dfa1f1606a0385c9d5d3d2af58a0b62f10f1a1a7dbf3d5f77da93a85",
       "expectedMimeType": "text/javascript",
       "required": true
     },
@@ -273,18 +273,18 @@
       "required": true
     },
     {
-      "url": "/assets/index-Bpia88bL.js",
+      "url": "/assets/index-BluMDaBl.js",
       "category": "js-entry",
-      "sizeBytes": 5350007,
-      "sha256": "c78bdd14225e356d8b54a4680cee3b29a8e999edea9aaf88d5338f05cfeb4b8b",
+      "sizeBytes": 5356042,
+      "sha256": "882265809d776f8dd7f443b61cf3d25df22163d1bec1c45a93411e4168e4ca31",
       "expectedMimeType": "text/javascript",
       "required": true
     },
     {
-      "url": "/assets/index-D6Pd2-Z5.css",
+      "url": "/assets/index-DrXgr__f.css",
       "category": "css",
-      "sizeBytes": 584092,
-      "sha256": "3235da974c79f57b1d5d6c52ab7487fe1ca3e66b94a5f40e2f59e69f2aa19985",
+      "sizeBytes": 584017,
+      "sha256": "9381a632b7973a11904f48107c5145b48053647de96f8a4fc7a67d4033416b43",
       "expectedMimeType": "text/css",
       "required": true
     },
@@ -305,42 +305,42 @@
       "required": true
     },
     {
-      "url": "/assets/isolatedAcademyDynamicGridTests-PkeNz_Ij.js",
+      "url": "/assets/isolatedAcademyDynamicGridTests-Cv9uX0lH.js",
       "category": "js-chunk",
       "sizeBytes": 10708,
-      "sha256": "390284b0e09f31d5db30c50c334872a86e3712343b5614a6f407320580568136",
+      "sha256": "93662dea72edf2cc71a826ff9b1ccc3b8b3d2edef656d7f126cc52893dcfcf36",
       "expectedMimeType": "text/javascript",
       "required": true
     },
     {
-      "url": "/assets/isolatedFin02B1Tests-B2uFVLm7.js",
+      "url": "/assets/isolatedFin02B1Tests-yIpeTmOc.js",
       "category": "js-chunk",
       "sizeBytes": 8579,
-      "sha256": "7a23b8d5cfde9448f6f820510d8f5ca88ba5dbcf5faf58979523bd21c74ae583",
+      "sha256": "94843073f735e2c1fcd5ceb288e772c8260a40536159378a8c4d266987dfc20a",
       "expectedMimeType": "text/javascript",
       "required": true
     },
     {
-      "url": "/assets/isolatedFin02B2Tests-DD0_fhf9.js",
+      "url": "/assets/isolatedFin02B2Tests-CMiabkE_.js",
       "category": "js-chunk",
       "sizeBytes": 15027,
-      "sha256": "dfd4991b8fd1b98c4921e2837d293ea9d5bccead8d6440158bb4e1c1074c027d",
+      "sha256": "8c006b2afdb9f65a80f59662038997823028c984ecf1449d8faadd9816d58495",
       "expectedMimeType": "text/javascript",
       "required": true
     },
     {
-      "url": "/assets/isolatedSpendTests-C9LOpZl4.js",
+      "url": "/assets/isolatedSpendTests-BgcDXXVO.js",
       "category": "js-chunk",
       "sizeBytes": 14058,
-      "sha256": "817b8efafb4693b6e07025c27286991cb94bd944cbdd12170dcd262e0aa444cf",
+      "sha256": "aae6ad138303bd9e0286a09714e82f7641a9a709a6fdeddca5ef2bf4a1c00bac",
       "expectedMimeType": "text/javascript",
       "required": true
     },
     {
-      "url": "/assets/operatingCostsService-jw1hG0fa.js",
+      "url": "/assets/operatingCostsService-oTEpQZEp.js",
       "category": "js-chunk",
       "sizeBytes": 4245,
-      "sha256": "5e22856041f486ad4af4835b2f8a8bc4e33b958c02ea42c795f2f0994a47ed68",
+      "sha256": "60ce5c2d13d2ff7e57f6431759ffe85db0f593ed8848b8189ac646b6a980608b",
       "expectedMimeType": "text/javascript",
       "required": true
     },
@@ -409,34 +409,34 @@
       "required": true
     },
     {
-      "url": "/assets/rookieQuotaDebtLiquidationService-CdUmduth.js",
+      "url": "/assets/rookieQuotaDebtLiquidationService-BWmYeR5_.js",
       "category": "js-chunk",
       "sizeBytes": 9897,
-      "sha256": "43e07846aebc85ae13e5225e556ae628563783861ee1d6f71ee7ac0585d9887c",
+      "sha256": "d4d372e6a6f105618c6e8fe8615dce5ada8d1a47a671ba09106513224c2a851d",
       "expectedMimeType": "text/javascript",
       "required": true
     },
     {
-      "url": "/assets/rookieQuotaDebtLiquidationService-CEE19mCs.js",
+      "url": "/assets/rookieQuotaDebtLiquidationService-C1klWlJj.js",
       "category": "js-chunk",
       "sizeBytes": 113,
-      "sha256": "340c4b6302c0683ad9ba9c446301038fc037a666fb345c826b54421afb864e24",
+      "sha256": "9a38cfe4998910204b93a5e5e43223c3a2dcdd8a28fcc35b0b65510ad7ee5a5c",
       "expectedMimeType": "text/javascript",
       "required": true
     },
     {
-      "url": "/assets/rookieQuotaService-CDP1gC-P.js",
-      "category": "js-chunk",
-      "sizeBytes": 16365,
-      "sha256": "1070cf6f732cf65ee634118535dc2b7dbc7d17ca966134dc3a3e5ae05aca4fc6",
-      "expectedMimeType": "text/javascript",
-      "required": true
-    },
-    {
-      "url": "/assets/rookieQuotaService-QiI0U2Qd.js",
+      "url": "/assets/rookieQuotaService-BjEXxOuJ.js",
       "category": "js-chunk",
       "sizeBytes": 94,
-      "sha256": "8038c6343edfddc8b2062789c859455e99212d839a7589fbb9ce82cdd47afdde",
+      "sha256": "7e24742279b481fbbe6ac4328c9afc9be2a106cda7f824f7a5637f5aa64611e4",
+      "expectedMimeType": "text/javascript",
+      "required": true
+    },
+    {
+      "url": "/assets/rookieQuotaService-BUwk1Gir.js",
+      "category": "js-chunk",
+      "sizeBytes": 16365,
+      "sha256": "4a2551ea89e33b991f5f2417f2a305ae7135f515ad96fa66a21b31b47d4c85de",
       "expectedMimeType": "text/javascript",
       "required": true
     },
@@ -481,34 +481,34 @@
       "required": true
     },
     {
-      "url": "/assets/standingsRecoveryService-De_quP6s.js",
+      "url": "/assets/standingsRecoveryService-CjiMLZYE.js",
       "category": "js-chunk",
       "sizeBytes": 3377,
-      "sha256": "f042a6f3d3b822525c76075eaf12666ffa0707550d73e939013d9044b3f4e9e6",
+      "sha256": "49a9d7d9bb4deedce23c691a376f543558c7a7a132a4eb29318364502da1230d",
       "expectedMimeType": "text/javascript",
       "required": true
     },
     {
-      "url": "/assets/teamLineupTruth-cW1l5__7.js",
+      "url": "/assets/teamLineupTruth-fxzfeaG5.js",
       "category": "js-chunk",
       "sizeBytes": 2175,
-      "sha256": "72d404b57c609c12d2f043ba31c75680b0167392ce8df12f6374e3f578abbfde",
+      "sha256": "2d1b9e3a4c96b883a812ac884ace04e3c6bfa9252514dd559f514f5023537fa3",
       "expectedMimeType": "text/javascript",
       "required": true
     },
     {
-      "url": "/assets/teamManagement-C3i3OYxB.js",
-      "category": "js-chunk",
-      "sizeBytes": 95096,
-      "sha256": "fe094ba9d4dc7231b592d900e8136db7a02abc88e4a77dcb0ea824555380cd5a",
-      "expectedMimeType": "text/javascript",
-      "required": true
-    },
-    {
-      "url": "/assets/teamManagement-DqFilwFj.js",
+      "url": "/assets/teamManagement-BJ4sfBfu.js",
       "category": "js-chunk",
       "sizeBytes": 84,
-      "sha256": "26d633a823f52f35ec2994ae6204cfb4a0f4296912f04ee4543531c498165215",
+      "sha256": "68cc213292013b4f949425156dd7eec8cee5a124c8ae7bb20cb11da56224e850",
+      "expectedMimeType": "text/javascript",
+      "required": true
+    },
+    {
+      "url": "/assets/teamManagement-DORhD0AU.js",
+      "category": "js-chunk",
+      "sizeBytes": 95096,
+      "sha256": "427255e593bb2f88be7d2f5d151b78c27e5ed54b895ffd5b0380f0531b25ff6b",
       "expectedMimeType": "text/javascript",
       "required": true
     },
@@ -580,7 +580,7 @@
       "url": "/index.html",
       "category": "html",
       "sizeBytes": 4608,
-      "sha256": "1907bb32619dfd6b0d3c509beccbf91dda11e39da834e7a6f3f65fe884cda3fd",
+      "sha256": "bd09b23bdf5d695a4c5e30e1deeedbca7be38f1211e09fb5a44038f7287ce630",
       "expectedMimeType": "text/html",
       "required": true
     },
