@@ -59,7 +59,7 @@ export interface PilotoDaCena {
   cor: string
   livery: Livery
   composto: Composto
-  linha: LinhaDeCorrida
+  linha?: LinhaDeCorrida
   atributos: AtributosDoPiloto
   gapS: number
 }
@@ -270,7 +270,7 @@ export function montarCena(
       decorridoS: 0,
     }
     danos[p.driverId] = { asa: 0, suspensao: 0 }
-    linhas[p.driverId] = p.linha
+    linhas[p.driverId] = p.linha ?? 'PADRAO'
     vacuoAtual[p.driverId] = 0
   })
 
@@ -382,7 +382,8 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
 
       // ========================= INTENÇÃO E LINHA ==========================
       const alcancando = frente != null && frente.metros < 60 && est.v > 8
-      const linha: LinhaDeCorrida = alcancando && perfilP.agressividade > 0.42 ? 'INTERNA' : p.linha
+      const linha: LinhaDeCorrida =
+        alcancando && perfilP.agressividade > 0.42 ? 'INTERNA' : (p.linha ?? 'PADRAO')
       cena.linhas[p.driverId] = linha
 
       // ================= A LINHA DO 3D: fora → dentro → fora ===============
