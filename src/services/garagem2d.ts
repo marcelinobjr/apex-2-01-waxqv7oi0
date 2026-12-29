@@ -24,9 +24,18 @@
  * (6206 px) marcando cada roda. As constantes abaixo saem daí.
  */
 
-/** O carro base publicado no backend (leitura pública). */
+/**
+ * O carro base publicado no backend (leitura pública).
+ *
+ * A URL é ABSOLUTA e isso importa: o app é servido em `*.goskip.app`, mas a API
+ * (PocketBase) vive em `*.shrd00.internal.goskip.dev`. Medido em 29/12: pedir
+ * `/api/files/...` no domínio do app devolve o `index.html` (200, text/html),
+ * e o `new Image()` falha por não ser imagem — foi exatamente o "O carro base
+ * não carregou" que o dono viu na tela. Direto no backend: 200, image/webp,
+ * 257 KB, `access-control-allow-origin: *` (o canvas não fica contaminado).
+ */
 export const CARRO_BASE = {
-  url: '/api/files/brand_assets/739638v7wtvms6a/carro_base_2d_v1_qnz99pcs06.webp',
+  url: 'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/brand_assets/739638v7wtvms6a/carro_base_2d_v1_qnz99pcs06.webp',
   largura: 2144,
   altura: 715,
 } as const
@@ -366,6 +375,13 @@ export function aplicarAvaria(dados: ImageData, avaria: Avaria): ImageData {
   }
 
   return out
+}
+
+/** Normaliza um HEX do catálogo para `#RRGGBB`, com reserva quando inválido. */
+export function normalizarCor(hex: string | null | undefined, reserva: string): string {
+  if (!hex) return reserva
+  const m = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim())
+  return m ? `#${m[1].toUpperCase()}` : reserva
 }
 
 /** Chave de persistência: a pintura é da EQUIPE, não do navegador. */

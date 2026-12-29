@@ -61,7 +61,7 @@ const CARROS: Array<{ arquivo: string; cor: string }> = [
 
 /** Dimensões do sprite (medidas no arquivo publicado). */
 export const SPRITE = {
-  url: '/api/files/brand_assets/kcrcjp9t3s07sdh/carros_f1_2d_v1_hfasntqdzh.webp',
+  url: 'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/brand_assets/kcrcjp9t3s07sdh/carros_f1_2d_v1_hfasntqdzh.webp',
   largura: 1280,
   altura: 1280,
   colunas: 8,
