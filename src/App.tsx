@@ -358,6 +358,28 @@ export default function App() {
                   </Protected>
                 }
               />
+              {/* WEEKEND-404-FIX — Rotas restauradas: todo o app (Central da
+                  Carreira/blockedRoute do relógio, SeasonPage, WeekendHubPage,
+                  RaceLivePage, GrandPrixModal) navega para `/temporada/...`,
+                  que tinha sido perdida nos refactors de rotas — qualquer
+                  clique em "Resolver agora" / "Continuar fim de semana" caía
+                  no 404. Alias canônicos dos mesmos componentes. */}
+              <Route
+                path="/temporada/fim-de-semana/:eventId"
+                element={
+                  <Protected>
+                    <WeekendHubPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/temporada/resultado/:eventId"
+                element={
+                  <Protected>
+                    <OfficialResultPage />
+                  </Protected>
+                }
+              />
               <Route
                 path="/temporada/corrida-live/:eventId"
                 element={
