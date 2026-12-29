@@ -220,6 +220,9 @@ export default function Corrida2DPage() {
         cor: corDaEquipe,
         livery: (idx === 0 ? 'branco' : 'audi') as Livery,
         composto: idx === 0 ? ('SOFT' as const) : ('MEDIUM' as const),
+        // A LINHA DE CADA CARRO: o primeiro faz a PADRAO, o segundo a EXTERNA.
+        // Assim as três linhas do 3D aparecem em uso desde a primeira curva.
+        linha: (idx === 0 ? 'PADRAO' : 'EXTERNA') as 'INTERNA' | 'PADRAO' | 'EXTERNA',
         gapS: Math.max(0, (c.car.gapToLeaderS || 0) - (lider?.car.gapToLeaderS || 0)),
         atributos,
       }
