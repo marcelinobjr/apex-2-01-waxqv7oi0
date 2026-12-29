@@ -293,6 +293,53 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     dateReconciled = true
   }
 
+  // --------------------------------------------------------------------------
+  // CLOCK-STAGE-SYNC (30/12/2026) — relógio acompanha a etapa do fim de semana
+  //
+  // Relato do dono: "já andei umas 30 voltas na corrida de Monaco e aqui
+  // continua na sexta". O relógio só andava pelo botão Avançar 1 dia — mas o
+  // botão é BLOQUEADO durante o fim de semana (WEEKEND), então quem disputa a
+  // corrida de domingo via a data presa na sexta (dia canônico de TL1/TL2).
+  //
+  // Regra: quando o fim de semana da rodada corrente está EM ANDAMENTO (ou já
+  // terminou, aguardando homologação — Podium), a data efetiva do jogo é o dia
+  // canônico da etapa corrente — a MESMA projeção do weekendPlan (GP 8/3 +
+  // 7 dias por rodada; quinta = chegada, sexta = TL1+TL2, sábado = TL3 +
+  // Qualificação, domingo = Grid/Estratégia/Corrida/Pódio).
+  //
+  // NUNCA recua: se a data gravada (ou já reconciliada) passou do dia canônico
+  // da etapa, a gravada manda. Sem etapa mapeável, nada muda. A leitura
+  // continua SEM escrita: `gameDateSyncedFromStage` explica a correção à tela.
+  // --------------------------------------------------------------------------
+  let stageDateSynced = ''
+  if ((phase === 'WEEKEND' || weekendStage === 'Podium') && weekendStage) {
+    const offsetDoDia = {
+      TL1: -2,
+      TL2: -2,
+      TL3: -1,
+      SQ1: -1,
+      SQ2: -1,
+      SQ3: -1,
+      GridSprint: -1,
+      Sprint: -1,
+      'Resultado Sprint': -1,
+      Q1: -1,
+      Q2: -1,
+      Q3: -1,
+      Grid: 0,
+      Strategy: 0,
+      Corrida: 0,
+      Podium: 0,
+    }[weekendStage]
+    if (offsetDoDia !== undefined) {
+      const diaCanonico = addDays(gpDaRodadaCorrente, offsetDoDia)
+      if (diaCanonico > gameDate) {
+        gameDate = diaCanonico
+        stageDateSynced = weekendStage
+      }
+    }
+  }
+
   // ==========================================================================
   // PLANO DO FIM DE SEMANA (dias × sessões)
   //
@@ -596,6 +643,10 @@ routerAdd('GET', '/backend/v1/career/clock', (c) => {
     // está no banco; `dateReconciled` diz que a data exibida foi corrigida.
     storedGameDate: storedDate,
     dateReconciled: dateReconciled,
+    // CLOCK-STAGE-SYNC: etapa que puxou a data para o dia canônico (vazia quando
+    // a data veio da gravação ou da reconciliação normal). A tela usa para
+    // explicar "a data acompanhou a etapa Corrida (domingo)".
+    gameDateSyncedFromStage: stageDateSynced,
     phase: phase,
     currentRound: currentRound,
     totalRounds: totalRounds,

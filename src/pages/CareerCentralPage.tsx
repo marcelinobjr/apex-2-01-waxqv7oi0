@@ -102,6 +102,12 @@ export default function CareerCentralPage() {
     setAviso(null)
     const next = await loadCentralState()
     setState(next)
+    // CLOCK-STAGE-SYNC: o relógio pode ter subido para o dia canônico da etapa
+    // corrente (p.ex. Corrida = domingo) mesmo com a data gravada na sexta — a
+    // Central reflete o valor sincronizado devolvido pelo backend.
+    if (next.clock?.gameDateSyncedFromStage) {
+      window.dispatchEvent(new CustomEvent('apex:game-clock-updated'))
+    }
 
     if (next.career) {
       // Lido aqui (não do estado de render) para o resumo receber o valor real
@@ -165,6 +171,24 @@ export default function CareerCentralPage() {
 
   useEffect(() => {
     void carregar()
+  }, [carregar])
+
+  // CLOCK-REFRESH-01 (30/12/2026): ao VOLTAR para a Central (retorno do fim de
+  // semana) e quando a aba volta a ficar visível, a Central rebusca o relógio
+  // sozinha — sem exigir clique em "Avançar 1 dia" nem recarregar a página.
+  // Também escuta o aviso do próprio relógio ('apex:game-clock-updated').
+  useEffect(() => {
+    const recarregar = () => {
+      void carregar()
+    }
+    window.addEventListener('focus', recarregar)
+    document.addEventListener('visibilitychange', recarregar)
+    window.addEventListener('apex:game-clock-updated', recarregar)
+    return () => {
+      window.removeEventListener('focus', recarregar)
+      document.removeEventListener('visibilitychange', recarregar)
+      window.removeEventListener('apex:game-clock-updated', recarregar)
+    }
   }, [carregar])
 
   const avancar = useCallback(

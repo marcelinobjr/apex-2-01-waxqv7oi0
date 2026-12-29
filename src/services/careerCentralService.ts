@@ -86,6 +86,12 @@ export interface CareerClock {
     stages: string[]
     isCurrent: boolean
   }>
+  /**
+   * CLOCK-STAGE-SYNC (30/12/2026): etapa do fim de semana que puxou a data para
+   * o dia canônico (vazia quando a data veio da gravação ou reconciliação normal).
+   * A tela usa para explicar "a data acompanhou a etapa Corrida (domingo)".
+   */
+  gameDateSyncedFromStage?: string
   calendarAvailable: boolean
   lastAdvanceAt: string
   lastAdvanceKind: string
@@ -277,4 +283,40 @@ export function gameWeekday(iso: string): string {
   if (parts.length !== 3) return ''
   const d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])))
   return ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][d.getUTCDay()]
+}
+
+/**
+ * CLOCK-HEADER-DATE — data compacta para o cabeçalho global: "sex 24 abr 2026".
+ * Mesma regra de fuso das demais (UTC por partes, nunca a data do aparelho).
+ */
+export function formatGameDateCompact(iso: string): string {
+  if (!iso) return ''
+  const parts = iso.split('-')
+  if (parts.length !== 3) return ''
+  const d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])))
+  if (Number.isNaN(d.getTime())) return ''
+  const dias = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+  const meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+  return `${dias[d.getUTCDay()]} ${Number(parts[2])} ${meses[Number(parts[1]) - 1]} ${parts[0]}`
+}
+
+/**
+ * Relógio da carreira ativa para o cabeçalho global. Leitura tolerante: sem
+ * sessão, sem carreira ou sem career_state devolve null — o cabeçalho não
+ * renderiza data nenhuma (nem zero, nem data falsa).
+ */
+export async function fetchHeaderClock(): Promise<CareerClock | null> {
+  if (!requireSession()) return null
+  let career: CareerRecord | null = null
+  try {
+    career = await careerService.getActiveCareer()
+  } catch {
+    return null
+  }
+  if (!career) return null
+  try {
+    return await fetchCareerClock(career.id)
+  } catch {
+    return null
+  }
 }

@@ -204,6 +204,54 @@ routerAdd('POST', '/backend/v1/career/advance', (c) => {
     }
   }
 
+  // ---- CLOCK-STAGE-SYNC (30/12/2026): paridade exata com a leitura
+  // (apex21_game_clock.js). Quando a rodada corrente está EM ANDAMENTO (etapa
+  // mapeável a um dia canônico) e o avanço NÃO está bloqueado — i.e. Podium,
+  // que a leitura classifica como POST_GP — a data de partida sobe para o dia
+  // canônico da etapa antes de calcular o destino. Sem isso, um "Avançar 1
+  // dia" a partir do pódio gravaria a data ATRÁS da que a Central já mostra
+  // (domingo da corrida). NUNCA recua; sem etapa mapeável, nada muda.
+  {
+    let etapaCorrente = ''
+    for (let i = 0; i < events.length; i++) {
+      if (events[i].getInt('round') !== currentRound) continue
+      const res = readJson(events[i], 'results', {}) || {}
+      const progress = res.weekendProgress || null
+      if (progress && progress.currentStage) etapaCorrente = progress.currentStage
+      break
+    }
+    if (etapaCorrente && etapaCorrente !== 'BRIEFING') {
+      const gpDaRodada = new Date(Date.UTC(seasonYear, 2, 8) + (currentRound - 1) * 7 * 86400000)
+        .toISOString()
+        .slice(0, 10)
+      const offsetDoDia = {
+        TL1: -2,
+        TL2: -2,
+        TL3: -1,
+        SQ1: -1,
+        SQ2: -1,
+        SQ3: -1,
+        GridSprint: -1,
+        Sprint: -1,
+        'Resultado Sprint': -1,
+        Q1: -1,
+        Q2: -1,
+        Q3: -1,
+        Grid: 0,
+        Strategy: 0,
+        Corrida: 0,
+        Podium: 0,
+      }[etapaCorrente]
+      if (offsetDoDia !== undefined) {
+        const diaCanonico = addDays(gpDaRodada, offsetDoDia)
+        if (diaCanonico > storedDate) {
+          storedDate = diaCanonico
+          dateReconciled = true
+        }
+      }
+    }
+  }
+
   let target = storedDate
 
   if (kind === 'DAY') {
