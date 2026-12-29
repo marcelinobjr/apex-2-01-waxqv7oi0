@@ -585,10 +585,19 @@ export function getBaseCategoriesOverview(params: {
 
   const seasonYear = feederState?.currentSeasonYear ?? academyState?.currentSeasonYear ?? null
 
+  // CHALLENGER-MERGE-02 (28/12/2026) — A ACADEMY ENTRA SÓ SE HOUVER ESTADO.
+  //
+  // O dono tirou a categoria das Categorias de Base: "pode remover a f1 academy
+  // da categoria de base e renomeá-la para challenger e deixar na página
+  // challenger". Como ela agora é a APEX Challenger e vive em /challenger, esta
+  // visão não a lista — o chamador passa `academyState = null`.
+  //
+  // A construção continua existindo porque as suítes de teste desta tela e o
+  // histórico a usam quando o estado é informado; sem estado, nada é montado.
   const categories: BaseCategoryProgress[] = [
     buildFeederProgress('F3', feederState, seasonYear),
     buildFeederProgress('F2', feederState, seasonYear),
-    buildAcademyProgress(academyState, seasonYear, academySchedule),
+    ...(academyState ? [buildAcademyProgress(academyState, seasonYear, academySchedule)] : []),
   ]
 
   // Rodada F1 padrão: a próxima etapa agendada mais próxima entre as categorias
