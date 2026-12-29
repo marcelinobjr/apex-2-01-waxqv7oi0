@@ -20,15 +20,16 @@ import {
 import { gerarDecalque } from '@/services/garagem3dDecalque'
 
 /**
- * Garagem 3D do APEX 2.01 — o carro no box, com a pintura real da equipe.
+ * Garagem 3D do APEX 2.01 — o carro no box, com a livery da equipe.
  *
  * É SÓ LEITURA: as cores vêm do catálogo da carreira; nada é gravado.
  *
- * LIVERY-07: a livery passou a ser DECALQUE. O UV original do modelo é feito
- * de tiras de poucos milímetros, então nenhum desenho 2D cabia nele. Agora o
- * TEXCOORD_0 é substituído por box projection, a lateral vira uma chapa plana
- * e o desenho (com o nome no sidepod) pousa nela.
- * Ver `garagem3dDecalque.ts` e `garagem3dLivery.ts`.
+ * LIVERY-08: a livery é DECALQUE, e quando a equipe tem arte de fábrica ela é
+ * a ARTE REAL (os PNGs que o Marcelino subiu em `carro/` no repositório de
+ * assets). O UV original do modelo é feito de tiras de poucos milímetros,
+ * onde nenhum desenho caberia; aqui o TEXCOORD_0 é substituído por box
+ * projection e a lateral do carro vira uma chapa plana.
+ * Ver `garagem3dDecalque.ts`.
  */
 
 export type Garagem3dCameraId = string
@@ -45,7 +46,7 @@ export interface Garagem3dSceneOptions {
   onReady?: () => void
   onError?: (motivo: string) => void
   /** Dimensões do modelo carregado, para a página exibir. */
-  onModelInfo?: (info: { url: string; triangles: number }) => void
+  onModelInfo?: (info: { url: string; triangles: number; arte?: string }) => void
 }
 
 export interface Garagem3dSceneHandle {
@@ -190,6 +191,8 @@ export function criarGaragem(options: Garagem3dSceneOptions): Garagem3dSceneHand
   let descartado = false
 
   let texturaLivery: THREE.CanvasTexture | null = null
+  // guarda a última requisição para não aplicar uma textura velha por cima
+  let sequencia = 0
 
   const aplicarPintura = () => {
     const cores = coresDaEquipe(
@@ -200,30 +203,41 @@ export function criarGaragem(options: Garagem3dSceneOptions): Garagem3dSceneHand
     )
     if (!cores.destaque) cores.destaque = derivarDestaque(cores.principal)
 
-    texturaLivery?.dispose()
     const materiais = [...pintura, ...secundaria, ...destaque, ...carbono]
+    const meuTurno = ++sequencia
 
-    // LIVERY-07 — DECALQUE: troca o UV por box projection e desenha o atlas.
-    // É isso que permite escrever o nome no carro; o UV original do modelo
-    // são tiras finas, sem painel onde um texto caiba.
-    const decalque = carro ? gerarDecalque(carro, cores, MATERIAIS_PINTAVEIS) : null
+    // LIVERY-08 — DECALQUE com a arte real. Assíncrono: as imagens vêm por
+    // rede. Enquanto carrega, o carro fica na cor sólida (sem tela vazia).
+    for (const m of pintura) m.color.set(cores.principal)
+    for (const m of secundaria) m.color.set(cores.secundaria)
+    for (const m of destaque) m.color.set(cores.destaque)
+    for (const m of carbono) m.color.set(cores.secundaria)
 
-    if (decalque) {
-      texturaLivery = decalque
-      aplicarTexturaDeLivery(materiais, decalque)
-    } else if (carro) {
-      // reserva: se o box projection falhar, pinta por triângulo como antes
-      const assada = assarLivery(carro, cores)
-      if (assada) {
-        texturaLivery = assada
-        aplicarTexturaDeLivery(materiais, assada)
-      } else {
-        for (const m of pintura) m.color.set(options.teamStyle.principal)
-        for (const m of secundaria) m.color.set(options.teamStyle.secundaria)
-        for (const m of destaque) m.color.set(options.teamStyle.destaque)
-        for (const m of carbono) m.color.set(cores.secundaria)
-      }
-    }
+    if (!carro) return
+
+    gerarDecalque(carro, cores, MATERIAIS_PINTAVEIS)
+      .then((decalque) => {
+        if (descartado || meuTurno !== sequencia) {
+          decalque?.dispose()
+          return
+        }
+        texturaLivery?.dispose()
+        if (decalque) {
+          texturaLivery = decalque
+          aplicarTexturaDeLivery(materiais, decalque)
+        } else {
+          // reserva: pinta por triângulo no UV original
+          const assada = carro ? assarLivery(carro, cores) : null
+          if (assada) {
+            texturaLivery = assada
+            aplicarTexturaDeLivery(materiais, assada)
+          }
+        }
+        for (const m of faixaPneu) m.color.set(options.compound.cor)
+      })
+      .catch(() => {
+        // qualquer falha: mantém a cor sólida já aplicada
+      })
 
     for (const m of faixaPneu) m.color.set(options.compound.cor)
     texturaEquipe.dispose()
