@@ -344,9 +344,9 @@ export function PistaFisica({
   const [erro, setErro] = useState<string | null>(null)
   const [zoomManual, setZoomManual] = useState(1)
   const [pronto, setPronto] = useState(false)
+  const ppmRef = useRef(6)
 
   const pistaRef = useRef<ReturnType<typeof prepararPista> | null>(null)
-
   // ------------------------------------------------------------- montar cena
   useEffect(() => {
     let ativo = true
@@ -436,7 +436,13 @@ export function PistaFisica({
       const base = Math.max(1.2, 8.5 - separacao * 0.014)
       const escalaTela = Math.max(0.6, Math.min(1.7, larguraCss / 390))
       const ppmAtual = Math.max(1.15, Math.min(9.5, base * escalaTela * zoomManual))
-      if (Math.abs(ppmAtual - ppm) > 0.02) setPpm(ppmAtual)
+      // NÃO chamar setPpm aqui! `ppm` estava nas dependências do useCallback e
+      // este setPpm recriava `desenhar` a cada quadro; com `desenhar` nas
+      // dependências do efeito de animação, o laço era destruído e recriado sem
+      // parar, zerando `ultimoTsRef` sempre — e o `dt` virava 0. Resultado: o
+      // botão ia para "Pausar" e os carros ficavam em 0 km/h para sempre.
+      // Foi exatamente este o defeito de 29/12.
+      ppmRef.current = ppmAtual
 
       const foco = vivos[0] || { x: 0, y: 0 }
       const cx = foco.x
@@ -659,7 +665,7 @@ export function PistaFisica({
         }
       }
     },
-    [alturaPx, ppm, zoomManual, clima],
+    [alturaPx, zoomManual, clima],
   )
 
   useEffect(() => {
@@ -676,10 +682,19 @@ export function PistaFisica({
       ultimoTsRef.current = ts
       const cena = cenaRef.current
       if (cena) {
-        const lista = avancar(cena, dt, velocidadeTela)
-        setCarros(lista)
-        aoAtualizar?.(lista)
-        desenhar(lista)
+        try {
+          const lista = avancar(cena, dt, velocidadeTela)
+          setCarros(lista)
+          aoAtualizar?.(lista)
+          desenhar(lista)
+        } catch (e) {
+          // Sem isto, uma exceção dentro do requestAnimationFrame mata o laço em
+          // silêncio: o botão fica em "Pausar" e os carros parados em 0 km/h, sem
+          // nenhuma mensagem. Aconteceu de verdade em 29/12 e eu levei horas para
+          // achar. Agora o erro aparece na tela.
+          console.error('[PistaFisica] falha no laço de animação:', e)
+          return
+        }
       }
       rafRef.current = requestAnimationFrame(loop)
     }
