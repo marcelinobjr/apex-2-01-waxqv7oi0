@@ -48,12 +48,17 @@ import {
   type CondicaoDeChuva,
 } from '@/services/parametrosDoJogo'
 import {
-  avancarParada,
   compostoParaChuva,
   deveIrAoBoxPorPneu,
   perfilDoPiloto,
   type EstadoDoBox,
 } from '@/services/boxClima'
+import {
+  avancarParada as avancarParadaBox,
+  iniciarParada,
+  paradaConcluida,
+  type EstadoDaParada,
+} from '@/services/paradaBox'
 import {
   avancarLargada,
   criarLargada,
@@ -130,7 +135,7 @@ export interface Cena {
     string,
     { t: number; tVolta: number; melhor: number; voltas: number; totalM: number }
   >
-  box: Record<string, EstadoDoBox>
+  box: Record<string, EstadoDoBox & { parada?: EstadoDaParada; trocou?: boolean }>
   danos: Record<string, { asa: number; suspensao: number }>
   linhas: Record<string, LinhaDeCorrida>
   vacuoAtual: Record<string, number>
@@ -270,11 +275,12 @@ export function montarCena(
         : p.composto
     cfg[p.driverId] = configPadrao(composto)
     perfis[p.driverId] = perfilIdeal(pista, cfg[p.driverId], cfg[p.driverId].muBase)
-    // GRADE: um ao lado do outro, mas em posições ESCALONADAS (posicaoNoGrid)
-    // para nenhum carro nascer no mesmo lugar que outro.
+    // GRADE: com a ASA DIANTEIRA alinhada à marcação, atrás da linha de
+    // chegada. `centroS` já desconta metade do carro (2,80 m), então o centro
+    // fica atrás e a asa cai exatamente na marca pintada no asfalto.
     const grid = posicaoNoGrid(idx)
     estados[p.driverId] = {
-      s: ((grid.metrosAFrente % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM,
+      s: ((grid.centroS % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM,
       v: 0,
       off: meioL * 0.38 * grid.lado,
       vLat: 0,
@@ -333,19 +339,28 @@ export function mudarClima(cena: Cena, clima: CondicaoDeChuva): void {
   cena.clima = clima
 }
 
-/** Põe um carro no box. Trocar o bico conserta a asa danificada. */
+/**
+ * Põe um carro no box.
+ *
+ * CORRIGIDO em 29/12/2026: agora ele não teleporta. Cria a parada de três
+ * fases (ENTRANDO → PARADO → SAINDO) e deixa o `avancar` conduzir o carro por
+ * ela quadro a quadro. A asa só é consertada ao fim da fase parada, quando a
+ * troca realmente acontece — antes eu consertava no instante do clique, e o
+ * carro ganhava a asa nova sem ter parado na baia.
+ */
 export function mandarAoBox(cena: Cena, driverId: string, trocarPneu = true, trocarBico = false) {
   const box = cena.box[driverId]
   if (!box) return
+  if (box.noBox) return // já está no box, não reinicia
+  const acao = trocarBico ? 'TROCAR_AMBOS' : trocarPneu ? 'TROCAR_PNEU' : 'NENHUMA'
   cena.box[driverId] = {
     noBox: true,
     progresso: 0,
     duracaoS: 0,
-    acao: trocarBico ? 'TROCAR_AMBOS' : trocarPneu ? 'TROCAR_PNEU' : 'NENHUMA',
+    acao,
     decorridoS: 0,
-  }
-  if (trocarBico && cena.danos[driverId]) {
-    cena.danos[driverId].asa = 0
+    parada: iniciarParada(acao),
+    trocou: false,
   }
 }
 
@@ -404,18 +419,42 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         continue
       }
 
-      if (bx.noBox) {
-        bx = avancarParada({ box: bx, dt: dtSim, trocarBico: bx.acao === 'TROCAR_AMBOS' })
+      // ===== BOX: ENTRAR → PARAR → SAIR (29/12/2026) ==================
+      // O dono viu o carro TELEPORTAR para a via de boxes. Era verdade: eu
+      // fazia `est.off = meioL + 7` num quadro só. Agora a parada tem três
+      // fases medidas por DISTÂNCIA percorrida, em `paradaBox.ts`:
+      //   ENTRANDO (120 m abrindo para a via) → PARADO (baia, troca) →
+      //   SAINDO (90 m voltando para a pista).
+      if (bx.noBox && bx.parada) {
+        const passo = avancarParadaBox({
+          estado: bx.parada,
+          dt: dtSim,
+          velocidadeAtual: est.v,
+        })
+        bx = { ...bx, parada: passo.estado, progresso: passo.estado.progresso }
         cena.box[p.driverId] = bx
         cr.t += dtSim
         cr.tVolta += dtSim
-        // PARA NA VIA DE BOXES, ao lado da pista — não no meio da reta
-        const offVia = meioL + 7
-        est = { ...est, off: offVia, v: 0 }
-        if (!bx.noBox) {
-          est = { ...est, desgaste: 0, temperatura: 80, off: meioL * 0.4 }
-          cena.estados[p.driverId] = est
+        est = { ...est, off: passo.offM, v: passo.velMS }
+        // a troca é aplicada só quando efetivamente termina a fase parada
+        if (bx.parada?.fase === 'SAINDO' && !bx.trocou) {
+          bx = { ...bx, trocou: true }
+          cena.box[p.driverId] = bx
+          est = { ...est, desgaste: 0, temperatura: 80 }
+          if (bx.parada.acao === 'TROCAR_BICO' || bx.parada.acao === 'TROCAR_AMBOS') {
+            cena.danos[p.driverId] = { asa: 0, suspensao: cena.danos[p.driverId].suspensao }
+          }
         }
+        if (paradaConcluida(bx.parada)) {
+          cena.box[p.driverId] = {
+            noBox: false,
+            progresso: 0,
+            duracaoS: 0,
+            acao: 'NENHUMA',
+            decorridoS: 0,
+          }
+        }
+        cena.estados[p.driverId] = est
         continue
       }
 

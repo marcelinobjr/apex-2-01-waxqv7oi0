@@ -132,12 +132,53 @@ export function tempoDeReacao(params: {
 }
 
 /**
- * Posições do GRID escalonadas — "cada carro sai de uma posição, não da mesma".
- * Um à frente do outro, alternando de lado, como a F1 faz.
+ * POSIÇÃO DO CARRO NO GRID (corrigido 29/12/2026, 2º apontamento do dono):
+ *
+ * "as marcações dos carros no asfalto começam atrás da linha de chegada e a
+ *  asa dianteira que se alinha com a marcacao"
+ *
+ * São DUAS exigências, e eu errei as duas antes:
+ *
+ * 1. As marcações ficam ATRÁS da linha de chegada, ou seja em s NEGATIVO
+ *    (antes do s=0 que é a linha). Antes eu começava em 0, em cima da linha.
+ *
+ * 2. Quem se alinha com a marcação é a ASA DIANTEIRA, não o centro do carro.
+ *    Um F1 tem 5,60 m de comprimento, então o centro fica 2,80 m atrás da
+ *    própria asa. Colocar o CENTRO em cima da marca deixava o carro 2,8 m
+ *    à frente dela. Agora a conta é: s_centro = s_marca - metade do carro.
+ *
+ * O espaçamento do grid da F1 é de 8 m entre fileiras, alternando o lado.
+ * A fileira 1 fica 8 m atrás da linha; cada seguinte, 8 m atrás da anterior.
  */
-export function posicaoNoGrid(indice: number): { metrosAFrente: number; lado: -1 | 1 } {
+export const GRID = {
+  /** Distância entre fileiras (m). Padrão F1. */
+  passoFileiraM: 8,
+  /** Quanto a 1ª marcação fica atrás da linha de chegada (m). */
+  primeiraAtrasDaLinhaM: 9,
+  /** Metade do comprimento do carro: centro fica isso atrás da marca da asa. */
+  metadeDoCarroM: 2.8,
+} as const
+
+/**
+ * Devolve a posição do CARRO (centro) e da MARCAÇÃO (asa dianteira) para cada
+ * índice do grid.
+ *
+ *   marcacaoS  → onde fica a linha branca pintada no asfalto (negativo = atrás
+ *                da linha de chegada)
+ *   centroS    → onde o centro do carro para, 2,80 m atrás da marcação
+ */
+export function posicaoNoGrid(indice: number): {
+  centroS: number
+  marcacaoS: number
+  lado: -1 | 1
+  fileira: number
+} {
+  const fileira = indice
+  const marcacaoS = -(GRID.primeiraAtrasDaLinhaM + fileira * GRID.passoFileiraM)
   return {
-    metrosAFrente: -indice * 8,
+    marcacaoS,
+    centroS: marcacaoS - GRID.metadeDoCarroM,
     lado: indice % 2 === 0 ? -1 : 1,
+    fileira,
   }
 }
