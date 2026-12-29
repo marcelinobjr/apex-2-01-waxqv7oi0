@@ -92,6 +92,14 @@ export default function Garagem2DPage() {
             )
           img.src = CARRO_BASE.url
         })
+        // BLINDAGEM (29/12/2026): um WebP válido chegou ao navegador e decodificou como
+        // 0×0 — a página ficava sem carro e SEM erro, parecendo "não carregou".
+        // Se a imagem vier vazia, é erro de verdade e a tela precisa dizer isso.
+        if (!img.naturalWidth || !img.naturalHeight) {
+          throw new Error(
+            `A imagem do carro abriu vazia (${img.naturalWidth}×${img.naturalHeight}). Troque o arquivo no acervo — o canvas não tem o que pintar.`,
+          )
+        }
         const c = document.createElement('canvas')
         c.width = img.naturalWidth || CARRO_BASE.largura
         c.height = img.naturalHeight || CARRO_BASE.altura

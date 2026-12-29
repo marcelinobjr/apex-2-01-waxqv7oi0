@@ -35,7 +35,7 @@
  * 257 KB, `access-control-allow-origin: *` (o canvas não fica contaminado).
  */
 export const CARRO_BASE = {
-  url: 'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/brand_assets/739638v7wtvms6a/carro_base_2d_v1_qnz99pcs06.webp',
+  url: 'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/brand_assets/tbzafsevrni79uz/carro_base_2d_v2_kcbkr7182s.png',
   largura: 2144,
   altura: 715,
 } as const
