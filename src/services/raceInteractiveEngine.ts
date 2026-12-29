@@ -1434,7 +1434,13 @@ export function initializeInteractiveRaceState(
       // Aqui nasce a condição REAL: média ponderada das peças instaladas, com peso
       // por importância mecânica (o motor pesa mais que o difusor). Sem o dado de
       // uma peça, ela entra como 0 — ausência continua sendo risco, não peça nova.
-      __componentConditionPct: comporCondicaoDoCarro(comp),
+      // CAR-CONDITION-LIVE-01: se o competidor já traz a condição calculada nas
+      // peças (buildCompetitorsList), ela manda; o cálculo local é a rede de
+      // segurança para os casos em que a lista veio sem o campo.
+      __componentConditionPct:
+        typeof (comp as { componentConditionPct?: number }).componentConditionPct === 'number'
+          ? (comp as { componentConditionPct?: number }).componentConditionPct
+          : comporCondicaoDoCarro(comp),
       // CHASSIS-BREAKDOWN-01: risco agregado de falha por volta das peças genéricas
       // (gearbox, brakes, suspension, asas...) e o componente crítico — MESMA origem
       // canônica do batch: buildCompetitorsList calcula com
@@ -1443,6 +1449,11 @@ export function initializeInteractiveRaceState(
       criticalGenericComponent: comp.criticalGenericComponent,
       aeroWearPenaltyS,
       brakeWearPenaltyS,
+      // CAR-CONDITION-LIVE-01: condição do carro vinda das peças, para a tela.
+      componentConditionPct:
+        typeof (comp as { componentConditionPct?: number }).componentConditionPct === 'number'
+          ? (comp as { componentConditionPct?: number }).componentConditionPct
+          : undefined,
       // SETUP-CAMBER-01E2A1: Cambagem específica do carro
       camberLevel: carCamberLevel,
       camberNetLapDeltaS,

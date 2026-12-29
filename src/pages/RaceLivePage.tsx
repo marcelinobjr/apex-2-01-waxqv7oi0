@@ -5345,8 +5345,15 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
                     acidente desconta por cima — as duas coisas somam no mesmo carro. */}
                 {(() => {
                   const dmg = (runtime as unknown as { damage?: Record<string, number> }).damage
-                  const condPecas = (runtime as unknown as { __componentConditionPct?: number })
-                    .__componentConditionPct
+                  const runtimeBruto = runtime as unknown as {
+                    __componentConditionPct?: number
+                    componentConditionPct?: number
+                  }
+                  // Ordem: o campo que o motor grava no estado da sessão, e depois o
+                  // que vem direto do competidor. Antes da correção nenhum dos dois
+                  // existia e a tela caía no "Íntegro" para sempre.
+                  const condPecas =
+                    runtimeBruto.componentConditionPct ?? runtimeBruto.__componentConditionPct
                   const danoAcidente = dmg
                     ? Math.max(
                         Number(dmg.frontWingPct) || 0,

@@ -144,6 +144,12 @@ export interface CompetitorEntry {
    * Antes o freio só existia no risco agregado de falha; não entrava no tempo.
    */
   installedBrakeConditionPct?: number
+  /**
+   * CAR-CONDITION-LIVE-01 (28/12/2026): condição do carro medida nas PEÇAS
+   * instaladas (média ponderada por peso mecânico). `undefined` quando não há
+   * nenhuma leitura — a tela mostra "sem leitura" em vez de fingir 100%.
+   */
+  componentConditionPct?: number
   /** Perda por volta causada pelo desgaste do freio, já calculada. */
   brakeWearPenaltyS?: number
   /**
@@ -248,6 +254,43 @@ export interface RaceSimulationResult {
  * Constrói lista de 22 competidores unindo configurações congeladas da carreira,
  * dados canônicos dos pilotos, baselines de equipe e componentes instalados da equipe gerenciada.
  */
+/**
+ * CAR-CONDITION-LIVE-01 (28/12/2026) — condição de uma peça instalada por tipo.
+ *
+ * Devolve `undefined` quando a peça não está instalada ou não tem número — quem
+ * consome a média ignora o item em vez de tratá-lo como peça nova.
+ */
+function condicaoDePeca(
+  comps: Array<{ component_type?: string; condition_pct?: number; is_installed?: boolean }>,
+  tipo: string,
+): number | undefined {
+  const c = comps?.find((x) => x.component_type === tipo && x.is_installed)
+  if (!c) return undefined
+  return typeof c.condition_pct === 'number' && Number.isFinite(c.condition_pct)
+    ? c.condition_pct
+    : undefined
+}
+
+/**
+ * CAR-CONDITION-LIVE-01 — média PONDERADA das peças, com peso mecânico.
+ *
+ * Peças sem número ficam fora da soma (não puxam para baixo, não fingem saúde).
+ * Sem nenhum número, devolve `undefined`: a tela mostra "sem leitura", nunca 100%.
+ */
+function condicaoDoCarroDasPecas(
+  pecas: Array<{ valor?: number; peso: number }>,
+): number | undefined {
+  let soma = 0
+  let pesos = 0
+  for (const p of pecas) {
+    if (typeof p.valor !== 'number' || !Number.isFinite(p.valor)) continue
+    soma += Math.max(0, Math.min(100, p.valor)) * p.peso
+    pesos += p.peso
+  }
+  if (pesos === 0) return undefined
+  return Math.round((soma / pesos) * 10) / 10
+}
+
 export function buildCompetitorsList(
   career: CareerRecord,
   managedComponents: CarComponentRecord[] = [],
@@ -620,6 +663,36 @@ export function buildCompetitorsList(
         // penalidade de freio destruído. Usa 100 aqui (sem penalidade de ritmo) e
         // deixa o RISCO de falha por peça não auditada no motor de corrida.
         installedBrakeConditionPct,
+        // CAR-CONDITION-LIVE-01 (28/12/2026) — CONDIÇÃO DO CARRO, MEDIDA NAS PEÇAS.
+        //
+        // O painel do carro mostrava "Condição do carro 100%" porque só olhava dano
+        // de ACIDENTE. Medido nesta carreira: o carro 1 do jogador tem freio a 41%,
+        // difusor a 41,7%, assoalho a 44,1% e motor a 90,3% — e a tela dizia 100%.
+        //
+        // Aqui a condição nasce onde as peças JÁ estão lidas: média ponderada por
+        // importância mecânica (motor pesa 3, difusor 0,8). Peça sem número fica FORA
+        // da média (ausência não é peça nova); sem nenhum número, o resultado é
+        // `undefined` e a tela mostra "sem leitura" em vez de inventar 100%.
+        componentConditionPct: condicaoDoCarroDasPecas([
+          { valor: installedPuConditionPct, peso: 3 },
+          { valor: condicaoDePeca(carComps, 'gearbox'), peso: 2.5 },
+          { valor: installedBrakeConditionPct, peso: 2 },
+          { valor: condicaoDePeca(carComps, 'suspension'), peso: 2 },
+          { valor: condicaoDePeca(carComps, 'front_wing'), peso: 1.5 },
+          { valor: condicaoDePeca(carComps, 'rear_wing'), peso: 1.2 },
+          {
+            valor:
+              typeof installedFloorWearPct === 'number' ? 100 - installedFloorWearPct : undefined,
+            peso: 1,
+          },
+          {
+            valor:
+              typeof installedDiffuserWearPct === 'number'
+                ? 100 - installedDiffuserWearPct
+                : undefined,
+            peso: 0.8,
+          },
+        ]),
         brakeWearPenaltyS: brakeWearLapPenaltyForCircuit(
           installedBrakeConditionPct ?? 100,
           brakingIntensityDoCircuito(circuitDoEvento),
