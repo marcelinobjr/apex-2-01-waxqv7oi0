@@ -85,9 +85,14 @@ export default function FeederOverviewPage() {
     : null
 
   const feederState = (careerState?.contracts_ledger as any)?.feederState
-  const academyState = (careerState?.contracts_ledger as any)?.academyState
-
-  const overview: FeederOverviewData = getFeederOverviewData(feederState, academyState)
+  // CHALLENGER-MERGE-01 (28/12/2026) — A ACADEMY SAIU DAQUI.
+  //
+  // O dono: "pode remover a f1 academy da categoria de base e renomeá-la para
+  // challenger e deixar na página challenger". A categoria continua existindo nos
+  // dados (`academyState`), mas agora é a APEX Challenger e vive em /challenger.
+  // Passar `null` aqui remove o card e as etapas dela desta visão sem tocar no
+  // campeonato — nada é apagado, só deixa de ser listado no lugar errado.
+  const overview: FeederOverviewData = getFeederOverviewData(feederState, null)
 
   const handleSelectSeason = (seasonStr: string) => {
     const year = Number(seasonStr)
@@ -145,9 +150,7 @@ export default function FeederOverviewPage() {
             >
               Programa Formativo FIA
             </Badge>
-            <span className="text-xs text-muted-foreground">
-              Pirâmide: F3 → F2 → F1 (com F1 Academy)
-            </span>
+            <span className="text-xs text-muted-foreground">Pirâmide: F3 → F2 → F1</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight mt-1">
             Categorias de Base
