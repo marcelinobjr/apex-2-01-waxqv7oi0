@@ -496,9 +496,17 @@ export function PistaFisica({
             Math.hypot(vivos[i].x - vivos[j].x, vivos[i].y - vivos[j].y),
           )
 
-      const base = Math.max(1.2, 8.5 - separacao * 0.014)
+      // ===================== CÂMERA ESTÁVEL (APEX-RACE-01 item 3) ==========
+      // O que estava errado: `base` dependia de `separacao` (a distância entre
+      // os carros), então o zoom mudava A CADA QUADRO conforme eles se
+      // afastavam. Em Interlagos isso fazia a pista "respirar" sem parar — o
+      // carro parecia deslizar sobre o desenho em vez de andar nele.
+      //
+      // Agora o zoom é FIXO, e só o usuário o muda pelos botões. A câmera
+      // acompanha o carro de referência com suavização (lerp de 18% por
+      // quadro), então ela não salta quando o foco troca.
       const escalaTela = Math.max(0.6, Math.min(1.7, larguraCss / 390))
-      const ppmAtual = Math.max(1.15, Math.min(9.5, base * escalaTela * zoomManual))
+      const ppmAtual = Math.max(1.15, Math.min(9.5, 6.0 * escalaTela * zoomManual))
       // NÃO chamar setPpm aqui! `ppm` estava nas dependências do useCallback e
       // este setPpm recriava `desenhar` a cada quadro; com `desenhar` nas
       // dependências do efeito de animação, o laço era destruído e recriado sem
@@ -700,12 +708,13 @@ export function PistaFisica({
       {
         const larg = cena.largada
         if (larg && larg.fase !== 'CORRIDA') {
-          // O HUD de velocidade fica no canto superior esquerdo, em cima do
-          // canvas, e cobria o painel das luzes (apontado pelo dono: "o semaforo
-          // esta coberto"). O semáforo passou para o centro, abaixo dos dois
-          // cards de carro, que ocupam cerca de 56 px de altura.
+          // O HUD de velocidade fica no cima do canvas, e o semáforo ao centro
+          // ficava EM CIMA DOS CARROS no grid (visto na captura de 29/12 às
+          // 17:21: os dois carros nascem na saída da reta, e o painel das luzes
+          // tapava exatamente onde eles param). Agora ele fica na FAIXA DE BAIXO,
+          // como uma tarja de transmissão, longe da pista.
           const cxLuz = larguraCss / 2
-          const yLuz = Math.max(104, Math.min(altura * 0.32, 170))
+          const yLuz = altura - 26
           const raio = 11
           const espaco = 30
           const total = 5 * espaco
