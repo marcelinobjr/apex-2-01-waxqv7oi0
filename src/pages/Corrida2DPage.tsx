@@ -11,26 +11,18 @@ import type { RaceDriverResult } from '@/services/raceEngine'
 import type { AtributosDoPiloto } from '@/services/parametrosDoJogo'
 
 /**
- * CORRIDA-2D-05 (29/12/2026) — DOIS CARROS, FÍSICA E PARÂMETROS DO JOGO.
+ * CORRIDA 2D — o que esta página faz e por quê (29/12/2026)
  *
- * PEDIDOS DO DONO QUE ESTA VERSÃO ATENDE:
+ * O dono mandou um vídeo do GPRO e pediu: "olha o layout, olha como o carro se
+ * comporta, a ultrapassagem, o box, o grid".
  *
- *   "vamos usar o carro da audi e o carro branco"
- *     → O primeiro carro usa o base branco dele; o segundo, o template Audi.
- *
- *   "quero uma miniatura do traçado pra saber onde estamos (os dois carros somente)"
- *     → O mini-mapa fica dentro de `PistaFisica`, no canto do canvas.
- *
- *   "o asfalto esta deslocado"
- *     → Corrigido em `PistaFisica`: a fita da pista somava a largura para o lado
- *       errado quando o offset era negativo. Ver `construirFita`.
- *
- *   "insere no sistema os parâmetros do jogo dados do carro ... e do piloto"
- *     → `parametrosDoJogo.ts` lê `tyrePhysicsConfig` e `engineConditionConfig`.
- *       Os atributos do piloto vêm do competidor do motor, campo por campo.
- *
- *   "box com troca de pneus, troca de bico e chuvas"
- *     → Botões no canvas e a condição de chuva alterando a aderência na hora.
+ * O que eu peguei do vídeo e está aqui:
+ *   - LINHA DE NARRAÇÃO embaixo, no formato "Volta 14 Fulano detona Beltrano na
+ *     reta." A frase nasce de um fato da simulação (`narracao.ts`), nunca é
+ *     decorativa.
+ *   - O BOX acontece na reta dos boxes, em três fases (entrar → parar → sair),
+ *     não em teleporte (`paradaBox.ts` + `viaDeBoxes.ts`).
+ *   - O GRID com a asa dianteira alinhada à marcação (`largada.ts`).
  */
 
 interface CarroDaVolta {
@@ -65,6 +57,7 @@ export default function Corrida2DPage() {
   const [tracejado, setTracejado] = useState<Array<[number, number]>>([])
   const [larguraPista, setLarguraPista] = useState(15)
   const [hud, setHud] = useState<CarroDesenhado[]>([])
+  const [eventos, setEventos] = useState<Array<{ volta: number; texto: string; tipo: string }>>([])
 
   // ---------------------------------------------------------------- carregar
   useEffect(() => {
@@ -131,8 +124,6 @@ export default function Corrida2DPage() {
         setTracejado(pontos)
 
         // ---- resultado oficial: quem são os pilotos e os gaps ----
-        // `simulateRace` devolve `results` (não um frame por volta). Para a
-        // física, o que importa é quem está na equipe e qual é o gap.
         const competidores = buildCompetitorsList(car, [], null)
         const seed = `${car.master_seed || 'APEX'}_2D_${circ.id}_${car.current_year || 2026}`
         const quali = simulateQualifying(competidores, circ, seed)
@@ -191,7 +182,9 @@ export default function Corrida2DPage() {
    * OS DOIS CARROS.
    *
    * "vamos usar o carro da audi e o carro branco" — o primeiro é o base branco
-   * dele, o segundo leva o template Audi.
+   * dele, o segundo leva a arte nova da Audi (2172×724, a que ele mandou em
+   * 29/12). As duas artes têm proporções diferentes, e o desenho respeita a
+   * proporção de cada uma.
    */
   const doisCarros = useMemo(() => {
     if (!atual) return []
@@ -220,8 +213,6 @@ export default function Corrida2DPage() {
         cor: corDaEquipe,
         livery: (idx === 0 ? 'branco' : 'audi') as Livery,
         composto: idx === 0 ? ('SOFT' as const) : ('MEDIUM' as const),
-        // A LINHA DE CADA CARRO: o primeiro faz a PADRAO, o segundo a EXTERNA.
-        // Assim as três linhas do 3D aparecem em uso desde a primeira curva.
         linha: (idx === 0 ? 'PADRAO' : 'EXTERNA') as 'INTERNA' | 'PADRAO' | 'EXTERNA',
         gapS: Math.max(0, (c.car.gapToLeaderS || 0) - (lider?.car.gapToLeaderS || 0)),
         atributos,
@@ -321,7 +312,32 @@ export default function Corrida2DPage() {
               velocidadeTela={velocidade}
               totalVoltas={circuito.voltas || 71}
               aoAtualizar={setHud}
+              aoNarrar={setEventos}
             />
+
+            {/* LINHA DE NARRAÇÃO — o formato do vídeo do GPRO que o dono mandou.
+                "Volta 14 Fulano detona Beltrano na reta." Fica embaixo do canvas,
+                como na transmissão, e mostra as 3 últimas frases. */}
+            <div className="rounded-xl border border-border/50 bg-black/60 px-3 py-2">
+              <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground mb-1">
+                Narração da corrida
+              </div>
+              {eventos.length === 0 && (
+                <div className="text-[11px] font-mono text-muted-foreground">
+                  Aperte Correr: a narração aparece quando houver disputa, box ou largada.
+                </div>
+              )}
+              {eventos.map((e, i) => (
+                <div
+                  key={`${e.volta}-${i}`}
+                  className="text-[11px] font-mono leading-relaxed"
+                  style={{ opacity: i === eventos.length - 1 ? 1 : 0.55 }}
+                >
+                  <span className="text-cyan-400 font-bold">Volta {e.volta}</span>{' '}
+                  <span className="text-slate-200">{e.texto}</span>
+                </div>
+              ))}
+            </div>
 
             <div className="rounded-2xl border border-border/50 bg-card/40 backdrop-blur p-3">
               <div className="flex items-center gap-1.5 text-[11px] font-mono mb-2">
@@ -336,7 +352,7 @@ export default function Corrida2DPage() {
                 <span>· tração traseira</span>
                 <span>· freio pela aderência</span>
                 <span>· aquaplanagem por composto</span>
-                <span>· box: pneu e bico</span>
+                <span>· box: entrar, parar, sair</span>
               </div>
             </div>
           </div>
@@ -367,7 +383,11 @@ export default function Corrida2DPage() {
                     <span>{c.temperaturaPneuC.toFixed(0)}°C</span>
                   </div>
                   <div className="flex gap-2 mt-1 text-[9px]">
-                    {c.noBox && <span className="text-cyan-400 font-bold">BOX</span>}
+                    {c.noBox && (
+                      <span className="text-cyan-400 font-bold">
+                        BOX {c.faseBox === 'ENTRANDO' ? '●' : c.faseBox === 'PARADO' ? '■' : '▲'}
+                      </span>
+                    )}
                     {c.rodando && <span className="text-red-400 font-bold">RODOU</span>}
                     {c.saindoDeFrente && (
                       <span className="text-amber-400 font-bold">DE FRENTE</span>

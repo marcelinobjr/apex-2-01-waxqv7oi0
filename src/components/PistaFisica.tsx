@@ -70,6 +70,8 @@ export interface PistaFisicaProps {
   velocidadeTela: number
   totalVoltas: number
   aoAtualizar?: (carros: CarroDesenhado[]) => void
+  /** Recebe as ultimas frases da narracao a cada quadro. */
+  aoNarrar?: (eventos: Array<{ volta: number; texto: string; tipo: string }>) => void
 }
 
 const GRAMA_A = '#244a2a'
@@ -103,8 +105,11 @@ const CARRO_BRANCO =
 const SPRITE_33 =
   'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/brand_assets/kcrcjp9t3s07sdh/carros_f1_2d_v1_hfasntqdzh.webp'
 
+// A ARTE NOVA DA AUDI (29/12/2026): 2172×724, razão 2,8686 — a que o dono
+// mandou. A anterior era 1513×523; esta tem bem mais detalhe e o desenho usa a
+// proporção dela (não a do carro branco, senão deforma).
 const CARRO_AUDI =
-  'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/pbc_2915124614/pmp6hr7qorh1hw2/audi_a_5ck3ae36ru.png'
+  'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/brand_assets/yqhaq3b6kju2ubh/audi_2026_e4b93aif5f.png'
 
 const imagens: Record<string, HTMLImageElement> = {}
 
@@ -380,6 +385,7 @@ export function PistaFisica({
   velocidadeTela,
   totalVoltas,
   aoAtualizar,
+  aoNarrar,
 }: PistaFisicaProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const miniRef = useRef<HTMLCanvasElement | null>(null)
@@ -808,6 +814,7 @@ export function PistaFisica({
           const lista = avancar(cena, dt, velocidadeTela)
           setCarros(lista)
           aoAtualizar?.(lista)
+          aoNarrar?.(cena.eventos.map((e) => ({ volta: e.volta, texto: e.texto, tipo: e.tipo })))
           desenhar(lista)
         } catch (e) {
           // Sem isto, uma exceção dentro do requestAnimationFrame mata o laço em
