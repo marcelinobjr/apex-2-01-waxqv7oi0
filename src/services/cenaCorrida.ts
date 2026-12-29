@@ -403,6 +403,13 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         }
       }
     }
+
+    // ESTA LINHA É O QUE FAZ O CARRO ANDAR. Sem salvar o estado de volta na
+    // cena, cada quadro recomeça do zero: a velocidade nunca sobe e o carro
+    // fica em 0 km/h para sempre, com o botão em "Pausar". Ela foi apagada por
+    // acidente quando removi um bloco morto, e foi a causa do congelamento de
+    // 29/12 — não o laço de animação.
+    cena.estados[p.driverId] = est
   }
 
   // posição em pista pelo progresso total (voltas completas + metros da atual)
