@@ -418,7 +418,11 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         const grid = posicaoNoGrid(indice)
         const offVaga = meioL * 0.38 * grid.lado
         if (cena.largada.fase === 'APRESENTACAO') {
-          est = { ...est, v: Math.min(est.v + 6 * dtSim, 22), off: offVaga }
+          // VELOCIDADE SEM DESLOCAMENTO era outro defeito: o velocímetro marcava
+          // 79 km/h e o carro ficava no mesmo pixel, porque eu setava `v` e não
+          // avançava o `s`. Agora ele percorre o traçado de verdade.
+          const vApr = Math.min(est.v + 6 * dtSim, 22)
+          est = { ...est, v: vApr, s: est.s + vApr * dtSim, off: offVaga }
           cr.t += dtSim
           continue
         }
