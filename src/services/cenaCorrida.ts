@@ -401,17 +401,39 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
     const indice = cena.pilotos.indexOf(p)
 
     for (let k = 0; k < SUB; k++) {
+      // ===== LARGADA: APRESENTAÇÃO → GRADE (APEX-RACE-01 itens 1 e 2) =====
+      //
+      // O QUE ESTAVA ERRADO, e é exatamente o que o dono viu na captura das
+      // 17:21: na fase de grade eu mudava só o `off` lateral, nunca o `s`
+      // longitudinal. Os carros ficavam onde a volta de apresentação os deixou,
+      // e as marcações pintadas no asfalto ficavam vazias — os dois apareciam
+      // juntos, fora da marca.
+      //
+      // Agora, na fase de GRADE, o carro é levado para o `centroS` da SUA vaga
+      // (que é a marcação recuada 2,80 m, para a asa dianteira cair nela) e para
+      // o `off` do seu lado. Na APRESENTAÇÃO ele percorre o traçado, mas quando
+      // a grade começa ele converge para a vaga, sem salto: anda até lá a uma
+      // velocidade limitada, não teleporta.
       if (!liberada) {
         const grid = posicaoNoGrid(indice)
+        const offVaga = meioL * 0.38 * grid.lado
         if (cena.largada.fase === 'APRESENTACAO') {
-          est = { ...est, v: Math.min(est.v + 6 * dtSim, 22) }
-        } else {
-          est = { ...est, v: Math.max(0, est.v - 40 * dtSim), off: meioL * 0.38 * grid.lado }
+          est = { ...est, v: Math.min(est.v + 6 * dtSim, 22), off: offVaga }
+          cr.t += dtSim
+          continue
         }
+        // GRADE: converge para a vaga, em `s` e em `off`, sem salto
+        const sVaga =
+          ((grid.centroS % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM
+        let ds = sVaga - est.s
+        if (ds > pista.comprimentoM / 2) ds -= pista.comprimentoM
+        if (ds < -pista.comprimentoM / 2) ds += pista.comprimentoM
+        const avanco = Math.max(-18 * dtSim, Math.min(18 * dtSim, ds))
+        const novoOff = est.off + Math.max(-12 * dtSim, Math.min(12 * dtSim, offVaga - est.off))
+        est = { ...est, s: est.s + avanco, off: novoOff, v: 0 }
         cr.t += dtSim
         continue
       }
-
       // ===== BOX: SÓ NA RETA DOS BOXES, E EM TRÊS FASES ====================
       //
       //  (a) "entrar, parar e sair, não é teletransportado" → paradaBox.ts,
