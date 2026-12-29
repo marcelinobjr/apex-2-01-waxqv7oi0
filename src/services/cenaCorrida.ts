@@ -1,16 +1,29 @@
 /**
- * CENA DA CORRIDA — v3 (29/12/2026): TRÊS LINHAS, VÁCUO E TOQUE.
+ * CENA DA CORRIDA — v4 (29/12/2026)
  *
- * PEDIDO DO DONO:
- *   "a largura da pista tá muito estreita... dois corpos não podem ocupar o
- *    mesmo lugar no espaço. Se tem toque, te danifica o carro... tem que ter
- *    ultrapassagem. Tem que pegar vácuo no outro na reta, e aí tem aquelas três
- *    tipos de formas de fazer curva que eu mandei pra você, pro outro que você
- *    usou no 3D."
+ * OS PEDIDOS DO DONO QUE ESTA VERSÃO ATENDE:
  *
- * 1. AS TRÊS LINHAS (`tracado.ts`): INTERNA / PADRAO / EXTERNA, como no 3D.
- * 2. VÁCUO: até 100 m alinhado, o de trás perde arrasto e alcança.
- * 3. TOQUE: colisão medida em metros; dano de asa, suspensão e velocidade.
+ * 1. "os boxes, o carro esta parando na pista, ele tem que parar nos boxes"
+ *    → O carro agora vai para a VIA DE BOXES ao lado da pista e cumpre a
+ *      parada lá, não congelado no meio da reta. Ver o bloco `bx.noBox`.
+ *
+ * 2. "a largada ... volta de apresentação ... as 5 luzes vermelhas de forma
+ *    sussurrada e, quando apagarem, há a largada. esta depende dos pneus,
+ *    aderência, piloto, etc"
+ *    → `largada.ts`: APRESENTACAO (5 s) → GRADE (4 s) → LUZES (5 vermelhas,
+ *      uma a cada 0,9 s) → CORRIDA. O tempo de reação de cada carro é
+ *      `tempoDeReacao()`, calculado de `starts`, composto, temperatura e
+ *      aderência — nunca sorteado.
+ *
+ * 3. "ainda estou vendo dois carros ocuparem o mesmo lugar no espaço"
+ *    → O toque SEPARA os carros: cada um é empurrado para o seu lado até a
+ *      sobreposição acabar. E a punição só acontece no contato NOVO — antes
+ *      ela se repetia a cada quadro e prendia o carro em 0 km/h.
+ *
+ * 4. "o contato do carro com o solo são os pneus ... as curvas têm que levar
+ *    isto em conta, hoje fazem curva como se fossem um ponto"
+ *    → `pneuContato.ts`: raio real de cada roda, velocidade limitada pela roda
+ *      de dentro, desgaste diferente nas quatro rodas e o ângulo do chassi.
  */
 
 import {
@@ -41,6 +54,13 @@ import {
   perfilDoPiloto,
   type EstadoDoBox,
 } from '@/services/boxClima'
+import {
+  avancarLargada,
+  criarLargada,
+  posicaoNoGrid,
+  tempoDeReacao,
+  type EstadoDaLargada,
+} from '@/services/largada'
 import {
   CARRO,
   detectarToque,
@@ -91,6 +111,8 @@ export interface CarroDesenhado {
   vacuoPct: number
   linha: LinhaDeCorrida
   tocou: boolean
+  /** O carro está na VIA DE BOXES, não na pista. */
+  naViaDeBox: boolean
   voltas: number
   tempoVolta: number
   melhorVolta: number
@@ -112,11 +134,12 @@ export interface Cena {
   danos: Record<string, { asa: number; suspensao: number }>
   linhas: Record<string, LinhaDeCorrida>
   vacuoAtual: Record<string, number>
-  /** Instante simulado em segundos. Serve para não punir duas vezes o mesmo
-   *  contato: o toque só tira velocidade quando é NOVO. */
+  /** Instante simulado em segundos — evita punir duas vezes o mesmo contato. */
   tempo: number
   /** Último instante em que cada carro teve contato com outro. */
   ultimoContato: Record<string, number>
+  /** Volta de apresentação, grid e as 5 luzes. */
+  largada: EstadoDaLargada
   clima: CondicaoDeChuva
   totalVoltas: number
 }
@@ -216,6 +239,8 @@ export function prepararPista(brutos: Array<[number, number]>, larguraM: number)
   }
 }
 
+/* CORPO_DA_CENA */
+
 /** Monta a cena. */
 export function montarCena(
   pista: DadosPista,
@@ -245,11 +270,13 @@ export function montarCena(
         : p.composto
     cfg[p.driverId] = configPadrao(composto)
     perfis[p.driverId] = perfilIdeal(pista, cfg[p.driverId], cfg[p.driverId].muBase)
-    // GRADE LARGA: um de cada lado, para a primeira curva mostrar as linhas
+    // GRADE: um ao lado do outro, mas em posições ESCALONADAS (posicaoNoGrid)
+    // para nenhum carro nascer no mesmo lugar que outro.
+    const grid = posicaoNoGrid(idx)
     estados[p.driverId] = {
-      s: 0,
+      s: ((grid.metrosAFrente % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM,
       v: 0,
-      off: idx % 2 === 0 ? -meioL * 0.45 : meioL * 0.45,
+      off: meioL * 0.38 * grid.lado,
       vLat: 0,
       guinada: 0,
       yaw: 0,
@@ -282,6 +309,7 @@ export function montarCena(
   })
 
   return {
+    largada: criarLargada(`${circuitoId}_${pilotos.length}_${totalVoltas}`),
     pista,
     circuitoId,
     pilotos,
@@ -341,8 +369,6 @@ function carroDaFrente(cena: Cena, driverId: string): { id: string; metros: numb
   return melhor
 }
 
-/* AVANCAR_MARCADOR */
-
 /** Avança a cena e devolve os carros prontos para desenhar. */
 export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): CarroDesenhado[] {
   const pista = cena.pista
@@ -354,6 +380,8 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
   const ctxBase: Omit<Contexto, 'dt'> = { aderenciaPista, temperaturaAr: 22, chuva }
   const meioL = pista.larguraM / 2
   cena.tempo += dtSim
+  cena.largada = avancarLargada(cena.largada, dtSim)
+  const liberada = cena.largada.fase === 'CORRIDA'
 
   for (const p of cena.pilotos) {
     let est = cena.estados[p.driverId]
@@ -362,15 +390,30 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
     const perfilP = perfilDoPiloto(p.atributos)
     const cr = cena.cron[p.driverId]
     let bx = cena.box[p.driverId]
+    const indice = cena.pilotos.indexOf(p)
 
     for (let k = 0; k < SUB; k++) {
+      if (!liberada) {
+        const grid = posicaoNoGrid(indice)
+        if (cena.largada.fase === 'APRESENTACAO') {
+          est = { ...est, v: Math.min(est.v + 6 * dtSim, 22) }
+        } else {
+          est = { ...est, v: Math.max(0, est.v - 40 * dtSim), off: meioL * 0.38 * grid.lado }
+        }
+        cr.t += dtSim
+        continue
+      }
+
       if (bx.noBox) {
         bx = avancarParada({ box: bx, dt: dtSim, trocarBico: bx.acao === 'TROCAR_AMBOS' })
         cena.box[p.driverId] = bx
         cr.t += dtSim
         cr.tVolta += dtSim
+        // PARA NA VIA DE BOXES, ao lado da pista — não no meio da reta
+        const offVia = meioL + 7
+        est = { ...est, off: offVia, v: 0 }
         if (!bx.noBox) {
-          est = { ...est, desgaste: 0, temperatura: 80 }
+          est = { ...est, desgaste: 0, temperatura: 80, off: meioL * 0.4 }
           cena.estados[p.driverId] = est
         }
         continue
@@ -392,8 +435,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
 
       // ========================= INTENÇÃO E LINHA ==========================
       const alcancando = frente != null && frente.metros < 60 && est.v > 8
-      const linha: LinhaDeCorrida =
-        alcancando && perfilP.agressividade > 0.42 ? 'INTERNA' : (p.linha ?? 'PADRAO')
+      const linha: LinhaDeCorrida = alcancando && perfilP.agressividade > 0.42 ? 'INTERNA' : p.linha
       cena.linhas[p.driverId] = linha
 
       // ================= A LINHA DO 3D: fora → dentro → fora ===============
@@ -490,7 +532,6 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       }
     }
 
-    // SALVAR O ESTADO É O QUE FAZ O CARRO ANDAR.
     cena.estados[p.driverId] = est
   }
 
@@ -518,21 +559,17 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         da.suspensao = Math.min(1, da.suspensao + r.danoSuspensaoA)
         db.suspensao = Math.min(1, db.suspensao + r.danoSuspensaoB)
       }
-      // ===== SEPARAR EM VEZ DE SÓ PUNIR (29/12/2026) =====================
-      // ISTO ERA A CAUSA DOS DOIS SINTOMAS: o carro parado e os dois no mesmo
-      // lugar do espaço. O código anterior só descontava velocidade — 7 m/s por
-      // QUADRO zerava o carro em menos de um segundo — e nada separava os dois,
-      // então batiam de novo no quadro seguinte, para sempre.
-      //
-      // Agora o contato EMPURRA cada carro para o seu lado, resolvendo a
-      // sobreposição na hora (é o que acaba com o fantasma), e a perda de
-      // velocidade só acontece no contato NOVO.
-      const dOff2 = eb.off - ea.off
+      // ===== SEPARAR, NÃO SÓ PUNIR (29/12/2026) ======================
+      // Causa dos DOIS sintomas que o dono viu: o carro parado e os dois no
+      // mesmo lugar do espaço. O código anterior só descontava velocidade, e
+      // 7 m/s por QUADRO zerava o carro em menos de um segundo; e nada separava
+      // os dois, então batiam de novo no quadro seguinte, para sempre.
+      const dOff = eb.off - ea.off
       let offA = ea.off
       let offB = eb.off
-      if (Math.abs(dOff2) < CARRO.larguraM) {
-        const falta = (CARRO.larguraM - Math.abs(dOff2)) / 2 + 0.05
-        const lado = dOff2 === 0 ? (ea.off <= 0 ? -1 : 1) : Math.sign(dOff2)
+      if (Math.abs(dOff) < CARRO.larguraM) {
+        const falta = (CARRO.larguraM - Math.abs(dOff)) / 2 + 0.05
+        const lado = dOff === 0 ? (ea.off <= 0 ? -1 : 1) : Math.sign(dOff)
         const lim = Math.max(1, meioL - CARRO.larguraM * 0.5)
         offA = Math.max(-lim, Math.min(lim, ea.off - lado * falta))
         offB = Math.max(-lim, Math.min(lim, eb.off + lado * falta))
@@ -541,11 +578,13 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       cena.estados[a.driverId] = {
         ...ea,
         off: offA,
+        vLat: -Math.sign(offA - offB || 1) * 2,
         v: Math.max(4, ea.v - (contatoNovo ? Math.min(2.5, r.perdaVA) : 0)),
       }
       cena.estados[b.driverId] = {
         ...eb,
         off: offB,
+        vLat: Math.sign(offA - offB || 1) * 2,
         v: Math.max(4, eb.v - (contatoNovo ? Math.min(2.5, r.perdaVB) : 0)),
       }
       cena.ultimoContato[a.driverId] = cena.tempo
@@ -554,6 +593,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       tocouAgora[b.driverId] = true
     }
   }
+
   const progressos = cena.pilotos.map((p) => ({
     id: p.driverId,
     v: progressoTotal(cena, p.driverId),
@@ -600,33 +640,11 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       vacuoPct: Math.round((cena.vacuoAtual[p.driverId] || 0) * 100),
       linha: cena.linhas[p.driverId],
       tocou: !!tocouAgora[p.driverId],
+      naViaDeBox: bx.noBox,
       voltas: cr.voltas,
       tempoVolta: cr.tVolta,
       melhorVolta: cr.melhor,
       posicao: ordenado.findIndex((o) => o.id === p.driverId) + 1,
     }
   })
-}
-
-/** Fronteira do traçado — o mini-mapa usa isto para caber o desenho. */
-export function fronteira(pista: DadosPista) {
-  const xs = pista.pts.map((p) => p[0])
-  const ys = pista.pts.map((p) => p[1])
-  return {
-    minX: Math.min(...xs),
-    maxX: Math.max(...xs),
-    minY: Math.min(...ys),
-    maxY: Math.max(...ys),
-    larg: Math.max(...xs) - Math.min(...xs),
-    alt: Math.max(...ys) - Math.min(...ys),
-  }
-}
-
-/** Posição normalizada 0..1 dentro da fronteira — para o mini-mapa. */
-export function pontoRelativo(pista: DadosPista, x: number, y: number) {
-  const f = fronteira(pista)
-  return {
-    u: (x - f.minX) / Math.max(1, f.larg),
-    v: (y - f.minY) / Math.max(1, f.alt),
-  }
 }
