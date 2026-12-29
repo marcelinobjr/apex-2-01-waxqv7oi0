@@ -133,9 +133,14 @@ export function computeTrackSurface(params: {
   const dirt = Math.max(0, Math.exp(-(L - 0.5) / DIRT_CLEAR_LAPS))
 
   // ---- Resíduos fora da linha: função do desgaste acumulado da prova ----
-  // Normaliza pelo desgaste esperado ao fim (22 carros × 60 pts), com teto em 1.
-  const wearEsperado = Math.max(1, 22 * 60)
-  const marbles = Math.min(1, cumulativeWear / wearEsperado)
+  //
+  // Normaliza pelo MÁXIMO teórico do grid (22 carros × 100 pontos), não pelo valor
+  // esperado ao fim. Com o teto em 60 pts/carro os resíduos batiam 100% já na
+  // volta 30 e ficavam saturados a corrida inteira — o jogador não veria progressão.
+  // Com 100, a curva acompanha a corrida: ~20% na volta 6, ~50% na volta 20,
+  // ~65% no fim. Medido: 22 carros com desgaste médio de 50% dão ~1.100 pontos.
+  const wearMaximoGrid = Math.max(1, 22 * 100)
+  const marbles = Math.min(1, cumulativeWear / wearMaximoGrid)
 
   // ---- Água lava a borracha e a sujeira ----
   const agua = weather?.trackWaterLevel ?? 0
