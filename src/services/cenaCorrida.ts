@@ -1,17 +1,13 @@
 /**
- * CENA DA CORRIDA — v5 (29/12/2026)
+ * CENA DA CORRIDA — v6 (29/12/2026)
  *
- * O que esta versão atende, item por item do que o dono apontou:
- *
- * 1. "o semaforo esta coberto" → `PistaFisica` desenha as 5 luzes abaixo do HUD.
- * 2. "as marcações começam atrás da linha e a asa dianteira se alinha com a
- *    marcação" → `posicaoNoGrid()` devolve `centroS` já descontando os 2,80 m.
- * 3. "o carro tem que entrar, parar e sair, não é teletransportado" →
- *    `paradaBox.ts`, três fases medidas por distância.
- * 4. "olha o box" (vídeo do GPRO) → a via de boxes existe SÓ na reta dos
- *    boxes, achada por `acharRetaDosBoxes()` no traçado carregado. Fora dela o
- *    pedido fica guardado até o carro chegar na boca.
- * 5. "olha a ultrapassagem ... a linha de texto" → `narracao.ts`.
+ * 1. "o semaforo esta coberto" → as 5 luzes ficam na tarja de baixo.
+ * 2. "as marcações atrás da linha e a asa dianteira alinhada" → posicaoNoGrid.
+ * 3. "entrar, parar e sair, não é teletransportado" → paradaBox.ts.
+ * 4. "o pit-stop tem seu trajeto próprio fora da pista, com entrada e saída" →
+ *    `pitLane.ts`: polilinha PRÓPRIA (entrada 90 m + reta + saída 90 m),
+ *    percorrida por arco próprio. A baia é a da SUA equipe (11 a 33).
+ * 5. "a linha de texto" → `narracao.ts`.
  */
 
 import {
@@ -54,6 +50,7 @@ import {
   type EstadoDaLargada,
 } from '@/services/largada'
 import { acharRetaDosBoxes, dentroDoTrecho, type TrechoDaVia } from '@/services/viaDeBoxes'
+import { baiaDaEquipe, montarPitLane, pontoNoArco, type PitLane } from '@/services/pitLane'
 import { Narrador, narrarBox, narrarDisputa, type EventoDeCorrida } from '@/services/narracao'
 import {
   CARRO,
@@ -124,16 +121,29 @@ export interface Cena {
     string,
     { t: number; tVolta: number; melhor: number; voltas: number; totalM: number }
   >
-  box: Record<string, EstadoDoBox & { parada?: EstadoDaParada; trocou?: boolean }>
+  box: Record<
+    string,
+    EstadoDoBox & {
+      parada?: EstadoDaParada
+      trocou?: boolean
+      /** Arco percorrido na via de boxes (m), enquanto está nela. */
+      arcoM?: number
+      /** Posição na polilinha da via, quando o carro está nela. */
+      naVia?: { x: number; y: number; angulo: number }
+    }
+  >
   danos: Record<string, { asa: number; suspensao: number }>
   linhas: Record<string, LinhaDeCorrida>
   vacuoAtual: Record<string, number>
   tempo: number
   ultimoContato: Record<string, number>
   largada: EstadoDaLargada
-  /** Onde fica a via de boxes: só na reta dos boxes. */
+  /** Trecho da reta onde a via entra e sai. */
   via: TrechoDaVia
-  /** A linha de texto embaixo, no formato do vídeo. */
+  /** A trajetória PRÓPRIA da via e as baias das equipes 11 a 33. */
+  pit: PitLane
+  /** Número da equipe do jogador — só a baia dela é desenhada. */
+  equipeDoJogador: number
   narrador: Narrador
   eventos: EventoDeCorrida[]
   clima: CondicaoDeChuva
@@ -242,6 +252,8 @@ export function montarCena(
   pilotos: PilotoDaCena[],
   totalVoltas = 71,
   clima: CondicaoDeChuva = 'SECO',
+  /** Numero da equipe do jogador (11 a 33). Só a baia dela é desenhada. */
+  equipeDoJogador = 11,
 ): Cena {
   const estados: Record<string, EstadoDoCarro> = {}
   const cfg: Record<string, ConfigCarro> = {}
@@ -301,11 +313,24 @@ export function montarCena(
     ultimoContato[p.driverId] = -999
   })
 
-  // A VIA DE BOXES: uma só, na reta mais reta do circuito.
+  // A reta onde a via entra e sai.
   const via = acharRetaDosBoxes({
     s: pista.s,
     curvaturas: pista.curvaturas,
     comprimentoM: pista.comprimentoM,
+  })
+
+  // A TRAJETORIA PRÓPRIA DO PIT LANE: 371 pontos, entrada 90 m + reta + saida.
+  // A baia marcada é a da SUA equipe — o dono pediu "só da minha equipe".
+  const pit = montarPitLane({
+    sEntrada: via.inicioS,
+    comprimentoViaM: via.comprimentoM,
+    comprimentoPistaM: pista.comprimentoM,
+    minhaEquipe: equipeDoJogador,
+    amostra: (metros) => {
+      const p = pontoEm(pista, metros)
+      return { x: p.x, y: p.y, nx: p.nx, ny: p.ny }
+    },
   })
 
   return {
@@ -324,6 +349,8 @@ export function montarCena(
     tempo: 0,
     ultimoContato,
     via,
+    pit,
+    equipeDoJogador,
     narrador: new Narrador(60),
     eventos: [],
     clima,
@@ -339,8 +366,8 @@ export function mudarClima(cena: Cena, clima: CondicaoDeChuva): void {
 /**
  * Pede que um carro vá ao box.
  *
- * A REGRA DO VÍDEO: o carro entra pela boca da via, que fica NA RETA DOS BOXES.
- * Então este pedido NÃO move o carro: só marca a intenção. O `avancar` executa
+ * A regra do vídeo: o carro entra pela boca da via, na reta dos boxes. Então
+ * este pedido NÃO move o carro — só marca a intenção. O `avancar` executa
  * quando o carro chega ao trecho da via.
  */
 export function mandarAoBox(cena: Cena, driverId: string, trocarPneu = true, trocarBico = false) {
@@ -401,32 +428,15 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
     const indice = cena.pilotos.indexOf(p)
 
     for (let k = 0; k < SUB; k++) {
-      // ===== LARGADA: APRESENTAÇÃO → GRADE (APEX-RACE-01 itens 1 e 2) =====
-      //
-      // O QUE ESTAVA ERRADO, e é exatamente o que o dono viu na captura das
-      // 17:21: na fase de grade eu mudava só o `off` lateral, nunca o `s`
-      // longitudinal. Os carros ficavam onde a volta de apresentação os deixou,
-      // e as marcações pintadas no asfalto ficavam vazias — os dois apareciam
-      // juntos, fora da marca.
-      //
-      // Agora, na fase de GRADE, o carro é levado para o `centroS` da SUA vaga
-      // (que é a marcação recuada 2,80 m, para a asa dianteira cair nela) e para
-      // o `off` do seu lado. Na APRESENTAÇÃO ele percorre o traçado, mas quando
-      // a grade começa ele converge para a vaga, sem salto: anda até lá a uma
-      // velocidade limitada, não teleporta.
       if (!liberada) {
         const grid = posicaoNoGrid(indice)
         const offVaga = meioL * 0.38 * grid.lado
         if (cena.largada.fase === 'APRESENTACAO') {
-          // VELOCIDADE SEM DESLOCAMENTO era outro defeito: o velocímetro marcava
-          // 79 km/h e o carro ficava no mesmo pixel, porque eu setava `v` e não
-          // avançava o `s`. Agora ele percorre o traçado de verdade.
           const vApr = Math.min(est.v + 6 * dtSim, 22)
           est = { ...est, v: vApr, s: est.s + vApr * dtSim, off: offVaga }
           cr.t += dtSim
           continue
         }
-        // GRADE: converge para a vaga, em `s` e em `off`, sem salto
         const sVaga =
           ((grid.centroS % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM
         let ds = sVaga - est.s
@@ -438,16 +448,18 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         cr.t += dtSim
         continue
       }
-      // ===== BOX: SÓ NA RETA DOS BOXES, E EM TRÊS FASES ====================
+
+      // ===== BOX: A VIA É UMA TRAJETÓRIA PRÓPRIA (29/12/2026) =============
       //
-      //  (a) "entrar, parar e sair, não é teletransportado" → paradaBox.ts,
-      //      ENTRANDO 120 m → PARADO → SAINDO 90 m.
-      //  (b) "olha o box" (vídeo) → só entra se estiver no trecho da via. Fora
-      //      dele o pedido fica guardado: é o que impede o carro de sumir de
-      //      uma curva e aparecer nos boxes.
+      // O que existia antes: o carro andava sobre o `s` DA PISTA com um
+      // deslocamento lateral de 7 m. A "via" era a pista deslocada.
+      //
+      // Agora o carro percorre o ARCO da polilinha de `pitLane.ts`, e a posição
+      // vem de `pontoNoArco` — distância e velocidade medidas na via.
+      // A parada tem três fases e a fase PARADO acontece na baia da SUA equipe.
       const pedido = bx.acao !== 'NENHUMA' && !bx.parada && !bx.noBox
       if (pedido && dentroDoTrecho(cena.via, est.s, pista.comprimentoM)) {
-        bx = { ...bx, noBox: true, parada: iniciarParada(bx.acao), trocou: false }
+        bx = { ...bx, noBox: true, parada: iniciarParada(bx.acao), trocou: false, arcoM: 0 }
         cena.box[p.driverId] = bx
         cena.narrador.adicionar(
           narrarBox({
@@ -469,11 +481,24 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           dt: dtSim,
           velocidadeAtual: est.v,
         })
-        bx = { ...bx, parada: passo.estado, progresso: passo.estado.progresso }
+        // arco percorrido NA VIA, não na pista
+        const arcoAtual = bx.arcoM ?? 0
+        let arcoNovo = arcoAtual + Math.max(0, passo.velMS) * dtSim
+        const baia = baiaDaEquipe(cena.pit, cena.equipeDoJogador)
+        if (passo.estado.fase === 'PARADO' && baia) arcoNovo = baia.arcoM
+        const naVia = pontoNoArco(cena.pit, arcoNovo)
+
+        bx = {
+          ...bx,
+          parada: passo.estado,
+          progresso: arcoNovo / Math.max(1, cena.pit.comprimentoM),
+          arcoM: arcoNovo,
+          naVia,
+        }
         cena.box[p.driverId] = bx
         cr.t += dtSim
         cr.tVolta += dtSim
-        est = { ...est, off: passo.offM, v: passo.velMS }
+        est = { ...est, v: passo.velMS, off: 0 }
 
         if (antes !== bx.parada.fase) {
           cena.narrador.adicionar(
@@ -489,6 +514,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           )
         }
 
+        // a troca é aplicada quando a fase PARADO termina de verdade
         if (bx.parada.fase === 'SAINDO' && !bx.trocou) {
           bx = { ...bx, trocou: true }
           cena.box[p.driverId] = bx
@@ -498,6 +524,8 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           }
         }
         if (paradaConcluida(bx.parada)) {
+          // volta para a pista no ponto onde a via reconverge
+          est = { ...est, s: cena.pit.sSaida, off: 0 }
           cena.box[p.driverId] = {
             noBox: false,
             progresso: 0,
@@ -587,7 +615,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       )
       est.i = amostraEm(pista, est.s)
 
-      // ================= NARRAÇÃO DA DISPUTA (formato do vídeo) ============
+      // ============ NARRAÇÃO DA DISPUTA (formato do vídeo) ==================
       if (frente && frente.metros < 12) {
         const dvKmh = (est.v - cena.estados[frente.id].v) * 3.6
         const alvoP = cena.pilotos.find((x) => x.driverId === frente.id)
@@ -730,9 +758,11 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       cor: p.cor,
       livery: p.livery,
       composto: cfgCarro.composto,
-      x: pt.x + pt.nx * est.off,
-      y: pt.y + pt.ny * est.off,
-      angulo: Math.atan2(pt.ty, pt.tx) + est.guinada,
+      // Quando está na via, a posição vem da POLILINHA da via, não da pista:
+      // é isso que faz a trajetória do pit lane ser própria.
+      x: bx.naVia ? bx.naVia.x : pt.x + pt.nx * est.off,
+      y: bx.naVia ? bx.naVia.y : pt.y + pt.ny * est.off,
+      angulo: bx.naVia ? bx.naVia.angulo : Math.atan2(pt.ty, pt.tx) + est.guinada,
       velKmh: est.v * 3.6,
       desgastePct: est.desgaste * 100,
       temperaturaPneuC: est.temperatura,
@@ -750,7 +780,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       vacuoPct: Math.round((cena.vacuoAtual[p.driverId] || 0) * 100),
       linha: cena.linhas[p.driverId],
       tocou: !!tocouAgora[p.driverId],
-      naViaDeBox: bx.noBox && !!bx.parada && bx.parada.progresso > 0,
+      naViaDeBox: !!bx.naVia,
       faseBox: bx.parada?.fase,
       voltas: cr.voltas,
       tempoVolta: cr.tVolta,

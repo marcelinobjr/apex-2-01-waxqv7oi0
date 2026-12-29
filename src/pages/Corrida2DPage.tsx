@@ -58,7 +58,6 @@ export default function Corrida2DPage() {
   const [larguraPista, setLarguraPista] = useState(15)
   const [hud, setHud] = useState<CarroDesenhado[]>([])
   const [eventos, setEventos] = useState<Array<{ volta: number; texto: string; tipo: string }>>([])
-
   // ---------------------------------------------------------------- carregar
   useEffect(() => {
     let ativo = true

@@ -10,23 +10,29 @@
  *     est = { ...est, off: passo.offM, v: passo.velMS }
  *
  * O carro continuava avançando no `s` do traçado DA PISTA e a única coisa que
- * mudava era o deslocamento lateral `off` (0 → 7 m). Ou seja: a "via de boxes"
- * era a pista inteira deslocada 7 m. Medido num traçado de raio 200 m: a linha
- * deslocada 7 m tem 44,0 m a mais de perímetro que a pista, mas o código
- * avançava o mesmo `s` — a velocidade real na via saía errada, e não havia
- * entrada, baia nem saída.
+ * mudava era o deslocamento lateral `off` (0 → 7 m). A "via de boxes" era a
+ * pista inteira deslocada. Medido num traçado de raio 200 m: a linha deslocada
+ * 7 m tem 44,0 m a mais de perímetro que a pista, mas o código avançava o mesmo
+ * `s` — a velocidade real na via saía errada, e não havia entrada, baia nem
+ * saída.
  *
  * O QUE ESTE MÓDULO CRIA: uma POLILINHA PRÓPRIA, independente do traçado:
  *
  *     ENTRADA (spline) → VIA RETA (14 m fora) → SAÍDA (spline)
  *
- *   - A entrada sai da pista e converge para a via ao longo de 90 m, suave.
- *   - A via corre a 14 m do eixo, ao longo do comprimento pedido.
- *   - A saída reconverge para a pista em 90 m.
- *   - Ao longo da via ficam as BAIAS: uma por equipe, "de 11 a 33" (23 baias).
+ *   - entrada de 90 m, convergindo suavemente para a via;
+ *   - via reta a 14 m do eixo da pista (6,5 m fora do bordo do asfalto);
+ *   - saída de 90 m, reconvergindo.
  *
- *   O carro percorre esta polilinha por COMPRIMENTO DE ARCO PRÓPRIO — a
- *   distância e a velocidade na via são medidas na via, não na pista.
+ * O carro percorre esta polilinha por COMPRIMENTO DE ARCO PRÓPRIO — distância
+ * e velocidade na via são medidas na via, não na pista.
+ *
+ * SOBRE AS BAIAS (decidido pelo dono em 29/12, 19:52):
+ *   "1 - só da minha equipe". Então cada equipe TEM o seu arco fixo na via
+ *   (é o que a física usa para parar o carro no lugar certo), mas só a baia da
+ *   SUA equipe é desenhada — as outras 22 existem como posição, não como
+ *   imagem. Isso economiza o desenho e responde ao pedido.
+ *   A posição é fixa por equipe "de 11 a 33": 23 vagas igualmente espaçadas.
  */
 
 export interface PontoDaVia {
@@ -48,7 +54,10 @@ export interface Baia {
 export interface PitLane {
   pontos: PontoDaVia[]
   comprimentoM: number
+  /** Todas as 23 vagas (11 a 33). */
   baias: Baia[]
+  /** Qual dessas é a SUA — só ela é desenhada. */
+  baiaDaMinhaEquipe: Baia | null
   arcoInicioReta: number
   arcoFimReta: number
   sEntrada: number
@@ -59,7 +68,7 @@ const ENTRADA_M = 90
 const SAIDA_M = 90
 /** Afastamento lateral da via em relação ao eixo da pista (m). */
 export const DISTANCIA_VIA_M = 14
-/** Equipes com vaga fixa: 11 a 33 (23 baias). */
+/** Equipes com vaga fixa: 11 a 33 (23 vagas). */
 export const EQUIPES_COM_BAIA = Array.from({ length: 23 }, (_, i) => i + 11)
 
 function suave(t: number): number {
@@ -73,6 +82,8 @@ export function montarPitLane(params: {
   comprimentoPistaM: number
   passoM?: number
   lado?: 1 | -1
+  /** Número da equipe do jogador (11 a 33), para marcar a baia dela. */
+  minhaEquipe?: number
   amostra: (metros: number) => { x: number; y: number; nx: number; ny: number }
 }): PitLane {
   const passo = params.passoM ?? 2
@@ -105,7 +116,8 @@ export function montarPitLane(params: {
     anterior = { x, y }
   }
 
-  // BAIAS: as 23 equipes distribuídas na parte reta, com margem nas pontas.
+  // As 23 vagas: equipes 11 a 33, distribuídas na parte reta com margem nas
+  // pontas (ninguém para na boca da entrada nem na da saída).
   const arcoInicioReta = ENTRADA_M + 20
   const arcoFimReta = ENTRADA_M + viaM - 20
   const quantas = EQUIPES_COM_BAIA.length
@@ -123,10 +135,13 @@ export function montarPitLane(params: {
     return { equipe, arcoM: alvo, x: p.x, y: p.y, angulo: p.angulo }
   })
 
+  const minha = baias.find((b) => b.equipe === params.minhaEquipe) ?? null
+
   return {
     pontos,
     comprimentoM: total,
     baias,
+    baiaDaMinhaEquipe: minha,
     arcoInicioReta: ENTRADA_M,
     arcoFimReta: ENTRADA_M + viaM,
     sEntrada: params.sEntrada,
@@ -153,7 +168,7 @@ export function pontoNoArco(via: PitLane, arcoM: number): { x: number; y: number
   return { x: ant.x, y: ant.y, angulo: ant.angulo }
 }
 
-/** A baia de uma equipe, se ela tiver uma (equipes 11 a 33). */
+/** A vaga fixa da equipe, se ela estiver na faixa 11..33. */
 export function baiaDaEquipe(via: PitLane, equipe: number): Baia | null {
   return via.baias.find((b) => b.equipe === equipe) ?? null
 }
