@@ -35,6 +35,8 @@ import { TeamDriversPage } from '@/pages/TeamDriversPage'
 import { TeamCarPage } from '@/pages/TeamCarPage'
 import Garagem3dPage from '@/pages/Garagem3dPage'
 import Corrida3DLabPage from '@/pages/Corrida3DLabPage'
+// CORRIDA-2D-02 (29/12/2026) — a corrida vista de cima, com os carros do acervo.
+import Corrida2DPage from '@/pages/Corrida2DPage'
 import TyreEngineeringPage from '@/pages/TyreEngineeringPage'
 import { TeamProjectsPage } from '@/pages/TeamProjectsPage'
 import { TeamProjectsPageWrapper } from '@/pages/TeamProjectsPageWrapper'
@@ -95,21 +97,13 @@ export default function App() {
               <Route path="/confirm-email-change" element={<TokenPage type="email" />} />
               <Route path="/offline/carreira" element={<OfflineCareerPage />} />
               <Route
-                path="/painel"
+                path="/equipe/corrida-lab"
                 element={
                   <Protected>
-                    <DashboardPage />
+                    <Corrida3DLabPage />
                   </Protected>
                 }
-              />
-              <Route
-                path="/transfers"
-                element={
-                  <Protected>
-                    <TransfersPage />
-                  </Protected>
-                }
-              />
+              />{' '}
               {/* CHALLENGER-MERGE-01 (28/12/2026) — A ANTIGA "F1 ACADEMY" NÃO MORA
                   MAIS AQUI. O dono: "pode remover a f1 academy da categoria de base
                   e renomeá-la para challenger e deixar na página challenger".
@@ -412,6 +406,17 @@ export default function App() {
                 element={
                   <Protected>
                     <Corrida3DLabPage />
+                  </Protected>
+                }
+              />
+              {/* CORRIDA-2D-02 (29/12/2026) — a corrida vista de cima: carros do
+                  acervo APEX (vista_superior) num sprite único, posicionados pelo
+                  replay do motor oficial. A 3D continua existindo ao lado. */}
+              <Route
+                path="/corrida-2d"
+                element={
+                  <Protected>
+                    <Corrida2DPage />
                   </Protected>
                 }
               />
