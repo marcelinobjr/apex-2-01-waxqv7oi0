@@ -3149,6 +3149,32 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
 
       setOfficialized(true)
       toast.success('Resultado oficializado com sucesso! Consequências esportivas gravadas.')
+
+      // PODIO-AUTO-01 (29/12/2026) — O PÓDIO NÃO APARECIA.
+      //
+      // PEDIDO DO DONO: "quando finalizo a corrida principal, após oficializar o
+      // resultado não está aparecendo a página do pódio".
+      //
+      // MEDIDO: a oficialização terminava num toast e PARAVA ALI. A tela do pódio
+      // existe (OfficialResultPage) e o caminho até ela também é gravado: o pai
+      // (`onOfficialize` → handleOfficializeFromLive) já faz o
+      // `navigate('/temporada/resultado/<id>')`. Só que aqui, no ponto de sucesso,
+      // a corrida morria na tela ao vivo com o botão já desabilitado — e, com a
+      // rota faltando no build publicado, quem clicava em "Ver Resultado Oficial"
+      // caía em 404 (corrigido em App.tsx, mesmo pacote).
+      //
+      // O que muda aqui: a corrida oficializada ENTREGA o jogador ao pódio, como
+      // ele pediu. O Sprint continua na esteira (o pai cuida do avanço para Q1),
+      // por isso só o GP principal navega daqui.
+      setOfficialized(true)
+      toast.success('Resultado oficializado com sucesso! Consequências esportivas gravadas.')
+      if (!isSprintRace) {
+        // `event.id` é o id real do season_event em produção (não o do shard):
+        // é o mesmo valor que o pai usa na rota.
+        window.setTimeout(() => {
+          navigate(`/temporada/resultado/${event.id}`)
+        }, 900)
+      }
     } catch (err: unknown) {
       console.error('Erro ao oficializar corrida:', err)
       const sanitized = err instanceof Error ? err.message : 'Falha na persistência.'

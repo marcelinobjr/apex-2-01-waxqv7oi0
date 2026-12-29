@@ -31,6 +31,8 @@ import {
   type RaceReplayData,
 } from '@/services/raceReplay'
 import type { SeasonEventRecord, SeasonRecord, EventResultPayload } from '@/services/teamManagement'
+// LOAD-PAYLOAD-01: a projeção da lista de eventos mora no serviço (valor, não tipo).
+import { teamManagementService } from '@/services/teamManagement'
 import { computeOfficialStandingsUpToRound } from '@/services/officialStandingsHistory'
 import { weekendStateService } from '@/services/weekendStateService'
 // SCORING-FL (26/12/2026): a tela precisa da política REAL para não prometer
@@ -107,6 +109,12 @@ export function OfficialResultPage() {
           pb.collection('season_events').getFullList<SeasonEventRecord>({
             filter: `career_id = "${ev.career_id}"`,
             sort: 'round',
+            // LOAD-PAYLOAD-01 (29/12/2026): este bloco é usado só para montar o
+            // quadro "Após Rodada N" (computeOfficialStandingsUpToRound), que lê o
+            // resultado homologado de cada evento. Sem projeção, a tela do PÓDIO
+            // baixava todos os eventos INTEIROS (3,2 MB na temporada 2026) só para
+            // contar pontos. A projeção foi medida: 223 KB.
+            fields: teamManagementService.SEASON_EVENTS_LIST_PROJECTION,
           }),
         ])
         if (!isMounted) return

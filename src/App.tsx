@@ -342,11 +342,151 @@ export default function App() {
                   </Protected>
                 }
               />
+              {/* NOTICIAS-404-01 (29/12/2026) — A PÁGINA NOTÍCIAS DAVA "PAGE NOT
+                  FOUND".
+
+                  MEDIDO na produção v0.0.952: o menu (Layout.tsx, `baseNavItems`)
+                  aponta para `/noticias` e a tela que responde por notícias é o
+                  PaddockNewsPage — que só estava registrado em `/paddock`. Todo
+                  clique em "Notícias" caía no NotFound. A rota canônica passa a
+                  existir, e `/paddock` fica como alias para quem tinha o link.
+
+                  Na mesma varredura, SETE outros destinos do menu também não
+                  tinham rota (abaixo). Não é enfeite: cada um era um 404 real. */}
+              <Route
+                path="/noticias"
+                element={
+                  <Protected>
+                    <PaddockNewsPage />
+                  </Protected>
+                }
+              />
               <Route
                 path="/paddock"
                 element={
                   <Protected>
                     <PaddockNewsPage />
+                  </Protected>
+                }
+              />
+              {/* CATALOGOS-404-01 — destinos do menu sem rota. Os quatro catálogos
+                  do Universo APEX e duas telas 3D eram alcançáveis apenas digitando
+                  a URL, porque o componente existia mas a rota nunca foi registrada. */}
+              <Route
+                path="/circuitos"
+                element={
+                  <Protected>
+                    <CircuitsPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/equipes"
+                element={
+                  <Protected>
+                    <TeamsPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/motores"
+                element={
+                  <Protected>
+                    <EnginesPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/estruturas"
+                element={
+                  <Protected>
+                    <StructuresPage />
+                  </Protected>
+                }
+              />
+              {/* ATALHOS-3D-01: o Layout manda para `/corrida-3d` e `/garagem`,
+                  mas as rotas registradas eram `/equipe/corrida-lab` e
+                  `/equipe/garagem` — os dois atalhos do menu davam 404. */}
+              <Route
+                path="/corrida-3d"
+                element={
+                  <Protected>
+                    <Corrida3DLabPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/garagem"
+                element={
+                  <Protected>
+                    <Garagem3dPage />
+                  </Protected>
+                }
+              />
+              {/* Menu do usuário (Layout.tsx): Meu Plano, Planos Comerciais e Nova
+                  Carreira apontavam para rotas que não existiam. */}
+              <Route
+                path="/minha-conta/plano"
+                element={
+                  <Protected>
+                    <MyPlanPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/planos"
+                element={
+                  <Protected>
+                    <PublicCommercialPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/carreira/nova"
+                element={
+                  <Protected>
+                    <CareerModeSelectPage />
+                  </Protected>
+                }
+              />
+              {/* PODIO-404-01 (29/12/2026) — O PÓDIO NUNCA APARECIA.
+
+                  PEDIDO DO DONO: "quando finalizo a corrida principal, após
+                  oficializar o resultado não está aparecendo a página do pódio".
+
+                  MEDIDO: a tela do pódio ESTÁ pronta (OfficialResultPage, com o
+                  bloco de 1º/2º/3º lugar). O que faltava era o CAMINHO. A
+                  oficialização do GP faz `navigate('/temporada/resultado/<id>')`
+                  (RaceLivePage.tsx, handleOfficializeFromLive) e o WeekendHub faz
+                  o mesmo ao reabrir um evento COMPLETED — mas no bundle publicado
+                  NENHUMA rota `/temporada/resultado/:eventId` estava registrada.
+                  O jogador era jogado no NotFound logo depois de oficializar.
+
+                  As duas rotas abaixo são as que o app já navega e não existiam.
+                  `/temporada/fim-de-semana/:eventId` estava na mesma situação: o
+                  hub do fim de semana abria 404. */}
+              <Route
+                path="/temporada/fim-de-semana/:eventId"
+                element={
+                  <Protected>
+                    <WeekendHubPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="/temporada/resultado/:eventId"
+                element={
+                  <Protected>
+                    <OfficialResultPage />
+                  </Protected>
+                }
+              />
+              {/* Alias curto para o pódio, usado pelo botão "Ver Resultado Oficial". */}
+              <Route
+                path="/resultado/:eventId"
+                element={
+                  <Protected>
+                    <OfficialResultPage />
                   </Protected>
                 }
               />

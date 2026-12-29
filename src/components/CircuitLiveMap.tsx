@@ -1,9 +1,11 @@
-import React, { useEffect, useState, useRef, useMemo } from 'react'
+import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react'
 import { assetsResolver } from '@/services/assetsResolver'
 import type { Circuit } from '@/data/game'
 import type { ReplayCarFrame } from '@/services/raceReplay'
 import type { RaceDriverResult } from '@/services/raceEngine'
 import { Flag, Wrench, RefreshCw } from 'lucide-react'
+// CORRIDA-2D-01: os carros vistos de cima (sprite do acervo), escolhidos pela cor da equipe.
+import { estiloCarro2D } from '@/services/car2dSprite'
 
 export interface CircuitLiveMapProps {
   circuitObj: Circuit
@@ -75,6 +77,42 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
 
   const trackPathRef = useRef<SVGPathElement | null>(null)
   const pitPathRef = useRef<SVGPathElement | null>(null)
+
+  /**
+   * CORRIDA-2D-01 — para onde o carro APONTA.
+   *
+   * O mapa sempre soube a POSIÇÃO de cada carro (progresso de volta) mas nunca
+   * o rumo. Com a arte vista de cima isso ficou visível: sem o ângulo o monoposto
+   * atravessaria as curvas de lado. O rumo sai do próprio caminho do SVG — pega
+   * o comprimento mais próximo do ponto do carro e compara com um ponto à frente.
+   */
+  const carroAngulo = useCallback((car: { x: number; y: number }): number => {
+    const path = trackPathRef.current
+    if (!path) return 0
+    try {
+      const total = path.getTotalLength()
+      if (!Number.isFinite(total) || total <= 0) return 0
+      let melhor = 0
+      let melhorD = Number.POSITIVE_INFINITY
+      for (let i = 0; i <= 160; i++) {
+        const l = (i / 160) * total
+        const pt = path.getPointAtLength(l)
+        const d = (pt.x - car.x) ** 2 + (pt.y - car.y) ** 2
+        if (d < melhorD) {
+          melhorD = d
+          melhor = l
+        }
+      }
+      const passo = Math.max(2, total / 400)
+      const a = path.getPointAtLength(Math.min(total, melhor + passo))
+      const b = path.getPointAtLength(Math.max(0, melhor - passo))
+      // A arte do acervo aponta para CIMA (nariz no topo), então o ângulo é
+      // corrigido em +90° para casar com o eixo do SVG.
+      return (Math.atan2(a.y - b.y, a.x - b.x) * 180) / Math.PI + 90
+    } catch {
+      return 0
+    }
+  }, [])
 
   // Carregar e parsear o SVG canônico do circuito (assetsResolver.circuitSvg)
   useEffect(() => {
@@ -445,14 +483,54 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
                     <circle r="26" fill="none" stroke="#d97706" strokeWidth="3.5" opacity="1" />
                   )}
 
-                  {/* Círculo do carro com cor da equipe */}
-                  <circle
-                    r={car.isPlayer ? 16 : 11}
-                    fill={isPit ? '#059669' : car.teamColor}
-                    stroke={car.isPlayer ? '#ffffff' : '#0f172a'}
-                    strokeWidth={car.isPlayer ? 3.5 : 2}
-                    className="drop-shadow-sm"
-                  />
+                  {/* Carro visto de cima.
+                      CORRIDA-2D-01 (29/12/2026): antes eram CÍRCULOS com o número
+                      da posição — o dono pediu "modelos do novo carro de f1 vistos
+                      de cima". A arte existe no acervo dele (33 monopostos em
+                      vista superior) e é servida como sprite único; o serviço
+                      escolhe o carro pela COR da equipe. Em pista o carro é
+                      desenhado pela arte real; o círculo com o número continua
+                      existindo apenas onde a arte não carrega. */}
+                  <g transform={`rotate(${carroAngulo(car)}, ${car.x}, ${car.y})`}>
+                    <foreignObject
+                      x={car.x - 16}
+                      y={car.y - 26}
+                      width={32}
+                      height={52}
+                      style={{ overflow: 'visible', pointerEvents: 'none' }}
+                    >
+                      <div
+                        style={{
+                          ...estiloCarro2D(car.teamColor, 50),
+                          filter: isPit
+                            ? 'drop-shadow(0 0 3px #059669)'
+                            : car.isPlayer
+                              ? 'drop-shadow(0 0 4px #0284c7)'
+                              : 'drop-shadow(0 1px 1px rgba(0,0,0,.9))',
+                        }}
+                      />
+                    </foreignObject>
+                  </g>
+                  {/* Halo do carro do jogador, agora em volta do carro real. */}
+                  {car.isPlayer && (
+                    <circle
+                      r="19"
+                      fill="none"
+                      stroke="#0284c7"
+                      strokeWidth="2"
+                      strokeDasharray="4 3"
+                      opacity="0.9"
+                    />
+                  )}
+                  {isPit && <circle r="7" fill="#059669" stroke="#ffffff" strokeWidth="1.6" />}
+                  {false && (
+                    <circle
+                      r={car.isPlayer ? 16 : 11}
+                      fill={isPit ? '#059669' : car.teamColor}
+                      stroke="#0f172a"
+                      strokeWidth="2"
+                    />
+                  )}
 
                   {/* Posição no grid / corrida dentro do círculo */}
                   <text

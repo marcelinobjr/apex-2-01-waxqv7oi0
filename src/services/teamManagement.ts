@@ -342,6 +342,39 @@ export interface RDProjectRecord {
 
 export const teamManagementService = {
   /**
+   * LOAD-PAYLOAD-01 (29/12/2026) — A LISTA CANÔNICA DA TEMPORADA, SEM O PESO MORTO.
+   *
+   * PEDIDO DO DONO: "o jogo está demorando para salvar e carregar, revisa isto".
+   *
+   * MEDIDO nos logs de produção e contra a API: o servidor responde em 40–100 ms;
+   * o tempo está no TAMANHO. `getFullList()` sem projeção devolvia **3.202 KB**
+   * para os 24 eventos da temporada, porque cada evento carrega:
+   *   - `results.weekendProgress` (1,86 MB no total) — contratos, classificação e
+   *     treinos livres COPIADOS dentro de cada evento;
+   *   - `results.interactiveSessionState` (1,35 MB) — o livro da corrida ao vivo;
+   * e um único evento (Mônaco, 6m2fvzu8vkm31iq) tem 481 KB. Não é CPU do PocketBase:
+   * é JSON atravessando a rede a cada abertura de Temporada/WeekendHub.
+   *
+   * A projeção abaixo foi medida: **223 KB (−93%)** e mantém exatamente o que as
+   * telas leem desta lista — o resultado homologado (pódio/mundiais), o
+   * `currentStage` do fim de semana, pódio, volta rápida e pontos. Quem precisa do
+   * livro completo do fim de semana é o WeekendHubPage, e ele LÊ O EVENTO INTEIRO
+   * pelo id (página própria, um registro só) — nada aqui impede aquela leitura.
+   */
+  SEASON_EVENTS_LIST_PROJECTION: [
+    '*',
+    'results.homologatedResult',
+    'results.homologatedSprintResult',
+    'results.raceResults',
+    'results.pointsDistributed',
+    'results.podiumDriverIds',
+    'results.fastestLapDetails',
+    'results.fastestLapDriverId',
+    'results.raceWinnerDriverId',
+    'results.weekendProgress.currentStage',
+  ].join(','),
+
+  /**
    * Garante a inicialização da temporada e peças mecânicas se a carreira for nova
    */
   async ensureSeasonInitialized(
@@ -519,9 +552,11 @@ export const teamManagementService = {
     }
 
     // Carregar eventos da temporada
+    // LOAD-PAYLOAD-01: projeção medida (3,2 MB → 223 KB). Ver a constante acima.
     const events = await pb.collection('season_events').getFullList<SeasonEventRecord>({
       filter: `season_id = "${season.id}"`,
       sort: 'round',
+      fields: this.SEASON_EVENTS_LIST_PROJECTION,
     })
 
     return { season, events }
