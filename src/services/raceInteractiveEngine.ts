@@ -4030,6 +4030,18 @@ export function stepInteractiveRaceLap(
     })
     for (const drv of updatedDrivers) {
       ;(drv as unknown as { __trackSurface?: TrackSurfaceState }).__trackSurface = superficie
+      // CAR-CONDITION-LIVE-04 (28/12/2026) — SESSÃO ANTIGA NÃO TEM O CAMPO.
+      //
+      // O objeto do piloto é criado no INÍCIO da sessão. Uma corrida que já estava
+      // em andamento quando a correção subiu carrega o objeto antigo, sem
+      // `componentConditionPct` — e o painel seguiria em 100% até o fim da prova.
+      // Aqui o campo é preenchido a cada volta, a partir dos dados de peça que o
+      // runtime JÁ tem. Válido para sessões velhas e novas.
+      const drvBruto = drv as unknown as { componentConditionPct?: number }
+      if (typeof drvBruto.componentConditionPct !== 'number') {
+        const calculada = comporCondicaoDoCarro(drv as unknown as Record<string, number>)
+        if (typeof calculada === 'number') drvBruto.componentConditionPct = calculada
+      }
     }
     ;(state as unknown as { trackSurface?: TrackSurfaceState }).trackSurface = superficie
   }
