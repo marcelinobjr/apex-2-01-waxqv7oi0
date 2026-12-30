@@ -145,9 +145,10 @@ cronAdd('rd02_qa_autorun', '*/5 * * * *', () => {
       line.set('executed_count', r.executed === true ? 1 : 0)
       line.set('detail', {
         http_status: safeNumber(res.statusCode),
-        all_passed: false,
+        all_passed: r.passed === true,
         total: resultados.length,
-        error: String(r.detail || '').slice(0, 120),
+        error: '',
+        note: String(r.detail || '').slice(0, 300),
         results: [],
       })
       $app.save(line)
