@@ -1,29 +1,23 @@
 /**
  * LIV-02 PARTE 2 — AS 102 LIVERIES NA CORRIDA, VISTAS DE CIMA.
  *
- * O QUE O DONO CORRIGIU (30/12/2026):
+ * "As 102 imagens da pasta corrida/ são vistas superiores dos monopostos, com
+ *  transparência e bico orientado para a direita." (MBJ, 30/12/2026)
  *
- *   "As 102 imagens da pasta corrida/ são vistas superiores dos monopostos, com
- *    transparência e bico orientado para a direita."
+ * A ORIENTAÇÃO: a arte tem 543×181, razão 3,0, com o comprimento no eixo X e o
+ * bico à direita. O motor entrega `angulo = atan2(ty, tx)` — 0 = +X. Como o
+ * sprite aponta para +X, o desenho é `rotate(angulo)` SEM correção.
  *
- * Eu tinha dito a ele que 543×181 "de lado, não vista superior" e pedido artes
- * novas. ESTAVA ERRADO: são vistas superiores mesmo, com o bico à direita. Ele
- * conferiu no GitHub. Esta é a correção — nenhum carro é desenhado por código,
- * nenhum modelo branco genérico é usado.
- *
- * A ORIENTAÇÃO, medida e não suposta:
- *
- *   a arte tem 543×181, razão 3,0 (o comprimento no eixo X, o bico à direita).
- *   O motor da cena entrega `angulo = atan2(ty, tx)` — a direção da trajetória
- *   em radianos, com 0 = +X (direita) e crescendo no sentido horário da tela.
- *   Como o sprite já aponta para +X, o desenho é `rotate(angulo)` SEM correção:
- *   nenhum ±90°, nenhum +π/2. Era exatamente esse offset que deixava os carros
- *   de través na versão antiga do sprite lateral.
- *
- * A RESOLUÇÃO: garagem/ = 1086×362 (paisagem, para a garagem e o grid),
- * corrida/ = 543×181 (a mesma arte pela metade, para o canvas). Medido nas 102:
- * 102/102 respondem 200 com `image/webp` e `RIFF....WEBP` nas duas pastas.
+ * A RESOLUÇÃO: garagem/ = 1086×362, corrida/ = 543×181.
+ * Medido nas 102: 102/102 respondem 200 com `image/webp` e `RIFF....WEBP`.
  */
+
+import {
+  registrarCarregada,
+  registrarFalha,
+  registrarPendente,
+  TIMEOUT_ARTE_MS,
+} from '@/services/diagnosticoCorrida'
 
 export const CAR_LIVERY_BASE_URL =
   'https://raw.githubusercontent.com/marcelinobjr/apex-gp-manager-2-assets/main/carro/carros_2d_webp/'
@@ -36,9 +30,6 @@ export const CAR_LIVERY_TAMANHO: Record<CarLiveryContexto, { largura: number; al
   corrida: { largura: 543, altura: 181 },
 }
 
-/** O sprite aponta para +X (direita) = a orientação do `angulo` da cena. */
-export const SPRITE_APONTA_PARA = 'direita' as const
-
 export interface CarLiveryEntry {
   id: string
   team_id: string
@@ -50,7 +41,7 @@ export interface CarLiveryEntry {
   arquivo_corrida: string
 }
 
-/** Uma linha do CAR_por_GP.csv — a associação por GP pedida no item 6. */
+/** Uma linha do CAR_por_GP.csv — a associação por GP. */
 export interface CarLiveryPorGpRow {
   circuit_id: string
   team_id: string
@@ -206,11 +197,9 @@ function carregarPorGp(): Promise<CarLiveryPorGpRow[]> {
 // ---------------------------------------------------------------- URLs e cache
 
 /**
- * CORREÇÃO DE URL (29/12/2026):
- * as colunas `arquivo_garagem` / `arquivo_corrida` JÁ TRAZEM a pasta dentro do
- * valor ("garagem/CAR_001_00_0.webp"). O código concatenava a pasta outra vez e
- * montava "garagem/garagem/...", que devolve 404 nas 102. Agora as duas formas
- * funcionam.
+ * CORREÇÃO DE URL (29/12/2026): as colunas JÁ TRAZEM a pasta no valor
+ * ("garagem/CAR_001_00_0.webp"). O código concatenava a pasta outra vez e
+ * montava "garagem/garagem/...", 404 nas 102.
  */
 export function urlDaArte(arquivo: string, contexto: CarLiveryContexto): string {
   const limpo = (arquivo || '').trim().replace(/^\/+/, '')
@@ -222,92 +211,101 @@ export function urlDaArte(arquivo: string, contexto: CarLiveryContexto): string 
 }
 
 /**
- * CACHE DE IMAGENS — item 7 do pedido: "pré-carregue as imagens necessárias
- * antes da largada e reutilize o cache".
+ * CACHE DE IMAGENS, com a INVESTIGAÇÃO do "naturalWidth = 0".
  *
- * Guarda o HTMLImageElement já DECODIFICADO (via `decode()`), não só o `src`:
- * um `<img>` com `src` definido ainda pode entregar `naturalWidth = 0` no
- * primeiro quadro, e o carro sairia invisível na largada.
+ * Medi o HTTP do raw.githubusercontent com o `Origin` do app:
+ *   200 · image/webp · access-control-allow-origin: * · cross-origin-resource-policy: cross-origin
+ * Ou seja: NÃO é CORS. As causas que sobram, e o que faço com cada uma:
+ *
+ *  a) `decode()` rejeitando: antes eu engolia num catch vazio e o carro sumia
+ *     sem rastro. AGORA a falha vai para o diagnóstico (aparece na tela).
+ *  b) `onload` com naturalWidth 0 (o evento chega, a decodificação não):
+ *     AGORA isso é tratado como falha e eu tento a outra via (sem crossOrigin).
+ *  c) imagem que nunca resolve: timeout de 8 s vira falha registrada.
  */
 const cacheImagens = new Map<string, HTMLImageElement>()
 
+/** A imagem pronta, ou null se ainda não decodificou. */
 export function imagemDaArte(url: string): HTMLImageElement | null {
   const img = cacheImagens.get(url)
   if (img && img.complete && img.naturalWidth > 0) return img
   return null
 }
 
-export function preloadCarLivery(url: string): void {
-  if (!url || cacheImagens.has(url)) return
+function ligarImagem(url: string, comCrossOrigin: boolean): void {
+  const inicio = performance.now()
   const img = new Image()
-  img.crossOrigin = 'anonymous'
+  if (comCrossOrigin) img.crossOrigin = 'anonymous'
   img.decoding = 'async'
+
+  let resolvido = false
+
+  const concluirOk = () => {
+    if (resolvido) return
+    resolvido = true
+    registrarCarregada(url, img.naturalWidth, img.naturalHeight, performance.now() - inicio)
+  }
+
+  img.onload = () => {
+    if (img.naturalWidth > 0) {
+      concluirOk()
+      return
+    }
+    if (comCrossOrigin) {
+      ligarImagem(url, false)
+    } else {
+      registrarFalha(url, 'onload com naturalWidth 0 (não decodificada)')
+    }
+  }
+
+  img.onerror = () => {
+    if (resolvido) return
+    if (comCrossOrigin) {
+      ligarImagem(url, false)
+      return
+    }
+    resolvido = true
+    registrarFalha(url, 'erro de rede ou formato não suportado')
+  }
+
+  window.setTimeout(() => {
+    if (resolvido) return
+    if (img.complete && img.naturalWidth > 0) {
+      concluirOk()
+    } else {
+      resolvido = true
+      registrarFalha(url, `tempo esgotado (${TIMEOUT_ARTE_MS} ms)`)
+    }
+  }, TIMEOUT_ARTE_MS)
+
   img.src = url
   cacheImagens.set(url, img)
-  if (typeof img.decode === 'function') {
-    img.decode().catch(() => {
-      /* se falhar, o desenho simplesmente não usa — não derruba a corrida */
-    })
-  }
+}
+
+export function preloadCarLivery(url: string): void {
+  if (!url || cacheImagens.has(url)) return
+  registrarPendente(url)
+  ligarImagem(url, true)
 }
 
 /** Pré-carrega uma lista e espera todas decodificarem (ou desistirem). */
 export async function preloadUrls(urls: string[]): Promise<number> {
   const unicas = Array.from(new Set(urls.filter(Boolean)))
   for (const u of unicas) preloadCarLivery(u)
+
+  const prazo = performance.now() + TIMEOUT_ARTE_MS + 500
   const prontas = await Promise.all(
-    unicas.map(async (u) => {
-      const img = cacheImagens.get(u)
-      if (!img) return false
-      try {
-        await img.decode()
-      } catch {
-        /* ignora */
-      }
-      return img.complete && img.naturalWidth > 0
-    }),
-  )
-  return prontas.filter(Boolean).length
-}
-
-export function imagemDaArte(url: string): HTMLImageElement | null {
-  const img = cacheImagens.get(url)
-  if (img && img.complete && img.naturalWidth > 0) return img
-  return null
-}
-  if (img && img.complete && img.naturalWidth > 0) return img
-  return null
-}
-
-export function preloadCarLivery(url: string): void {
-  if (!url || cacheImagens.has(url)) return
-  const img = new Image()
-  img.crossOrigin = 'anonymous'
-  img.decoding = 'async'
-  img.src = url
-  cacheImagens.set(url, img)
-  if (typeof img.decode === 'function') {
-    img.decode().catch(() => {
-      /* se falhar, o desenho simplesmente não usa — não derruba a corrida */
-    })
-  }
-}
-
-/** Pré-carrega uma lista e espera todas decodificarem (ou desistirem). */
-export async function preloadUrls(urls: string[]): Promise<number> {
-  const unicas = Array.from(new Set(urls.filter(Boolean)))
-  for (const u of unicas) preloadCarLivery(u)
-  const prontas = await Promise.all(
-    unicas.map(async (u) => {
-      const img = cacheImagens.get(u)
-      if (!img) return false
-      try {
-        await img.decode()
-      } catch {
-        /* ignora */
-      }
-      return img.complete && img.naturalWidth > 0
-    }),
+    unicas.map(
+      (u) =>
+        new Promise<boolean>((resolve) => {
+          const conferir = () => {
+            if (imagemDaArte(u)) return resolve(true)
+            if (performance.now() > prazo) return resolve(false)
+            window.setTimeout(conferir, 60)
+          }
+          conferir()
+        }),
+    ),
   )
   return prontas.filter(Boolean).length
 }
@@ -318,10 +316,6 @@ function arquivoPara(entry: CarLiveryEntry, contexto: CarLiveryContexto): string
   return contexto === 'garagem' ? entry.arquivo_garagem : entry.arquivo_corrida
 }
 
-/**
- * Resolve a livery de UM carro no GP, pelo catálogo (regra_gp + circuit_ids).
- * Determinístico: mesmo timeId/driverId/circuito devolve sempre o mesmo arquivo.
- */
 export async function resolveCarLivery(params: {
   teamId: string
   driverId?: string
@@ -347,23 +341,13 @@ export async function resolveCarLivery(params: {
 }
 
 /**
- * AS LIVERIES DO GP — item 6: "utilize o CSV por GP para selecionar
- * automaticamente as liveries especiais".
- *
- * `CAR_por_GP.csv` tem 1.892 linhas: 43 circuitos × 44 carros (22 pilotos com
- * id + 22 versões genéricas por equipe). Um circuito pode trazer livery
- * ESPECIAL (Mônaco, Singapura, Miami, Silverstone…); quando traz, é essa que
- * vale naquele GP. As linhas com `driver_id` preenchido são as dos pilotos; as
- * vazias são o carro genérico da equipe (número "00"), usadas só quando o
- * piloto daquele carro não tem linha própria.
- *
- * Devolve um índice por `teamId` para consulta O(1) no grid de 22 carros.
+ * AS LIVERIES DO GP — "utilize o CSV por GP para selecionar automaticamente as
+ * liveries especiais". 1.892 linhas: 43 circuitos × 44 carros (22 pilotos com
+ * id + 22 genéricos por equipe).
  */
 export interface LiveryDoGpIndex {
   circuito: string
-  /** teamId → linhas com piloto (podem ser 1 ou 2 por equipe) */
   porEquipe: Map<string, CarLiveryPorGpRow[]>
-  /** teamId → o carro genérico da equipe (número 00) */
   genericoPorEquipe: Map<string, CarLiveryPorGpRow[]>
   totalLinhas: number
 }
@@ -383,18 +367,11 @@ export async function carregarLiveriesDoGp(circuitId: string): Promise<LiveryDoG
 }
 
 /**
- * Escolhe a arte de UM carro do grid a partir do índice do GP.
- *
- * Ordem de preferência, e por quê:
- *   1. a linha daquele PILOTO naquele GP (é o carro exato que ele usa);
- *   2. a outra linha da mesma equipe no GP (o companheiro — mesma pintura);
- *   3. o carro genérico da equipe (número 00), para equipe cujo piloto o CSV
- *      não lista naquele circuito;
+ * Escolhe a arte de UM carro do grid:
+ *   1. a linha daquele PILOTO naquele GP;
+ *   2. a outra linha da mesma equipe no GP;
+ *   3. o carro genérico da equipe (número 00);
  *   4. o catálogo, pela regra de GP.
- *
- * `numeroNoJogo` é o número que o jogo usa para o piloto: quando o CSV traz um
- * número diferente, ELE PREVALECE — o dono pediu "preservando números", e o
- * número no arquivo é parte da pintura.
  */
 export async function resolverArteDoGrid(params: {
   indice: LiveryDoGpIndex
@@ -444,10 +421,7 @@ export async function resolverArteDoGrid(params: {
   }
 }
 
-/**
- * Resolve o grid inteiro de uma vez e já deixa tudo no cache de imagens.
- * É o que a corrida chama antes da largada (item 7).
- */
+/** Resolve o grid inteiro e já deixa tudo no cache de imagens. */
 export async function prepararGridDoGp(params: {
   circuitId: string
   carros: Array<{ driverId: string; teamId: string; numero?: string }>
