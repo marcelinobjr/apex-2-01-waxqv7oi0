@@ -4,11 +4,11 @@
  * "As 102 imagens da pasta corrida/ são vistas superiores dos monopostos, com
  *  transparência e bico orientado para a direita." (MBJ, 30/12/2026)
  *
- * A ORIENTAÇÃO: a arte tem 543×181, razão 3,0, com o comprimento no eixo X e o
- * bico à direita. O motor entrega `angulo = atan2(ty, tx)` — 0 = +X. Como o
- * sprite aponta para +X, o desenho é `rotate(angulo)` SEM correção.
+ * ORIENTAÇÃO: a arte tem 543×181, razão 3,0, comprimento no eixo X, bico à
+ * direita. O motor entrega `angulo = atan2(ty, tx)` — 0 = +X. Então o desenho é
+ * `rotate(angulo)` SEM correção.
  *
- * A RESOLUÇÃO: garagem/ = 1086×362, corrida/ = 543×181.
+ * RESOLUÇÃO: garagem/ = 1086×362, corrida/ = 543×181.
  * Medido nas 102: 102/102 respondem 200 com `image/webp` e `RIFF....WEBP`.
  */
 
@@ -24,7 +24,6 @@ export const CAR_LIVERY_BASE_URL =
 
 export type CarLiveryContexto = 'garagem' | 'corrida'
 
-/** Medidas REAIS dos arquivos (todas as 102 foram conferidas). */
 export const CAR_LIVERY_TAMANHO: Record<CarLiveryContexto, { largura: number; altura: number }> = {
   garagem: { largura: 1086, altura: 362 },
   corrida: { largura: 543, altura: 181 },
@@ -41,7 +40,6 @@ export interface CarLiveryEntry {
   arquivo_corrida: string
 }
 
-/** Uma linha do CAR_por_GP.csv — a associação por GP. */
 export interface CarLiveryPorGpRow {
   circuit_id: string
   team_id: string
@@ -196,11 +194,6 @@ function carregarPorGp(): Promise<CarLiveryPorGpRow[]> {
 
 // ---------------------------------------------------------------- URLs e cache
 
-/**
- * CORREÇÃO DE URL (29/12/2026): as colunas JÁ TRAZEM a pasta no valor
- * ("garagem/CAR_001_00_0.webp"). O código concatenava a pasta outra vez e
- * montava "garagem/garagem/...", 404 nas 102.
- */
 export function urlDaArte(arquivo: string, contexto: CarLiveryContexto): string {
   const limpo = (arquivo || '').trim().replace(/^\/+/, '')
   if (!limpo) return ''
@@ -213,79 +206,108 @@ export function urlDaArte(arquivo: string, contexto: CarLiveryContexto): string 
 /**
  * CACHE DE IMAGENS, com a INVESTIGAÇÃO do "naturalWidth = 0".
  *
- * Medi o HTTP do raw.githubusercontent com o `Origin` do app:
+ * O HTTP do raw.githubusercontent, medido com o `Origin` do app:
  *   200 · image/webp · access-control-allow-origin: * · cross-origin-resource-policy: cross-origin
- * Ou seja: NÃO é CORS. As causas que sobram, e o que faço com cada uma:
+ * Logo NÃO é CORS bloqueando o `<img>`.
  *
- *  a) `decode()` rejeitando: antes eu engolia num catch vazio e o carro sumia
- *     sem rastro. AGORA a falha vai para o diagnóstico (aparece na tela).
- *  b) `onload` com naturalWidth 0 (o evento chega, a decodificação não):
- *     AGORA isso é tratado como falha e eu tento a outra via (sem crossOrigin).
- *  c) imagem que nunca resolve: timeout de 8 s vira falha registrada.
+ * TRÊS CAMINHOS, em ordem, e cada um registra o resultado no diagnóstico:
+ *   1. `<img>` direto do CDN;
+ *   2. `<img>` com `crossOrigin='anonymous'` (para o canvas não ficar "tainted");
+ *   3. `fetch` do arquivo → Blob → `URL.createObjectURL` → `<img>`.
+ *      Este último contorna servidor/CDN que entregue WebP de um jeito que o
+ *      decodificador do `<img>` recuse, porque é o mesmo bytes, servido como
+ *      blob local — sem CORS, sem negociação de conteúdo.
  */
 const cacheImagens = new Map<string, HTMLImageElement>()
 
-/** A imagem pronta, ou null se ainda não decodificou. */
 export function imagemDaArte(url: string): HTMLImageElement | null {
   const img = cacheImagens.get(url)
   if (img && img.complete && img.naturalWidth > 0) return img
   return null
 }
 
-function ligarImagem(url: string, comCrossOrigin: boolean): void {
-  const inicio = performance.now()
+type Tentativa = 'direto' | 'crossorigin' | 'blob'
+
+function aceitar(url: string, img: HTMLImageElement, inicio: number): boolean {
+  if (img.complete && img.naturalWidth > 0) {
+    registrarCarregada(url, img.naturalWidth, img.naturalHeight, performance.now() - inicio)
+    return true
+  }
+  return false
+}
+
+function tentar(
+  url: string,
+  modo: Tentativa,
+  inicio: number,
+  aoFalhar: (motivo: string) => void,
+): void {
   const img = new Image()
-  if (comCrossOrigin) img.crossOrigin = 'anonymous'
+  if (modo === 'crossorigin') img.crossOrigin = 'anonymous'
   img.decoding = 'async'
 
   let resolvido = false
 
-  const concluirOk = () => {
+  const proximo = (motivo: string) => {
     if (resolvido) return
     resolvido = true
-    registrarCarregada(url, img.naturalWidth, img.naturalHeight, performance.now() - inicio)
+    aoFalhar(motivo)
   }
 
   img.onload = () => {
-    if (img.naturalWidth > 0) {
-      concluirOk()
-      return
-    }
-    if (comCrossOrigin) {
-      ligarImagem(url, false)
-    } else {
-      registrarFalha(url, 'onload com naturalWidth 0 (não decodificada)')
-    }
-  }
-
-  img.onerror = () => {
-    if (resolvido) return
-    if (comCrossOrigin) {
-      ligarImagem(url, false)
-      return
-    }
-    resolvido = true
-    registrarFalha(url, 'erro de rede ou formato não suportado')
-  }
-
-  window.setTimeout(() => {
-    if (resolvido) return
-    if (img.complete && img.naturalWidth > 0) {
-      concluirOk()
-    } else {
+    if (aceitar(url, img, inicio)) {
       resolvido = true
-      registrarFalha(url, `tempo esgotado (${TIMEOUT_ARTE_MS} ms)`)
+      cacheImagens.set(url, img)
+      return
     }
-  }, TIMEOUT_ARTE_MS)
+    proximo(`onload com naturalWidth 0 (${modo})`)
+  }
 
-  img.src = url
-  cacheImagens.set(url, img)
+  img.onerror = () => proximo(`erro ao carregar (${modo})`)
+
+  if (modo !== 'blob') {
+    img.src = url
+    cacheImagens.set(url, img)
+  }
+}
+
+async function tentarBlob(url: string, inicio: number): Promise<boolean> {
+  try {
+    const resp = await fetch(url)
+    if (!resp.ok) return false
+    const blob = await resp.blob()
+    const objUrl = URL.createObjectURL(blob)
+    const img = new Image()
+    img.decoding = 'async'
+    const ok = await new Promise<boolean>((resolve) => {
+      img.onload = () => resolve(aceitar(url, img, inicio))
+      img.onerror = () => resolve(false)
+      img.src = objUrl
+    })
+    if (ok) {
+      cacheImagens.set(url, img)
+      return true
+    }
+    URL.revokeObjectURL(objUrl)
+    return false
+  } catch {
+    return false
+  }
 }
 
 export function preloadCarLivery(url: string): void {
   if (!url || cacheImagens.has(url)) return
   registrarPendente(url)
-  ligarImagem(url, true)
+  const inicio = performance.now()
+
+  // 1) direto; 2) com crossOrigin; 3) por blob. O primeiro que decodificar vence.
+  tentar(url, 'direto', inicio, () => {
+    tentar(url, 'crossorigin', inicio, () => {
+      void tentarBlob(url, inicio).then((ok) => {
+        if (!ok) registrarFalha(url, 'as 3 vias falharam (direto, crossorigin, blob)')
+      })
+    })
+  })
 }
 
 /** Pré-carrega uma lista e espera todas decodificarem (ou desistirem). */
@@ -293,7 +315,7 @@ export async function preloadUrls(urls: string[]): Promise<number> {
   const unicas = Array.from(new Set(urls.filter(Boolean)))
   for (const u of unicas) preloadCarLivery(u)
 
-  const prazo = performance.now() + TIMEOUT_ARTE_MS + 500
+  const prazo = performance.now() + TIMEOUT_ARTE_MS + 2000
   const prontas = await Promise.all(
     unicas.map(
       (u) =>
@@ -301,7 +323,7 @@ export async function preloadUrls(urls: string[]): Promise<number> {
           const conferir = () => {
             if (imagemDaArte(u)) return resolve(true)
             if (performance.now() > prazo) return resolve(false)
-            window.setTimeout(conferir, 60)
+            window.setTimeout(conferir, 80)
           }
           conferir()
         }),
@@ -340,11 +362,6 @@ export async function resolveCarLivery(params: {
   return { url, entry }
 }
 
-/**
- * AS LIVERIES DO GP — "utilize o CSV por GP para selecionar automaticamente as
- * liveries especiais". 1.892 linhas: 43 circuitos × 44 carros (22 pilotos com
- * id + 22 genéricos por equipe).
- */
 export interface LiveryDoGpIndex {
   circuito: string
   porEquipe: Map<string, CarLiveryPorGpRow[]>
@@ -366,13 +383,6 @@ export async function carregarLiveriesDoGp(circuitId: string): Promise<LiveryDoG
   return { circuito: circuitId, porEquipe, genericoPorEquipe, totalLinhas: doGp.length }
 }
 
-/**
- * Escolhe a arte de UM carro do grid:
- *   1. a linha daquele PILOTO naquele GP;
- *   2. a outra linha da mesma equipe no GP;
- *   3. o carro genérico da equipe (número 00);
- *   4. o catálogo, pela regra de GP.
- */
 export async function resolverArteDoGrid(params: {
   indice: LiveryDoGpIndex
   teamId: string
@@ -421,7 +431,6 @@ export async function resolverArteDoGrid(params: {
   }
 }
 
-/** Resolve o grid inteiro e já deixa tudo no cache de imagens. */
 export async function prepararGridDoGp(params: {
   circuitId: string
   carros: Array<{ driverId: string; teamId: string; numero?: string }>
@@ -462,7 +471,6 @@ export async function prepararGridDoGp(params: {
   return lista
 }
 
-/** Todas as liveries de uma equipe (para a faixa da garagem). */
 export async function listTeamLiveryOptions(params: {
   teamId: string
   circuitId: string
@@ -477,7 +485,6 @@ export async function listTeamLiveryOptions(params: {
   }))
 }
 
-/** As duas liveries da equipe para o GP (compatibilidade com a garagem). */
 export async function resolveTeamLiveriesPorGp(params: {
   teamId: string
   circuitId: string
