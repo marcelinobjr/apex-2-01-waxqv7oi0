@@ -427,9 +427,11 @@ routerAdd('POST', '/backend/v1/qa/rd02-homolog', (c) => {
       const car = mkCareer('QA_RD02')
       const proj = mkProjeto(car, 'QA_RD02_Proj', 4000000, 2)
       const ev = mkEvent(car, 'QA_RD02_GP', 2, 'GP')
-      const caixa1 = caixaDe(car)
       encerrar(ev)
       const antes = estadoDoProjeto(proj)
+      // caixa1 é lida APÓS o 1º processamento (a 1ª parcela já saiu) — a
+      // comparação é de pós-processamento vs pós-recarga.
+      const caixa1 = caixaDe(car)
       // regravar o evento (recarga): o instante já foi fixado, não refaz
       const ev2 = $app.findRecordById('season_events', ev)
       ev2.set('track_name', 'QA_RD02_GP_reload')
