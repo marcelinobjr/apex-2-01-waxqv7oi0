@@ -28,8 +28,11 @@ import {
   type Contexto,
   type DadosPista,
   type EstadoDoCarro,
-  type Linha,
 } from '@/services/fisicaCarro'
+import type { LinhaDeCorrida } from '@/services/tracado'
+
+/** Linha pedida pelo piloto — união canônica do motor + a linha de corrida. */
+export type Linha = LinhaDeCorrida | 'TANGENTE'
 
 export interface Piloto {
   nome: string
@@ -66,11 +69,11 @@ export function offsetLinha(
   const lado = Math.sign(curvatura) || 1
   const lim = Math.max(1.0, Math.min(lateralLivre, lateralLivre * (0.55 + 0.45 * intensidade)))
   switch (linha) {
-    case 'interna':
+    case 'INTERNA':
       return lado * lim
-    case 'externa':
+    case 'EXTERNA':
       return -lado * lim
-    case 'tangente': {
+    case 'TANGENTE': {
       // LINHA DE CORRIDA. "lado" é o sentido da curva (curva para a esquerda =
       // +1 e o ápice fica à ESQUERDA, no mesmo lado).
       //   entrada (fase 0)  → fora  = -lado * lim

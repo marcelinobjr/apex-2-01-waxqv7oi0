@@ -277,7 +277,6 @@ export default function Corrida2DPage() {
         racePace: r.racePace,
         consistency: r.consistency,
         tyreManagement: r.tyreManagement,
->>>>>>>
         wetWeather: r.wetWeather,
         overtaking: r.overtaking,
       }

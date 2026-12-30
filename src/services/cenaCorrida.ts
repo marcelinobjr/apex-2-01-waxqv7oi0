@@ -522,7 +522,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
             progresso: 0,
             duracaoS: 0,
             acao: 'NENHUMA',
-            decorrido: 0,
+            decorridoS: 0,
           }
         }
         cena.estados[p.driverId] = est

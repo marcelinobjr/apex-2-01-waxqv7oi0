@@ -308,7 +308,7 @@ export default function Garagem2DPage() {
                   </span>
                 </span>
                 <span className="text-[9px] font-mono text-muted-foreground block">
-                  {t.code}
+                  {t.codigo}
                   {ehJogador ? ' · sua' : ''}
                 </span>
                 {temPintura && (
