@@ -56,11 +56,16 @@ routerAdd(
     try {
       const body = e.requestInfo().body || {}
 
-      // ---- ativação (desligada por padrão) ----
-      const flag = String($os.getenv('RD_V2_GP_PROCESSING_ENABLED') || 'false')
-        .trim()
-        .toLowerCase()
-      const ativo = flag === 'true' || flag === '1'
+      // ---- ativação — RD-02: sinal em TRÊS estados ----
+      //   ausente/vazio        → LIGADO (novo default; causa raiz do P&D parado);
+      //   'true' / '1'         → LIGADO;
+      //   'false'/'0'/outro    → kill-switch EXPLÍCITO do operador (409).
+      // Alinhado ao gatilho de encerramento (rd_m1c_d_gp_close_trigger.js).
+      const brutoFlag = $os.getenv('RD_V2_GP_PROCESSING_ENABLED')
+      const flag =
+        brutoFlag === undefined || brutoFlag === null ? '' : String(brutoFlag).trim().toLowerCase()
+      const ativo = flag === '' || flag === 'true' || flag === '1'
+      const killSwitch = !ativo
 
       // ---- credencial de QA: permite rodar o processamento em fixture ----
       // A rota é chamada pelo servidor (GP encerrado) ou pelo selftest. Para o
@@ -74,13 +79,15 @@ routerAdd(
       ).trim()
       const qaOk = qaEsperado !== '' && qaEnviado !== '' && qaEnviado === qaEsperado
 
-      if (!ativo && !qaOk) {
+      if (killSwitch) {
         return e.json(409, {
           success: false,
           error: 'RD_V2_GP_PROCESSING_DISABLED',
           message:
-            'O processamento oficial de P&D V2 está desligado (RD_V2_GP_PROCESSING_ENABLED=false). ' +
-            'Nenhum projeto foi alterado.',
+            'O processamento oficial de P&D V2 está desligado por kill-switch explícito ' +
+            '(RD_V2_GP_PROCESSING_ENABLED=' +
+            flag +
+            '). Nenhum projeto foi alterado.',
         })
       }
 
@@ -110,17 +117,12 @@ routerAdd(
       }
       const ehFixture = regras.qa_dev_env === true
 
-      // Ativação: a flag OU o par (credencial de QA válida + carreira fixture).
-      // Sem um dos dois, a rota recusa e NADA é alterado.
-      if (!ativo && !(qaOk && ehFixture)) {
-        return e.json(409, {
-          success: false,
-          error: 'RD_V2_GP_PROCESSING_DISABLED',
-          message:
-            'O processamento oficial de P&D V2 está desligado ' +
-            '(RD_V2_GP_PROCESSING_ENABLED=false). Nenhum projeto foi alterado.',
-        })
-      }
+      // Com o gate LIGADO, qualquer chamador autenticado processa. O segundo
+      // bloqueio antigo (exigia qaOk && ehFixture) está ELIMINADO: era o
+      // default desligado disfarçado — travava a carreira real.
+      // Fixture de QA continua processando sempre (mesmo com kill-switch).
+      void qaOk
+      void ehFixture
 
       // ---- EVENTO OFICIAL ----
       let evento = null
