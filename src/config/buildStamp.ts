@@ -18,11 +18,11 @@
  */
 
 export const BUILD = {
-  version: '0.0.1012',
-  commit: 'buildstamp',
-  builtAt: '2026-12-30T08:45Z',
+  version: '0.0.1015',
+  commit: '37cafda',
+  builtAt: '2026-12-30T12:00Z',
   /** Trocar em toda publicação. É a prova de que o bundle servido é este. */
-  entrega: 'LIV02-P0-20261230A',
+  entrega: 'UXC02-FATIA1-REPARO-20261230',
 } as const
 
 export interface MarcaDeBuild {
