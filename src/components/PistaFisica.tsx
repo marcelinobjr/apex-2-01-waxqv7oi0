@@ -1,29 +1,37 @@
 /**
- * PISTA COM FÍSICA — v2 (29/12/2026)
+ * PISTA COM FÍSICA — v3 (30/12/2026) · LIV-02 PARTE 2
  *
- * O QUE MUDOU, item por item do pedido do dono:
+ * O QUE MUDOU NESTA ENTREGA, item por item do pedido do dono:
  *
- * 1. "o asfalto esta deslocado"
- *    DEFEITO MEDIDO E CORRIGIDO. A função `fita()` fechava o polígono assim:
+ * 1. "Substitua os carros antigos desenhados pelo PistaFisica pelas imagens WebP
+ *    selecionadas pelo carLiveryService."
+ *    FEITO. Sumiram `CARRO_BRANCO`, `CARRO_AUDI` e o sprite `SPRITE_33` com
+ *    `carroPorCor` (que escolhia o carro pela COR — errado). Agora cada piloto
+ *    traz a sua `arte` (URL do WebP de 543×181, vista superior) resolvida pelo
+ *    `carLiveryService` a partir do CAR_por_GP.csv do circuito.
  *
- *      const off2 = offset + (offset >= 0 ? largura : -largura)
+ * 2. "Considere o eixo horizontal, apontando para a direita, como a orientação
+ *    frontal padrão dos sprites."
+ *    O motor entrega `angulo = atan2(ty, tx)`: 0 = +X da tela (direita).
+ *    O sprite aponta para a direita. Logo: `rotate(angulo)` e NADA MAIS.
+ *    O código antigo somava `+ Math.PI / 2` porque o sprite anterior era
+ *    vertical — era isso que deixava os carros de través.
  *
- *    Com o asfalto chamado como `fita(-7.5, 15)` — offset NEGATIVO — o segundo
- *    lado ia para `-7.5 + (-15) = -22.5`. A pista era desenhada de −7,5 m a
- *    −22,5 m do centro: inteira 15 m ao lado do traçado, e "andando" para fora
- *    em toda curva. A correção é `offset + largura` SEMPRE.
- *    Ver `construirFita()`, com a conta no comentário.
+ * 3. "Rotacione cada carro conforme a direção efetiva da trajetória."
+ *    `c.angulo` já vem da tangente (ou da polilinha, quando está na via de
+ *    boxes), somada à guinada de derrapagem. O desenho usa esse ângulo direto.
  *
- * 2. "vamos usar o carro da audi e o carro branco"
- *    Cada carro traz `livery`: 'branco' (o carro base dele, 2144×715) ou 'audi'
- *    (o mesmo carro com a faixa vermelha do template Audi).
+ * 4. "Garanta que os carros acompanhem curvas, ultrapassagens, boxes, paradas e
+ *    retornos à pista."
+ *    Curvas e ultrapassagens vêm de `avancar` (motor intocado, como pedido).
+ *    O box usa a polilinha própria (`pitLane.ts`), e o carro anda por ELA.
  *
- * 3. "quero uma miniatura do traçado pra saber onde estamos (os dois carros somente)"
- *    Mini-mapa no canto com o traçado inteiro e só os dois pontos.
+ * 5. "Utilize o CSV por GP para selecionar automaticamente as liveries
+ *    especiais." — feito no `carLiveryService.prepararGridDoGp`.
  *
- * 4. "box com troca de pneus, troca de bico e chuvas"
- *    Botões por carro (pneu / pneu+bico) e para trocar a condição de chuva, que
- *    altera a aderência na hora pelo modelo do jogo.
+ * AS DIMENSÕES DO CARRO NA PISTA: 5,60 m × 1,87 m (F1 real). A arte tem razão
+ * 3,0 (543/181), então o desenho respeita a razão da PRÓPRIA arte e a escala da
+ * pista em px/m. Nada de deformar.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -41,7 +49,7 @@ import {
   type Livery,
   type PilotoDaCena,
 } from '@/services/cenaCorrida'
-import { carroPorCor } from '@/services/car2dSprite'
+import { imagemDaArte } from '@/services/carLiveryService'
 import type { Composto } from '@/services/fisicaCarro'
 import {
   CHUVA_DO_JOGO,
@@ -50,21 +58,30 @@ import {
 } from '@/services/parametrosDoJogo'
 import { CARRO, type LinhaDeCorrida } from '@/services/tracado'
 
+export interface PilotoDaTela {
+  driverId: string
+  sigla: string
+  nome: string
+  cor: string
+  livery: Livery
+  /**
+   * URL do WebP de vista superior (pasta `corrida/`, 543×181), resolvida pelo
+   * carLiveryService. É ESTA imagem que vai para o canvas.
+   */
+  arte?: string
+  /** Número estampado no carro (vem da própria arte, mas serve para o HUD). */
+  numero?: string
+  composto?: Composto
+  gapS?: number
+  atributos?: AtributosDoPiloto
+}
+
 export interface PistaFisicaProps {
   circuit: Circuit
   circuitoId: string
   pontos: Array<[number, number]>
   larguraM: number
-  pilotos: Array<{
-    driverId: string
-    sigla: string
-    nome: string
-    cor: string
-    livery: Livery
-    composto?: Composto
-    gapS?: number
-    atributos?: AtributosDoPiloto
-  }>
+  pilotos: PilotoDaTela[]
   alturaPx?: number
   tocando: boolean
   velocidadeTela: number
@@ -73,9 +90,8 @@ export interface PistaFisicaProps {
   /** Recebe as ultimas frases da narracao a cada quadro. */
   aoNarrar?: (eventos: Array<{ volta: number; texto: string; tipo: string }>) => void
   /**
-   * Qual piloto a câmera segue (índice em `pilotos`). O dono pediu:
+   * Qual piloto a câmera segue (índice em `pilotos`). Pedido do dono:
    * "a câmera tem que seguir o piloto 1 ou 2 podendo alternar entre eles".
-   * A troca é feita na página, por botão e pela tecla C.
    */
   foco?: number
   /** Avisa a página quando o usuário troca o foco pela tecla. */
@@ -108,42 +124,10 @@ const CORES_PNEU: Record<string, string> = {
   WET: '#3a7de3',
 }
 
-const CARRO_BRANCO =
-  'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/brand_assets/tbzafsevrni79uz/carro_base_2d_v2_kcbkr7182s.png'
-const SPRITE_33 =
-  'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/brand_assets/kcrcjp9t3s07sdh/carros_f1_2d_v1_hfasntqdzh.webp'
-
-// A ARTE NOVA DA AUDI (29/12/2026): 2172×724, razão 2,8686 — a que o dono
-// mandou. A anterior era 1513×523; esta tem bem mais detalhe e o desenho usa a
-// proporção dela (não a do carro branco, senão deforma).
-const CARRO_AUDI =
-  'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/brand_assets/yqhaq3b6kju2ubh/audi_2026_e4b93aif5f.png'
-
-const imagens: Record<string, HTMLImageElement> = {}
-
-function carregarImagem(url: string): HTMLImageElement | null {
-  const img = imagens[url]
-  if (img && img.complete && img.naturalWidth > 0) return img
-  if (!img) {
-    const nova = new Image()
-    nova.crossOrigin = 'anonymous'
-    nova.src = url
-    imagens[url] = nova
-  }
-  return null
-}
-
 /**
- * FITA CENTRADA — o conserto do asfalto deslocado.
- *
- * Desenha um polígono ao longo do traçado, começando em `offset` metros da
- * normal e com `largura` metros de espessura. O segundo lado fica em
- * `offset + largura` SEMPRE — a versão anterior subtraía a largura quando o
- * offset era negativo, e era isso que jogava a pista 15 m para o lado.
- *
- *   construirFita(7.5, 15)   → de  +7,5 a +22,5  (escape externo, lado A)
- *   construirFita(-22.5, 15) → de −22,5 a −7,5   (escape externo, lado B)
- *   construirFita(-7.5, 15)  → de  −7,5 a +7,5   (ASFALTO, centrado)
+ * FITA CENTRADA — o conserto do asfalto deslocado (29/12/2026).
+ * O segundo lado fica em `offset + largura` SEMPRE. A versão anterior subtraía
+ * a largura quando o offset era negativo, e jogava a pista 15 m para o lado.
  */
 function construirFita(
   pts: Array<[number, number]>,
@@ -172,10 +156,19 @@ function desenharCache(
   curvaturas: number[],
   larguraM: number,
   chuva: boolean,
+  /**
+   * A polilinha da via de boxes (pitLane.ts). Desenhada de verdade, com asfalto
+   * próprio, zebra e a baia da equipe do jogador — antes a via existia no motor
+   * e era INVISÍVEL na tela.
+   */
+  viaPit?: Array<[number, number]>,
+  baiaPit?: { arcoM: number; numeroEquipe: number },
 ): { canvas: HTMLCanvasElement; minX: number; minY: number; escala: number } {
   const n = pts.length
   const xs = pts.map((p) => p[0])
   const ys = pts.map((p) => p[1])
+  if (viaPit) for (const p of viaPit) xs.push(p[0])
+  if (viaPit) for (const p of viaPit) ys.push(p[1])
   const minX = Math.min(...xs) - 80
   const maxX = Math.max(...xs) + 80
   const minY = Math.min(...ys) - 80
@@ -305,16 +298,8 @@ function desenharCache(
     g.stroke()
   }
 
-  // 7. MARCAÇÕES DO GRID — atrás da linha de chegada, onde a ASA DIANTEIRA
-  //    do carro para. (dono: "as marcações dos carros no asfalto começam atrás
-  //    da linha de chegada e a asa dianteira que se alinha com a marcacao")
-  //
-  //    São 10 fileiras (20 vagas), 8 m entre elas, alternando o lado. Cada
-  //    marca atravessa meia pista, do centro para o bordo do seu lado.
-  //
-  //    A posição é calculada em METROS e convertida em índice de amostra pelo
-  //    passo médio da pista — `desenharCache` não recebe o vetor `s`, e usá-lo
-  //    aqui derrubava a página inteira (ReferenceError na primeira pintura).
+  // 7. MARCAÇÕES DO GRID — atrás da linha de chegada, com a ASA DIANTEIRA
+  //    alinhada à marca (o centro fica 2,80 m atrás dela).
   {
     const passoM = 8
     const primeira = 9
@@ -353,26 +338,109 @@ function desenharCache(
     }
   }
 
-  // 8. VIA DE BOXES — o carro para AQUI, ao lado da pista, não na pista
-  //     (dono: "o carro esta parando na pista, ele tem que parar nos boxes")
-  {
-    const faixaIni = meio + 3.4
-    g.fillStyle = '#3a3d45'
-    fita(faixaIni, 11)
-    g.fill()
-    // zebra branca na borda da via
-    for (let i = 0; i < n; i += 8) {
-      g.fillStyle = '#c9ccd4'
-      fita(faixaIni, 0.55, i, Math.min(n, i + 4))
-      g.fill()
+  // 9. A VIA DE BOXES DE VERDADE — a polilinha PRÓPRIA do pitLane.ts, fora da
+  //    pista, com asfalto, zebra nas duas bordas e a baia pintada. Antes a via
+  //    existia no motor e não aparecia na tela: era uma faixa deslocada da
+  //    pista, que o carro nem percorria.
+  if (viaPit && viaPit.length > 2) {
+    const larguraVia = 11
+    const tracar = (lista: Array<[number, number]>) => {
+      g.beginPath()
+      lista.forEach(([x, y], i) => (i === 0 ? g.moveTo(X(x), Y(y)) : g.lineTo(X(x), Y(y))))
     }
-    // faixa amarela no centro da via
-    g.fillStyle = '#c9a63a'
-    fita(faixaIni + 5.3, 0.35, 0, n)
+    // eixo da via (para achar a normal de cada ponto)
+    const normaisVia: Array<[number, number]> = viaPit.map((p, i) => {
+      const a = viaPit[Math.max(0, i - 1)]
+      const b = viaPit[Math.min(viaPit.length - 1, i + 1)]
+      const dx = b[0] - a[0]
+      const dy = b[1] - a[1]
+      const L = Math.hypot(dx, dy) || 1
+      return [-dy / L, dx / L]
+    })
+    const fitaVia = (off: number, larg: number): Array<[number, number]> => {
+      const A: Array<[number, number]> = []
+      const B: Array<[number, number]> = []
+      for (let i = 0; i < viaPit.length; i++) {
+        const p = viaPit[i]
+        const q = normaisVia[i]
+        A.push([p[0] + q[0] * off, p[1] + q[1] * off])
+        B.push([p[0] + q[0] * (off + larg), p[1] + q[1] * (off + larg)])
+      }
+      return A.concat(B.reverse())
+    }
+    // asfalto da via
+    g.fillStyle = '#3a3d45'
+    tracar(fitaVia(-larguraVia / 2, larguraVia))
+    g.closePath()
     g.fill()
+    // zebra nas duas bordas
+    for (let i = 0; i < viaPit.length - 3; i += 8) {
+      const p = viaPit[i]
+      const q = normaisVia[i]
+      const p2 = viaPit[i + 3]
+      g.strokeStyle = '#c9ccd4'
+      g.lineWidth = Math.max(1, 0.55 * e)
+      g.beginPath()
+      g.moveTo(X(p[0] + q[0] * (larguraVia / 2)), Y(p[1] + q[1] * (larguraVia / 2)))
+      g.lineTo(X(p2[0] + q[0] * (larguraVia / 2)), Y(p2[1] + q[1] * (larguraVia / 2)))
+      g.stroke()
+    }
+    // faixa amarela no eixo da via
+    g.strokeStyle = '#c9a63a'
+    g.lineWidth = Math.max(1, 0.35 * e)
+    tracar(viaPit)
+    g.stroke()
+
+    // A BAIA DA EQUIPE DO JOGADOR — marcada no arco, como o carro a percorre.
+    if (baiaPit) {
+      const arco = baiaPit.arcoM
+      // encontra o ponto da polilinha que está a `arco` metros do início
+      let acc = 0
+      let idxBaia = 0
+      for (let i = 1; i < viaPit.length; i++) {
+        acc += Math.hypot(viaPit[i][0] - viaPit[i - 1][0], viaPit[i][1] - viaPit[i - 1][1])
+        if (acc >= arco) {
+          idxBaia = i
+          break
+        }
+      }
+      const p = viaPit[idxBaia]
+      const q = normaisVia[idxBaia]
+      // retângulo da baia, pintado do lado de fora da via
+      const ladoBaia = -1
+      g.fillStyle = 'rgba(0,214,190,0.20)'
+      g.strokeStyle = 'rgba(0,214,190,0.95)'
+      g.lineWidth = Math.max(1.5, 0.4 * e)
+      const w = 7
+      const l = 18
+      const canto = (dx: number, dy: number): [number, number] => [
+        p[0] +
+          q[0] * (ladoBaia * (larguraVia / 2 + dy)) +
+          (viaPit[Math.min(viaPit.length - 1, idxBaia + 1)][0] - p[0]) * dx,
+        p[1] +
+          q[1] * (ladoBaia * (larguraVia / 2 + dy)) +
+          (viaPit[Math.min(viaPit.length - 1, idxBaia + 1)][1] - p[1]) * dx,
+      ]
+      const ptsBaia = [canto(0, 0), canto(1, 0), canto(1, w), canto(0, w)]
+      g.beginPath()
+      ptsBaia.forEach(([x, y], i) => (i === 0 ? g.moveTo(X(x), Y(y)) : g.lineTo(X(x), Y(y))))
+      g.closePath()
+      g.fill()
+      g.stroke()
+      // número da equipe na baia
+      g.fillStyle = '#eaf9f6'
+      g.font = `800 ${Math.max(8, 1.5 * e)}px ui-monospace, monospace`
+      g.textAlign = 'center'
+      g.fillText(
+        String(baiaPit.numeroEquipe),
+        X(p[0] + q[0] * ladoBaia * (larguraVia / 2 + w / 2)),
+        Y(p[1] + q[1] * ladoBaia * (larguraVia / 2 + w / 2)),
+      )
+      void l
+    }
   }
 
-  // 9. véu de pista molhada
+  // 10. véu de pista molhada
   if (chuva) {
     g.fillStyle = MOLHADO
     fita(-meio, larguraM)
@@ -415,11 +483,20 @@ export function PistaFisica({
   const [erro, setErro] = useState<string | null>(null)
   const [zoomManual, setZoomManual] = useState(1)
   const [pronto, setPronto] = useState(false)
+  const [artesProntas, setArtesProntas] = useState(0)
   const ppmRef = useRef(6)
-  /** Posição da câmera em metros — acompanha os dois carros com suavização. */
   const camRef = useRef({ x: 0, y: 0 })
-
   const pistaRef = useRef<ReturnType<typeof prepararPista> | null>(null)
+
+  /** Arte por driverId — o que o carLiveryService resolveu para este GP. */
+  const artePorPiloto = useMemo(() => {
+    const m: Record<string, string> = {}
+    for (const p of pilotos) if (p.arte) m[p.driverId] = p.arte
+    return m
+  }, [pilotos])
+
+  const baiaRef = useRef<{ arcoM: number; numeroEquipe: number } | undefined>(undefined)
+  const viaRef = useRef<Array<[number, number]> | undefined>(undefined)
 
   // ------------------------------------------------------------- montar cena
   useEffect(() => {
@@ -436,20 +513,25 @@ export function PistaFisica({
         cor: p.cor,
         livery: p.livery,
         composto: p.composto || (idx === 0 ? 'SOFT' : 'MEDIUM'),
-        // TRÊS LINHAS: o carro 1 faz a PADRAO, o carro 2 a EXTERNA.
-        // A INTERNA entra sozinha quando um deles está alcançando o outro.
         linha: (idx === 0 ? 'PADRAO' : 'EXTERNA') as LinhaDeCorrida,
         atributos: p.atributos || {},
         gapS: p.gapS || 0,
       }))
       const cena = montarCena(pista, circuitoId, daCena, totalVoltas, clima)
       cenaRef.current = cena
+
+      // A polilinha da via e a baia da equipe, lidas do proprio motor.
+      viaRef.current = cena.pit.pontos?.map((p) => [p.x, p.y] as [number, number])
+      const baia = cena.pit.baiaDaMinhaEquipe
+      baiaRef.current = baia ? { arcoM: baia.arcoM, numeroEquipe: baia.equipe } : undefined
       cacheRef.current = desenharCache(
         pista.pts,
         pista.normais,
         pista.curvaturas,
         pista.larguraM,
         clima !== 'SECO',
+        viaRef.current,
+        baiaRef.current,
       )
       if (ativo) setPronto(true)
     } catch (e) {
@@ -473,8 +555,27 @@ export function PistaFisica({
       pista.curvaturas,
       pista.larguraM,
       clima !== 'SECO',
+      viaRef.current,
+      baiaRef.current,
     )
   }, [clima])
+
+  // --------------------------------------------------- espera as artes (item 7)
+  useEffect(() => {
+    let ativo = true
+    const urls = Object.values(artePorPiloto)
+    if (urls.length === 0) return
+    const conta = () => {
+      if (!ativo) return
+      setArtesProntas(urls.filter((u) => imagemDaArte(u)).length)
+    }
+    conta()
+    const t = window.setInterval(conta, 250)
+    return () => {
+      ativo = false
+      window.clearInterval(t)
+    }
+  }, [artePorPiloto])
 
   // ------------------------------------------------------------- desenhar
   const desenhar = useCallback(
@@ -501,45 +602,16 @@ export function PistaFisica({
       const { minX, minY } = cache
 
       const vivos = lista.filter((c) => Number.isFinite(c.x) && Number.isFinite(c.y))
-      let separacao = 0
-      for (let i = 0; i < vivos.length; i++)
-        for (let j = i + 1; j < vivos.length; j++)
-          separacao = Math.max(
-            separacao,
-            Math.hypot(vivos[i].x - vivos[j].x, vivos[i].y - vivos[j].y),
-          )
 
-      // ===================== CÂMERA ESTÁVEL (APEX-RACE-01 item 3) ==========
-      // O que estava errado: `base` dependia de `separacao` (a distância entre
-      // os carros), então o zoom mudava A CADA QUADRO conforme eles se
-      // afastavam. Em Interlagos isso fazia a pista "respirar" sem parar — o
-      // carro parecia deslizar sobre o desenho em vez de andar nele.
-      //
-      // Agora o zoom é FIXO, e só o usuário o muda pelos botões. A câmera
-      // acompanha o carro de referência com suavização (lerp de 18% por
-      // quadro), então ela não salta quando o foco troca.
+      // ===================== CÂMERA ======================================
+      // Zoom FIXO (a pista não "respira") e o centro segue o piloto escolhido,
+      // deslizando 18% por quadro. A troca de foco é instantânea no alvo.
       const escalaTela = Math.max(0.6, Math.min(1.7, larguraCss / 390))
       const ppmAtual = Math.max(1.15, Math.min(9.5, 6.0 * escalaTela * zoomManual))
-      // NÃO chamar setPpm aqui! `ppm` estava nas dependências do useCallback e
-      // este setPpm recriava `desenhar` a cada quadro; com `desenhar` nas
-      // dependências do efeito de animação, o laço era destruído e recriado sem
-      // parar, zerando `ultimoTsRef` sempre — e o `dt` virava 0. Resultado: o
-      // botão ia para "Pausar" e os carros ficavam em 0 km/h para sempre.
-      // Foi exatamente este o defeito de 29/12.
       ppmRef.current = ppmAtual
 
-      // ---- CÂMERA: enquadra OS DOIS carros, com suavização -----------------
-      // Antes ela seguia só `vivos[0]`, e o segundo carro saía da tela assim
-      // que se afastava. Em Interlagos (4.309 m) isso acontece na primeira reta.
-      // Agora o centro é o ponto médio dos carros, e o zoom já vem fixo: só o
-      // centro muda, deslizando 18% da distância a cada quadro — a imagem anda
-      // suave, sem saltar.
-      // ---- CÂMERA: segue O PILOTO ESCOLHIDO, com suavização ----------------
-      // O dono pediu: "a câmera tem que seguir o piloto 1 ou 2 podendo alternar
-      // entre eles". Então o alvo é o carro do índice `foco`, e não mais o
-      // ponto médio dos dois. A troca é instantânea no alvo, mas o centro
-      // desliza 18% por quadro — dá tempo de o olho acompanhar.
-      const alvoCarro = vivos[foco] ?? vivos[0]
+      const carroDoFoco = vivos.find((c) => c.driverId === pilotos[foco]?.driverId)
+      const alvoCarro = carroDoFoco ?? vivos[0]
       const alvoX = alvoCarro ? alvoCarro.x : camRef.current.x
       const alvoY = alvoCarro ? alvoCarro.y : camRef.current.y
       camRef.current.x += (alvoX - camRef.current.x) * 0.18
@@ -584,11 +656,13 @@ export function PistaFisica({
         y: (y - cy) * ppmAtual + meiaAlt,
       })
       const modoBolinha = ppmAtual < LIMITE_BOLINHA
+      const idDoFoco = pilotos[foco]?.driverId
 
       for (const c of vivos) {
         const t = paraTela(c.x, c.y)
-        const comprimentoPx = Math.max(16, 5.6 * ppmAtual)
-        const ehFoco = c === vivos[0]
+        const comprimentoPx = Math.max(16, CARRO.comprimentoM * ppmAtual)
+        const ehFoco = c.driverId === idDoFoco
+
         if (c.escorregamento > 1.2) {
           g.beginPath()
           g.arc(t.x, t.y, comprimentoPx * 1.1, 0, Math.PI * 2)
@@ -599,7 +673,7 @@ export function PistaFisica({
         if (modoBolinha) {
           g.beginPath()
           g.arc(t.x, t.y, ehFoco ? 6 : 4.5, 0, Math.PI * 2)
-          g.fillStyle = c.livery === 'audi' ? '#B4B9BE' : c.cor
+          g.fillStyle = c.cor
           g.fill()
           g.lineWidth = 1.6
           g.strokeStyle = ehFoco ? '#ffffff' : 'rgba(0,0,0,.7)'
@@ -615,59 +689,27 @@ export function PistaFisica({
           continue
         }
 
-        if (c.livery === 'branco' || c.livery === 'audi') {
-          const base = carregarImagem(c.livery === 'audi' ? CARRO_AUDI : CARRO_BRANCO)
-          if (base) {
-            // ===== O CONSERTO DO CARRO GIGANTE (29/12/2026) =====
-            //
-            // MEDIDO: o carro era desenhado com 16,0 m de comprimento e 5,3 m de
-            // largura, na pista de 15 m. A causa é que a arte é um carro DEITADO
-            // (comprimento na horizontal, 2144 px), mas o código usava `altDes`
-            // (que era a LARGURA) como se fosse o comprimento, e depois
-            // multiplicava pela razão 2144/715 no eixo errado.
-            //
-            // Agora sai das dimensões REAIS de um F1:
-            //   comprimento 5,60 m | largura 1,87 m (razão 3,0 da própria arte)
-            // A 6 px/m isso dá 33,6 × 11,2 px — proporcional à pista de 90 px.
-            // É o que permite ver dois carros lado a lado sem se sobrepor.
-            // a proporção vem da ARTE de cada carro: branco 2144×715,
-            // Audi 1513×523. Usar a razão de uma arte na outra deforma o carro.
-            const compPx = Math.max(18, CARRO.comprimentoM * ppmAtual)
-            const largPx = compPx * (c.livery === 'audi' ? 523 / 1513 : 715 / 2144)
-            g.save()
-            g.translate(t.x, t.y)
-            g.rotate(c.angulo)
-            g.shadowColor = 'rgba(0,0,0,.6)'
-            g.shadowBlur = Math.max(2, compPx * 0.12)
-            g.drawImage(base, -compPx / 2, -largPx / 2, compPx, largPx)
-            g.restore()
-          }
+        // ============ O CARRO: O WEBP DE VISTA SUPERIOR, SEM DESENHO ======
+        // A arte tem 543×181 (razão 3,0) e o bico aponta para +X. O ângulo da
+        // cena é atan2(ty, tx) — mesma convenção. Então `rotate(angulo)`.
+        const url = artePorPiloto[c.driverId]
+        const img = url ? imagemDaArte(url) : null
+        if (img) {
+          const compPx = Math.max(18, CARRO.comprimentoM * ppmAtual)
+          const largPx = compPx * (181 / 543)
+          g.save()
+          g.translate(t.x, t.y)
+          g.rotate(c.angulo)
+          g.shadowColor = 'rgba(0,0,0,.55)'
+          g.shadowBlur = Math.max(2, compPx * 0.14)
+          g.drawImage(img, -compPx / 2, -largPx / 2, compPx, largPx)
+          g.restore()
         } else {
-          const sprite = carregarImagem(SPRITE_33)
-          if (sprite) {
-            const { col, row } = carroPorCor(c.cor)
-            const celL = 160
-            const celA = 256
-            const hDes = comprimentoPx * 1.1
-            const lDes = hDes * (celL / celA)
-            g.save()
-            g.translate(t.x, t.y)
-            g.rotate(c.angulo + Math.PI / 2)
-            g.shadowColor = 'rgba(0,0,0,.65)'
-            g.shadowBlur = Math.max(2, comprimentoPx * 0.2)
-            g.drawImage(
-              sprite,
-              col * celL,
-              row * celA,
-              celL,
-              celA,
-              -lDes / 2,
-              -hDes / 2,
-              lDes,
-              hDes,
-            )
-            g.restore()
-          }
+          // Ainda carregando (ou falhou): marca discreta, NUNCA um carro falso.
+          g.beginPath()
+          g.arc(t.x, t.y, Math.max(4, comprimentoPx * 0.22), 0, Math.PI * 2)
+          g.fillStyle = 'rgba(255,255,255,0.35)'
+          g.fill()
         }
 
         if (ehFoco) {
@@ -729,24 +771,16 @@ export function PistaFisica({
         }
       }
 
-      // ================== AS 5 LUZES DE LARGADA ======================
-      // Pedido do dono: "ascendente as 5 luzes vermelhas de forma sussurrada
-      // e, quando apagarem, há a largada". Acendem uma a uma e apagam juntas.
+      // ================== AS 5 LUZES DE LARGADA ==========================
       {
         const larg = cena.largada
         if (larg && larg.fase !== 'CORRIDA') {
-          // O HUD de velocidade fica no cima do canvas, e o semáforo ao centro
-          // ficava EM CIMA DOS CARROS no grid (visto na captura de 29/12 às
-          // 17:21: os dois carros nascem na saída da reta, e o painel das luzes
-          // tapava exatamente onde eles param). Agora ele fica na FAIXA DE BAIXO,
-          // como uma tarja de transmissão, longe da pista.
           const cxLuz = larguraCss / 2
           const yLuz = altura - 26
           const raio = 11
           const espaco = 30
           const total = 5 * espaco
           g.save()
-          // painel escuro atrás das luzes
           g.fillStyle = 'rgba(6,8,12,0.92)'
           g.beginPath()
           g.roundRect(cxLuz - total / 2 - 14, yLuz - raio - 10, total + 28, raio * 2 + 20, 8)
@@ -771,7 +805,6 @@ export function PistaFisica({
             g.lineWidth = 1.5
             g.stroke()
           }
-          // rótulo da fase
           const rotulo =
             larg.fase === 'APRESENTACAO'
               ? 'VOLTA DE APRESENTACAO'
@@ -818,9 +851,10 @@ export function PistaFisica({
             const r = pontoRelativo(pista, c.x, c.y)
             const px = ox + r.u * f.larg * esc
             const py = oy + r.v * f.alt * esc
+            const focoAqui = c.driverId === idDoFoco
             mg.beginPath()
-            mg.arc(px, py, 3.2, 0, Math.PI * 2)
-            mg.fillStyle = c.livery === 'audi' ? '#F51311' : '#00D6BE'
+            mg.arc(px, py, focoAqui ? 4 : 3.2, 0, Math.PI * 2)
+            mg.fillStyle = focoAqui ? '#00D6BE' : c.cor
             mg.fill()
             mg.lineWidth = 1
             mg.strokeStyle = 'rgba(0,0,0,.8)'
@@ -829,7 +863,7 @@ export function PistaFisica({
         }
       }
     },
-    [alturaPx, zoomManual, clima],
+    [alturaPx, zoomManual, clima, artePorPiloto, pilotos, foco],
   )
 
   useEffect(() => {
@@ -854,9 +888,7 @@ export function PistaFisica({
           desenhar(lista)
         } catch (e) {
           // Sem isto, uma exceção dentro do requestAnimationFrame mata o laço em
-          // silêncio: o botão fica em "Pausar" e os carros parados em 0 km/h, sem
-          // nenhuma mensagem. Aconteceu de verdade em 29/12 e eu levei horas para
-          // achar. Agora o erro aparece na tela.
+          // silêncio: o botão fica em "Pausar" e os carros parados em 0 km/h.
           console.error('[PistaFisica] falha no laço de animação:', e)
           return
         }
@@ -874,6 +906,7 @@ export function PistaFisica({
   }, [pronto, tocando, velocidadeTela, desenhar])
 
   const hud = useMemo(() => carros, [carros])
+  const idDoFoco = pilotos[foco]?.driverId
 
   return (
     <div className="relative rounded-2xl overflow-hidden border border-border/50 bg-[#0b0d11]">
@@ -885,16 +918,21 @@ export function PistaFisica({
         aria-label={`Pista de ${circuit.nome} com física`}
       />
 
+      {artesProntas < pilotos.filter((p) => p.arte).length && (
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-lg border border-white/20 bg-black/85 px-3 py-2 text-[10px] font-mono text-slate-200">
+          carregando carros… {artesProntas}/{pilotos.filter((p) => p.arte).length}
+        </div>
+      )}
+
       <div className="absolute top-2 left-2 flex flex-col gap-1 pointer-events-none">
         {hud.map((c) => (
           <div
             key={c.driverId}
-            className="flex items-center gap-2 rounded-lg border border-white/15 bg-black/70 px-2 py-1 backdrop-blur"
+            className={`flex items-center gap-2 rounded-lg border bg-black/70 px-2 py-1 backdrop-blur ${
+              c.driverId === idDoFoco ? 'border-cyan-400/70' : 'border-white/15'
+            }`}
           >
-            <span
-              className="w-2 h-2 rounded-sm"
-              style={{ background: c.livery === 'audi' ? '#B4B9BE' : c.cor }}
-            />
+            <span className="w-2 h-2 rounded-sm" style={{ background: c.cor }} />
             <span className="text-[10px] font-black font-mono text-white">{c.sigla}</span>
             <span className="text-[10px] font-mono text-slate-300">
               {Math.round(c.velKmh)} km/h
@@ -995,6 +1033,16 @@ export function PistaFisica({
         >
           +
         </button>
+        {aoTrocarFoco && (
+          <button
+            type="button"
+            onClick={aoTrocarFoco}
+            className="ml-1 rounded px-1.5 py-0.5 text-[9px] font-mono font-bold text-cyan-300 hover:bg-white/15"
+            title="Alternar a câmera (tecla C)"
+          >
+            CÂM {foco + 1}
+          </button>
+        )}
       </div>
     </div>
   )

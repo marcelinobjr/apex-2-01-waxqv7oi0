@@ -9,21 +9,22 @@ import { buildCompetitorsList, simulateQualifying, simulateRace } from '@/servic
 import { careerService, type CareerRecord } from '@/services/career'
 import type { RaceDriverResult } from '@/services/raceEngine'
 import type { AtributosDoPiloto } from '@/services/parametrosDoJogo'
+import { prepararGridDoGp } from '@/services/carLiveryService'
 
 /**
- * CORRIDA 2D — o que esta página faz e por quê (29/12/2026)
+ * CORRIDA 2D — LIV-02 PARTE 2 (30/12/2026)
  *
- * O dono mandou um vídeo do GPRO e pediu: "olha o layout, olha como o carro se
- * comporta, a ultrapassagem, o box, o grid".
+ * O QUE MUDOU NESTA ENTREGA:
  *
- * O que eu peguei do vídeo e está aqui:
- *   - LINHA DE NARRAÇÃO embaixo, no formato "Volta 14 Fulano detona Beltrano na
- *     reta." A frase nasce de um fato da simulação (`narracao.ts`).
- *   - O BOX acontece na via do pit lane, em três fases (`paradaBox.ts`).
- *   - O GRID com a asa dianteira alinhada à marcação (`largada.ts`).
- *   - CÂMERA que segue o piloto 1 ou 2, alternável por botão e pela tecla C
- *     (pedido do dono: "a câmera tem que seguir o piloto 1 ou 2 podendo
- *     alternar entre eles").
+ *  - Os carros do canvas são as 102 ARTES WebP de `corrida/` (543×181, vista
+ *    superior, bico à direita), escolhidas pelo `carLiveryService` a partir do
+ *    `CAR_por_GP.csv` DO CIRCUITO. Nenhum carro é desenhado por código e o
+ *    modelo branco genérico não é mais usado.
+ *  - O GRID é o completo: todos os pilotos do `simulateRace`. O motor de
+ *    simulação NÃO foi tocado nesta entrega.
+ *  - A câmera segue o piloto escolhido, alternável por botão e pela tecla C.
+ *  - Painéis laterais no espírito da referência que o dono mandou, com a
+ *    identidade do APEX (tema escuro, mono nos números, ciano no destaque).
  */
 
 interface CarroDaVolta {
@@ -42,7 +43,36 @@ interface Volta2D {
     car: CarroDaVolta
     drv: { id: string; nome: string; sigla: string }
     res: RaceDriverResult
+    teamId: string
+    teamColor: string
   }>
+}
+
+/** Código de equipe (3 letras) → número da equipe no pit lane (11..33). */
+const EQUIPE_POR_CODIGO: Record<string, number> = {
+  ALF: 11,
+  ATU: 12,
+  ALP: 13,
+  AND: 14,
+  AMR: 15,
+  AUD: 16,
+  BEN: 17,
+  BYD: 18,
+  CAD: 19,
+  COP: 20,
+  FER: 21,
+  FIT: 22,
+  GUR: 23,
+  HAA: 24,
+  HOT: 25,
+  HON: 26,
+  JOR: 27,
+  LAM: 28,
+  LOT: 29,
+  MCL: 30,
+  MER: 31,
+  PEN: 32,
+  POR: 33,
 }
 
 export default function Corrida2DPage() {
@@ -58,9 +88,13 @@ export default function Corrida2DPage() {
   const [tracejado, setTracejado] = useState<Array<[number, number]>>([])
   const [larguraPista, setLarguraPista] = useState(15)
   const [hud, setHud] = useState<CarroDesenhado[]>([])
-  /** 0 = piloto 1, 1 = piloto 2. A câmera segue o escolhido. */
   const [foco, setFoco] = useState(0)
   const [eventos, setEventos] = useState<Array<{ volta: number; texto: string; tipo: string }>>([])
+  /** driverId → { url da arte no GP, número, equipe numeric } */
+  const [artes, setArtes] = useState<
+    Record<string, { url: string; numero: string; tipo: string; origem: string }>
+  >({})
+  const [resumoArtes, setResumoArtes] = useState<string>('')
 
   // ------------------------------------------------- tecla C troca a câmera
   useEffect(() => {
@@ -69,9 +103,7 @@ export default function Corrida2DPage() {
       const digitando =
         alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.isContentEditable)
       if (digitando) return
-      if (ev.key === 'c' || ev.key === 'C') {
-        setFoco((f) => (f === 0 ? 1 : 0))
-      }
+      if (ev.key === 'c' || ev.key === 'C') setFoco((f) => (f === 0 ? 1 : 0))
     }
     window.addEventListener('keydown', aoTeclar)
     return () => window.removeEventListener('keydown', aoTeclar)
@@ -97,7 +129,9 @@ export default function Corrida2DPage() {
         setIdCircuito(String(circ.id))
 
         // ---- traçado oficial, em metros, pela régua de pistas-meta.json ----
-        const meta = await fetch('/pistas-meta.json').then((r) => r.json())
+        const meta = await fetch(import.meta.env.BASE_URL + 'pistas-meta.json').then((r) =>
+          r.json(),
+        )
         const info = (
           meta as Array<{ id: string; svg: string; mpp: number; largura_m: number }>
         ).find((m) => m.id === String(circ.id))
@@ -147,30 +181,58 @@ export default function Corrida2DPage() {
         const quali = simulateQualifying(competidores, circ, seed)
         const corrida = simulateRace(competidores, quali.startingGrid, circ, seed)
 
+        const resultados = [...corrida.results].sort((a, b) => a.position - b.position)
         const montada: Volta2D = {
           lap: 1,
           duracaoS: circ.tempoVoltaRefS || 85,
-          carros: [...corrida.results]
-            .sort((a, b) => a.position - b.position)
-            .map((r) => ({
-              car: {
-                driverId: r.driverId,
-                position: r.position,
-                gapToLeaderS: r.gapToLeaderS || 0,
-                lapTimeS: circ.tempoVoltaRefS || 85,
-                compound: 'MEDIUM',
-                status: r.status || 'RUNNING',
-              },
-              drv: {
-                id: r.driverId,
-                nome: r.driverName,
-                sigla: r.driverShort || r.driverId.slice(0, 3).toUpperCase(),
-              },
-              res: r,
-            })),
+          carros: resultados.map((r) => ({
+            car: {
+              driverId: r.driverId,
+              position: r.position,
+              gapToLeaderS: r.gapToLeaderS || 0,
+              lapTimeS: circ.tempoVoltaRefS || 85,
+              compound: 'MEDIUM',
+              status: r.status || 'RUNNING',
+            },
+            drv: {
+              id: r.driverId,
+              nome: r.driverName,
+              sigla: r.driverShort || r.driverId.slice(0, 3).toUpperCase(),
+            },
+            res: r,
+            teamId: r.teamId,
+            teamColor: r.teamColor,
+          })),
         }
         if (!ativo) return
         setVoltas([montada])
+
+        // ---- AS ARTES DO GP (item 6 + item 7): resolve e pré-carrega ----
+        const lista = await prepararGridDoGp({
+          circuitId: String(circ.id),
+          carros: resultados.map((r) => ({
+            driverId: r.driverId,
+            teamId: r.teamId,
+            numero: undefined,
+          })),
+          contexto: 'corrida',
+        })
+        if (!ativo) return
+        const mapa: Record<string, { url: string; numero: string; tipo: string; origem: string }> =
+          {}
+        for (const item of lista) {
+          mapa[item.driverId] = {
+            url: item.url,
+            numero: item.numero,
+            tipo: item.tipo,
+            origem: item.origem,
+          }
+        }
+        setArtes(mapa)
+        const especiais = lista.filter((l) => l.tipo === 'ESPECIAL').length
+        setResumoArtes(
+          `${lista.length}/${resultados.length} artes do GP ${circ.id} prontas · ${especiais} especial(is)`,
+        )
       } catch (e) {
         if (ativo) setErro(e instanceof Error ? e.message : 'Falha ao montar a corrida.')
       } finally {
@@ -191,22 +253,22 @@ export default function Corrida2DPage() {
     return [cfg?.driver1Id, cfg?.driver2Id].filter(Boolean) as string[]
   }, [career])
 
-  const corDaEquipe = useMemo(() => {
-    const cfg = career?.teams_config_frozen?.find((tc) => tc.teamId === career?.managed_team_id)
-    return cfg?.primaryColor || '#8b93a7'
-  }, [career])
-
   /**
-   * OS DOIS CARROS.
-   * "vamos usar o carro da audi e o carro branco" — o primeiro é o base branco
-   * dele, o segundo leva a arte nova da Audi (2172×724).
+   * O GRID COMPLETO. Ordem: os dois carros da equipe do jogador primeiro (é o
+   * que a câmera persegue e o que o HUD destaca), depois o resto do grid na
+   * ordem de classificação. Cada carro leva a SUA arte do GP.
    */
-  const doisCarros = useMemo(() => {
+  const carrosDaPista = useMemo(() => {
     if (!atual) return []
-    const daEquipe = atual.carros.filter((c) => pilotosDoJogador.includes(c.car.driverId))
-    const escolhidos = daEquipe.length >= 2 ? daEquipe.slice(0, 2) : atual.carros.slice(0, 2)
-    const lider = [...atual.carros].sort((a, b) => a.car.position - b.car.position)[0]
-    return escolhidos.map((c, idx) => {
+    const todos = atual.carros
+    const daEquipe = todos.filter((c) => pilotosDoJogador.includes(c.car.driverId))
+    const outros = todos.filter((c) => !pilotosDoJogador.includes(c.car.driverId))
+    const escolhidos = daEquipe.length >= 2 ? daEquipe.slice(0, 2) : todos.slice(0, 2)
+    const resto = outros
+    const ordenados = [...escolhidos, ...resto]
+    const lider = [...todos].sort((a, b) => a.car.position - b.car.position)[0]
+
+    return ordenados.map((c, idx) => {
       const r = c.res as RaceDriverResult & {
         racePace?: number
         consistency?: number
@@ -221,21 +283,32 @@ export default function Corrida2DPage() {
         wetWeather: r.wetWeather,
         overtaking: r.overtaking,
       }
+      const arte = artes[c.car.driverId]
+      const ehJogador = pilotosDoJogador.includes(c.car.driverId)
       return {
         driverId: c.car.driverId,
         sigla: c.res.driverShort || c.drv.sigla,
         nome: c.drv.nome,
-        cor: corDaEquipe,
-        livery: (idx === 0 ? 'branco' : 'audi') as Livery,
+        cor: c.teamColor || '#8b93a7',
+        livery: (ehJogador && idx === 1 ? 'audi' : 'equipe') as Livery,
+        arte: arte?.url,
+        numero: arte?.numero,
         composto: idx === 0 ? ('SOFT' as const) : ('MEDIUM' as const),
         linha: (idx === 0 ? 'PADRAO' : 'EXTERNA') as 'INTERNA' | 'PADRAO' | 'EXTERNA',
         gapS: Math.max(0, (c.car.gapToLeaderS || 0) - (lider?.car.gapToLeaderS || 0)),
         atributos,
       }
     })
-  }, [atual, pilotosDoJogador, corDaEquipe])
+  }, [atual, pilotosDoJogador, artes])
 
-  const siglaDoFoco = doisCarros[foco]?.sigla || (foco === 0 ? 'P1' : 'P2')
+  const siglaDoFoco = carrosDaPista[foco]?.sigla || `P${foco + 1}`
+
+  // Painel lateral: classificação ao vivo (do HUD da simulação enquanto corre,
+  // do grid oficial antes de largar).
+  const classificacao = useMemo(() => {
+    if (hud.length > 0) return [...hud].sort((a, b) => a.posicao - b.posicao || 0)
+    return []
+  }, [hud])
 
   return (
     <div className="space-y-4 animate-in fade-in pb-10">
@@ -246,7 +319,7 @@ export default function Corrida2DPage() {
               <ArrowLeft className="w-4 h-4" /> Voltar
             </Button>
             <span className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground">
-              Corrida 2D · física · 2 carros
+              Corrida 2D · liveries do GP · vista superior
             </span>
           </div>
           <h1 className="text-2xl font-black tracking-tight flex items-center gap-2 mt-1">
@@ -254,8 +327,8 @@ export default function Corrida2DPage() {
             {circuito?.nome || 'Circuito'}
           </h1>
           <p className="text-xs font-mono text-muted-foreground">
-            {circuito?.pais} · pista de {larguraPista} m · parâmetros do jogo: composto, desgaste,
-            gestão de pneu e chuva
+            {circuito?.pais} · pista de {larguraPista} m · {carrosDaPista.length} carros ·{' '}
+            {resumoArtes || 'resolvendo artes do GP…'}
           </p>
         </div>
 
@@ -282,13 +355,12 @@ export default function Corrida2DPage() {
               {v}x
             </Button>
           ))}
-          {/* CÂMERA: alterna entre piloto 1 e 2 (botão e tecla C). */}
           <Button
             size="sm"
             variant="outline"
             className="h-9 gap-1.5"
             onClick={() => setFoco((f) => (f === 0 ? 1 : 0))}
-            title="Alternar a câmera entre os pilotos (tecla C)"
+            title="Alternar a câmera entre os pilotos da equipe (tecla C)"
           >
             <Camera className="w-4 h-4" />
             <span className="font-mono text-xs">
@@ -324,19 +396,19 @@ export default function Corrida2DPage() {
 
       {carregando && (
         <div className="rounded-xl border border-border/40 bg-card/40 p-10 text-center text-xs font-mono text-muted-foreground">
-          Preparando o traçado em metros e a física dos dois carros…
+          Preparando o traçado em metros, a física e as {artes ? '102' : ''} artes do GP…
         </div>
       )}
 
       {!carregando && !erro && circuito && tracejado.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-4 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-4 items-start">
           <div className="space-y-3">
             <PistaFisica
               circuit={circuito}
               circuitoId={String(circuito.id)}
               pontos={tracejado}
               larguraM={larguraPista}
-              pilotos={doisCarros}
+              pilotos={carrosDaPista}
               alturaPx={440}
               tocando={tocando}
               velocidadeTela={velocidade}
@@ -344,9 +416,9 @@ export default function Corrida2DPage() {
               aoAtualizar={setHud}
               aoNarrar={setEventos}
               foco={foco}
+              aoTrocarFoco={() => setFoco((f) => (f === 0 ? 1 : 0))}
             />
 
-            {/* LINHA DE NARRAÇÃO — o formato do vídeo do GPRO. */}
             <div className="rounded-xl border border-border/50 bg-black/60 px-3 py-2">
               <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground mb-1">
                 Narração da corrida
@@ -374,13 +446,13 @@ export default function Corrida2DPage() {
                 <span className="text-muted-foreground">Parâmetros em uso (do jogo)</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] font-mono text-muted-foreground">
-                <span>· desgaste por km do composto</span>
-                <span>· gestão de pneu do piloto</span>
+                <span>· arte do GP (543×181)</span>
+                <span>· bico à direita = ângulo da pista</span>
+                <span>· composto e desgaste</span>
+                <span>· gestão de pneu</span>
                 <span>· consistência = erro de linha</span>
-                <span>· ritmo de corrida</span>
                 <span>· tração traseira</span>
-                <span>· freio pela aderência</span>
-                <span>· aquaplanagem por composto</span>
+                <span>· pit lane com trajeto próprio</span>
                 <span>· box: entrar, parar, sair</span>
               </div>
             </div>
@@ -389,61 +461,68 @@ export default function Corrida2DPage() {
           <div className="rounded-2xl border border-border/50 bg-card/40 backdrop-blur overflow-hidden">
             <div className="px-4 py-2.5 border-b border-border/40 flex items-center justify-between">
               <span className="text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-primary" /> Física ao vivo
+                <Users className="w-3.5 h-3.5 text-primary" /> Classificação
               </span>
               <span className="text-[10px] font-mono text-muted-foreground">
-                {tocando ? 'rodando' : 'pausado'}
+                {tocando ? 'ao vivo' : 'no grid'}
               </span>
             </div>
-            <div className="divide-y divide-border/20">
-              {hud.map((c, i) => (
-                <div
-                  key={c.driverId}
-                  className={`px-3 py-2 text-[11px] font-mono ${
-                    i === foco ? 'bg-white/[0.04] border-l-2 border-primary' : ''
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
+            <div className="max-h-[360px] overflow-y-auto divide-y divide-border/20">
+              {(classificacao.length > 0 ? classificacao : []).map((c) => {
+                const arte = artes[c.driverId]
+                const daEquipe = pilotosDoJogador.includes(c.driverId)
+                return (
+                  <div
+                    key={c.driverId}
+                    className={`px-2 py-1.5 text-[10px] font-mono flex items-center gap-2 ${
+                      c.driverId === carrosDaPista[foco]?.driverId
+                        ? 'bg-cyan-400/10 border-l-2 border-cyan-400'
+                        : ''
+                    }`}
+                  >
+                    <span className="w-5 text-right text-slate-500">{c.posicao}</span>
+                    <span className="w-2 h-2 rounded-sm" style={{ background: c.cor }} />
+                    <span className={`flex-1 truncate ${daEquipe ? 'font-black' : ''}`}>
+                      {c.sigla}
+                      {arte?.numero ? (
+                        <span className="text-slate-500"> nº{arte.numero}</span>
+                      ) : null}
+                    </span>
+                    <span className="text-slate-400">{Math.round(c.velKmh)}</span>
                     <span
-                      className="w-2 h-2 rounded-sm"
-                      style={{ background: c.livery === 'audi' ? '#B4B9BE' : c.cor }}
-                    />
-                    <span className="font-bold flex-1">{c.sigla}</span>
-                    <span className="text-muted-foreground">{Math.round(c.velKmh)} km/h</span>
+                      className="w-8 text-right"
+                      style={{
+                        color:
+                          c.desgastePct > 88
+                            ? '#f25f5c'
+                            : c.desgastePct > 60
+                              ? '#f4a259'
+                              : '#69c779',
+                      }}
+                    >
+                      {Math.round(c.desgastePct)}%
+                    </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-1 mt-1 text-[9.5px] text-muted-foreground">
-                    <span>pneu {Math.round(c.desgastePct)}%</span>
-                    <span>μ {c.mu.toFixed(2)}</span>
-                    <span>{c.temperaturaPneuC.toFixed(0)}°C</span>
-                  </div>
-                  <div className="flex gap-2 mt-1 text-[9px]">
-                    {c.noBox && (
-                      <span className="text-cyan-400 font-bold">
-                        BOX {c.faseBox === 'ENTRANDO' ? '●' : c.faseBox === 'PARADO' ? '■' : '▲'}
-                      </span>
-                    )}
-                    {c.rodando && <span className="text-red-400 font-bold">RODOU</span>}
-                    {c.saindoDeFrente && (
-                      <span className="text-amber-400 font-bold">DE FRENTE</span>
-                    )}
-                    {c.aquaplanando && <span className="text-blue-400 font-bold">AQUAPLANA</span>}
-                    {c.naZebra && <span className="text-slate-400">ZEBRA</span>}
-                    {c.melhorVolta > 0 && (
-                      <span className="text-cyan-300 ml-auto">{c.melhorVolta.toFixed(2)}s</span>
-                    )}
-                  </div>
-                </div>
-              ))}
-              {hud.length === 0 && (
+                )
+              })}
+              {classificacao.length === 0 && (
                 <div className="px-3 py-4 text-[10px] font-mono text-muted-foreground">
-                  Aperte Correr para os dois carros saírem.
+                  Aperte Correr para os {carrosDaPista.length} carros saírem.
                 </div>
               )}
             </div>
             <div className="px-3 py-2 text-[9.5px] font-mono text-muted-foreground border-t border-border/30 leading-relaxed">
               Câmera no piloto <strong className="text-foreground">{foco + 1}</strong> — troque no
-              botão <em>câm.</em> ou pela tecla <kbd className="px-1 rounded bg-white/10">C</kbd>. A
-              classificação oficial vem de <code>simulateRace</code>.
+              botão <em>câm.</em> ou pela tecla <kbd className="px-1 rounded bg-white/10">C</kbd>.
+              {artes && Object.keys(artes).length > 0 && (
+                <>
+                  {' '}
+                  Artes do GP: {
+                    Object.values(artes).filter((a) => a.tipo === 'ESPECIAL').length
+                  }{' '}
+                  especial(is).
+                </>
+              )}
             </div>
           </div>
         </div>
