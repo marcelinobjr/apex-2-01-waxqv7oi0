@@ -201,7 +201,7 @@ export default function Corrida2DPage() {
             car: {
               driverId: r.driverId,
               position: r.position,
-              gapToLeaderS: r.gapToLeaderS || 0,
+              gapToLeaderS: r.gapToWinnerS || 0,
               lapTimeS: circ.tempoVoltaRefS || 85,
               compound: 'MEDIUM',
               status: r.status || 'RUNNING',
@@ -277,6 +277,7 @@ export default function Corrida2DPage() {
         racePace: r.racePace,
         consistency: r.consistency,
         tyreManagement: r.tyreManagement,
+>>>>>>>
         wetWeather: r.wetWeather,
         overtaking: r.overtaking,
       }
