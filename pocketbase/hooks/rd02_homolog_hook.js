@@ -396,7 +396,7 @@ routerAdd('POST', '/backend/v1/qa/rd02-homolog', (c) => {
       const proj = mkProjeto(car, 'QA_RD01_Proj', 8000000, 4)
       const ev = mkEvent(car, 'QA_RD01_GP', 1, 'GP')
       const caixaAntes = caixaDe(car)
-      encerrar(ev.id)
+      encerrar(ev)
       const e1 = estadoDoProjeto(proj)
       const caixaDepois = caixaDe(car)
       item(
@@ -428,7 +428,7 @@ routerAdd('POST', '/backend/v1/qa/rd02-homolog', (c) => {
       const proj = mkProjeto(car, 'QA_RD02_Proj', 4000000, 2)
       const ev = mkEvent(car, 'QA_RD02_GP', 2, 'GP')
       const caixa1 = caixaDe(car)
-      encerrar(ev.id)
+      encerrar(ev)
       const antes = estadoDoProjeto(proj)
       // regravar o evento (recarga): o instante já foi fixado, não refaz
       const ev2 = $app.findRecordById('season_events', ev)
@@ -470,7 +470,7 @@ routerAdd('POST', '/backend/v1/qa/rd02-homolog', (c) => {
       const proj = mkProjeto(car, 'QA_RD03_Proj', 4000000, 2)
       const ev = mkEvent(car, 'QA_RD03_SPRINT', 3, 'SPRINT')
       const caixaAntes = caixaDe(car)
-      encerrar(ev.id)
+      encerrar(ev)
       const e1 = estadoDoProjeto(proj)
       const caixaDepois = caixaDe(car)
       item(
@@ -494,7 +494,7 @@ routerAdd('POST', '/backend/v1/qa/rd02-homolog', (c) => {
       const proj = mkProjetoT2Parado(car, 'QA_RD04_T2')
       const ev = mkEvent(car, 'QA_RD04_GP', 4, 'GP')
       const caixaAntes = caixaDe(car)
-      encerrar(ev.id)
+      encerrar(ev)
       const e1 = estadoDoProjeto(proj)
       const caixaDepois = caixaDe(car)
       item(
@@ -522,7 +522,7 @@ routerAdd('POST', '/backend/v1/qa/rd02-homolog', (c) => {
       const car = mkCareer('QA_RD05')
       const proj = mkProjetoT1Reservado(car, 'QA_RD05_T1', 4000000)
       const ev = mkEvent(car, 'QA_RD05_GP', 5, 'GP')
-      encerrar(ev.id)
+      encerrar(ev)
       const e1 = estadoDoProjeto(proj)
       item(
         'RD05',
@@ -550,9 +550,9 @@ routerAdd('POST', '/backend/v1/qa/rd02-homolog', (c) => {
       const car = mkCareer('QA_RD06')
       const proj = mkProjeto(car, 'QA_RD06_Proj', 8000000, 2)
       const evA = mkEvent(car, 'QA_RD06_GP_A', 6, 'GP')
-      encerrar(evA.id)
+      encerrar(evA)
       const evB = mkEvent(car, 'QA_RD06_GP_B', 7, 'GP')
-      encerrar(evB.id)
+      encerrar(evB)
       const e1 = estadoDoProjeto(proj)
       const specsPrimeira = especificacoesDe(proj)
       // regravar o último encerramento: nenhuma especificação nova
@@ -589,7 +589,7 @@ routerAdd('POST', '/backend/v1/qa/rd02-homolog', (c) => {
       st.set('cash_balance', 1000) // caixa insuficiente: parcela é recusada
       $app.save(st)
       const ev = mkEvent(car, 'QA_RD07_GP', 8, 'GP')
-      encerrar(ev.id)
+      encerrar(ev)
       const e1 = estadoDoProjeto(proj)
       const caixa = caixaDe(car)
       const evDepois = $app.findRecordById('season_events', ev)
@@ -606,7 +606,7 @@ routerAdd('POST', '/backend/v1/qa/rd02-homolog', (c) => {
         }
       }
       const ev2 = mkEvent(car, 'QA_RD07_GP_B', 9, 'GP')
-      encerrar(ev2.id)
+      encerrar(ev2)
       const e2 = estadoDoProjeto(proj)
       item(
         'RD07',
@@ -640,7 +640,7 @@ routerAdd('POST', '/backend/v1/qa/rd02-homolog', (c) => {
       const projA = mkProjeto(carA, 'QA_RD08_ProjA', 4000000, 2)
       const projB = mkProjeto(carB, 'QA_RD08_ProjB', 4000000, 2)
       const evA = mkEvent(carA, 'QA_RD08_GP_A', 10, 'GP')
-      encerrar(evA.id)
+      encerrar(evA)
       const ea = estadoDoProjeto(projA)
       const eb = estadoDoProjeto(projB)
       const caixaA = caixaDe(carA)
