@@ -4,15 +4,8 @@
  * Fonte única de verdade: os CSVs oficiais do repositório de assets
  * (CAR_catalogo.csv — 102 liveries; CAR_por_GP.csv — 1.892 associações
  * circuito × equipe × piloto → arquivo). Nenhuma exceção por equipe é
- * codificada à mão: tudo vem dos CSVs.
- *
- * Os CSVs são buscados UMA VEZ da URL-base oficial e ficam em cache em
- * memória (promise memoizada) — a corrida/grid (Parte 2) reutiliza este
- * módulo e nunca baixa de novo.
- *
- * URL-base dos arquivos WebP (ordem LIV-02):
- *   https://raw.githubusercontent.com/marcelinobjr/apex-gp-manager-2-assets/main/carro/carros_2d_webp/
- * garagem/ → 1086×362 (garagem) · corrida/ → 543×181 (corrida/grid).
+ * codificada à mão: tudo vem dos CSVs, e ficam em cache (1 download por CSV
+ * por sessão).
  */
 
 export const CAR_LIVERY_BASE_URL =
@@ -21,14 +14,11 @@ export const CAR_LIVERY_BASE_URL =
 export type CarLiveryContexto = 'garagem' | 'corrida'
 
 export interface CarLiveryEntry {
-  /** id da livery no catálogo (ex.: "LVR-0001") */
   id: string
   team_id: string
   driver_id: string
   numero_estampado: string
-  /** TODOS_OS_DEMAIS | CIRCUITOS_LISTADOS (apenas no catálogo) */
   regra_gp: 'TODOS_OS_DEMAIS' | 'CIRCUITOS_LISTADOS'
-  /** circuitos onde a regra se aplica (CIR-XXXX); vazio em TODOS_OS_DEMAIS */
   circuit_ids: string[]
   arquivo_garagem: string
   arquivo_corrida: string
@@ -42,8 +32,6 @@ export interface CarLiveryPorGpRow {
   arquivo_garagem: string
   arquivo_corrida: string
 }
-
-// --------------------------------------------------------------------- parsing
 
 function parseCsv(text: string): string[][] {
   const rows: string[][] = []
@@ -87,8 +75,6 @@ function splitList(value: string): string[] {
     .map((s) => s.trim())
     .filter(Boolean)
 }
-
-// ------------------------------------------------------------- carga dos CSVs
 
 let catalogoPromise: Promise<CarLiveryEntry[]> | null = null
 let porGpPromise: Promise<CarLiveryPorGpRow[]> | null = null
@@ -180,12 +166,8 @@ function carregarPorGp(): Promise<CarLiveryPorGpRow[]> {
   return porGpPromise
 }
 
-// -------------------------------------------------------------- cache de URLs
-
-/** Cache de pré-carregamento: a URL só "existe" para quem já baixou a imagem. */
 const preloadedUrls = new Set<string>()
 
-/** Pré-carrega (decode) uma imagem WebP — usado antes da largada (seção 9). */
 export function preloadCarLivery(url: string): void {
   if (!url || preloadedUrls.has(url)) return
   preloadedUrls.add(url)
@@ -194,16 +176,40 @@ export function preloadCarLivery(url: string): void {
   img.src = url
 }
 
-// ------------------------------------------------------------------- consulta
-
 function arquivoPara(entry: CarLiveryEntry, contexto: CarLiveryContexto): string {
   return contexto === 'garagem' ? entry.arquivo_garagem : entry.arquivo_corrida
 }
 
 /**
- * Resolve a livery de UM carro, por GP (circuit_id CIR-XXXX), a partir do
- * catálogo (regra_gp + circuit_ids). Determinístico e sem exceções à mão.
+ * ===== CORREÇÃO DE URL (29/12/2026) =========================================
+ *
+ * DEFEITO ENCONTRADO: as colunas `arquivo_garagem` e `arquivo_corrida` do CSV
+ * JÁ TRAZEM a pasta no valor:
+ *
+ *     arquivo_garagem = "garagem/CAR_001_00_0.webp"
+ *     arquivo_corrida = "corrida/CAR_001_00_0.webp"
+ *
+ * E o código concatenava a pasta outra vez:
+ *
+ *     `${BASE}${contexto}/${arquivo}`
+ *     → ".../carros_2d_webp/garagem/garagem/CAR_001_00_0.webp"
+ *
+ * VERIFICADO POR HTTP: a URL dobrada devolve **404**; a correta devolve **200
+ * com 79.900 bytes**. Ou seja: TODAS as liveries da Parte 1 estavam quebradas —
+ * a garagem não tinha imagem nenhuma, e o mesmo aconteceria na corrida.
+ *
+ * A correção aceita as duas formas: se o caminho já começa pela pasta, usa como
+ * está; se não, prefixa. Assim o serviço sobrevive se o CSV mudar de formato.
  */
+function urlDaArte(arquivo: string, contexto: CarLiveryContexto): string {
+  const limpo = (arquivo || '').trim().replace(/^\/+/, '')
+  if (!limpo) return ''
+  const jaTemPasta = limpo.startsWith('garagem/') || limpo.startsWith('corrida/')
+  return jaTemPasta
+    ? `${CAR_LIVERY_BASE_URL}${limpo}`
+    : `${CAR_LIVERY_BASE_URL}${contexto}/${limpo}`
+}
+
 export async function resolveCarLivery(params: {
   teamId: string
   driverId?: string
@@ -214,11 +220,9 @@ export async function resolveCarLivery(params: {
   const candidatos = catalogo.filter((e) => e.team_id === params.teamId)
   if (candidatos.length === 0) return null
 
-  // 1) driver_id explícito (carro específico do piloto)
   const porDriver = params.driverId ? candidatos.filter((e) => e.driver_id === params.driverId) : []
   const lista = porDriver.length > 0 ? porDriver : candidatos
 
-  // 2) regra de GP: CIRCUITOS_LISTADOS tem prioridade sobre TODOS_OS_DEMAIS
   const especificas = lista.filter(
     (e) => e.regra_gp === 'CIRCUITOS_LISTADOS' && e.circuit_ids.includes(params.circuitId),
   )
@@ -226,15 +230,10 @@ export async function resolveCarLivery(params: {
   if (!escolhida) return null
 
   const entry = escolhida
-  const arquivo = arquivoPara(entry, params.contexto)
-  const url = `${CAR_LIVERY_BASE_URL}${params.contexto}/${arquivo}`
+  const url = urlDaArte(arquivoPara(entry, params.contexto), params.contexto)
   return { url, entry }
 }
 
-/**
- * Resolve as duas liveries da equipe para um GP, via CAR_por_GP.csv
- * (associação canônica circuito × equipe × piloto → arquivo).
- */
 export async function resolveTeamLiveriesPorGp(params: {
   teamId: string
   circuitId: string
@@ -246,15 +245,14 @@ export async function resolveTeamLiveriesPorGp(params: {
     .map((r) => ({
       driverId: r.driver_id,
       numero: r.numero_estampado,
-      url: `${CAR_LIVERY_BASE_URL}${params.contexto}/${params.contexto === 'garagem' ? r.arquivo_garagem : r.arquivo_corrida}`,
+      url: urlDaArte(
+        params.contexto === 'garagem' ? r.arquivo_garagem : r.arquivo_corrida,
+        params.contexto,
+      ),
     }))
     .filter((x) => Boolean(x.url))
 }
 
-/**
- * Todas as liveries de uma equipe (visualização na garagem), num GP —
- * usa a própria regra do catálogo, sem codificar exceções.
- */
 export async function listTeamLiveryOptions(params: {
   teamId: string
   circuitId: string
@@ -265,11 +263,10 @@ export async function listTeamLiveryOptions(params: {
   return doTeam.map((entry) => ({
     entry,
     numero: entry.numero_estampado,
-    url: `${CAR_LIVERY_BASE_URL}${params.contexto}/${arquivoPara(entry, params.contexto)}`,
+    url: urlDaArte(arquivoPara(entry, params.contexto), params.contexto),
   }))
 }
 
-/** Pré-carrega as duas liveries da equipe para o GP (chamar antes da largada). */
 export async function preloadTeamLiveries(params: {
   teamId: string
   circuitId: string
