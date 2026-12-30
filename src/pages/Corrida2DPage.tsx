@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Gauge, Pause, Play, RotateCcw, Trophy, Users } from 'lucide-react'
+import { ArrowLeft, Camera, Gauge, Pause, Play, RotateCcw, Trophy, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PistaFisica } from '@/components/PistaFisica'
 import type { CarroDesenhado, Livery } from '@/services/cenaCorrida'
@@ -18,11 +18,12 @@ import type { AtributosDoPiloto } from '@/services/parametrosDoJogo'
  *
  * O que eu peguei do vídeo e está aqui:
  *   - LINHA DE NARRAÇÃO embaixo, no formato "Volta 14 Fulano detona Beltrano na
- *     reta." A frase nasce de um fato da simulação (`narracao.ts`), nunca é
- *     decorativa.
- *   - O BOX acontece na reta dos boxes, em três fases (entrar → parar → sair),
- *     não em teleporte (`paradaBox.ts` + `viaDeBoxes.ts`).
+ *     reta." A frase nasce de um fato da simulação (`narracao.ts`).
+ *   - O BOX acontece na via do pit lane, em três fases (`paradaBox.ts`).
  *   - O GRID com a asa dianteira alinhada à marcação (`largada.ts`).
+ *   - CÂMERA que segue o piloto 1 ou 2, alternável por botão e pela tecla C
+ *     (pedido do dono: "a câmera tem que seguir o piloto 1 ou 2 podendo
+ *     alternar entre eles").
  */
 
 interface CarroDaVolta {
@@ -60,6 +61,22 @@ export default function Corrida2DPage() {
   /** 0 = piloto 1, 1 = piloto 2. A câmera segue o escolhido. */
   const [foco, setFoco] = useState(0)
   const [eventos, setEventos] = useState<Array<{ volta: number; texto: string; tipo: string }>>([])
+
+  // ------------------------------------------------- tecla C troca a câmera
+  useEffect(() => {
+    const aoTeclar = (ev: KeyboardEvent) => {
+      const alvo = ev.target as HTMLElement | null
+      const digitando =
+        alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.isContentEditable)
+      if (digitando) return
+      if (ev.key === 'c' || ev.key === 'C') {
+        setFoco((f) => (f === 0 ? 1 : 0))
+      }
+    }
+    window.addEventListener('keydown', aoTeclar)
+    return () => window.removeEventListener('keydown', aoTeclar)
+  }, [])
+
   // ---------------------------------------------------------------- carregar
   useEffect(() => {
     let ativo = true
@@ -181,11 +198,8 @@ export default function Corrida2DPage() {
 
   /**
    * OS DOIS CARROS.
-   *
    * "vamos usar o carro da audi e o carro branco" — o primeiro é o base branco
-   * dele, o segundo leva a arte nova da Audi (2172×724, a que ele mandou em
-   * 29/12). As duas artes têm proporções diferentes, e o desenho respeita a
-   * proporção de cada uma.
+   * dele, o segundo leva a arte nova da Audi (2172×724).
    */
   const doisCarros = useMemo(() => {
     if (!atual) return []
@@ -220,6 +234,8 @@ export default function Corrida2DPage() {
       }
     })
   }, [atual, pilotosDoJogador, corDaEquipe])
+
+  const siglaDoFoco = doisCarros[foco]?.sigla || (foco === 0 ? 'P1' : 'P2')
 
   return (
     <div className="space-y-4 animate-in fade-in pb-10">
@@ -266,6 +282,19 @@ export default function Corrida2DPage() {
               {v}x
             </Button>
           ))}
+          {/* CÂMERA: alterna entre piloto 1 e 2 (botão e tecla C). */}
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-9 gap-1.5"
+            onClick={() => setFoco((f) => (f === 0 ? 1 : 0))}
+            title="Alternar a câmera entre os pilotos (tecla C)"
+          >
+            <Camera className="w-4 h-4" />
+            <span className="font-mono text-xs">
+              câm. {foco + 1} · {siglaDoFoco}
+            </span>
+          </Button>
           <Button
             size="sm"
             className="h-9 gap-1.5 font-bold"
@@ -314,11 +343,10 @@ export default function Corrida2DPage() {
               totalVoltas={circuito.voltas || 71}
               aoAtualizar={setHud}
               aoNarrar={setEventos}
+              foco={foco}
             />
 
-            {/* LINHA DE NARRAÇÃO — o formato do vídeo do GPRO que o dono mandou.
-                "Volta 14 Fulano detona Beltrano na reta." Fica embaixo do canvas,
-                como na transmissão, e mostra as 3 últimas frases. */}
+            {/* LINHA DE NARRAÇÃO — o formato do vídeo do GPRO. */}
             <div className="rounded-xl border border-border/50 bg-black/60 px-3 py-2">
               <div className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground mb-1">
                 Narração da corrida
@@ -368,8 +396,13 @@ export default function Corrida2DPage() {
               </span>
             </div>
             <div className="divide-y divide-border/20">
-              {hud.map((c) => (
-                <div key={c.driverId} className="px-3 py-2 text-[11px] font-mono">
+              {hud.map((c, i) => (
+                <div
+                  key={c.driverId}
+                  className={`px-3 py-2 text-[11px] font-mono ${
+                    i === foco ? 'bg-white/[0.04] border-l-2 border-primary' : ''
+                  }`}
+                >
                   <div className="flex items-center gap-2">
                     <span
                       className="w-2 h-2 rounded-sm"
@@ -408,12 +441,9 @@ export default function Corrida2DPage() {
               )}
             </div>
             <div className="px-3 py-2 text-[9.5px] font-mono text-muted-foreground border-t border-border/30 leading-relaxed">
-              Dois carros: branco e Audi. A classificação oficial continua vindo de{' '}
-              <code>simulateRace</code>. A 3D em{' '}
-              <button className="underline" onClick={() => navigate('/corrida-3d')}>
-                Corrida 3D
-              </button>
-              .
+              Câmera no piloto <strong className="text-foreground">{foco + 1}</strong> — troque no
+              botão <em>câm.</em> ou pela tecla <kbd className="px-1 rounded bg-white/10">C</kbd>. A
+              classificação oficial vem de <code>simulateRace</code>.
             </div>
           </div>
         </div>

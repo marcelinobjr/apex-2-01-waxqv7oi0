@@ -589,7 +589,6 @@ export function PistaFisica({
         const t = paraTela(c.x, c.y)
         const comprimentoPx = Math.max(16, 5.6 * ppmAtual)
         const ehFoco = c === vivos[0]
-
         if (c.escorregamento > 1.2) {
           g.beginPath()
           g.arc(t.x, t.y, comprimentoPx * 1.1, 0, Math.PI * 2)
