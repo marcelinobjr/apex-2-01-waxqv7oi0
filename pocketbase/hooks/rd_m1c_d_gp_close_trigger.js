@@ -31,9 +31,14 @@
 // TRÊS GARANTIAS DO DESENHO:
 // 1. NUNCA invalida nem duplica o resultado esportivo. Qualquer falha vira log
 //    e o evento segue válido; o resultado homologado não é tocado.
-// 2. DESLIGADO POR PADRÃO. `RD_V2_GP_AUTOPROCESS` precisa ser exatamente
-//    'true' ou '1'. Ausente, vazio, 'false' ou outro valor → não processa.
-//    O valor é inspecionado, não presumido.
+// 2. RD-02 (Correção do P&D): o padrão agora é LIGADO. A causa raiz do P&D
+//    parado foi exatamente o default desligado — carreira real nunca era
+//    processada (só fixtures de QA). O sinal é inspecionado, não presumido:
+//      - RD_V2_GP_AUTOPROCESS ausente/vazio  → PROCESSA (novo default RD-02);
+//      - 'true' / '1'                        → PROCESSA;
+//      - 'false' / '0' / outro valor         → NÃO processa (kill-switch
+//        explícito do operador é respeitado). Fixture de QA processa sempre.
+//    O processamento em si continua idempotente e transacional (M1C-B).
 // 3. CARREIRA DE FIXTURE exercita o caminho completo mesmo com a flag
 //    desligada, via `rules_frozen.qa_dev_env = true`. Carreira real com a flag
 //    desligada não é processada.
@@ -59,15 +64,19 @@ onRecordAfterUpdateSuccess((e) => {
     const newClose = String(ev.get('official_closed_at') || '')
     if (!newClose || originalClose) return e.next()
 
-    // Flag lida EXATAMENTE, sem coerção frouxa.
-    const bruto = $os.getenv('RD_V2_GP_AUTOPROCESS')
-    const ehLigada =
-      bruto !== undefined &&
-      bruto !== null &&
-      ['true', '1'].includes(String(bruto).trim().toLowerCase())
-
     const careerId = String(ev.get('career_id') || '')
     const eventId = String(ev.get('id') || '')
+
+    // RD-02: sinal em três estados — 'on' | 'off' | 'default' (ausente/vazio).
+    // Apenas 'off' bloqueia carreira real; default passa a processar.
+    const brutoSinal =
+      $os.getenv('RD_V2_GP_AUTOPROCESS') === undefined ||
+      $os.getenv('RD_V2_GP_AUTOPROCESS') === null
+        ? ''
+        : String($os.getenv('RD_V2_GP_AUTOPROCESS')).trim().toLowerCase()
+    const sinal =
+      brutoSinal === '' ? 'default' : ['true', '1'].indexOf(brutoSinal) >= 0 ? 'on' : 'off'
+    const ehLigada = sinal !== 'off'
 
     // Fixture de QA: prova o caminho real com a flag desligada, sem tocar
     // carreira real.
