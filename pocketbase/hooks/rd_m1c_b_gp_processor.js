@@ -363,6 +363,191 @@ routerAdd(
             p.set('state_history', hist)
             txApp.save(p)
 
+            // RD06 — GERAÇÃO DE ESPECIFICAÇÃO NA CONCLUSÃO. Quando a pesquisa
+            // chega a 100% NESTE GP, grava UM registro em
+            // component_specifications (mesma transação; falha reverte o GP
+            // inteiro). Idempotente por origin_project_id — o replay do GP não
+            // chega aqui, e o índice único idx_spec_origin_project é a segunda
+            // barreira. NÃO fabrica peça e NÃO libera para fabricação
+            // (release_state NAO_LIBERADA; a liberação é ato separado do
+            // jogador). Lógica 100% inline (JSVM: pool VM separado).
+            if (depois === 0) {
+              const projIdEspec = projId
+              const componentType = String(p.get('component_type') || '') || 'front_wing'
+              // Filtro por campo de RELAÇÃO não casa nesta instância (mesma
+              // regra documentada na suíte): origin_project_id é relação → a
+              // idempotência compara EM CÓDIGO. A barreira final é o índice
+              // único idx_spec_origin_project.
+              const todasSpecs = txApp.findRecordsByFilter(
+                'component_specifications',
+                'id != ""',
+                '',
+                3000,
+                0,
+              )
+              let jaTemSpec = false
+              for (let si = 0; si < todasSpecs.length; si++) {
+                if (String(todasSpecs[si].getString('origin_project_id') || '') === projIdEspec) {
+                  jaTemSpec = true
+                  break
+                }
+              }
+              if (!jaTemSpec) {
+                // Custos canônicos de fabricação (APEX 2.01, config central
+                // src/config/economyComponentCosts.ts — espelhada aqui porque o
+                // JSVM não compartilha código com o frontend).
+                const CUSTOS_FABRICACAO = {
+                  floor: 300000,
+                  diffuser: 300000,
+                  brakes: 100000,
+                  front_wing: 150000,
+                  rear_wing: 120000,
+                  gearbox: 450000,
+                  sidepods: 200000,
+                  suspension: 180000,
+                }
+                const ROTULOS_COMPONENTE = {
+                  floor: 'Assoalho Venturi',
+                  diffuser: 'Difusor Traseiro',
+                  brakes: 'Sistema de Freios Carbono',
+                  front_wing: 'Asa Dianteira',
+                  rear_wing: 'Asa Traseira',
+                  gearbox: 'Transmissão & Câmbio 8 Velocidades',
+                  sidepods: 'Laterais & Radiadores',
+                  suspension: 'Suspensão Pushrod',
+                }
+                const label =
+                  ROTULOS_COMPONENTE[componentType] ||
+                  String(p.get('component_name') || '') ||
+                  componentType
+
+                // Versão: escopo carreira+equipe+ano+tipo (índice único
+                // idx_spec_version_unique). career_id é RELAÇÃO → comparação
+                // EM CÓDIGO sobre o conjunto já carregado (todasSpecs), no
+                // mesmo padrão da idempotência acima.
+                let versionNumber = 1
+                for (let vi = 0; vi < todasSpecs.length; vi++) {
+                  const s = todasSpecs[vi]
+                  const mesmaEquipe = String(s.getString('team_id') || '') === teamId
+                  const mesmoAno = Math.floor(Number(s.get('season_year') || 0)) === seasonYear
+                  const mesmoTipo = String(s.getString('component_type') || '') === componentType
+                  if (mesmaEquipe && mesmoAno && mesmoTipo) {
+                    versionNumber = Math.max(
+                      versionNumber,
+                      Math.floor(Number(s.get('version_number') || 0)) + 1,
+                    )
+                  }
+                }
+                const versionLabel = 'V' + versionNumber
+                const specificationId =
+                  'SPEC-' +
+                  careerId.substring(0, 8) +
+                  '-' +
+                  seasonYear +
+                  '-' +
+                  teamId.substring(0, 6).toUpperCase() +
+                  '-' +
+                  componentType.toUpperCase() +
+                  '-V' +
+                  versionNumber
+
+                // Resultado técnico: espelha o result_detail do projeto (ou,
+                // na ausência, o mínimo canônico da conclusão).
+                let resultDetail = {}
+                try {
+                  const rd = p.get('result_detail')
+                  if (rd && typeof rd === 'object') {
+                    resultDetail = rd
+                  } else {
+                    resultDetail = JSON.parse(String(rd || '{}')) || {}
+                  }
+                } catch (_) {
+                  resultDetail = {}
+                }
+                let outcome = String(resultDetail.outcome || '')
+                if (outcome !== 'EXCELLENT' && outcome !== 'NORMAL' && outcome !== 'POOR') {
+                  outcome = 'NORMAL'
+                }
+
+                let targetAttrs = []
+                try {
+                  const ta = resultDetail.targets
+                  if (Array.isArray(ta)) {
+                    targetAttrs = ta.filter(function (a) {
+                      return typeof a === 'string'
+                    })
+                  }
+                } catch (_) {
+                  targetAttrs = []
+                }
+                if (targetAttrs.length === 0) {
+                  try {
+                    const tp = JSON.parse(String(p.get('target_attributes') || '[]'))
+                    if (Array.isArray(tp)) {
+                      targetAttrs = tp.filter(function (a) {
+                        return typeof a === 'string'
+                      })
+                    }
+                  } catch (_) {}
+                }
+
+                const instanteSpec = new Date().toISOString()
+                const specCollection = txApp.findCollectionByNameOrId('component_specifications')
+                const spec = new Record(specCollection)
+                spec.set('career_id', careerId)
+                spec.set('user_id', userId)
+                spec.set('team_id', teamId)
+                spec.set('season_year', seasonYear)
+                spec.set('specification_id', specificationId)
+                spec.set('component_type', componentType)
+                spec.set('component_label', label)
+                spec.set('version_number', versionNumber)
+                spec.set('version_label', versionLabel)
+                spec.set('origin_project_id', projIdEspec)
+                spec.set('predecessor_specification_id', '')
+                spec.set('target_attributes', targetAttrs)
+                spec.set('technical_result', {
+                  outcome: outcome,
+                  gainPct: Number(resultDetail.gainPct || 0),
+                  targetAttributes: targetAttrs,
+                  riskStrategy:
+                    typeof resultDetail.strategy === 'string' ? resultDetail.strategy : undefined,
+                  projectId: projIdEspec,
+                  raw: resultDetail,
+                })
+                spec.set('release_state', 'NAO_LIBERADA')
+                spec.set(
+                  'unit_fabrication_cost',
+                  CUSTOS_FABRICACAO[componentType] !== undefined
+                    ? CUSTOS_FABRICACAO[componentType]
+                    : 0,
+                )
+                spec.set('origin_history', [
+                  {
+                    at: instanteSpec,
+                    kind: 'PROJECT_COMPLETED',
+                    description:
+                      'Especificação ' +
+                      label +
+                      ' ' +
+                      versionLabel +
+                      ' gerada na conclusão do projeto de P&D pelo processador oficial de GP (RD-02/RD06).',
+                    originProjectId: projIdEspec,
+                    eventId: eventId,
+                    round: round,
+                  },
+                ])
+                txApp.save(spec)
+                console.log(
+                  '[RD02-M1C-B] RD06 especificação gravada: ' +
+                    specificationId +
+                    ' (projeto ' +
+                    projIdEspec +
+                    ')',
+                )
+              }
+            }
+
             // recibo financeiro (mesma chave canônica do rd_finance_v2)
             const consumeKey =
               'RD_CONSUME_' + careerId + '_' + projId + '_' + seasonYear + '_R' + roundParcela
