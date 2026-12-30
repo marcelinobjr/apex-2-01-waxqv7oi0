@@ -10,6 +10,10 @@
  *            data, voltas, contagem regressiva, botões) + programação
  *            compacta do fim de semana (weekendPlan do relógio).
  *   Linha 4  Faixa de indicadores (Caixa, Pontos, Peças em risco, P&D).
+ * COMP-5 (30/12/2026) — "Próximos compromissos" mostra SÓ os 5 eventos mais
+ * próximos no tempo, independente do tipo (corrida, entrega de peça,
+ * entrega de projeto P&D, contrato, patrocínio…), ordenados por data.
+ * O painel de notícias não muda.
  * As linhas 5 (Minha equipe / Próximos GPs / Paddock) são da Fatia 3; as
  * regiões existentes (Agenda, Resumo, Notícias) permanecem intactas abaixo.
  *
@@ -354,9 +358,13 @@ export default function CareerCentralPage() {
       filtro === 'todos'
         ? todos
         : todos.filter((i) => (filtro === 'esportivo' ? isEsportivo(i) : !isEsportivo(i)))
-    const proximos = filtrados.filter((i) => i.date >= clock.gameDate)
+    const proximos = filtrados
+      .filter((i) => i.date >= clock.gameDate)
+      .slice()
+      .sort((a, b) => a.date.localeCompare(b.date))
+    // COMP-5: só os 5 compromissos mais próximos, qualquer que seja o tipo.
     const lista = proximos.length > 0 ? proximos : filtrados.slice(-1)
-    return lista.slice(0, 12)
+    return lista.slice(0, 5)
   }, [clock, filtro])
 
   /** O próximo GP: a rodada corrente ainda não disputada, senão a seguinte. */

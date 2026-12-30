@@ -99,7 +99,7 @@ export default function CentralLinha5({
                   <p className="apxcc-l5-driver-name">
                     <span className="apxcc-l5-num">{p.numero || '—'}</span> {p.nome}
                   </p>
-                  <p className="apxcc-l5-driver-role">{rotuloPapel(p)}</p>
+                  <p className="apxcc-l5-driver-role">{rotuloPapel(p.papel)}</p>
                   <p className="apxcc-l5-driver-contrato">{p.vigencia}</p>
                 </div>
                 {p.carroUrl ? (
@@ -130,7 +130,7 @@ export default function CentralLinha5({
                   <p className="apxcc-l5-driver-name">
                     <span className="apxcc-l5-num">{p.numero || '—'}</span> {p.nome}
                   </p>
-                  <p className="apxcc-l5-driver-role">{rotuloPapel(p)}</p>
+                  <p className="apxcc-l5-driver-role">{rotuloPapel(p.papel)}</p>
                   <p className="apxcc-l5-driver-contrato">{p.vigencia}</p>
                 </div>
               </li>
