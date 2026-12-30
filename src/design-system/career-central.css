@@ -1,220 +1,306 @@
-/* ==========================================================================
-   APEX_21 / R02 — CENTRAL DE CARREIRA (/central-carreira)
-   Tokens: só --ds-* (src/design-system/tokens.css). Nenhuma redefinição global.
-   Mesma linguagem visual do Universo/Pneus: fundo escuro, painel, ciano.
-   ========================================================================== */
+/* ============================================================
+   UX-CENTRAL-02 — Central de Carreira (redesign integral)
+   Prancha oficial aprovada: painel #0D1720, superfícies #13232F,
+   ciano APEX #00CDE3, texto #F1F5F9 / #AABBC7, alerta #FFBF00.
+   Regra v0.0.132: grid desktop = template retangular fixo com
+   grid-area; nunca :has, nunca áreas em L.
+   ============================================================ */
 
 .apxcc-page {
-  width: min(96%, 1280px);
+  --apxcc-bg: #0d1720;
+  --apxcc-surface: #13232f;
+  --apxcc-surface-2: #162936;
+  --apxcc-cyan: #00cde3;
+  --apxcc-text: #f1f5f9;
+  --apxcc-muted: #aabc7;
+  --apxcc-muted: #aabbc7;
+  --apxcc-line: rgba(0, 205, 227, 0.14);
+  --apxcc-warn: #ffbf00;
+
+  background: var(--apxcc-bg);
+  color: var(--apxcc-text);
+  min-height: 100dvh;
+  max-width: 1760px;
   margin: 0 auto;
-  padding: var(--ds-space-6) 0 var(--ds-space-10);
+  padding: 16px 24px 40px;
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-5);
-  color: hsl(var(--ds-text));
+  gap: 16px;
 }
 
-.apxcc-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-4);
-}
-
-.apxcc-row {
+/* ---------------------------------------------------- identificação */
+.apxcc-id {
   display: flex;
   align-items: center;
-  gap: var(--ds-space-2);
-  flex-wrap: wrap;
-}
-
-.apxcc-muted {
-  margin: 0;
-  color: hsl(var(--ds-text-muted));
-  font-size: var(--ds-text-sm);
-  line-height: var(--ds-leading-normal);
-}
-
-/* --------------------------------------------------------------- cabeçalho */
-
-.apxcc-head {
-  display: flex;
-  align-items: flex-start;
   justify-content: space-between;
-  gap: var(--ds-space-5);
+  gap: 24px;
   flex-wrap: wrap;
-  padding-bottom: var(--ds-space-4);
-  border-bottom: var(--ds-border-width) solid hsl(var(--ds-border));
 }
 
-.apxcc-head-main {
-  min-width: 0;
-  flex: 1 1 320px;
-}
-
-.apxcc-eyebrow {
-  margin: 0 0 6px;
-  font-size: var(--ds-text-xs);
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-primary));
-}
-
-.apxcc-title {
-  margin: 0 0 6px;
-  font-size: clamp(1.6rem, 3vw, 2.3rem);
-  font-weight: 800;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
-  text-transform: uppercase;
-  overflow-wrap: anywhere;
-}
-
-.apxcc-sub {
-  margin: 0;
-  color: hsl(var(--ds-text-muted));
-  font-size: var(--ds-text-sm);
-}
-
-.apxcc-date-card {
-  flex: 0 0 auto;
+.apxcc-id-left {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--ds-space-3) var(--ds-space-4);
-  min-width: 210px;
-  border: var(--ds-border-width) solid hsl(var(--ds-border));
-  border-radius: var(--ds-radius);
-  background: hsl(var(--ds-surface) / 0.9);
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
 }
 
-.apxcc-date-label {
-  font-size: var(--ds-text-xs);
+.apxcc-emblem {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: var(--apxcc-surface-2);
+  padding: 4px;
+  flex: none;
+}
+
+.apxcc-id-slash {
+  width: 3px;
+  height: 44px;
+  background: var(--apxcc-cyan);
+  transform: skewX(-18deg);
+  flex: none;
+}
+
+.apxcc-id-title {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0;
+  line-height: 1.15;
+}
+
+.apxcc-id-sub {
+  margin: 2px 0 0;
+  color: var(--apxcc-muted);
+  font-size: 14px;
+}
+
+.apxcc-id-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.apxcc-date-big {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apxcc-date-value {
-  font-size: var(--ds-text-lg);
-  font-variant-numeric: tabular-nums;
-  color: hsl(var(--ds-text));
+  line-height: 1.1;
+  white-space: nowrap;
 }
 
 .apxcc-date-week {
-  font-size: var(--ds-text-xs);
-  color: hsl(var(--ds-text-muted));
+  color: var(--apxcc-muted);
+  font-size: 14px;
   text-transform: capitalize;
 }
 
-.apxcc-phase {
-  margin-top: var(--ds-space-2);
-  align-self: flex-start;
-  padding: 2px 8px;
-  border-radius: var(--ds-radius-full);
-  border: 1px solid hsl(var(--ds-primary) / 0.45);
-  background: hsl(var(--ds-primary) / 0.12);
-  color: hsl(var(--ds-primary));
-  font-size: var(--ds-text-xs);
+.apxcc-phase-chip {
+  border: 1px solid var(--apxcc-cyan);
+  color: var(--apxcc-cyan);
+  background: rgba(0, 205, 227, 0.08);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 13px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  white-space: nowrap;
 }
 
-/* ------------------------------------------------------------ próxima ação */
-
-.apxcc-next {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--ds-space-5);
-  flex-wrap: wrap;
-  padding: var(--ds-space-5);
-  border: var(--ds-border-width) solid hsl(var(--ds-primary) / 0.35);
-  border-radius: var(--ds-radius);
-  background:
-    radial-gradient(600px 200px at 10% 0%, hsl(var(--ds-primary) / 0.14), transparent 70%),
-    hsl(var(--ds-surface) / 0.95);
+/* ------------------------------------------------------- cards base */
+.apxcc-card {
+  position: relative;
+  overflow: hidden;
+  background: var(--apxcc-surface);
+  border: 1px solid var(--apxcc-line);
+  border-radius: 14px;
+  padding: 16px;
 }
 
-.apxcc-next-title {
-  margin: 0 0 6px;
-  font-size: var(--ds-text-xl);
-  font-weight: 700;
+/* detalhe diagonal automobilístico */
+.apxcc-card--striped::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 96px;
+  height: 8px;
+  background: repeating-linear-gradient(-55deg, var(--apxcc-cyan) 0 6px, transparent 6px 14px);
+  opacity: 0.55;
+  pointer-events: none;
 }
 
-/* WEEKEND-PLAN-01 — plano do fim de semana (quinta a domingo) */
-
-.apxcc-weekend {
-  display: grid;
-  gap: var(--ds-space-2);
-  width: 100%;
-  margin-top: var(--ds-space-3);
-}
-
-.apxcc-weekend-day {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--ds-space-3);
-  flex-wrap: wrap;
-  padding: var(--ds-space-2) var(--ds-space-3);
-  border: var(--ds-border-width) solid hsl(var(--ds-border));
-  border-radius: var(--ds-radius-sm);
-  background: hsl(var(--ds-surface) / 0.6);
-}
-
-.apxcc-weekend-day.is-current {
-  border-color: hsl(var(--ds-primary) / 0.55);
-  background: hsl(var(--ds-primary) / 0.1);
-}
-
-.apxcc-weekend-date {
-  font-size: var(--ds-text-xs);
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.apxcc-weekend-sessions {
-  font-size: var(--ds-text-sm);
-  color: hsl(var(--ds-muted-foreground, 215 15% 62%));
-  text-align: right;
-}
-
-.apxcc-actions {
+.apxcc-sec-head {
   display: flex;
   align-items: center;
-  gap: var(--ds-space-2);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.apxcc-slash {
+  width: 5px;
+  height: 18px;
+  background: var(--apxcc-cyan);
+  transform: skewX(-18deg);
+  flex: none;
+}
+
+.apxcc-sec-title {
+  font-size: 17px;
+  font-weight: 800;
+  margin: 0;
+}
+
+.apxcc-muted {
+  color: var(--apxcc-muted);
+}
+
+.apxcc-spin {
+  animation: apxcc-rot 0.9s linear infinite;
+}
+
+@keyframes apxcc-rot {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apxcc-spin {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------- linha do GP + fds */
+.apxcc-hero {
+  display: grid;
+  grid-template-areas: 'gp weekend';
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.apxcc-gp {
+  grid-area: gp;
+  padding: 0;
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.apxcc-gp-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.apxcc-gp-photo-ph {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 90% at 80% 0%, rgba(0, 205, 227, 0.12), transparent 60%),
+    var(--apxcc-surface-2);
+}
+
+.apxcc-gp-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(9, 18, 25, 0.96) 0%,
+    rgba(9, 18, 25, 0.78) 34%,
+    rgba(9, 18, 25, 0.25) 65%,
+    rgba(9, 18, 25, 0.05) 100%
+  );
+}
+
+.apxcc-gp-body {
+  position: relative;
+  padding: 20px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 640px;
+}
+
+.apxcc-gp-eyebrow {
+  color: var(--apxcc-cyan);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  font-size: 12px;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.apxcc-gp-name {
+  font-size: 38px;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.apxcc-gp-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--apxcc-text);
+  font-size: 15px;
   flex-wrap: wrap;
 }
 
-/* ------------------------------------------------------------------ botões */
+.apxcc-count {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.apxcc-count .apxcc-slash {
+  height: 20px;
+}
+
+.apxcc-count.is-today {
+  color: var(--apxcc-warn);
+}
+
+.apxcc-gp-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
 
 .apxcc-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: var(--ds-control-height);
-  padding: 0 var(--ds-space-4);
-  border-radius: var(--ds-radius-sm);
-  border: var(--ds-border-width) solid hsl(var(--ds-border));
-  background: hsl(var(--ds-surface-raised));
-  color: hsl(var(--ds-text));
-  font-size: var(--ds-text-sm);
-  font-weight: 600;
-  text-decoration: none;
+  gap: 8px;
+  border-radius: 10px;
+  padding: 12px 20px;
+  font-size: 15px;
+  font-weight: 700;
+  border: 1px solid rgba(241, 245, 249, 0.22);
+  background: rgba(19, 35, 47, 0.85);
+  color: var(--apxcc-text);
   cursor: pointer;
+  text-decoration: none;
   transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .apxcc-btn:hover:not(:disabled) {
-  border-color: hsl(var(--ds-primary) / 0.6);
+  border-color: var(--apxcc-cyan);
 }
 
 .apxcc-btn:focus-visible {
-  outline: var(--ds-focus-ring-width) solid hsl(var(--ds-focus-ring));
+  outline: 2px solid var(--apxcc-cyan);
   outline-offset: 2px;
 }
 
@@ -224,562 +310,512 @@
 }
 
 .apxcc-btn--primary {
-  background: hsl(var(--ds-primary));
-  border-color: hsl(var(--ds-primary));
-  color: hsl(var(--ds-primary-foreground, 220 20% 8%));
+  background: var(--apxcc-cyan);
+  border-color: var(--apxcc-cyan);
+  color: #06222a;
 }
 
 .apxcc-btn--primary:hover:not(:disabled) {
-  background: hsl(var(--ds-primary) / 0.88);
+  background: #1adcec;
 }
 
-.apxcc-btn--ghost {
-  background: transparent;
-}
-
-.apxcc-btn--sm {
-  min-height: var(--ds-control-height-sm);
-  padding: 0 var(--ds-space-3);
-  font-size: var(--ds-text-xs);
-}
-
-/* ------------------------------------------------------------------- grade */
-
-.apxcc-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--ds-space-4);
-}
-
-/* APX2CE-CC-ALIGN-01 (30/12/2026) — Desktop: grade retangular fixa com
- * grid-template-areas e grid-area explícito em TODOS os filhos (mesma
- * disciplina do .apx2ce-shell do team-hub.css — sem :has, sem área em L).
- * Antes: auto-placement empilhava "Resumo da equipe" SOZINHO na última
- * fileira e a célula à direita ficava em branco (print do dono). Agora
- * "Notícias" ocupa a coluna direita das duas últimas fileiras, então a base
- * do Resumo coincide com a base da Notícias e nenhuma célula fica vazia.
- * Mobile (até 900px) permanece uma coluna, sem áreas. */
-@media (min-width: 901px) {
-  .apxcc-grid {
-    grid-template-areas:
-      'next  agenda'
-      'gp    news'
-      'sum   news';
-    grid-template-rows: auto auto 1fr;
-    align-items: stretch;
-  }
-
-  .apxcc-grid > .apxcc-card--next {
-    grid-area: next;
-  }
-
-  .apxcc-grid > .apxcc-card--agenda {
-    grid-area: agenda;
-  }
-
-  .apxcc-grid > .apxcc-card--gp {
-    grid-area: gp;
-  }
-
-  .apxcc-grid > .apxcc-card--news {
-    grid-area: news;
-  }
-
-  .apxcc-grid > .apxcc-card--summary {
-    grid-area: sum;
-  }
-}
-
-@media (max-width: 900px) {
-  .apxcc-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* ----------------------------------------------------------------- cartões */
-
-.apxcc-card {
+/* --------------------------------------------------- fim de semana */
+.apxcc-weekend {
+  grid-area: weekend;
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-3);
-  padding: var(--ds-space-4);
-  border: var(--ds-border-width) solid hsl(var(--ds-border));
-  border-radius: var(--ds-radius);
-  background: hsl(var(--ds-surface) / 0.96);
-  min-width: 0;
 }
 
-.apxcc-card--raised {
-  border-color: hsl(var(--ds-primary) / 0.28);
-}
-
-.apxcc-card-head {
+.apxcc-wk-list {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--ds-space-3);
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
 }
 
-.apxcc-card-eyebrow {
-  margin: 0 0 4px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apxcc-card-title {
-  margin: 0;
-  font-size: var(--ds-text-lg);
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.apxcc-tag {
-  flex-shrink: 0;
-  padding: 2px 8px;
-  border-radius: var(--ds-radius-full);
-  border: 1px solid hsl(var(--ds-border));
-  color: hsl(var(--ds-text-muted));
-  font-size: var(--ds-text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---------------------------------------------------------------- filtros */
-
-.apxcc-filters {
+.apxcc-wk-day {
   display: flex;
-  gap: var(--ds-space-2);
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  background: var(--apxcc-surface-2);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 10px 12px;
 }
 
-.apxcc-filter {
-  min-height: var(--ds-control-height-sm);
-  padding: 0 var(--ds-space-3);
-  border-radius: var(--ds-radius-full);
-  border: var(--ds-border-width) solid hsl(var(--ds-border));
-  background: transparent;
-  color: hsl(var(--ds-text-muted));
-  font-size: var(--ds-text-xs);
-  font-weight: 600;
+.apxcc-wk-day.is-current {
+  border-color: var(--apxcc-cyan);
+}
+
+.apxcc-wk-chip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+  border: 1px solid rgba(241, 245, 249, 0.28);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  flex: none;
+  min-width: 96px;
+  justify-content: center;
+}
+
+.apxcc-wk-day.is-current .apxcc-wk-chip {
+  border-color: var(--apxcc-cyan);
+  color: var(--apxcc-cyan);
+}
+
+.apxcc-wk-label {
+  font-size: 14px;
+  color: var(--apxcc-text);
+}
+
+.apxcc-wk-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.apxcc-wk-actions .apxcc-btn {
+  justify-content: center;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+
+/* ------------------------------------------------------- KPI strip */
+.apxcc-kpis {
+  display: grid;
+  grid-template-areas: 'k1 k2 k3 k4';
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.apxcc-kpi {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-decoration: none;
+  color: inherit;
+  cursor: default;
+}
+
+a.apxcc-kpi {
   cursor: pointer;
 }
 
-.apxcc-filter[aria-pressed='true'] {
-  background: hsl(var(--ds-primary) / 0.16);
-  border-color: hsl(var(--ds-primary) / 0.55);
-  color: hsl(var(--ds-primary));
+a.apxcc-kpi:hover {
+  border-color: var(--apxcc-cyan);
 }
 
-.apxcc-filter:focus-visible {
-  outline: var(--ds-focus-ring-width) solid hsl(var(--ds-focus-ring));
-  outline-offset: 2px;
-}
-
-/* -------------------------------------------------------------- linha tempo */
-
-.apxcc-timeline {
-  list-style: none;
-  margin: 0;
-  padding: 0 0 0 var(--ds-space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-2);
-  border-left: var(--ds-border-width) solid hsl(var(--ds-border));
-}
-
-.apxcc-tl-item {
-  position: relative;
-  display: flex;
-  gap: var(--ds-space-3);
-  min-width: 0;
-}
-
-.apxcc-tl-dot {
-  position: absolute;
-  left: calc(-1 * var(--ds-space-4) - 4px);
-  top: 6px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: hsl(var(--ds-border));
-}
-
-.apxcc-tl-item.is-past .apxcc-tl-dot {
-  background: hsl(var(--ds-text-muted));
-}
-
-.apxcc-tl-item.is-today .apxcc-tl-dot {
-  background: hsl(var(--ds-primary));
-  box-shadow: 0 0 0 3px hsl(var(--ds-primary) / 0.22);
-}
-
-.apxcc-tl-body {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.apxcc-tl-date {
-  font-size: var(--ds-text-xs);
-  color: hsl(var(--ds-text-muted));
-  font-variant-numeric: tabular-nums;
-}
-
-.apxcc-tl-title {
-  font-size: var(--ds-text-sm);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.apxcc-tl-meta {
-  font-size: 11px;
-  color: hsl(var(--ds-text-muted));
-}
-
-/* ------------------------------------------------------------------ links */
-
-.apxcc-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  align-self: flex-start;
-  color: hsl(var(--ds-primary));
-  font-size: var(--ds-text-sm);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.apxcc-link--sm {
-  font-size: var(--ds-text-xs);
-}
-
-.apxcc-link:hover {
-  text-decoration: underline;
-}
-
-/* --------------------------------------------------------------------- GP */
-
-.apxcc-gp-photo {
-  width: 100%;
-  height: 172px;
-  object-fit: cover;
-  border-radius: var(--ds-radius-sm);
-  border: var(--ds-border-width) solid hsl(var(--ds-border));
-  background: hsl(var(--ds-bg));
-}
-
-/* APX2CE-CC-ALIGN-01 (30/12/2026) — No desktop, o quadro "Próxima ação" (grid-area
- * "next") fica mais compacto: menos respiro interno e a foto do "Próximo GP"
- * mais baixa. O conteúdo do Resumo sobe (pedido do dono) sem cortar texto nem
- * botões — as fileiras "next" e "gp" são auto e respeitam o min-content.
- * Mobile (até 900px) mantém as alturas originais. */
-@media (min-width: 901px) {
-  .apxcc-card--next {
-    gap: var(--ds-space-2);
-    padding: var(--ds-space-3) var(--ds-space-4);
-  }
-
-  .apxcc-card--next .apxcc-card-eyebrow {
-    margin-bottom: 2px;
-  }
-
-  .apxcc-card--next .apxcc-muted {
-    font-size: var(--ds-text-xs);
-  }
-
-  .apxcc-card--gp .apxcc-gp-photo {
-    height: 120px;
-  }
-}
-
-.apxcc-kv {
+.apxcc-kpi-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--apxcc-surface-2);
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px var(--ds-space-3);
-  margin: 0;
-  font-size: var(--ds-text-sm);
+  place-items: center;
+  color: var(--apxcc-cyan);
+  flex: none;
 }
 
-.apxcc-kv dt {
-  color: hsl(var(--ds-text-muted));
+.apxcc-kpi-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--apxcc-muted);
+  margin: 0;
 }
 
-.apxcc-kv dd {
+.apxcc-kpi-value {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.15;
   margin: 0;
+}
+
+.apxcc-kpi-value.is-warn {
+  color: var(--apxcc-warn);
+}
+
+.apxcc-kpi-hint {
+  font-size: 12px;
+  color: var(--apxcc-muted);
+  margin: 0;
+}
+
+/* --------------------------------------------------- linha inferior */
+.apxcc-bottom {
+  display: grid;
+  grid-template-areas: 'team gps paddock';
+  grid-template-columns: minmax(0, 42fr) minmax(0, 29fr) minmax(0, 29fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+/* Minha equipe */
+.apxcc-team {
+  grid-area: team;
+  display: flex;
+  flex-direction: column;
+}
+
+.apxcc-driver-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) minmax(0, 150px);
+  gap: 14px;
+  align-items: center;
+  padding: 10px 0;
+}
+
+.apxcc-driver-row + .apxcc-driver-row {
+  border-top: 1px solid rgba(241, 245, 249, 0.08);
+}
+
+.apxcc-driver-row--reserve {
+  grid-template-columns: 44px minmax(0, 1fr);
+  border-top: 1px solid rgba(241, 245, 249, 0.08);
+}
+
+.apxcc-portrait {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  object-fit: cover;
+  object-position: center top;
+  background: var(--apxcc-surface-2);
+}
+
+.apxcc-driver-row--reserve .apxcc-portrait {
+  width: 44px;
+  height: 44px;
+}
+
+.apxcc-driver-name {
+  font-size: 18px;
+  font-weight: 800;
+  margin: 0;
+}
+
+.apxcc-driver-role {
+  color: var(--apxcc-muted);
+  font-size: 13.5px;
+  margin: 2px 0 0;
+}
+
+.apxcc-car-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.apxcc-car-img {
+  width: 100%;
+  max-width: 150px;
+  aspect-ratio: 3 / 1;
+  object-fit: contain;
+  object-position: right center;
+}
+
+.apxcc-car-num {
+  font-size: 24px;
+  font-weight: 900;
+  font-style: italic;
+  color: var(--apxcc-text);
+  flex: none;
+}
+
+.apxcc-car-num::before {
+  content: '/ ';
+  color: var(--apxcc-muted);
   font-weight: 600;
 }
 
-/* -------------------------------------------------------------- decisões */
+.apxcc-team-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 14px;
+}
 
-.apxcc-decisions {
+.apxcc-team-shortcuts .apxcc-btn {
+  justify-content: center;
+  padding: 10px 8px;
+  font-size: 14px;
+}
+
+/* Próximos GPs */
+.apxcc-gps {
+  grid-area: gps;
+  display: flex;
+  flex-direction: column;
+}
+
+.apxcc-gps-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-3);
 }
 
-.apxcc-decision {
+.apxcc-gps-item {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--ds-space-3);
-  padding: var(--ds-space-3);
-  border: var(--ds-border-width) solid hsl(var(--ds-border));
-  border-radius: var(--ds-radius-sm);
-  background: hsl(var(--ds-bg) / 0.4);
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  font-size: 15px;
 }
 
-.apxcc-dec-kind {
-  display: inline-block;
-  margin-bottom: 4px;
-  padding: 1px 6px;
-  border-radius: var(--ds-radius-full);
-  font-size: 10px;
+.apxcc-gps-item + .apxcc-gps-item {
+  border-top: 1px solid rgba(241, 245, 249, 0.08);
+}
+
+.apxcc-gps-item strong {
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  flex: 1;
+  min-width: 0;
 }
 
-.apxcc-dec-kind--obrigatoria {
-  background: hsl(0 72% 45% / 0.18);
-  border: 1px solid hsl(0 72% 55% / 0.5);
-  color: hsl(0 80% 78%);
+.apxcc-gps-item time {
+  color: var(--apxcc-muted);
+  font-size: 14px;
+  white-space: nowrap;
 }
 
-.apxcc-dec-kind--opcional {
-  background: hsl(var(--ds-primary) / 0.12);
-  border: 1px solid hsl(var(--ds-primary) / 0.45);
-  color: hsl(var(--ds-primary));
+.apxcc-gps-empty {
+  color: var(--apxcc-muted);
+  font-size: 14px;
 }
 
-.apxcc-dec-kind--informativa {
-  background: hsl(var(--ds-border) / 0.3);
-  border: 1px solid hsl(var(--ds-border));
-  color: hsl(var(--ds-text-muted));
+.apxcc-link-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--apxcc-cyan);
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+  margin-top: auto;
+  padding-top: 12px;
+  width: fit-content;
 }
 
-.apxcc-dec-title {
-  display: block;
-  font-size: var(--ds-text-sm);
+.apxcc-link-more:hover {
+  text-decoration: underline;
 }
 
-.apxcc-dec-owner {
-  display: block;
-  margin-top: 2px;
-  font-size: 11px;
-  color: hsl(var(--ds-text-muted));
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+.apxcc-link-more:focus-visible {
+  outline: 2px solid var(--apxcc-cyan);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
-/* ----------------------------------------------------------------- resumo */
+/* Paddock */
+.apxcc-paddock {
+  grid-area: paddock;
+  display: flex;
+  flex-direction: column;
+}
 
-.apxcc-sum-grid {
+.apxcc-news-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.apxcc-news-item {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--ds-space-3);
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
 }
 
-.apxcc-sum-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--ds-space-3);
-  border: var(--ds-border-width) solid hsl(var(--ds-border));
-  border-radius: var(--ds-radius-sm);
-  background: hsl(var(--ds-bg) / 0.35);
-  color: hsl(var(--ds-primary));
+.apxcc-news-img {
+  width: 96px;
+  height: 64px;
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: center top;
+  background: var(--apxcc-surface-2);
 }
 
-.apxcc-sum-label {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: hsl(var(--ds-text-muted));
+.apxcc-news-ph {
+  width: 96px;
+  height: 64px;
+  border-radius: 8px;
+  background:
+    linear-gradient(-55deg, rgba(0, 205, 227, 0.16) 0 8px, transparent 8px 16px),
+    var(--apxcc-surface-2);
 }
 
-.apxcc-sum-item strong {
-  font-size: var(--ds-text-md);
-  color: hsl(var(--ds-text));
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+.apxcc-news-title {
+  font-size: 15px;
+  font-weight: 800;
+  margin: 0;
+  line-height: 1.3;
 }
 
-.apxcc-drivers {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-2);
-  padding-top: var(--ds-space-3);
-  border-top: var(--ds-border-width) solid hsl(var(--ds-border));
+.apxcc-news-resumo {
+  color: var(--apxcc-muted);
+  font-size: 13.5px;
+  margin: 4px 0 0;
+  line-height: 1.4;
 }
 
-.apxcc-driver {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--ds-space-3);
-  font-size: var(--ds-text-sm);
-  flex-wrap: wrap;
+a.apxcc-news-link {
+  color: inherit;
+  text-decoration: none;
+  display: block;
+  border-radius: 8px;
 }
 
-/* ------------------------------------------------------------------ notas */
+a.apxcc-news-link:hover .apxcc-news-title {
+  color: var(--apxcc-cyan);
+}
 
+a.apxcc-news-link:focus-visible {
+  outline: 2px solid var(--apxcc-cyan);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------- avisos/estados */
 .apxcc-note {
   display: flex;
+  gap: 10px;
   align-items: flex-start;
-  gap: var(--ds-space-3);
-  padding: var(--ds-space-3) var(--ds-space-4);
-  border-radius: var(--ds-radius-sm);
-  border: var(--ds-border-width) solid hsl(var(--ds-border));
-  background: hsl(var(--ds-surface));
-  font-size: var(--ds-text-sm);
-}
-
-.apxcc-note p {
-  margin: 2px 0 0;
-}
-
-.apxcc-note--error {
-  border-color: hsl(0 72% 55% / 0.5);
-  background: hsl(0 60% 18% / 0.55);
-  color: hsl(0 80% 88%);
-}
-
-.apxcc-note--warn {
-  border-color: hsl(38 92% 55% / 0.45);
-  background: hsl(38 70% 16% / 0.5);
-  color: hsl(38 90% 86%);
+  border-radius: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--apxcc-line);
+  background: var(--apxcc-surface);
+  font-size: 14px;
 }
 
 .apxcc-note--ok {
-  border-color: hsl(142 60% 45% / 0.45);
-  background: hsl(142 50% 14% / 0.5);
-  color: hsl(142 70% 86%);
+  border-color: rgba(0, 205, 227, 0.5);
 }
 
 .apxcc-note--info {
-  border-color: hsl(var(--ds-primary) / 0.4);
-  background: hsl(var(--ds-primary) / 0.08);
+  border-color: rgba(255, 191, 0, 0.5);
 }
 
-.apxcc-details {
-  border-top: var(--ds-border-width) solid hsl(var(--ds-border));
-  padding-top: var(--ds-space-2);
-}
-
-.apxcc-details > summary {
-  cursor: pointer;
-  font-size: var(--ds-text-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: hsl(var(--ds-text-muted));
-}
-
-.apxcc-details ul {
-  margin: var(--ds-space-2) 0 0;
-  padding-left: 16px;
-}
-
-/* ------------------------------------------------------------------ vazio */
-
-.apxcc-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--ds-space-3);
-  margin: var(--ds-space-10) auto;
-  max-width: 520px;
-  padding: var(--ds-space-6);
-  text-align: center;
-  border: 1px dashed hsl(var(--ds-border));
-  border-radius: var(--ds-radius);
-  background: hsl(var(--ds-surface) / 0.7);
-  color: hsl(var(--ds-primary));
-}
-
-.apxcc-empty-title {
-  margin: 0;
-  font-size: var(--ds-text-xl);
-  color: hsl(var(--ds-text));
+.apxcc-note--error {
+  border-color: rgba(255, 82, 82, 0.6);
 }
 
 .apxcc-skeleton {
-  height: 96px;
-  border-radius: var(--ds-radius);
-  background: hsl(var(--ds-surface-raised));
-  animation: apxcc-pulse 1.4s ease-in-out infinite;
+  height: 120px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #13232f 25%, #162936 50%, #13232f 75%);
+  background-size: 200% 100%;
+  animation: apxcc-shimmer 1.4s ease infinite;
 }
 
-@keyframes apxcc-pulse {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 0.9;
-  }
-}
-
-.apxcc-spin {
-  animation: apxcc-spin 900ms linear infinite;
-}
-
-@keyframes apxcc-spin {
+@keyframes apxcc-shimmer {
   to {
-    transform: rotate(360deg);
+    background-position: -200% 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .apxcc-skeleton,
-  .apxcc-spin {
+  .apxcc-skeleton {
     animation: none;
   }
 }
 
-/* ------------------------------------------------------------------ mobile */
+.apxcc-empty {
+  background: var(--apxcc-surface);
+  border: 1px solid var(--apxcc-line);
+  border-radius: 14px;
+  padding: 40px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
 
-@media (max-width: 640px) {
-  .apxcc-page {
-    width: calc(100% - 24px);
-    padding-top: var(--ds-space-4);
-    gap: var(--ds-space-4);
-  }
+.apxcc-empty-title {
+  font-size: 22px;
+  font-weight: 800;
+  margin: 0;
+}
 
-  .apxcc-next {
-    padding: var(--ds-space-4);
-  }
+.apxcc-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
 
-  .apxcc-date-card {
-    width: 100%;
-    min-width: 0;
-  }
-
-  .apxcc-actions {
-    width: 100%;
-  }
-
-  .apxcc-actions .apxcc-btn {
-    flex: 1 1 auto;
-    justify-content: center;
-  }
-
-  .apxcc-sum-grid {
+/* ------------------------------------------------------- responsivo */
+@media (max-width: 1280px) {
+  .apxcc-hero {
+    grid-template-areas:
+      'gp'
+      'weekend';
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .apxcc-gp-photo {
-    height: 132px;
+  .apxcc-bottom {
+    grid-template-areas:
+      'team'
+      'gps'
+      'paddock';
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .apxcc-title {
-    font-size: 1.45rem;
+  .apxcc-kpis {
+    grid-template-areas:
+      'k1 k2'
+      'k3 k4';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .apxcc-page {
+    padding: 12px 14px 32px;
+  }
+
+  .apxcc-kpis {
+    grid-template-areas:
+      'k1'
+      'k2'
+      'k3'
+      'k4';
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .apxcc-id {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .apxcc-gp-name {
+    font-size: 28px;
+  }
+
+  .apxcc-date-big {
+    font-size: 22px;
+  }
+
+  .apxcc-driver-row {
+    grid-template-columns: 56px minmax(0, 1fr) minmax(0, 120px);
+  }
+
+  .apxcc-portrait {
+    width: 56px;
+    height: 56px;
   }
 }
