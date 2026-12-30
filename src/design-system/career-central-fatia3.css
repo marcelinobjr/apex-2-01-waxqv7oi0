@@ -1,0 +1,329 @@
+/**
+ * UX-CENTRAL-02 — FATIA 3: LINHA 5 (Minha equipe / Próximos GPs / Paddock) +
+ * responsividade final. Apêndice próprio: NÃO cresce career-central.css nem
+ * career-central-fatia2.css; nunca reintroduz :has nem áreas em L (regra
+ * v0.0.132 — grid retangular fixo).
+ *
+ * Tokens: fundo #0D1720, superfície #13232F, ciano #00CDE3, texto #F1F5F9,
+ * secundário #AABBC7, alerta #FFBF00.
+ */
+
+/* ------------------------------------------------------------------ linha 5 */
+.apxcc-l5 {
+  display: grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 33fr) minmax(0, 25fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
+.apxcc-l5-equipe,
+.apxcc-l5-gps,
+.apxcc-l5-news {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.apxcc-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ds-text-secondary, #aabbc7);
+}
+
+.apxcc-sec-head svg {
+  color: var(--ds-cyan, #00cde3);
+}
+
+.apxcc-slash {
+  width: 3px;
+  height: 14px;
+  background: var(--ds-cyan, #00cde3);
+  border-radius: 2px;
+}
+
+.apxcc-sec-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ds-text-secondary, #aabbc7);
+  margin: 0;
+  flex: 1;
+}
+
+/* ------------------------------------------------------------- minha equipe */
+.apxcc-l5-drivers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.apxcc-l5-driver {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ds-surface-2, #13232f) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ds-text-secondary, #aabbc7) 14%, transparent);
+}
+
+/* Regra APEX-PORTRAIT-01: cover, center top, sem distorção */
+.apxcc-l5-portrait {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 10px;
+  flex: none;
+  background: var(--ds-surface-2, #13232f);
+}
+
+.apxcc-l5-driver--reserva .apxcc-l5-portrait {
+  width: 48px;
+  height: 48px;
+  opacity: 0.92;
+}
+
+.apxcc-l5-driver-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.apxcc-l5-driver-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ds-text, #f1f5f9);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.apxcc-l5-num {
+  color: var(--ds-cyan, #00cde3);
+  font-variant-numeric: tabular-nums;
+}
+
+.apxcc-l5-driver-role {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ds-cyan, #00cde3);
+  margin: 2px 0 0;
+}
+
+.apxcc-l5-driver--reserva .apxcc-l5-driver-role {
+  color: var(--ds-text-secondary, #aabbc7);
+}
+
+.apxcc-l5-driver-contrato {
+  font-size: 11.5px;
+  color: var(--ds-text-secondary, #aabbc7);
+  margin: 2px 0 0;
+}
+
+/* Carro em vista superior, bico voltado para a direita */
+.apxcc-l5-car {
+  width: 196px;
+  height: 65px;
+  object-fit: contain;
+  object-position: right center;
+  transform: scaleX(-1);
+  flex: none;
+}
+
+.apxcc-l5-car-ph {
+  width: 196px;
+  height: 50px;
+  flex: none;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ds-surface-2, #13232f) 80%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--ds-text-secondary, #aabbc7) 24%, transparent);
+}
+
+.apxcc-l5-driver--reserva {
+  background: transparent;
+  border-style: dashed;
+}
+
+/* ------------------------------------------------------------- próximos GPs */
+.apxcc-l5-gps-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.apxcc-l5-gp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 2px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ds-text-secondary, #aabbc7) 12%, transparent);
+}
+
+.apxcc-l5-gp:last-child {
+  border-bottom: none;
+}
+
+.apxcc-l5-gp-flag {
+  width: 28px;
+  height: 19px;
+  object-fit: cover;
+  border-radius: 3px;
+  flex: none;
+}
+
+.apxcc-l5-gp-flag-ph {
+  width: 28px;
+  height: 19px;
+  border-radius: 3px;
+  background: var(--ds-surface-2, #13232f);
+  flex: none;
+}
+
+.apxcc-l5-gp-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.apxcc-l5-gp-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-text, #f1f5f9);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.apxcc-l5-gp-r {
+  margin-left: 6px;
+  font-size: 10px;
+  color: var(--ds-text-secondary, #aabbc7);
+  font-weight: 600;
+}
+
+.apxcc-l5-gp-date {
+  font-size: 11.5px;
+  color: var(--ds-text-secondary, #aabbc7);
+  margin: 1px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.apxcc-l5-gp-link {
+  color: var(--ds-text-secondary, #aabbc7);
+  display: inline-flex;
+  padding: 6px;
+  border-radius: 8px;
+}
+
+.apxcc-l5-gp-link:hover {
+  color: var(--ds-cyan, #00cde3);
+  background: color-mix(in srgb, var(--ds-cyan, #00cde3) 10%, transparent);
+}
+
+/* ------------------------------------------------------------------ paddock */
+.apxcc-l5-news-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.apxcc-l5-news-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.apxcc-l5-news-img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 10px;
+  flex: none;
+  background: var(--ds-surface-2, #13232f);
+}
+
+.apxcc-l5-news-body {
+  min-width: 0;
+}
+
+.apxcc-l5-news-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ds-text, #f1f5f9);
+  margin: 0;
+  line-height: 1.3;
+}
+
+.apxcc-l5-news-resumo {
+  font-size: 12px;
+  color: var(--ds-text-secondary, #aabbc7);
+  margin: 3px 0 0;
+  line-height: 1.4;
+}
+
+.apxcc-l5-news-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--ds-cyan, #00cde3);
+  text-decoration: none;
+}
+
+.apxcc-l5-news-link:hover {
+  text-decoration: underline;
+}
+
+/* ------------------------------------------------------------ responsividade
+ * Ordem mobile exata da prancha: identificação/data → próximo GP → programação
+ * → indicadores → minha equipe → próximos GPs → paddock. As regiões das fatias
+ * 2 recebem order no container .apxcc-f2-grid; a linha 5 segue depois. A coluna
+ * 1 do desktop nunca muda de proporção (a prancha manda), só empilha no mobile.
+ */
+@media (max-width: 1100px) {
+  .apxcc-l5 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .apxcc-l5-driver {
+    flex-wrap: wrap;
+  }
+
+  .apxcc-l5-car {
+    width: 100%;
+    max-width: 260px;
+    height: auto;
+    aspect-ratio: 3 / 1;
+    margin-left: auto;
+  }
+
+  .apxcc-l5-car-ph {
+    width: 100%;
+    max-width: 260px;
+    margin-left: auto;
+  }
+
+  .apxcc-l5-portrait {
+    width: 56px;
+    height: 56px;
+  }
+
+  .apxcc-l5-news-img {
+    width: 56px;
+    height: 56px;
+  }
+}
