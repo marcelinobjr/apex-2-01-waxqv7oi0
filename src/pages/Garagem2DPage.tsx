@@ -4,7 +4,9 @@ import { ArrowLeft, Check, Palette, RotateCcw, Sparkles, Wrench } from 'lucide-r
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { careerService, type CareerRecord } from '@/services/career'
-import { teams } from '@/data/game'
+import { circuits, teams, findCanonicalDriver } from '@/data/game'
+import { teamManagementService, type SeasonEventRecord } from '@/services/teamManagement'
+import Garagem2DCarros from '@/components/garagem/Garagem2DCarros'
 import {
   CARRO_BASE,
   CORES_PADRAO,
@@ -68,6 +70,40 @@ export default function Garagem2DPage() {
 
   /** Quantas das 33 já têm pintura própria salva. */
   const [pintadas, setPintadas] = useState<number>(0)
+
+  // LIV-02 PARTE 1 — GP selecionado (livery automática) e pilotos da equipe.
+  const [eventos, setEventos] = useState<SeasonEventRecord[]>([])
+  const [gpIdx, setGpIdx] = useState(0)
+  const circuitoAtual = eventos[gpIdx]?.circuit_id || circuits[0]?.id || ''
+  const pilotosEquipe = useMemo(() => {
+    const cfg = career?.teams_config_frozen?.find((tc) => tc.teamId === equipe?.id)
+    return [cfg?.driver1Id, cfg?.driver2Id]
+  }, [career?.teams_config_frozen, equipe?.id])
+  const nomesPilotos = useMemo(
+    () =>
+      pilotosEquipe.map((id) => {
+        const d = findCanonicalDriver(id)
+        return d ? `${d.nome} (nº ${d.numeroPreferido})` : ''
+      }),
+    [pilotosEquipe],
+  )
+
+  // Eventos da temporada corrente (para o seletor de GP da livery).
+  useEffect(() => {
+    if (!career) return
+    let ativo = true
+    teamManagementService
+      .ensureSeasonInitialized(career)
+      .then(({ events }) => {
+        if (ativo) setEventos(events)
+      })
+      .catch(() => {
+        /* sem temporada (ex: sem carreira) — seletor fica só com o catálogo */
+      })
+    return () => {
+      ativo = false
+    }
+  }, [career])
 
   // ---------------------------------------------------------------- carregar
   useEffect(() => {
@@ -283,6 +319,37 @@ export default function Garagem2DPage() {
           })}
         </div>
       </div>
+
+      {/* LIV-02 PARTE 1 — seletor de GP para a livery automática */}
+      {eventos.length > 0 && (
+        <div className="rounded-2xl border border-border/50 bg-card/40 backdrop-blur px-4 py-2.5 flex items-center gap-3 flex-wrap">
+          <span className="text-[11px] font-black uppercase tracking-wider">GP da livery</span>
+          <select
+            aria-label="Selecionar GP para a livery"
+            value={gpIdx}
+            onChange={(e) => setGpIdx(Number(e.target.value))}
+            className="rounded-lg border border-border/60 bg-black/40 px-2 py-1.5 text-xs font-mono focus-visible:outline-primary"
+          >
+            {eventos.map((ev, i) => (
+              <option key={ev.id} value={i}>
+                R{ev.round} · {ev.track_name}
+              </option>
+            ))}
+          </select>
+          <span className="text-[10px] font-mono text-muted-foreground">
+            a livery dos dois carros muda conforme o GP escolhido
+          </span>
+        </div>
+      )}
+
+      {/* LIV-02 PARTE 1 — os dois carros da equipe com as liveries oficiais (WebP) */}
+      <Garagem2DCarros
+        teamId={equipe?.id || ''}
+        driver1Id={pilotosEquipe[0]}
+        driver2Id={pilotosEquipe[1]}
+        circuitId={circuitoAtual}
+        nomesPilotos={nomesPilotos}
+      />
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
         <div className="rounded-2xl border border-border/50 bg-[radial-gradient(ellipse_at_50%_45%,#16222f_0%,#0a1118_60%,#05080c_100%)] overflow-hidden">
