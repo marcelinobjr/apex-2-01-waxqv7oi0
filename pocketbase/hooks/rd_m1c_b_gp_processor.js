@@ -33,9 +33,17 @@
  * teamManagement.ts continua mandando nele. Um projeto nunca é avançado pelos
  * dois caminhos.
  *
- * ATIVAÇÃO — desligada por padrão (`RD_V2_GP_PROCESSING_ENABLED`). Com a flag
- * desligada, a rota responde 409 e NADA é alterado: a presença do código não
- * muda o jogo de ninguém.
+ * ATIVAÇÃO — LIGADA POR PADRÃO (RD-02): a ausência/vazio de
+ * `RD_V2_GP_PROCESSING_ENABLED` significa LIGADO. O kill-switch EXPLÍCITO do
+ * operador continua valendo: 'false'/'0' (ou qualquer valor não-true) desliga —
+ * a rota responde 409 e NADA é alterado. Alinhado ao gatilho de encerramento
+ * (rd_m1c_d_gp_close_trigger.js, mesmo sinal em três estados).
+ *
+ * GERAÇÃO DE ESPECIFICAÇÃO (RD-02/RD06) — quando a pesquisa CONCLUI neste GP
+ * (rounds_remaining chega a 0), a especificação técnica é gravada em
+ * `component_specifications` NA MESMA transação, idempotente por
+ * `origin_project_id` (índice único). NÃO fabrica peça, NÃO instala, NÃO aplica
+ * ganho esportivo e NÃO cobra nada além da parcela da pesquisa já consumida.
  */
 
 // ---------------------------------------------------------------- rota admin

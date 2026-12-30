@@ -18,11 +18,11 @@
  */
 
 export const BUILD = {
-  version: '0.0.1018',
-  commit: 'UXC02-COMP-5',
-  builtAt: '2026-12-30T18:30Z',
+  version: '0.0.1025',
+  commit: 'RD02-FECHAMENTO-1',
+  builtAt: '2026-12-30T22:00Z',
   /** Trocar em toda publicação. É a prova de que o bundle servido é este. */
-  entrega: 'UXC02-COMP-5-20261230',
+  entrega: 'RD02-FECHAMENTO-1-20261230',
 } as const
 
 export interface MarcaDeBuild {
