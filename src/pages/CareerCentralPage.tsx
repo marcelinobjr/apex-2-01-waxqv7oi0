@@ -1,30 +1,30 @@
 /**
  * APEX_21 / R02 — CENTRAL DE CARREIRA (/central-carreira)
  *
- * Ponto de partida do jogador com carreira ativa. Responde a três perguntas:
- *   1. Em que DIA do jogo eu estou e em que fase da temporada?
- *   2. Qual é a PRÓXIMA AÇÃO válida agora?
- *   3. O que aconteceu e o que precisa da minha decisão?
+ * UX-CENTRAL-02 — Fatia 2 (linhas 1–4 da prancha):
+ *   Linha 1  Cabeçalho de navegação (logo APEX, Central / Minha equipe /
+ *            Temporada / Gestão, perfil do manager à direita).
+ *   Linha 2  Identificação da carreira (emblema, título, equipe, temporada,
+ *            etapa atual/total) + data dinâmica do jogo e status.
+ *   Linha 3  Card dominante "Próximo Grande Prêmio" (foto, bandeira, nome,
+ *            data, voltas, contagem regressiva, botões) + programação
+ *            compacta do fim de semana (weekendPlan do relógio).
+ *   Linha 4  Faixa de indicadores (Caixa, Pontos, Peças em risco, P&D).
+ * As linhas 5 (Minha equipe / Próximos GPs / Paddock) são da Fatia 3; as
+ * regiões existentes (Agenda, Resumo, Notícias) permanecem intactas abaixo.
  *
- * NÃO processa esporte (pontos, dinheiro, peça, homologação), NÃO usa a data do
- * aparelho, NÃO inventa data/GP/saldo/decisão, e NÃO substitui Minha Equipe,
- * Temporada ou Universo — aponta para eles.
+ * NÃO processa esporte, NÃO usa a data do aparelho, NÃO inventa dado: campo
+ * ausente vira "indisponível", nunca zero ou sucesso fictício.
  *
  * CLOCK-REFRESH-02 (30/12/2026) — NUNCA MAIS RECARREGAR A PÁGINA INTEIRA.
  * Causa raiz do recarregamento constante: `carregar()` despachava
  * 'apex:game-clock-updated' e o efeito abaixo ESCUTAVA o mesmo evento chamando
- * `carregar()` de novo — a cada resposta com `gameDateSyncedFromStage` (normal
- * durante o fim de semana) a página refazia tudo, com skeleton (`setCarregando`)
- * e remontagem completa, em loop infinito. Agora:
- *  - o evento só é DESPACHADO (avisa o cabeçalho/outras telas), nunca escutado
- *    por quem o produz;
- *  - todo refetch de fundo é silencioso: sem `setCarregando(true)`, sem
- *    remover o aviso, sem tocar em resumo/notícias — só o relógio é comparado
- *    por VALOR (clockSignature) e o estado troca só se mudou de verdade;
- *  - `visibilitychange` só recarrega quando a aba VOLTA (document.hidden === false).
+ * `carregar()` de novo — loop infinito. Agora: o evento só é DESPACHADO; todo
+ * refetch de fundo é silencioso e comparado por VALOR (clockSignature); o
+ * estado só troca quando um campo exibido mudou de verdade.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowRight,
@@ -35,6 +35,7 @@ import {
   CircleDot,
   Coins,
   Flag,
+  FlaskConical,
   Gauge,
   Loader2,
   RefreshCw,
@@ -56,12 +57,15 @@ import {
 import {
   buildNextGp,
   loadManagementSummary,
-  managedTeamCode,
   managedTeamLabel,
   tituloDoItem,
   type ManagementSummary,
 } from '@/services/careerCentralData'
+import { resolveTeamEmblem } from '@/services/assetsResolver'
+import { brandAsset } from '@/data/brandAssets'
+import CountryFlag from '@/components/career/CountryFlag'
 import '@/design-system/career-central.css'
+import '@/design-system/career-central-fatia2.css'
 
 type AdvanceKind = 'DAY' | 'EVENT' | 'GP'
 type Aviso = { tipo: 'erro' | 'info' | 'ok'; texto: string; rota?: string }
@@ -72,13 +76,99 @@ const FILTROS = [
   { id: 'gestao', label: 'Gestão' },
 ] as const
 
+/** Navegação da linha 1: rotas existentes do app, sem acessos novos inventados. */
+const NAV_GESTAO = [
+  { to: '/equipe/financas', label: 'Finanças' },
+  { to: '/equipe/pilotos', label: 'Pilotos e contratos' },
+  { to: '/equipe/carro', label: 'Carro e componentes' },
+  { to: '/equipe/projetos', label: 'Projetos (P&D)' },
+  { to: '/equipe/estruturas', label: 'Instalações' },
+  { to: '/noticias', label: 'Notícias' },
+] as const
+
 /**
- * Compromisso esportivo × compromisso de gestão.
- *
- * Todo item da agenda é datado; o que muda é o tipo. `meta.type` manda quando
- * existe (o backend marca GESTAO nos itens de P&D, obras e contratos) e, para
- * os itens antigos sem esse campo, o critério é o formato do GP.
+ * País (nome pt-BR do catálogo de circuitos) → código ISO para a bandeira.
+ * País fora do mapa: mostra só o nome — nunca uma bandeira errada.
  */
+const ISO_DO_PAIS: Record<string, string> = {
+  'áfrica do sul': 'ZA',
+  alemanha: 'DE',
+  argentina: 'AR',
+  áustria: 'AT',
+  azerbaijão: 'AZ',
+  bélgica: 'BE',
+  brasil: 'BR',
+  canadá: 'CA',
+  catar: 'QA',
+  china: 'CN',
+  'coreia do sul': 'KR',
+  'emirados árabes unidos': 'AE',
+  'abu dhabi': 'AE',
+  espanha: 'ES',
+  'estados unidos': 'US',
+  frança: 'FR',
+  hungria: 'HU',
+  índia: 'IN',
+  itália: 'IT',
+  japão: 'JP',
+  marruecos: 'MA',
+  marrocos: 'MA',
+  méxico: 'MX',
+  mônaco: 'MC',
+  'países baixos': 'NL',
+  holanda: 'NL',
+  portugal: 'PT',
+  'reino unido': 'GB',
+  rússia: 'RU',
+  singapura: 'SG',
+  suíça: 'CH',
+  suécia: 'SE',
+  turquia: 'TR',
+}
+
+/** Datas curtas do jogo ("06 MAI 2026", "QUI 07 MAI") — UTC por partes. */
+const DIAS_CURTOS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB']
+const MESES_CURTOS = [
+  'JAN',
+  'FEV',
+  'MAR',
+  'ABR',
+  'MAI',
+  'JUN',
+  'JUL',
+  'AGO',
+  'SET',
+  'OUT',
+  'NOV',
+  'DEZ',
+]
+
+function dataGrande(iso: string): string {
+  const p = iso.split('-')
+  if (p.length !== 3) return iso || '—'
+  return `${p[2]} ${MESES_CURTOS[Number(p[1]) - 1] ?? '?'} ${p[0]}`
+}
+
+function dataCurtaComDia(iso: string): string {
+  const p = iso.split('-')
+  if (p.length !== 3) return iso
+  const d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])))
+  if (Number.isNaN(d.getTime())) return iso
+  return `${DIAS_CURTOS[d.getUTCDay()]} ${p[2]} ${MESES_CURTOS[Number(p[1]) - 1] ?? '?'}`
+}
+
+/** "US$ 295,6 mi" — resumo para o indicador; o valor integral vai no tooltip. */
+function formatarDinheiroCurto(v: number): string {
+  const abs = Math.abs(v)
+  const sufixado = (n: number, suf: string) =>
+    `US$ ${n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${suf}`
+  if (abs >= 1e9) return sufixado(v / 1e9, 'bi')
+  if (abs >= 1e6) return sufixado(v / 1e6, 'mi')
+  return `US$ ${Math.round(v).toLocaleString('pt-BR')}`
+}
+
+const formatarDinheiroCheio = (v: number) => `US$ ${Math.round(v).toLocaleString('pt-BR')}`
+
 const isEsportivo = (item: AgendaItem) => {
   const tipo = item.meta?.type
   if (tipo === 'GESTAO') return false
@@ -88,33 +178,18 @@ const isEsportivo = (item: AgendaItem) => {
 
 export default function CareerCentralPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [state, setState] = useState<CentralState | null>(null)
   const [summary, setSummary] = useState<ManagementSummary | null>(null)
-
-  /**
-   * NEWS-CENTRAL-01 (28/12/2026) — AS NOTÍCIAS TÊM CHAMADA NA CENTRAL.
-   *
-   * PEDIDO DO DONO: "as notícias tem que ter chamada em central".
-   *
-   * A Central só mostrava AGENDA e PRÓXIMO GP — o que já passou nunca aparecia.
-   * O feed existe em `/noticias` (coleção `paddock_news`, alimentada por
-   * `news_sync.js`); aqui é só LEITURA das três mais recentes. Sem notícia, a
-   * seção diz isso — não inventa manchete.
-   */
   const [noticias, setNoticias] = useState<
     Array<{ id: string; headline: string; resumo: string; round: number | null }>
   >([])
-
   const [carregando, setCarregando] = useState(true)
   const [avancando, setAvancando] = useState<AdvanceKind | null>(null)
   const [aviso, setAviso] = useState<Aviso | null>(null)
   const [filtro, setFiltro] = useState<(typeof FILTROS)[number]['id']>('todos')
 
-  /**
-   * Assinatura por VALOR do relógio — nada de comparação por referência: o
-   * backend devolve objetos novos a cada fetch, então só trocamos o estado
-   * quando um campo que a tela mostra mudou de verdade.
-   */
+  /** Assinatura por VALOR do relógio — comparação por campo exibido (anti-loop). */
   const clockSignature = (c: CareerClock | null): string =>
     c
       ? [
@@ -142,9 +217,6 @@ export default function CareerCentralPage() {
       setAviso(null)
     }
     const next = await loadCentralState()
-    // CLOCK-REFRESH-02: em refetch de fundo, só trocamos quando a assinatura do
-    // relógio mudou de verdade — sem tocar em carregando, aviso, resumo ou
-    // notícias, e sem remontar nada.
     const anterior = stateRef.current
     const assinaturaAntes = clockSignature(anterior?.clock ?? null)
     if (opts?.silencioso && next.status === 'ok' && anterior?.status === 'ok') {
@@ -153,18 +225,13 @@ export default function CareerCentralPage() {
     } else {
       setState(next)
     }
-    // CLOCK-STAGE-SYNC: o relógio pode ter subido para o dia canônico da etapa
-    // corrente (p.ex. Corrida = domingo) mesmo com a data gravada na sexta — a
-    // Central reflete o valor sincronizado devolvido pelo backend.
-    // CLOCK-REFRESH-02: o evento só AVISA outras telas (cabeçalho etc.) — esta
-    // página NÃO escuta o próprio evento: era o loop do recarregamento infinito.
+    // O evento só AVISA outras telas (cabeçalho etc.) — esta página NÃO escuta
+    // o próprio evento: era o loop do recarregamento infinito (CLOCK-REFRESH-02).
     if (next.clock?.gameDateSyncedFromStage) {
       window.dispatchEvent(new CustomEvent('apex:game-clock-updated'))
     }
 
     if (next.career && !opts?.silencioso) {
-      // Lido aqui (não do estado de render) para o resumo receber o valor real
-      // já na primeira carga.
       let st: CareerStateRecord | null = null
       try {
         st = await careerService.getCareerState(next.career.id)
@@ -184,9 +251,6 @@ export default function CareerCentralPage() {
 
       setSummary(next.clock ? await loadManagementSummary(next.career, st, sn) : null)
 
-      // NEWS-CENTRAL-01: as 3 notícias mais recentes da temporada da carreira.
-      // Leitura tolerante: se a coleção negar acesso, a seção fica vazia em vez
-      // de derrubar a Central.
       try {
         const anoNoticia = next.clock?.seasonYear ?? next.career.current_year
         const brutas = await pb.collection('paddock_news').getList(1, 3, {
@@ -226,12 +290,8 @@ export default function CareerCentralPage() {
     void carregar()
   }, [carregar])
 
-  // CLOCK-REFRESH-01 (30/12/2026): ao VOLTAR para a Central (retorno do fim de
-  // semana) e quando a aba volta a ficar visível, a Central rebusca o relógio
-  // sozinha — sem exigir clique em "Avançar 1 dia" nem recarregar a página.
-  // CLOCK-REFRESH-02: refetch silencioso (sem skeleton), só quando a aba VOLTA
-  // a ficar visível e só se o relógio mudou de verdade; este efeito NÃO escuta
-  // 'apex:game-clock-updated' — quem o dispara é esta própria página (era o loop).
+  // CLOCK-REFRESH-01/02: refetch silencioso só quando a aba VOLTA a ficar
+  // visível; nunca escuta 'apex:game-clock-updated' (era o loop).
   useEffect(() => {
     const recarregar = () => {
       if (document.hidden) return
@@ -287,7 +347,6 @@ export default function CareerCentralPage() {
   const clock = state?.clock ?? null
   const career = state?.career ?? null
 
-  /** A agenda só mostra os próximos compromissos, na ordem do tempo do jogo. */
   const agenda = useMemo<AgendaItem[]>(() => {
     if (!clock) return []
     const todos = clock.agenda || []
@@ -321,6 +380,24 @@ export default function CareerCentralPage() {
     )
     return { item: gp, info }
   }, [clock])
+
+  /** Contagem regressiva pela DATA DO JOGO (nunca pela data do aparelho). */
+  const contagem = useMemo(() => {
+    if (!clock || proxGp?.info.status !== 'ok' || !proxGp.info.date) return null
+    const pA = clock.gameDate.split('-')
+    const pB = proxGp.info.date.split('-')
+    if (pA.length !== 3 || pB.length !== 3) return null
+    const diffDias = Math.round(
+      (Date.UTC(Number(pB[0]), Number(pB[1]) - 1, Number(pB[2])) -
+        Date.UTC(Number(pA[0]), Number(pA[1]) - 1, Number(pA[2]))) /
+        86400000,
+    )
+    if (Number.isNaN(diffDias)) return null
+    if (diffDias < 0) return { rotulo: 'GP já disputado', ehHoje: false }
+    if (diffDias === 0) return { rotulo: 'É hoje', ehHoje: true }
+    if (diffDias === 1) return { rotulo: 'Amanhã', ehHoje: false }
+    return { rotulo: `Faltam ${diffDias} dias`, ehHoje: false }
+  }, [clock, proxGp])
 
   if (carregando) {
     return (
@@ -380,25 +457,89 @@ export default function CareerCentralPage() {
 
   if (!clock || !career) return null
 
+  // ---------------------------------------------------------------- linha 1
+  const rota = location.pathname
+  const navAtiva = (prefixo: string, exata = false) =>
+    exata ? rota === prefixo : rota === prefixo || rota.startsWith(prefixo + '/')
+
+  const manager = (pb.authStore.model as { name?: string; email?: string } | null) || null
+  const managerNome = manager?.name?.trim() || 'Manager'
+  const managerIniciais = managerNome
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('')
+
+  // ---------------------------------------------------------------- linha 2
+  const etapaAtual = clock.stageIndex >= 0 ? clock.stageIndex + 1 : null
+  const etapaTotal = clock.stageTotal > 0 ? clock.stageTotal : null
+
+  // ---------------------------------------------------------------- linha 3
+  const gpOk = proxGp?.info.status === 'ok'
+  const gpInfo = proxGp?.info
+  const paisIso = gpInfo ? ISO_DO_PAIS[gpInfo.country.trim().toLowerCase()] || '' : ''
+  const entrarFdsPara = clock.blocked
+    ? clock.blockedRoute || '/temporada'
+    : clock.eventId
+      ? `/temporada/fim-de-semana/${clock.eventId}`
+      : '/temporada'
+  const entrarFdsRotulo = clock.blocked
+    ? 'Resolver pendência'
+    : clock.phase === 'WEEKEND'
+      ? 'Continuar fim de semana'
+      : 'Entrar no fim de semana'
+
+  // ---------------------------------------------------------------- linha 4
+  const caixa = summary?.cash ?? null
+  const caixaNivel =
+    caixa == null ? '' : caixa < 0 ? ' is-danger' : caixa < 10_000_000 ? ' is-warn' : ''
+  const emRisco = summary?.carsAtRisk ?? null
+  const riscoNivel =
+    emRisco == null ? '' : emRisco > 4 ? ' is-danger' : emRisco > 0 ? ' is-warn' : ''
+
   return (
     <div className="apxcc-page">
-      {/* A. Cabeçalho */}
-      <header className="apxcc-head">
-        <div className="apxcc-head-main">
-          <p className="apxcc-eyebrow">
-            Central de Carreira{managedTeamCode(career) ? ` · ${managedTeamCode(career)}` : ''}
-          </p>
-          <h1 className="apxcc-title">{managedTeamLabel(career)}</h1>
-          <p className="apxcc-sub">
-            {career.name} · temporada {clock.seasonYear}
-            {clock.totalRounds > 0 ? ` · rodada ${clock.currentRound} de ${clock.totalRounds}` : ''}
-          </p>
-        </div>
-        <div className="apxcc-date-card">
-          <span className="apxcc-date-label">Data no jogo</span>
-          <strong className="apxcc-date-value">{formatGameDate(clock.gameDate)}</strong>
-          <span className="apxcc-date-week">{gameWeekday(clock.gameDate)}</span>
-          <span className="apxcc-phase">{phaseLabel(clock.phase)}</span>
+      {/* ============ LINHA 1 — cabeçalho de navegação ============ */}
+      <header className="apxcc-topnav">
+        <Link
+          className="apxcc-topnav-logo"
+          to="/central-carreira"
+          aria-label="APEX — Central de Carreira"
+        >
+          <img src={brandAsset('marca-logo')} alt="APEX GP Manager" width={110} height={36} />
+        </Link>
+        <nav className="apxcc-topnav-nav" aria-label="Navegação principal">
+          <Link className="apxcc-nav-link is-active" to="/central-carreira" aria-current="page">
+            Central
+          </Link>
+          <Link
+            className={`apxcc-nav-link${navAtiva('/equipe') && !navAtiva('/equipe', true) ? ' is-active' : ''}`}
+            to="/equipe"
+          >
+            Minha equipe
+          </Link>
+          <Link
+            className={`apxcc-nav-link${navAtiva('/temporada') ? ' is-active' : ''}`}
+            to="/temporada"
+          >
+            Temporada
+          </Link>
+          <details className="apxcc-nav-drop">
+            <summary>Gestão</summary>
+            <div className="apxcc-nav-menu">
+              {NAV_GESTAO.map((it) => (
+                <Link key={it.to} to={it.to} className="apxcc-nav-menu-item">
+                  {it.label}
+                </Link>
+              ))}
+            </div>
+          </details>
+        </nav>
+        <div className="apxcc-topnav-perfil" title={managerNome}>
+          <span className="apxcc-perfil-avatar" aria-hidden="true">
+            {managerIniciais || 'M'}
+          </span>
+          <span className="apxcc-perfil-nome">{managerNome}</span>
         </div>
       </header>
 
@@ -420,112 +561,250 @@ export default function CareerCentralPage() {
         </div>
       ) : null}
 
-      <div className="apxcc-grid">
-        {/* B. Próxima ação */}
-        <section
-          className="apxcc-card apxcc-card--raised apxcc-card--next"
-          aria-labelledby="cc-next"
-        >
-          <div className="apxcc-card-head">
-            <div>
-              <p className="apxcc-card-eyebrow">Próxima ação</p>
-              <h2 className="apxcc-card-title" id="cc-next">
-                {clock.blocked ? 'Resolver uma pendência' : 'Seguir o fim de semana'}
-              </h2>
-            </div>
-            <ArrowRight size={16} aria-hidden="true" />
+      {/* ============ LINHA 2 — identificação da carreira + data ============ */}
+      <section className="apxcc-id" aria-label="Identificação da carreira">
+        <div className="apxcc-id-left">
+          <img
+            className="apxcc-emblem"
+            src={resolveTeamEmblem(career.managed_team_id)}
+            alt={`Emblema da equipe ${managedTeamLabel(career)}`}
+            width={56}
+            height={56}
+          />
+          <span className="apxcc-id-slash" aria-hidden="true" />
+          <div>
+            <h1 className="apxcc-id-title">Central de Carreira</h1>
+            <p className="apxcc-id-sub">
+              {managedTeamLabel(career)} · Temporada {clock.seasonYear}
+              {clock.totalRounds > 0 ? ` · Rodada ${clock.currentRound}/${clock.totalRounds}` : ''}
+              {etapaAtual && etapaTotal ? ` · Etapa ${etapaAtual}/${etapaTotal}` : ''}
+            </p>
           </div>
-          {clock.blocked ? (
-            <>
-              <p className="apxcc-muted">{clock.blockedReason}</p>
-              <div className="apxcc-row">
-                <Link
-                  className="apxcc-btn apxcc-btn--primary"
-                  to={clock.blockedRoute || '/temporada'}
-                >
-                  Resolver agora <ArrowRight size={14} aria-hidden="true" />
-                </Link>
-              </div>
-            </>
+        </div>
+        <div className="apxcc-id-right">
+          <div className="apxcc-id-date">
+            <strong className="apxcc-date-big">{dataGrande(clock.gameDate)}</strong>
+            <span className="apxcc-date-week">{gameWeekday(clock.gameDate)}</span>
+          </div>
+          <span className="apxcc-phase-chip">{phaseLabel(clock.phase)}</span>
+        </div>
+      </section>
+
+      {/* ============ LINHA 3 — GP dominante + programação ============ */}
+      <div className="apxcc-hero">
+        <section className="apxcc-card apxcc-gp" aria-labelledby="cc-gp">
+          {gpOk && gpInfo?.photo ? (
+            <img
+              className="apxcc-gp-photo"
+              src={gpInfo.photo}
+              alt={`Vista do circuito do ${gpInfo.name}`}
+              loading="lazy"
+            />
           ) : (
-            <>
-              <p className="apxcc-muted">
-                {clock.nextStageLabel
-                  ? `Próxima sessão: ${clock.nextStageLabel}.`
-                  : 'Sem sessão pendente neste fim de semana.'}
-              </p>
-              <div className="apxcc-row">
-                <Link
-                  className="apxcc-btn apxcc-btn--primary"
-                  to={clock.eventId ? `/temporada/fim-de-semana/${clock.eventId}` : '/temporada'}
-                >
-                  Entrar no fim de semana <ArrowRight size={14} aria-hidden="true" />
-                </Link>
-                <button
-                  type="button"
-                  className="apxcc-btn"
-                  disabled={avancando !== null}
-                  onClick={() => void avancar('DAY')}
-                >
-                  {avancando === 'DAY' ? (
-                    <Loader2 size={14} className="apxcc-spin" aria-hidden="true" />
-                  ) : (
-                    <CalendarDays size={14} aria-hidden="true" />
-                  )}{' '}
-                  Avançar 1 dia
-                </button>
-                <button
-                  type="button"
-                  className="apxcc-btn"
-                  disabled={avancando !== null}
-                  onClick={() => void avancar('EVENT')}
-                >
-                  {avancando === 'EVENT' ? (
-                    <Loader2 size={14} className="apxcc-spin" aria-hidden="true" />
-                  ) : (
-                    <CalendarRange size={14} aria-hidden="true" />
-                  )}{' '}
-                  Avançar ao evento
-                </button>
-              </div>
-            </>
+            <div className="apxcc-gp-photo-ph" aria-hidden="true" />
           )}
-          {/* WEEKEND-PLAN-01 (29/12/2026): o dono definiu o calendário do fim
-              de semana — QUINTA = chegada/preparação, SEXTA = TL1 + TL2,
-              SÁBADO = TL3 + Qualificação, DOMINGO = corrida. As sessões não
-              são inventadas: vêm do formato real da rodada (season_events),
-              agrupadas por dia pelo backend (weekendPlan do relógio). */}
-          {(clock.weekendPlan || []).length > 0 ? (
-            <div className="apxcc-weekend" aria-label="Plano do fim de semana">
-              {clock.weekendPlan!.map((dia) => (
-                <div
-                  key={dia.date}
-                  className={`apxcc-weekend-day${dia.isCurrent ? ' is-current' : ''}`}
-                >
-                  <span className="apxcc-weekend-date">
-                    {formatGameDate(dia.date)} · {gameWeekday(dia.date)}
+          <div className="apxcc-gp-shade" aria-hidden="true" />
+          <div className="apxcc-gp-body">
+            <p className="apxcc-gp-eyebrow">
+              Próximo Grande Prêmio{gpInfo?.round ? ` · Rodada ${gpInfo.round}` : ''}
+            </p>
+            <h2 className="apxcc-gp-name" id="cc-gp">
+              {gpOk && gpInfo?.name ? (
+                <>
+                  {paisIso ? (
+                    <CountryFlag codigo={paisIso} width={34} className="apxcc-gp-flag" />
+                  ) : null}
+                  {gpInfo.name}
+                </>
+              ) : (
+                'Próximo GP indisponível'
+              )}
+            </h2>
+            {gpOk ? (
+              <>
+                <p className="apxcc-gp-meta">
+                  <span>{formatGameDate(gpInfo!.date)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{gpInfo!.format === 'SPRINT' ? 'GP com Sprint' : 'GP convencional'}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {gpInfo!.laps != null ? `${gpInfo!.laps} voltas` : 'Voltas a confirmar'}
                   </span>
-                  <span className="apxcc-weekend-sessions">
-                    {dia.label || 'Sem sessão programada'}
+                  {gpInfo!.km != null ? (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{gpInfo!.km} km</span>
+                    </>
+                  ) : null}
+                </p>
+                {contagem ? (
+                  <p className={`apxcc-count${contagem.ehHoje ? ' is-today' : ''}`}>
+                    <span className="apxcc-slash" aria-hidden="true" />
+                    {contagem.rotulo} para a corrida
+                  </p>
+                ) : null}
+                <p className="apxcc-gp-status">
+                  {clock.nextStageLabel
+                    ? `Status do fim de semana: ${clock.nextStageLabel}`
+                    : phaseLabel(clock.phase)}
+                </p>
+                <div className="apxcc-gp-actions">
+                  <Link className="apxcc-btn apxcc-btn--primary" to={entrarFdsPara}>
+                    {entrarFdsRotulo} <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                  <Link className="apxcc-btn" to="/equipe/pneus">
+                    <CircleDot size={14} aria-hidden="true" /> Engenharia de pneus
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <p className="apxcc-gp-status">
+                {proxGp?.info.motivo || 'Nenhum GP futuro na agenda.'}
+              </p>
+            )}
+          </div>
+        </section>
+
+        <aside className="apxcc-card apxcc-weekend" aria-label="Programação do fim de semana">
+          <div className="apxcc-sec-head">
+            <span className="apxcc-slash" aria-hidden="true" />
+            <h2 className="apxcc-sec-title">Programação do fim de semana</h2>
+          </div>
+          {(clock.weekendPlan || []).length > 0 ? (
+            <div className="apxcc-wk-list">
+              {clock.weekendPlan!.map((dia) => (
+                <div key={dia.date} className={`apxcc-wk-day${dia.isCurrent ? ' is-current' : ''}`}>
+                  <span className="apxcc-wk-chip">{dataCurtaComDia(dia.date)}</span>
+                  <span className="apxcc-wk-label">
+                    {dia.label || dia.stages.join(' · ') || 'Sem sessão programada'}
                   </span>
                 </div>
               ))}
             </div>
-          ) : null}
-        </section>
+          ) : (
+            <p className="apxcc-muted">
+              Sem programação publicada para este fim de semana — o formato é definido pelo
+              calendário da temporada.
+            </p>
+          )}
+          <div className="apxcc-wk-actions">
+            <button
+              type="button"
+              className="apxcc-btn"
+              disabled={avancando !== null}
+              onClick={() => void avancar('DAY')}
+            >
+              {avancando === 'DAY' ? (
+                <Loader2 size={14} className="apxcc-spin" aria-hidden="true" />
+              ) : (
+                <CalendarDays size={14} aria-hidden="true" />
+              )}{' '}
+              Avançar 1 dia
+            </button>
+            <button
+              type="button"
+              className="apxcc-btn"
+              disabled={avancando !== null}
+              onClick={() => void avancar('EVENT')}
+            >
+              {avancando === 'EVENT' ? (
+                <Loader2 size={14} className="apxcc-spin" aria-hidden="true" />
+              ) : (
+                <CalendarRange size={14} aria-hidden="true" />
+              )}{' '}
+              Ir ao próximo evento
+            </button>
+          </div>
+        </aside>
+      </div>
 
-        {/* C. Agenda */}
-        <section className="apxcc-card apxcc-card--agenda" aria-labelledby="cc-agenda">
-          <div className="apxcc-card-head">
-            <div>
-              <p className="apxcc-card-eyebrow">Agenda</p>
-              <h2 className="apxcc-card-title" id="cc-agenda">
-                Próximos compromissos
-              </h2>
-            </div>
+      {/* ============ LINHA 4 — indicadores estratégicos ============ */}
+      <section className="apxcc-kpis" aria-label="Indicadores estratégicos">
+        <a
+          className="apxcc-card apxcc-kpi"
+          href="/equipe/financas"
+          title={caixa != null ? formatarDinheiroCheio(caixa) : 'Valor indisponível'}
+        >
+          <span className="apxcc-kpi-icon" aria-hidden="true">
+            <Coins size={20} />
+          </span>
+          <div>
+            <p className="apxcc-kpi-label">Caixa</p>
+            <p className={`apxcc-kpi-value${caixaNivel}`}>
+              {caixa != null ? formatarDinheiroCurto(caixa) : 'Indisponível'}
+            </p>
+            <p className="apxcc-kpi-hint">Saldo disponível da equipe</p>
+          </div>
+        </a>
+        <a
+          className="apxcc-card apxcc-kpi"
+          href="/temporada"
+          title="Pontos no Mundial de Construtores"
+        >
+          <span className="apxcc-kpi-icon" aria-hidden="true">
+            <Flag size={20} />
+          </span>
+          <div>
+            <p className="apxcc-kpi-label">Pontos</p>
+            <p className="apxcc-kpi-value">
+              {typeof summary?.points === 'number' ? summary.points : 'Indisponível'}
+            </p>
+            <p className="apxcc-kpi-hint">Mundial de Construtores</p>
+          </div>
+        </a>
+        <a
+          className="apxcc-card apxcc-kpi"
+          href="/equipe/carro"
+          title={
+            emRisco != null
+              ? `${emRisco} componente(s) com desgaste abaixo do limite seguro`
+              : 'Valor indisponível'
+          }
+        >
+          <span className="apxcc-kpi-icon" aria-hidden="true">
+            <Wrench size={20} />
+          </span>
+          <div>
+            <p className="apxcc-kpi-label">Peças em risco</p>
+            <p className={`apxcc-kpi-value${riscoNivel}`}>
+              {emRisco != null ? emRisco : 'Indisponível'}
+            </p>
+            <p className="apxcc-kpi-hint">Componentes abaixo de 40% de condição</p>
+          </div>
+        </a>
+        <a
+          className="apxcc-card apxcc-kpi"
+          href="/equipe/projetos"
+          title={
+            typeof summary?.rdActive === 'number'
+              ? `${summary.rdActive} projeto(s) de pesquisa em andamento — ao concluir, ficam prontos para instalar no carro`
+              : 'Valor indisponível'
+          }
+        >
+          <span className="apxcc-kpi-icon" aria-hidden="true">
+            <FlaskConical size={20} />
+          </span>
+          <div>
+            <p className="apxcc-kpi-label">Pesquisa e desenvolvimento</p>
+            <p className="apxcc-kpi-value">
+              {typeof summary?.rdActive === 'number' ? summary.rdActive : 'Indisponível'}
+            </p>
+            <p className="apxcc-kpi-hint">Projetos em andamento agora</p>
+          </div>
+        </a>
+      </section>
+
+      {/* ============ Regiões existentes (Fatia 3 as redesenha) ============ */}
+      <div className="apxcc-low">
+        {/* Agenda */}
+        <section className="apxcc-card apxcc-low-agenda" aria-labelledby="cc-agenda">
+          <div className="apxcc-sec-head">
+            <span className="apxcc-slash" aria-hidden="true" />
+            <h2 className="apxcc-sec-title" id="cc-agenda">
+              Próximos compromissos
+            </h2>
             <span className="apxcc-tag">{agenda.length}</span>
           </div>
-
           <div className="apxcc-filters">
             {FILTROS.map((f) => (
               <button
@@ -539,12 +818,11 @@ export default function CareerCentralPage() {
               </button>
             ))}
           </div>
-
           <ol className="apxcc-timeline">
             {agenda.map((item) => (
               <li key={item.id} className={`apxcc-tl-item is-${item.status.toLowerCase()}`}>
                 <span className="apxcc-tl-dot" aria-hidden="true" />
-                <div className="apxcc-tl-body">
+                <div>
                   <span className="apxcc-tl-date">{formatGameDate(item.date)}</span>
                   <span className="apxcc-tl-title">{tituloDoItem(item)}</span>
                   <span className="apxcc-tl-meta">{item.ownerModule}</span>
@@ -555,155 +833,26 @@ export default function CareerCentralPage() {
               <li className="apxcc-muted">Nenhum compromisso neste filtro.</li>
             ) : null}
           </ol>
-
           <Link className="apxcc-link" to="/temporada">
             Calendário completo <ChevronRight size={13} aria-hidden="true" />
           </Link>
         </section>
 
-        {/* E. Próximo GP */}
-        <section className="apxcc-card apxcc-card--raised apxcc-card--gp" aria-labelledby="cc-gp">
-          <div className="apxcc-card-head">
-            <div>
-              <p className="apxcc-card-eyebrow">Próximo GP</p>
-              <h2 className="apxcc-card-title" id="cc-gp">
-                {proxGp?.info.status === 'ok' ? proxGp.info.name : 'Indisponível'}
-              </h2>
-            </div>
-            {proxGp?.info.round ? (
-              <span className="apxcc-tag">Rodada {proxGp.info.round}</span>
-            ) : null}
-          </div>
-
-          {proxGp?.info.status === 'ok' ? (
-            <>
-              {proxGp.info.photo ? (
-                <img
-                  className="apxcc-gp-photo"
-                  src={proxGp.info.photo}
-                  alt={`Vista do circuito ${proxGp.info.name}`}
-                  loading="lazy"
-                />
-              ) : null}
-              <dl className="apxcc-kv">
-                <dt>País</dt>
-                <dd>{proxGp.info.country}</dd>
-                <dt>Data</dt>
-                <dd>{formatGameDate(proxGp.info.date)}</dd>
-                <dt>Formato</dt>
-                <dd>{proxGp.info.format === 'SPRINT' ? 'GP com Sprint' : 'GP convencional'}</dd>
-                <dt>Voltas</dt>
-                <dd>{proxGp.info.laps ?? '—'}</dd>
-              </dl>
-              <div className="apxcc-row">
-                <Link className="apxcc-btn apxcc-btn--primary" to="/temporada">
-                  Entrar no fim de semana <ArrowRight size={14} aria-hidden="true" />
-                </Link>
-                <Link className="apxcc-btn" to="/equipe/pneus">
-                  <CircleDot size={14} aria-hidden="true" /> Pneus
-                </Link>
-              </div>
-            </>
-          ) : (
-            <p className="apxcc-muted">{proxGp?.info.motivo || 'Nenhum GP futuro na agenda.'}</p>
-          )}
-        </section>
-
-        {/* G. Notícias (NEWS-CENTRAL-01) */}
-        <section className="apxcc-card apxcc-card--news" aria-labelledby="cc-news">
-          <div className="apxcc-card-head">
-            <div>
-              <p className="apxcc-card-eyebrow">Paddock</p>
-              <h2 className="apxcc-card-title" id="cc-news">
-                Notícias
-              </h2>
-            </div>
-            {noticias.length > 0 ? <span className="apxcc-tag">{noticias.length}</span> : null}
-          </div>
-
-          {noticias.length === 0 ? (
-            <p className="apxcc-muted">
-              Nenhuma notícia publicada nesta temporada. O feed é alimentado pelo que acontece nas
-              provas — nada é inventado aqui.
-            </p>
-          ) : (
-            <ul className="apxcc-decisions">
-              {noticias.map((n) => (
-                <li key={n.id} className="apxcc-decision">
-                  <div>
-                    <span className="apxcc-dec-kind apxcc-dec-kind--informativa">
-                      {n.round ? `R${n.round}` : 'Paddock'}
-                    </span>
-                    <strong className="apxcc-dec-title">{n.headline}</strong>
-                    {n.resumo ? <p className="apxcc-muted">{n.resumo}</p> : null}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <Link className="apxcc-link" to="/noticias">
-            Ver todas as notícias <ChevronRight size={13} aria-hidden="true" />
-          </Link>
-        </section>
-
-        {/* F. Resumo de gestão */}
-        <section className="apxcc-card apxcc-card--summary" aria-labelledby="cc-su">
-          <div className="apxcc-card-head">
-            <div>
-              <p className="apxcc-card-eyebrow">Gestão</p>
-              <h2 className="apxcc-card-title" id="cc-su">
-                Resumo da equipe
-              </h2>
-            </div>
+        {/* Resumo de gestão */}
+        <section className="apxcc-card apxcc-low-resumo" aria-labelledby="cc-su">
+          <div className="apxcc-sec-head">
+            <span className="apxcc-slash" aria-hidden="true" />
+            <h2 className="apxcc-sec-title" id="cc-su">
+              Resumo da equipe
+            </h2>
             <Gauge size={16} aria-hidden="true" />
           </div>
-
           {!summary ? (
             <p className="apxcc-muted">Resumo indisponível no momento.</p>
           ) : (
             <div className="apxcc-sum-grid">
-              <div className="apxcc-sum-item">
-                <span className="apxcc-sum-label">
-                  <Coins size={12} aria-hidden="true" /> Caixa
-                </span>
-                <strong>
-                  {typeof summary.cash === 'number'
-                    ? `US$ ${summary.cash.toLocaleString('pt-BR')}`
-                    : 'Indisponível'}
-                </strong>
-              </div>
-              <div className="apxcc-sum-item">
-                <span className="apxcc-sum-label">
-                  <Wrench size={12} aria-hidden="true" /> Peças em risco
-                </span>
-                <strong>
-                  {typeof summary.carsAtRisk === 'number' ? summary.carsAtRisk : 'Indisponível'}
-                </strong>
-              </div>
-              <div className="apxcc-sum-item">
-                <span className="apxcc-sum-label">
-                  <Flag size={12} aria-hidden="true" /> Pontos
-                </span>
-                <strong>
-                  {typeof summary.points === 'number' ? summary.points : 'Indisponível'}
-                </strong>
-              </div>
-              <div className="apxcc-sum-item">
-                <span className="apxcc-sum-label">
-                  <CircleDot size={12} aria-hidden="true" /> P&D
-                </span>
-                <strong>
-                  {typeof summary.rdActive === 'number' ? summary.rdActive : 'Indisponível'}
-                </strong>
-              </div>
-            </div>
-          )}
-
-          {summary && summary.drivers.length > 0 ? (
-            <div className="apxcc-drivers">
               {summary.drivers.map((d) => (
-                <div key={d.id} className="apxcc-driver">
+                <div key={d.id} className="apxcc-sum-item">
                   <span>{d.name}</span>
                   <span className="apxcc-muted">
                     {d.role}
@@ -712,19 +861,47 @@ export default function CareerCentralPage() {
                 </div>
               ))}
             </div>
-          ) : null}
-
-          <div className="apxcc-row">
+          )}
+          <div className="apxcc-row apxcc-row--start">
             <Link className="apxcc-btn" to="/equipe/financas">
               Finanças
             </Link>
             <Link className="apxcc-btn" to="/equipe/carro">
               Carro
             </Link>
-            <Link className="apxcc-btn" to="/equipe/instalacoes">
+            <Link className="apxcc-btn" to="/equipe/estruturas">
               Instalações
             </Link>
           </div>
+        </section>
+
+        {/* Notícias (NEWS-CENTRAL-01) */}
+        <section className="apxcc-card apxcc-low-news" aria-labelledby="cc-news">
+          <div className="apxcc-sec-head">
+            <span className="apxcc-slash" aria-hidden="true" />
+            <h2 className="apxcc-sec-title" id="cc-news">
+              Notícias do paddock
+            </h2>
+            {noticias.length > 0 ? <span className="apxcc-tag">{noticias.length}</span> : null}
+          </div>
+          {noticias.length === 0 ? (
+            <p className="apxcc-muted">
+              Nenhuma notícia publicada nesta temporada. O feed é alimentado pelo que acontece nas
+              provas — nada é inventado aqui.
+            </p>
+          ) : (
+            <div className="apxcc-news-list">
+              {noticias.map((n) => (
+                <article key={n.id} className="apxcc-news-item">
+                  <strong className="apxcc-news-title">{n.headline}</strong>
+                  {n.resumo ? <p className="apxcc-news-resumo">{n.resumo}</p> : null}
+                </article>
+              ))}
+            </div>
+          )}
+          <Link className="apxcc-link" to="/noticias">
+            Ver todas as notícias <ChevronRight size={13} aria-hidden="true" />
+          </Link>
         </section>
       </div>
     </div>

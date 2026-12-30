@@ -1,0 +1,452 @@
+/* ============================================================
+   UX-CENTRAL-02 — FATIA 2 (linhas 1–4 da prancha)
+   Apêndice do career-central.css (que já estava em 821 linhas).
+   Mesma paleta: fundo #0D1720, superfície #13232F, ciano #00CDE3,
+   texto #F1F5F9, secundário #AABBC7, alerta #FFBF00.
+   Regra v0.0.132: grid retangular fixo com grid-area; nunca :has,
+   nunca áreas em L.
+   ============================================================ */
+
+/* ------------------------------------- LINHA 1 — navegação superior */
+.apxcc-topnav {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  background: var(--apxcc-surface, #13232f);
+  border: 1px solid var(--apxcc-line, rgba(0, 205, 227, 0.14));
+  border-radius: 14px;
+  padding: 10px 18px;
+  flex-wrap: wrap;
+}
+
+.apxcc-topnav-logo {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.apxcc-topnav-logo img {
+  height: 30px;
+  width: auto;
+  display: block;
+}
+
+.apxcc-topnav-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.apxcc-nav-link {
+  position: relative;
+  color: var(--apxcc-muted, #aabc7);
+  color: #aabbc7;
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 10px 14px;
+  border-radius: 8px;
+  white-space: nowrap;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.apxcc-nav-link:hover {
+  color: var(--apxcc-text, #f1f5f9);
+  background: rgba(0, 205, 227, 0.06);
+}
+
+.apxcc-nav-link:focus-visible {
+  outline: 2px solid var(--apxcc-cyan, #00cde3);
+  outline-offset: 2px;
+}
+
+/* Ativa: texto claro + linha ciano embaixo (prancha: #00CDE3). */
+.apxcc-nav-link.is-active {
+  color: var(--apxcc-text, #f1f5f9);
+}
+
+.apxcc-nav-link.is-active::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 2px;
+  height: 3px;
+  background: var(--apxcc-cyan, #00cde3);
+  transform: skewX(-18deg);
+}
+
+.apxcc-nav-drop {
+  position: relative;
+}
+
+.apxcc-nav-drop summary {
+  list-style: none;
+  cursor: pointer;
+  color: #aabbc7;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 10px 14px;
+  border-radius: 8px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.apxcc-nav-drop summary::-webkit-details-marker {
+  display: none;
+}
+
+.apxcc-nav-drop summary::after {
+  content: '▾';
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--apxcc-muted, #aabbc7);
+}
+
+.apxcc-nav-drop[open] summary,
+.apxcc-nav-drop summary:hover {
+  color: var(--apxcc-text, #f1f5f9);
+  background: rgba(0, 205, 227, 0.06);
+}
+
+.apxcc-nav-drop summary:focus-visible {
+  outline: 2px solid var(--apxcc-cyan, #00cde3);
+  outline-offset: 2px;
+}
+
+.apxcc-nav-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 220px;
+  background: var(--apxcc-surface-2, #162936);
+  border: 1px solid var(--apxcc-line, rgba(0, 205, 227, 0.14));
+  border-radius: 12px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+}
+
+.apxcc-nav-menu-item {
+  color: var(--apxcc-text, #f1f5f9);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 9px 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+.apxcc-nav-menu-item:hover {
+  background: rgba(0, 205, 227, 0.1);
+  color: var(--apxcc-cyan, #00cde3);
+}
+
+.apxcc-nav-menu-item:focus-visible {
+  outline: 2px solid var(--apxcc-cyan, #00cde3);
+  outline-offset: -2px;
+}
+
+.apxcc-topnav-perfil {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  min-width: 0;
+}
+
+.apxcc-perfil-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--apxcc-cyan, #00cde3);
+  color: #06222a;
+  font-weight: 800;
+  font-size: 14px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.apxcc-perfil-nome {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--apxcc-text, #f1f5f9);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* -------------------------------- LINHA 2 — datas grandes da direita */
+.apxcc-id-date {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+/* -------------------------------- LINHA 3 — status do fim de semana */
+.apxcc-gp-status {
+  color: var(--apxcc-muted, #aabbc7);
+  font-size: 14px;
+  margin: 0;
+}
+
+/* ------------------------------- LINHA 3 — programação compacta */
+.apxcc-wk-day {
+  align-items: baseline;
+}
+
+.apxcc-wk-label {
+  line-height: 1.35;
+}
+
+/* ------------------------------- LINHA 4 — gravidade dos KPIs */
+.apxcc-kpi-value.is-danger {
+  color: var(--ds-danger, #ff5252);
+}
+
+/* ------------------------------------------------------- regiões baixas */
+/* Fatia 2: as regiões existentes continuam renderizando, agora empilhadas
+   num grid retangular de 1 coluna (sem :has, sem áreas em L). A Fatia 3
+   redistribui estas áreas conforme a prancha. */
+.apxcc-low {
+  display: grid;
+  grid-template-areas:
+    'agenda'
+    'resumo'
+    'news';
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.apxcc-low-agenda {
+  grid-area: agenda;
+}
+
+.apxcc-low-resumo {
+  grid-area: resumo;
+}
+
+.apxcc-low-news {
+  grid-area: news;
+}
+
+.apxcc-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.apxcc-filter {
+  border: 1px solid rgba(241, 245, 249, 0.22);
+  background: transparent;
+  color: var(--apxcc-muted, #aabbc7);
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 6px 14px;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.apxcc-filter:hover {
+  color: var(--apxcc-text, #f1f5f9);
+  border-color: var(--apxcc-cyan, #00cde3);
+}
+
+.apxcc-filter[aria-pressed='true'] {
+  background: rgba(0, 205, 227, 0.12);
+  border-color: var(--apxcc-cyan, #00cde3);
+  color: var(--apxcc-cyan, #00cde3);
+}
+
+.apxcc-filter:focus-visible {
+  outline: 2px solid var(--apxcc-cyan, #00cde3);
+  outline-offset: 2px;
+}
+
+.apxcc-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.apxcc-tl-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+}
+
+.apxcc-tl-item + .apxcc-tl-item {
+  border-top: 1px solid rgba(241, 245, 249, 0.08);
+}
+
+.apxcc-tl-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: var(--apxcc-muted, #aabbc7);
+  margin-top: 5px;
+}
+
+.apxcc-tl-item.is-current .apxcc-tl-dot {
+  background: var(--apxcc-cyan, #00cde3);
+}
+
+.apxcc-tl-item.is-done .apxcc-tl-dot {
+  background: rgba(170, 187, 199, 0.35);
+}
+
+.apxcc-tl-date {
+  display: block;
+  color: var(--apxcc-muted, #aabbc7);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.apxcc-tl-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--apxcc-text, #f1f5f9);
+}
+
+.apxcc-tl-meta {
+  display: block;
+  color: var(--apxcc-muted, #aabbc7);
+  font-size: 12.5px;
+}
+
+.apxcc-sum-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.apxcc-sum-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14.5px;
+  font-weight: 700;
+  padding: 8px 0;
+}
+
+.apxcc-sum-item + .apxcc-sum-item {
+  border-top: 1px solid rgba(241, 245, 249, 0.08);
+}
+
+.apxcc-row--start {
+  justify-content: flex-start;
+}
+
+.apxcc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--apxcc-cyan, #00cde3);
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+  width: fit-content;
+  margin-top: 12px;
+}
+
+.apxcc-link:hover {
+  text-decoration: underline;
+}
+
+.apxcc-link:focus-visible {
+  outline: 2px solid var(--apxcc-cyan, #00cde3);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.apxcc-tag {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--apxcc-cyan, #00cde3);
+  border: 1px solid var(--apxcc-line, rgba(0, 205, 227, 0.14));
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+.apxcc-news-item {
+  display: block;
+  padding: 10px 0;
+}
+
+.apxcc-news-item + .apxcc-news-item {
+  border-top: 1px solid rgba(241, 245, 249, 0.08);
+}
+
+/* ------------------------------------------------------- responsivo */
+@media (max-width: 1280px) {
+  .apxcc-topnav {
+    gap: 12px;
+  }
+
+  .apxcc-perfil-nome {
+    max-width: 120px;
+  }
+}
+
+@media (max-width: 900px) {
+  .apxcc-topnav {
+    padding: 10px 12px;
+  }
+
+  .apxcc-topnav-nav {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+
+  .apxcc-nav-link {
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+
+  .apxcc-nav-link.is-active::after {
+    left: 8px;
+    right: 8px;
+  }
+
+  .apxcc-perfil-nome {
+    display: none;
+  }
+
+  .apxcc-id-date {
+    align-items: flex-start;
+  }
+
+  .apxcc-nav-menu {
+    position: fixed;
+    top: auto;
+    left: 12px;
+    right: 12px;
+    min-width: 0;
+  }
+}
