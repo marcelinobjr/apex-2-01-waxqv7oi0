@@ -57,6 +57,8 @@ export default function Corrida2DPage() {
   const [tracejado, setTracejado] = useState<Array<[number, number]>>([])
   const [larguraPista, setLarguraPista] = useState(15)
   const [hud, setHud] = useState<CarroDesenhado[]>([])
+  /** 0 = piloto 1, 1 = piloto 2. A câmera segue o escolhido. */
+  const [foco, setFoco] = useState(0)
   const [eventos, setEventos] = useState<Array<{ volta: number; texto: string; tipo: string }>>([])
   // ---------------------------------------------------------------- carregar
   useEffect(() => {
