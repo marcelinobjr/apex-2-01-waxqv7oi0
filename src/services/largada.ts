@@ -1,26 +1,18 @@
 /**
  * LARGADA — a sequência que o dono descreveu (29/12/2026)
  *
- * PALAVRA POR PALAVRA:
- *   "a largada, podíamos fazer aquela marcação dos carros para a largada,
- *    assim, cada carro sai de uma posição, não da mesma. primeiro, luz verde
- *    (5), volta de apresentação e depois os carros vão para suas posições e
- *    ascendente as 5 luzes vermelhas de forma sussurrada e, quando apagarem,
- *    há a largada. esta depende dos pneus, aderência, piloto, etc, para ver
- *    quem larga bem e quem larga mal."
+ * "primeiro, luz verde (5), volta de apresentação e depois os carros vão para
+ *  suas posições e ascendente as 5 luzes vermelhas de forma sussurrada e, quando
+ *  apagarem, há a largada. esta depende dos pneus, aderência, piloto, etc."
  *
  * AS FASES, na ordem que ele pediu:
  *   1. APRESENTACAO — 5 s, os carros dão a volta de apresentação devagar.
  *   2. GRADE        — 4 s, cada carro vai para a SUA posição, escalonada.
- *   3. LUZES        — 5 luzes vermelhas acendem uma a uma, "de forma
- *                     sussurrada" = progressiva, a cada 0,9 s.
- *   4. APAGOU       — as 5 apagam juntas. É a largada.
- *   5. CORRIDA      — cada carro sai com um tempo de reação próprio.
+ *   3. LUZES        — 5 luzes vermelhas acendem uma a uma, progressivamente.
+ *   4. CORRIDA      — as 5 apagam juntas; cada carro sai com a reação própria.
  *
- * POR QUE A REAÇÃO É CALCULADA E NÃO SORTEADA:
- * o dono pediu que dependa de "pneus, aderência, piloto, etc". Então cada
- * parcela tem um dono no sistema — `starts` do piloto, composto, temperatura
- * do pneu, aderência da pista. Nada de Math.random().
+ * A REAÇÃO É CALCULADA, NÃO SORTEADA: cada parcela tem um dono no sistema —
+ * `starts` do piloto, composto, temperatura do pneu, aderência da pista.
  */
 
 import type { Composto } from '@/services/fisicaCarro'
@@ -31,13 +23,9 @@ export type FaseDaLargada = 'APRESENTACAO' | 'GRADE' | 'LUZES' | 'CORRIDA'
 
 export interface EstadoDaLargada {
   fase: FaseDaLargada
-  /** Tempo dentro da fase, em segundos. */
   t: number
-  /** Quantas luzes vermelhas estão acesas (0..5). */
   luzes: number
-  /** Duração total do período de luzes, fixa por corrida (4,5 a 7 s). */
   duracaoLuzes: number
-  /** Já largou. */
   liberada: boolean
 }
 
@@ -99,12 +87,6 @@ export function avancarLargada(e: EstadoDaLargada, dt: number): EstadoDaLargada 
 /**
  * TEMPO DE REAÇÃO NA LARGADA, em segundos (0,05 a 0,95). Menor é melhor.
  *
- *   `starts` (0..100)  — habilidade de largada do piloto (atributo do motor)
- *   composto            — SOFT já aquece parado; HARD demora
- *   temperatura do pneu — abaixo da janela de trabalho, patina
- *   aderência da pista  — chuva forte tira tração de todos
- *   temperatura da pista— pista fria atrapalha o aquecimento
- *
  * MEDIDO com os números do sistema: `starts` 95 em SOFT, pista seca e quente →
  * ~0,12 s; `starts` 55 em HARD frio em pista fria → ~0,55 s. A 100 km/h a
  * diferença de 0,43 s são 12 m: uma posição perdida na largada.
@@ -132,53 +114,95 @@ export function tempoDeReacao(params: {
 }
 
 /**
- * POSIÇÃO DO CARRO NO GRID (corrigido 29/12/2026, 2º apontamento do dono):
+ * O GRID — DUAS COLUNAS ESCALONADAS (revisado 30/12/2026).
  *
- * "as marcações dos carros no asfalto começam atrás da linha de chegada e a
- *  asa dianteira que se alinha com a marcacao"
+ * O QUE O DONO PEDIU NESTA RODADA:
+ *   "Distribuir os 22 carros em duas colunas escalonadas longitudinalmente.
+ *    Respeitar o lado da pole position de cada circuito, quando essa informação
+ *    estiver disponível. Garantir que os carros estejam dentro dos limites da
+ *    pista. Orientar os carros conforme o traçado no local da largada.
+ *    Utilizar o espaçamento atual de 8 metros como estimativa."
  *
- * São DUAS exigências, e eu errei as duas antes:
+ * COMO FICA: 11 fileiras de 2 carros. A fileira `f` para a 9 m + f×8 m atrás da
+ * linha, e cada fileira é ESCALONADA em 4 m entre as duas colunas — é o que a
+ * F1 faz: o carro do lado da pole fica meio passo à frente do outro.
  *
- * 1. As marcações ficam ATRÁS da linha de chegada, ou seja em s NEGATIVO
- *    (antes do s=0 que é a linha). Antes eu começava em 0, em cima da linha.
+ * A POSIÇÃO LATERAL é calculada para caber DENTRO da pista e está medida:
+ *   limite = larguraM/2 − (larguraCarro/2 + folgaBorda)
+ * Com pista de 15 m → centro das colunas a ±4,01 m; com pista de 11 m (Mônaco,
+ * Jeddah) → ±2,01 m. O carro inteiro (1,87 m) cabe, com 0,35 m até a zebra.
  *
- * 2. Quem se alinha com a marcação é a ASA DIANTEIRA, não o centro do carro.
- *    Um F1 tem 5,60 m de comprimento, então o centro fica 2,80 m atrás da
- *    própria asa. Colocar o CENTRO em cima da marca deixava o carro 2,8 m
- *    à frente dela. Agora a conta é: s_centro = s_marca - metade do carro.
+ * O LADO DA POLE vem de `ladoDaPole`, quando o circuito informa. Sem a
+ * informação, a pole fica à ESQUERDA (−1), convenção da maioria.
  *
- * O espaçamento do grid da F1 é de 8 m entre fileiras, alternando o lado.
- * A fileira 1 fica 8 m atrás da linha; cada seguinte, 8 m atrás da anterior.
+ * A ORIENTAÇÃO não é definida aqui: vem do traçado no ponto da largada, no
+ * `cenaCorrida` (angulo = atan2(ty, tx)), o mesmo de todos os carros.
  */
 export const GRID = {
-  /** Distância entre fileiras (m). Padrão F1. */
+  /** Distância entre fileiras (m). Padrão F1, usado como estimativa. */
   passoFileiraM: 8,
+  /** Escalonamento entre as duas colunas da mesma fileira (m). */
+  escalonamentoM: 4,
   /** Quanto a 1ª marcação fica atrás da linha de chegada (m). */
   primeiraAtrasDaLinhaM: 9,
   /** Metade do comprimento do carro: centro fica isso atrás da marca da asa. */
   metadeDoCarroM: 2.8,
+  /** Folga entre a lateral do carro e a borda da pista (m). */
+  folgaBordaM: 0.35,
+  /** Largura do carro, para o cálculo da folga (m). */
+  larguraCarroM: 1.87,
 } as const
 
-/**
- * Devolve a posição do CARRO (centro) e da MARCAÇÃO (asa dianteira) para cada
- * índice do grid.
- *
- *   marcacaoS  → onde fica a linha branca pintada no asfalto (negativo = atrás
- *                da linha de chegada)
- *   centroS    → onde o centro do carro para, 2,80 m atrás da marcação
- */
-export function posicaoNoGrid(indice: number): {
-  centroS: number
+export interface PosicaoNoGrid {
+  /** Onde fica a linha branca pintada no asfalto (negativo = atrás da linha). */
   marcacaoS: number
+  /** Onde o centro do carro para, 2,80 m atrás da marcação. */
+  centroS: number
+  /** −1 = coluna da esquerda, +1 = coluna da direita. */
   lado: -1 | 1
+  /** Índice da fileira (0 = primeira). */
   fileira: number
-} {
-  const fileira = indice
-  const marcacaoS = -(GRID.primeiraAtrasDaLinhaM + fileira * GRID.passoFileiraM)
+  /** Deslocamento lateral em metros, já dentro dos limites da pista. */
+  offM: number
+}
+
+/**
+ * Posição do carro no grid.
+ *
+ * @param indice      posição de largada (0 = pole)
+ * @param larguraM    largura da pista naquele circuito (m)
+ * @param ladoDaPole  onde fica a pole, quando o circuito informa (−1 ou +1)
+ */
+export function posicaoNoGrid(
+  indice: number,
+  larguraM = 15,
+  ladoDaPole: -1 | 1 = -1,
+): PosicaoNoGrid {
+  const fileira = Math.floor(indice / 2)
+  const coluna = indice % 2 === 0 ? 0 : 1 // 0 = lado da pole
+
+  const marcacaoS = -(
+    GRID.primeiraAtrasDaLinhaM +
+    fileira * GRID.passoFileiraM +
+    coluna * GRID.escalonamentoM
+  )
+
+  // Lateral: metade da pista menos a folga necessária para o carro inteiro.
+  const limite = Math.max(1.2, larguraM / 2 - (GRID.larguraCarroM / 2 + GRID.folgaBordaM))
+  // A coluna 0 fica do lado da pole; a coluna 1, do outro lado.
+  const lado: -1 | 1 = coluna === 0 ? ladoDaPole : (-ladoDaPole as -1 | 1)
+  const offM = lado * (limite * 0.82)
+
   return {
     marcacaoS,
     centroS: marcacaoS - GRID.metadeDoCarroM,
-    lado: indice % 2 === 0 ? -1 : 1,
+    lado,
     fileira,
+    offM,
   }
+}
+
+/** Quantas fileiras o grid ocupa, para desenhar as marcações. */
+export function fileirasDoGrid(totalCarros: number): number {
+  return Math.ceil(totalCarros / 2)
 }

@@ -1,13 +1,17 @@
 /**
- * CENA DA CORRIDA — v6 (29/12/2026)
+ * CENA DA CORRIDA — v7 (30/12/2026) · LIV-02 homologação
  *
  * 1. "o semaforo esta coberto" → as 5 luzes ficam na tarja de baixo.
  * 2. "as marcações atrás da linha e a asa dianteira alinhada" → posicaoNoGrid.
  * 3. "entrar, parar e sair, não é teletransportado" → paradaBox.ts.
  * 4. "o pit-stop tem seu trajeto próprio fora da pista, com entrada e saída" →
- *    `pitLane.ts`: polilinha PRÓPRIA (entrada 90 m + reta + saída 90 m),
- *    percorrida por arco próprio. A baia é a da SUA equipe (11 a 33).
- * 5. "a linha de texto" → `narracao.ts`.
+ *    `pitLane.ts`: polilinha PRÓPRIA percorrida por arco próprio.
+ * 5. GRID EM DUAS COLUNAS (30/12/2026): `posicaoNoGrid` agora recebe a largura
+ *    da pista e devolve o deslocamento lateral já dentro dos limites, com as
+ *    duas colunas escalonadas. Antes o `off` era `meioL * 0.38 * lado`, que numa
+ *    pista de 15 m dava ±2,85 m — as duas colunas ficavam a 5,7 m uma da outra
+ *    e o carro de 1,87 m cabia, mas o grid não era escalonado nem respeitava a
+ *    largura do circuito.
  */
 
 import {
@@ -126,9 +130,7 @@ export interface Cena {
     EstadoDoBox & {
       parada?: EstadoDaParada
       trocou?: boolean
-      /** Arco percorrido na via de boxes (m), enquanto está nela. */
       arcoM?: number
-      /** Posição na polilinha da via, quando o carro está nela. */
       naVia?: { x: number; y: number; angulo: number }
     }
   >
@@ -138,16 +140,15 @@ export interface Cena {
   tempo: number
   ultimoContato: Record<string, number>
   largada: EstadoDaLargada
-  /** Trecho da reta onde a via entra e sai. */
   via: TrechoDaVia
-  /** A trajetória PRÓPRIA da via e as baias das equipes 11 a 33. */
   pit: PitLane
-  /** Número da equipe do jogador — só a baia dela é desenhada. */
   equipeDoJogador: number
   narrador: Narrador
   eventos: EventoDeCorrida[]
   clima: CondicaoDeChuva
   totalVoltas: number
+  /** Valor usado no grid, para o desenho das marcações. */
+  larguraGridM: number
 }
 
 /** Suaviza o traçado (Catmull-Rom) e reamostra a cada 2 m. */
@@ -245,15 +246,20 @@ export function prepararPista(brutos: Array<[number, number]>, larguraM: number)
   }
 }
 
-/** Monta a cena. */
+/**
+ * Monta a cena.
+ *
+ * `ladoDaPole` é opcional: quando o circuito informa de que lado fica a pole,
+ * o grid respeita. Sem a informação, a pole fica à esquerda (−1).
+ */
 export function montarCena(
   pista: DadosPista,
   circuitoId: string,
   pilotos: PilotoDaCena[],
   totalVoltas = 71,
   clima: CondicaoDeChuva = 'SECO',
-  /** Numero da equipe do jogador (11 a 33). Só a baia dela é desenhada. */
   equipeDoJogador = 11,
+  ladoDaPole: -1 | 1 = -1,
 ): Cena {
   const estados: Record<string, EstadoDoCarro> = {}
   const cfg: Record<string, ConfigCarro> = {}
@@ -265,7 +271,6 @@ export function montarCena(
   const vacuoAtual: Cena['vacuoAtual'] = {}
   const ultimoContato: Cena['ultimoContato'] = {}
   const agua = CHUVA_DO_JOGO[clima].agua
-  const meioL = pista.larguraM / 2
 
   pilotos.forEach((p, idx) => {
     const composto: Composto =
@@ -277,11 +282,12 @@ export function montarCena(
     cfg[p.driverId] = configPadrao(composto)
     perfis[p.driverId] = perfilIdeal(pista, cfg[p.driverId], cfg[p.driverId].muBase)
 
-    const grid = posicaoNoGrid(idx)
+    // GRID EM DUAS COLUNAS: posição calculada com a largura REAL da pista.
+    const vaga = posicaoNoGrid(idx, pista.larguraM, ladoDaPole)
     estados[p.driverId] = {
-      s: ((grid.centroS % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM,
+      s: ((vaga.centroS % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM,
       v: 0,
-      off: meioL * 0.38 * grid.lado,
+      off: vaga.offM,
       vLat: 0,
       guinada: 0,
       yaw: 0,
@@ -313,15 +319,12 @@ export function montarCena(
     ultimoContato[p.driverId] = -999
   })
 
-  // A reta onde a via entra e sai.
   const via = acharRetaDosBoxes({
     s: pista.s,
     curvaturas: pista.curvaturas,
     comprimentoM: pista.comprimentoM,
   })
 
-  // A TRAJETORIA PRÓPRIA DO PIT LANE: 371 pontos, entrada 90 m + reta + saida.
-  // A baia marcada é a da SUA equipe — o dono pediu "só da minha equipe".
   const pit = montarPitLane({
     sEntrada: via.inicioS,
     comprimentoViaM: via.comprimentoM,
@@ -355,6 +358,7 @@ export function montarCena(
     eventos: [],
     clima,
     totalVoltas,
+    larguraGridM: pista.larguraM,
   }
 }
 
@@ -364,11 +368,8 @@ export function mudarClima(cena: Cena, clima: CondicaoDeChuva): void {
 }
 
 /**
- * Pede que um carro vá ao box.
- *
- * A regra do vídeo: o carro entra pela boca da via, na reta dos boxes. Então
- * este pedido NÃO move o carro — só marca a intenção. O `avancar` executa
- * quando o carro chega ao trecho da via.
+ * Pede que um carro vá ao box. Não move o carro: só marca a intenção, e o
+ * `avancar` executa quando ele chega ao trecho da via.
  */
 export function mandarAoBox(cena: Cena, driverId: string, trocarPneu = true, trocarBico = false) {
   const box = cena.box[driverId]
@@ -429,8 +430,8 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
 
     for (let k = 0; k < SUB; k++) {
       if (!liberada) {
-        const grid = posicaoNoGrid(indice)
-        const offVaga = meioL * 0.38 * grid.lado
+        const vaga = posicaoNoGrid(indice, pista.larguraM)
+        const offVaga = vaga.offM
         if (cena.largada.fase === 'APRESENTACAO') {
           const vApr = Math.min(est.v + 6 * dtSim, 22)
           est = { ...est, v: vApr, s: est.s + vApr * dtSim, off: offVaga }
@@ -438,7 +439,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           continue
         }
         const sVaga =
-          ((grid.centroS % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM
+          ((vaga.centroS % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM
         let ds = sVaga - est.s
         if (ds > pista.comprimentoM / 2) ds -= pista.comprimentoM
         if (ds < -pista.comprimentoM / 2) ds += pista.comprimentoM
@@ -449,14 +450,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         continue
       }
 
-      // ===== BOX: A VIA É UMA TRAJETÓRIA PRÓPRIA (29/12/2026) =============
-      //
-      // O que existia antes: o carro andava sobre o `s` DA PISTA com um
-      // deslocamento lateral de 7 m. A "via" era a pista deslocada.
-      //
-      // Agora o carro percorre o ARCO da polilinha de `pitLane.ts`, e a posição
-      // vem de `pontoNoArco` — distância e velocidade medidas na via.
-      // A parada tem três fases e a fase PARADO acontece na baia da SUA equipe.
+      // ===== BOX: A VIA É UMA TRAJETÓRIA PRÓPRIA ==========================
       const pedido = bx.acao !== 'NENHUMA' && !bx.parada && !bx.noBox
       if (pedido && dentroDoTrecho(cena.via, est.s, pista.comprimentoM)) {
         bx = { ...bx, noBox: true, parada: iniciarParada(bx.acao), trocou: false, arcoM: 0 }
@@ -476,21 +470,20 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
 
       if (bx.noBox && bx.parada) {
         const antes = bx.parada.fase
-        const passo = avancarParadaBox({
+        const passoBox = avancarParadaBox({
           estado: bx.parada,
           dt: dtSim,
           velocidadeAtual: est.v,
         })
-        // arco percorrido NA VIA, não na pista
         const arcoAtual = bx.arcoM ?? 0
-        let arcoNovo = arcoAtual + Math.max(0, passo.velMS) * dtSim
+        let arcoNovo = arcoAtual + Math.max(0, passoBox.velMS) * dtSim
         const baia = baiaDaEquipe(cena.pit, cena.equipeDoJogador)
-        if (passo.estado.fase === 'PARADO' && baia) arcoNovo = baia.arcoM
+        if (passoBox.estado.fase === 'PARADO' && baia) arcoNovo = baia.arcoM
         const naVia = pontoNoArco(cena.pit, arcoNovo)
 
         bx = {
           ...bx,
-          parada: passo.estado,
+          parada: passoBox.estado,
           progresso: arcoNovo / Math.max(1, cena.pit.comprimentoM),
           arcoM: arcoNovo,
           naVia,
@@ -498,7 +491,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         cena.box[p.driverId] = bx
         cr.t += dtSim
         cr.tVolta += dtSim
-        est = { ...est, v: passo.velMS, off: 0 }
+        est = { ...est, v: passoBox.velMS, off: 0 }
 
         if (antes !== bx.parada.fase) {
           cena.narrador.adicionar(
@@ -514,7 +507,6 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           )
         }
 
-        // a troca é aplicada quando a fase PARADO termina de verdade
         if (bx.parada.fase === 'SAINDO' && !bx.trocou) {
           bx = { ...bx, trocou: true }
           cena.box[p.driverId] = bx
@@ -524,7 +516,6 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           }
         }
         if (paradaConcluida(bx.parada)) {
-          // volta para a pista no ponto onde a via reconverge
           est = { ...est, s: cena.pit.sSaida, off: 0 }
           cena.box[p.driverId] = {
             noBox: false,
@@ -615,7 +606,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       )
       est.i = amostraEm(pista, est.s)
 
-      // ============ NARRAÇÃO DA DISPUTA (formato do vídeo) ==================
+      // ============ NARRAÇÃO DA DISPUTA ====================================
       if (frente && frente.metros < 12) {
         const dvKmh = (est.v - cena.estados[frente.id].v) * 3.6
         const alvoP = cena.pilotos.find((x) => x.driverId === frente.id)
@@ -699,7 +690,6 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         da.suspensao = Math.min(1, da.suspensao + r.danoSuspensaoA)
         db.suspensao = Math.min(1, db.suspensao + r.danoSuspensaoB)
       }
-      // ===== SEPARAR, NÃO SÓ PUNIR ========================================
       const dOff = eb.off - ea.off
       let offA = ea.off
       let offB = eb.off
@@ -758,8 +748,6 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       cor: p.cor,
       livery: p.livery,
       composto: cfgCarro.composto,
-      // Quando está na via, a posição vem da POLILINHA da via, não da pista:
-      // é isso que faz a trajetória do pit lane ser própria.
       x: bx.naVia ? bx.naVia.x : pt.x + pt.nx * est.off,
       y: bx.naVia ? bx.naVia.y : pt.y + pt.ny * est.off,
       angulo: bx.naVia ? bx.naVia.angulo : Math.atan2(pt.ty, pt.tx) + est.guinada,

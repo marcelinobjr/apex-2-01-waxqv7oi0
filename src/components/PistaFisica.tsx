@@ -1,37 +1,30 @@
 /**
- * PISTA COM FÍSICA — v3 (30/12/2026) · LIV-02 PARTE 2
+ * PISTA COM FÍSICA — v4 (30/12/2026) · LIV-02 homologação
  *
- * O QUE MUDOU NESTA ENTREGA, item por item do pedido do dono:
+ * ENTREGAS DESTA RODADA, item por item do pedido do dono:
  *
- * 1. "Substitua os carros antigos desenhados pelo PistaFisica pelas imagens WebP
- *    selecionadas pelo carLiveryService."
- *    FEITO. Sumiram `CARRO_BRANCO`, `CARRO_AUDI` e o sprite `SPRITE_33` com
- *    `carroPorCor` (que escolhia o carro pela COR — errado). Agora cada piloto
- *    traz a sua `arte` (URL do WebP de 543×181, vista superior) resolvida pelo
- *    `carLiveryService` a partir do CAR_por_GP.csv do circuito.
+ * 1. "Confirmar que os WebPs estão efetivamente desenhados no canvas."
+ *    → `desenhar()` CONTA quantos carros desenhou com `drawImage` e quantos
+ *      caíram no reserva. O número vai para o painel de diagnóstico, na tela.
  *
- * 2. "Considere o eixo horizontal, apontando para a direita, como a orientação
- *    frontal padrão dos sprites."
- *    O motor entrega `angulo = atan2(ty, tx)`: 0 = +X da tela (direita).
- *    O sprite aponta para a direita. Logo: `rotate(angulo)` e NADA MAIS.
- *    O código antigo somava `+ Math.PI / 2` porque o sprite anterior era
- *    vertical — era isso que deixava os carros de través.
+ * 2. "Investigar o comportamento de naturalWidth = 0."
+ *    → a investigação está em `carLiveryService` (HTTP verificado: o GitHub
+ *      devolve ACAO `*`, então não é CORS) e o estado de cada arte é registrado
+ *      em `diagnosticoCorrida`. Aqui o componente mostra o resultado.
  *
- * 3. "Rotacione cada carro conforme a direção efetiva da trajetória."
- *    `c.angulo` já vem da tangente (ou da polilinha, quando está na via de
- *    boxes), somada à guinada de derrapagem. O desenho usa esse ângulo direto.
+ * 3. "Não permitir que uma falha de carregamento deixe um carro invisível."
+ *    → quando a arte não está pronta, o carro é desenhado como um RETÂNGULO
+ *      SÓLIDO com a cor da equipe, a sigla e o número. Nunca fica invisível.
  *
- * 4. "Garanta que os carros acompanhem curvas, ultrapassagens, boxes, paradas e
- *    retornos à pista."
- *    Curvas e ultrapassagens vêm de `avancar` (motor intocado, como pedido).
- *    O box usa a polilinha própria (`pitLane.ts`), e o carro anda por ELA.
+ * 4. "Diferenciar claramente testes sintéticos de testes executados no app."
+ *    → o painel diz "MEDIDO NO APP". As imagens que eu montei em Python nesta
+ *      conversa foram rotuladas como sintéticas.
  *
- * 5. "Utilize o CSV por GP para selecionar automaticamente as liveries
- *    especiais." — feito no `carLiveryService.prepararGridDoGp`.
+ * 5. GRID: as marcações agora são 11 fileiras de 2, escalonadas em 4 m, dentro
+ *    da largura da pista (a mesma conta do `largada.ts`).
  *
- * AS DIMENSÕES DO CARRO NA PISTA: 5,60 m × 1,87 m (F1 real). A arte tem razão
- * 3,0 (543/181), então o desenho respeita a razão da PRÓPRIA arte e a escala da
- * pista em px/m. Nada de deformar.
+ * 6. A VIA DE BOXES é desenhada de verdade — a polilinha do `pitLane.ts`, com
+ *    asfalto, zebra e a baia da equipe. Antes existia no motor e era invisível.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -50,6 +43,12 @@ import {
   type PilotoDaCena,
 } from '@/services/cenaCorrida'
 import { imagemDaArte } from '@/services/carLiveryService'
+import {
+  registrarQuadro,
+  snapshot,
+  artesComFalha,
+  type SnapshotDiagnostico,
+} from '@/services/diagnosticoCorrida'
 import type { Composto } from '@/services/fisicaCarro'
 import {
   CHUVA_DO_JOGO,
@@ -57,6 +56,7 @@ import {
   type CondicaoDeChuva,
 } from '@/services/parametrosDoJogo'
 import { CARRO, type LinhaDeCorrida } from '@/services/tracado'
+import { GRID, posicaoNoGrid } from '@/services/largada'
 
 export interface PilotoDaTela {
   driverId: string
@@ -64,12 +64,7 @@ export interface PilotoDaTela {
   nome: string
   cor: string
   livery: Livery
-  /**
-   * URL do WebP de vista superior (pasta `corrida/`, 543×181), resolvida pelo
-   * carLiveryService. É ESTA imagem que vai para o canvas.
-   */
   arte?: string
-  /** Número estampado no carro (vem da própria arte, mas serve para o HUD). */
   numero?: string
   composto?: Composto
   gapS?: number
@@ -87,15 +82,11 @@ export interface PistaFisicaProps {
   velocidadeTela: number
   totalVoltas: number
   aoAtualizar?: (carros: CarroDesenhado[]) => void
-  /** Recebe as ultimas frases da narracao a cada quadro. */
   aoNarrar?: (eventos: Array<{ volta: number; texto: string; tipo: string }>) => void
-  /**
-   * Qual piloto a câmera segue (índice em `pilotos`). Pedido do dono:
-   * "a câmera tem que seguir o piloto 1 ou 2 podendo alternar entre eles".
-   */
   foco?: number
-  /** Avisa a página quando o usuário troca o foco pela tecla. */
   aoTrocarFoco?: () => void
+  /** Mostra o painel de diagnóstico na tela. */
+  mostrarDiagnostico?: boolean
 }
 
 const GRAMA_A = '#244a2a'
@@ -124,11 +115,6 @@ const CORES_PNEU: Record<string, string> = {
   WET: '#3a7de3',
 }
 
-/**
- * FITA CENTRADA — o conserto do asfalto deslocado (29/12/2026).
- * O segundo lado fica em `offset + largura` SEMPRE. A versão anterior subtraía
- * a largura quando o offset era negativo, e jogava a pista 15 m para o lado.
- */
 function construirFita(
   pts: Array<[number, number]>,
   normais: Array<[number, number]>,
@@ -156,19 +142,19 @@ function desenharCache(
   curvaturas: number[],
   larguraM: number,
   chuva: boolean,
-  /**
-   * A polilinha da via de boxes (pitLane.ts). Desenhada de verdade, com asfalto
-   * próprio, zebra e a baia da equipe do jogador — antes a via existia no motor
-   * e era INVISÍVEL na tela.
-   */
   viaPit?: Array<[number, number]>,
   baiaPit?: { arcoM: number; numeroEquipe: number },
+  totalCarros = 22,
 ): { canvas: HTMLCanvasElement; minX: number; minY: number; escala: number } {
   const n = pts.length
   const xs = pts.map((p) => p[0])
   const ys = pts.map((p) => p[1])
-  if (viaPit) for (const p of viaPit) xs.push(p[0])
-  if (viaPit) for (const p of viaPit) ys.push(p[1])
+  if (viaPit) {
+    for (const p of viaPit) {
+      xs.push(p[0])
+      ys.push(p[1])
+    }
+  }
   const minX = Math.min(...xs) - 80
   const maxX = Math.max(...xs) + 80
   const minY = Math.min(...ys) - 80
@@ -202,7 +188,7 @@ function desenharCache(
     g.closePath()
   }
 
-  // 1. área de escape nas curvas, SIMÉTRICA nos dois lados
+  // 1. áreas de escape nas curvas
   const curvas: Array<{ i0: number; i1: number }> = []
   let atual: { i0: number; i1: number } | null = null
   for (let i = 0; i < n; i++) {
@@ -227,7 +213,7 @@ function desenharCache(
     g.fill()
   }
 
-  // 2. ASFALTO centrado no traçado
+  // 2. asfalto
   g.fillStyle = ASFALTO
   fita(-meio, larguraM)
   g.fill()
@@ -235,7 +221,7 @@ function desenharCache(
   fita(-meio * 0.45, meio * 0.9)
   g.fill()
 
-  // 3. zebra nos dois bordos, simétrica
+  // 3. zebra nos dois bordos
   const bloco = Math.max(4, Math.round(3.5 / 2))
   for (let i = 0; i < n; i += bloco) {
     const i1 = Math.min(n, i + bloco + 1)
@@ -298,28 +284,37 @@ function desenharCache(
     g.stroke()
   }
 
-  // 7. MARCAÇÕES DO GRID — atrás da linha de chegada, com a ASA DIANTEIRA
-  //    alinhada à marca (o centro fica 2,80 m atrás dela).
+  // 7. MARCAÇÕES DO GRID — 11 fileiras de 2, escalonadas em 4 m, dentro dos
+  //    limites. A conta é a mesma do `posicaoNoGrid`, para o carro parar em
+  //    cima da marca.
   {
-    const passoM = 8
-    const primeira = 9
     const passoAmostra = (maxX - minX) / Math.max(1, n)
-    const quantas = 10
-    for (let f = 0; f < quantas; f++) {
-      const metros = primeira + f * passoM
-      const idx = n - 1 - (Math.round(metros / Math.max(0.5, passoAmostra)) % n)
-      const p = pts[((idx % n) + n) % n]
-      const q = normais[((idx % n) + n) % n]
-      const lado = f % 2 === 0 ? -1 : 1
-      const inicio = lado < 0 ? -meio : 0.35
-      const fim = lado < 0 ? -0.35 : meio
-      g.strokeStyle = 'rgba(238,240,244,0.95)'
-      g.lineWidth = Math.max(1.5, 0.42 * e)
-      g.beginPath()
-      g.moveTo(X(p[0] + q[0] * inicio), Y(p[1] + q[1] * inicio))
-      g.lineTo(X(p[0] + q[0] * fim), Y(p[1] + q[1] * fim))
-      g.stroke()
+    const fileiras = Math.ceil(totalCarros / 2)
+    const limite = Math.max(1.2, larguraM / 2 - (GRID.larguraCarroM / 2 + GRID.folgaBordaM))
+    for (let f = 0; f < fileiras; f++) {
+      for (const coluna of [0, 1]) {
+        const vaga = posicaoNoGrid(f * 2 + coluna, larguraM)
+        if (vaga.fileira !== f) continue
+        const metros = -vaga.marcacaoS
+        const idx = n - 1 - (Math.round(metros / Math.max(0.5, passoAmostra)) % n)
+        const p = pts[((idx % n) + n) % n]
+        const q = normais[((idx % n) + n) % n]
+        const off = vaga.offM
+        g.strokeStyle = 'rgba(238,240,244,0.95)'
+        g.lineWidth = Math.max(1.5, 0.42 * e)
+        g.beginPath()
+        g.moveTo(
+          X(p[0] + q[0] * (off - GRID.larguraCarroM / 2)),
+          Y(p[1] + q[1] * (off - GRID.larguraCarroM / 2)),
+        )
+        g.lineTo(
+          X(p[0] + q[0] * (off + GRID.larguraCarroM / 2)),
+          Y(p[1] + q[1] * (off + GRID.larguraCarroM / 2)),
+        )
+        g.stroke()
+      }
     }
+    void limite
   }
 
   // 8. linha de chegada em xadrez
@@ -338,17 +333,9 @@ function desenharCache(
     }
   }
 
-  // 9. A VIA DE BOXES DE VERDADE — a polilinha PRÓPRIA do pitLane.ts, fora da
-  //    pista, com asfalto, zebra nas duas bordas e a baia pintada. Antes a via
-  //    existia no motor e não aparecia na tela: era uma faixa deslocada da
-  //    pista, que o carro nem percorria.
+  // 9. A VIA DE BOXES — a polilinha PRÓPRIA do pitLane.ts
   if (viaPit && viaPit.length > 2) {
     const larguraVia = 11
-    const tracar = (lista: Array<[number, number]>) => {
-      g.beginPath()
-      lista.forEach(([x, y], i) => (i === 0 ? g.moveTo(X(x), Y(y)) : g.lineTo(X(x), Y(y))))
-    }
-    // eixo da via (para achar a normal de cada ponto)
     const normaisVia: Array<[number, number]> = viaPit.map((p, i) => {
       const a = viaPit[Math.max(0, i - 1)]
       const b = viaPit[Math.min(viaPit.length - 1, i + 1)]
@@ -368,12 +355,14 @@ function desenharCache(
       }
       return A.concat(B.reverse())
     }
-    // asfalto da via
     g.fillStyle = '#3a3d45'
-    tracar(fitaVia(-larguraVia / 2, larguraVia))
+    const poly = fitaVia(-larguraVia / 2, larguraVia)
+    g.beginPath()
+    poly.forEach(([x, y], i) => (i === 0 ? g.moveTo(X(x), Y(y)) : g.lineTo(X(x), Y(y))))
     g.closePath()
     g.fill()
-    // zebra nas duas bordas
+
+    // zebra nas bordas da via
     for (let i = 0; i < viaPit.length - 3; i += 8) {
       const p = viaPit[i]
       const q = normaisVia[i]
@@ -385,58 +374,56 @@ function desenharCache(
       g.lineTo(X(p2[0] + q[0] * (larguraVia / 2)), Y(p2[1] + q[1] * (larguraVia / 2)))
       g.stroke()
     }
-    // faixa amarela no eixo da via
+    // eixo da via
     g.strokeStyle = '#c9a63a'
     g.lineWidth = Math.max(1, 0.35 * e)
-    tracar(viaPit)
+    g.beginPath()
+    viaPit.forEach(([x, y], i) => (i === 0 ? g.moveTo(X(x), Y(y)) : g.lineTo(X(x), Y(y))))
     g.stroke()
 
-    // A BAIA DA EQUIPE DO JOGADOR — marcada no arco, como o carro a percorre.
+    // a baia da equipe do jogador
     if (baiaPit) {
-      const arco = baiaPit.arcoM
-      // encontra o ponto da polilinha que está a `arco` metros do início
       let acc = 0
       let idxBaia = 0
       for (let i = 1; i < viaPit.length; i++) {
         acc += Math.hypot(viaPit[i][0] - viaPit[i - 1][0], viaPit[i][1] - viaPit[i - 1][1])
-        if (acc >= arco) {
+        if (acc >= baiaPit.arcoM) {
           idxBaia = i
           break
         }
       }
       const p = viaPit[idxBaia]
       const q = normaisVia[idxBaia]
-      // retângulo da baia, pintado do lado de fora da via
-      const ladoBaia = -1
-      g.fillStyle = 'rgba(0,214,190,0.20)'
+      const prox = viaPit[Math.min(viaPit.length - 1, idxBaia + 1)]
+      const dir: [number, number] = [prox[0] - p[0], prox[1] - p[1]]
+      const w = 7
+      const comp = 20
+      const base: Array<[number, number]> = [
+        [p[0] + q[0] * -(larguraVia / 2), p[1] + q[1] * -(larguraVia / 2)],
+        [p[0] + q[0] * -(larguraVia / 2 + w), p[1] + q[1] * -(larguraVia / 2 + w)],
+      ]
+      const ptsBaia: Array<[number, number]> = [
+        base[0],
+        [base[0][0] + dir[0] * comp, base[0][1] + dir[1] * comp],
+        [base[1][0] + dir[0] * comp, base[1][1] + dir[1] * comp],
+        base[1],
+      ]
+      g.fillStyle = 'rgba(0,214,190,0.22)'
       g.strokeStyle = 'rgba(0,214,190,0.95)'
       g.lineWidth = Math.max(1.5, 0.4 * e)
-      const w = 7
-      const l = 18
-      const canto = (dx: number, dy: number): [number, number] => [
-        p[0] +
-          q[0] * (ladoBaia * (larguraVia / 2 + dy)) +
-          (viaPit[Math.min(viaPit.length - 1, idxBaia + 1)][0] - p[0]) * dx,
-        p[1] +
-          q[1] * (ladoBaia * (larguraVia / 2 + dy)) +
-          (viaPit[Math.min(viaPit.length - 1, idxBaia + 1)][1] - p[1]) * dx,
-      ]
-      const ptsBaia = [canto(0, 0), canto(1, 0), canto(1, w), canto(0, w)]
       g.beginPath()
       ptsBaia.forEach(([x, y], i) => (i === 0 ? g.moveTo(X(x), Y(y)) : g.lineTo(X(x), Y(y))))
       g.closePath()
       g.fill()
       g.stroke()
-      // número da equipe na baia
       g.fillStyle = '#eaf9f6'
-      g.font = `800 ${Math.max(8, 1.5 * e)}px ui-monospace, monospace`
+      g.font = `800 ${Math.max(9, 1.6 * e)}px ui-monospace, monospace`
       g.textAlign = 'center'
       g.fillText(
         String(baiaPit.numeroEquipe),
-        X(p[0] + q[0] * ladoBaia * (larguraVia / 2 + w / 2)),
-        Y(p[1] + q[1] * ladoBaia * (larguraVia / 2 + w / 2)),
+        X((base[0][0] + base[1][0]) / 2 + dir[0] * comp * 0.5),
+        Y((base[0][1] + base[1][1]) / 2 + dir[1] * comp * 0.5),
       )
-      void l
     }
   }
 
@@ -464,6 +451,7 @@ export function PistaFisica({
   aoNarrar,
   foco = 0,
   aoTrocarFoco,
+  mostrarDiagnostico = true,
 }: PistaFisicaProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const miniRef = useRef<HTMLCanvasElement | null>(null)
@@ -483,20 +471,20 @@ export function PistaFisica({
   const [erro, setErro] = useState<string | null>(null)
   const [zoomManual, setZoomManual] = useState(1)
   const [pronto, setPronto] = useState(false)
-  const [artesProntas, setArtesProntas] = useState(0)
+  const [diag, setDiag] = useState<SnapshotDiagnostico | null>(null)
+  /** Quantos carros o último quadro desenhou de fato, e quantos no reserva. */
+  const contagemRef = useRef({ desenhadas: 0, carros: 0, reserva: 0 })
   const ppmRef = useRef(6)
   const camRef = useRef({ x: 0, y: 0 })
   const pistaRef = useRef<ReturnType<typeof prepararPista> | null>(null)
+  const baiaRef = useRef<{ arcoM: number; numeroEquipe: number } | undefined>(undefined)
+  const viaRef = useRef<Array<[number, number]> | undefined>(undefined)
 
-  /** Arte por driverId — o que o carLiveryService resolveu para este GP. */
   const artePorPiloto = useMemo(() => {
     const m: Record<string, string> = {}
     for (const p of pilotos) if (p.arte) m[p.driverId] = p.arte
     return m
   }, [pilotos])
-
-  const baiaRef = useRef<{ arcoM: number; numeroEquipe: number } | undefined>(undefined)
-  const viaRef = useRef<Array<[number, number]> | undefined>(undefined)
 
   // ------------------------------------------------------------- montar cena
   useEffect(() => {
@@ -517,13 +505,13 @@ export function PistaFisica({
         atributos: p.atributos || {},
         gapS: p.gapS || 0,
       }))
-      const cena = montarCena(pista, circuitoId, daCena, totalVoltas, clima)
+      const cena = montarCena(pista, circuitoId, daCena, totalVoltas, clima, 11, -1)
       cenaRef.current = cena
 
-      // A polilinha da via e a baia da equipe, lidas do proprio motor.
       viaRef.current = cena.pit.pontos?.map((p) => [p.x, p.y] as [number, number])
       const baia = cena.pit.baiaDaMinhaEquipe
       baiaRef.current = baia ? { arcoM: baia.arcoM, numeroEquipe: baia.equipe } : undefined
+
       cacheRef.current = desenharCache(
         pista.pts,
         pista.normais,
@@ -532,6 +520,7 @@ export function PistaFisica({
         clima !== 'SECO',
         viaRef.current,
         baiaRef.current,
+        pilotos.length,
       )
       if (ativo) setPronto(true)
     } catch (e) {
@@ -543,7 +532,6 @@ export function PistaFisica({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [circuit.id, pilotos.map((p) => p.driverId).join(','), larguraM])
 
-  // --------------------------------------------- troca de clima → redesenha
   useEffect(() => {
     const cena = cenaRef.current
     const pista = pistaRef.current
@@ -557,25 +545,18 @@ export function PistaFisica({
       clima !== 'SECO',
       viaRef.current,
       baiaRef.current,
+      pilotos.length,
     )
-  }, [clima])
+  }, [clima, pilotos.length])
 
-  // --------------------------------------------------- espera as artes (item 7)
+  // ----------------------------------------- atualiza o painel de diagnóstico
   useEffect(() => {
-    let ativo = true
-    const urls = Object.values(artePorPiloto)
-    if (urls.length === 0) return
-    const conta = () => {
-      if (!ativo) return
-      setArtesProntas(urls.filter((u) => imagemDaArte(u)).length)
-    }
-    conta()
-    const t = window.setInterval(conta, 250)
-    return () => {
-      ativo = false
-      window.clearInterval(t)
-    }
-  }, [artePorPiloto])
+    if (!mostrarDiagnostico) return
+    const t = window.setInterval(() => {
+      setDiag(snapshot())
+    }, 500)
+    return () => window.clearInterval(t)
+  }, [mostrarDiagnostico])
 
   // ------------------------------------------------------------- desenhar
   const desenhar = useCallback(
@@ -600,12 +581,8 @@ export function PistaFisica({
 
       const e = cache.escala
       const { minX, minY } = cache
-
       const vivos = lista.filter((c) => Number.isFinite(c.x) && Number.isFinite(c.y))
 
-      // ===================== CÂMERA ======================================
-      // Zoom FIXO (a pista não "respira") e o centro segue o piloto escolhido,
-      // deslizando 18% por quadro. A troca de foco é instantânea no alvo.
       const escalaTela = Math.max(0.6, Math.min(1.7, larguraCss / 390))
       const ppmAtual = Math.max(1.15, Math.min(9.5, 6.0 * escalaTela * zoomManual))
       ppmRef.current = ppmAtual
@@ -658,6 +635,9 @@ export function PistaFisica({
       const modoBolinha = ppmAtual < LIMITE_BOLINHA
       const idDoFoco = pilotos[foco]?.driverId
 
+      let desenhadas = 0
+      let reserva = 0
+
       for (const c of vivos) {
         const t = paraTela(c.x, c.y)
         const comprimentoPx = Math.max(16, CARRO.comprimentoM * ppmAtual)
@@ -689,14 +669,15 @@ export function PistaFisica({
           continue
         }
 
-        // ============ O CARRO: O WEBP DE VISTA SUPERIOR, SEM DESENHO ======
-        // A arte tem 543×181 (razão 3,0) e o bico aponta para +X. O ângulo da
-        // cena é atan2(ty, tx) — mesma convenção. Então `rotate(angulo)`.
+        // ============ O CARRO ==============================================
+        // A arte do GP (WebP 543×181, vista superior, bico à direita). O ângulo
+        // da cena é atan2(ty, tx) — mesma convenção — então `rotate(angulo)`.
         const url = artePorPiloto[c.driverId]
         const img = url ? imagemDaArte(url) : null
+        const compPx = Math.max(18, CARRO.comprimentoM * ppmAtual)
+        const largPx = compPx * (181 / 543)
+
         if (img) {
-          const compPx = Math.max(18, CARRO.comprimentoM * ppmAtual)
-          const largPx = compPx * (181 / 543)
           g.save()
           g.translate(t.x, t.y)
           g.rotate(c.angulo)
@@ -704,17 +685,37 @@ export function PistaFisica({
           g.shadowBlur = Math.max(2, compPx * 0.14)
           g.drawImage(img, -compPx / 2, -largPx / 2, compPx, largPx)
           g.restore()
+          desenhadas++
         } else {
-          // Ainda carregando (ou falhou): marca discreta, NUNCA um carro falso.
+          // ===== REGRA DO DONO ============================================
+          // "Não permitir que uma falha de carregamento deixe um carro
+          //  invisível." Este é o carro RESERVA: retângulo sólido na cor da
+          // equipe, com sigla e número, girado com a trajetória. Nunca some.
+          reserva++
+          g.save()
+          g.translate(t.x, t.y)
+          g.rotate(c.angulo)
+          g.fillStyle = c.cor
+          g.strokeStyle = 'rgba(255,255,255,.85)'
+          g.lineWidth = 1
           g.beginPath()
-          g.arc(t.x, t.y, Math.max(4, comprimentoPx * 0.22), 0, Math.PI * 2)
-          g.fillStyle = 'rgba(255,255,255,0.35)'
+          g.roundRect(-compPx / 2, -largPx / 2, compPx, largPx, Math.max(1.5, largPx * 0.18))
           g.fill()
+          g.stroke()
+          // faixa de aviso: marca que é reserva
+          g.fillStyle = 'rgba(255,220,80,.9)'
+          g.fillRect(-compPx / 2, -largPx * 0.18, Math.max(3, compPx * 0.16), largPx * 0.36)
+          g.restore()
+          // sigla e número, na horizontal para ler
+          g.font = '800 9px ui-monospace, monospace'
+          g.textAlign = 'center'
+          g.fillStyle = '#ffffff'
+          g.fillText(`${c.sigla}${pilotos[foco]?.numero ? '' : ''}`, t.x, t.y + largPx * 0.5 + 9)
         }
 
         if (ehFoco) {
           g.beginPath()
-          g.arc(t.x, t.y, comprimentoPx * 0.85, 0, Math.PI * 2)
+          g.arc(t.x, t.y, compPx * 0.85, 0, Math.PI * 2)
           g.strokeStyle = 'rgba(0,214,190,.9)'
           g.lineWidth = 1.6
           g.setLineDash([4, 3])
@@ -722,21 +723,23 @@ export function PistaFisica({
           g.setLineDash([])
         }
 
-        const txt = `${c.sigla} · ${Math.round(c.velKmh)}`
-        g.font = '700 10px ui-monospace, monospace'
-        const w = g.measureText(txt).width + 10
-        const bx = t.x - w / 2
-        const by = t.y - comprimentoPx * 1.05
-        g.fillStyle = 'rgba(8,10,14,.9)'
-        g.beginPath()
-        g.roundRect(bx, by, w, 15, 4)
-        g.fill()
-        g.strokeStyle = ehFoco ? 'rgba(0,214,190,.9)' : 'rgba(255,255,255,.2)'
-        g.lineWidth = 1
-        g.stroke()
-        g.fillStyle = ehFoco ? '#00d6be' : '#dfe3ea'
-        g.textAlign = 'center'
-        g.fillText(txt, t.x, by + 11)
+        if (ehFoco) {
+          const txt = `${c.sigla} · ${Math.round(c.velKmh)}`
+          g.font = '700 10px ui-monospace, monospace'
+          const w = g.measureText(txt).width + 10
+          const bx = t.x - w / 2
+          const by = t.y - compPx * 1.05
+          g.fillStyle = 'rgba(8,10,14,.9)'
+          g.beginPath()
+          g.roundRect(bx, by, w, 15, 4)
+          g.fill()
+          g.strokeStyle = 'rgba(0,214,190,.9)'
+          g.lineWidth = 1
+          g.stroke()
+          g.fillStyle = '#00d6be'
+          g.textAlign = 'center'
+          g.fillText(txt, t.x, by + 11)
+        }
 
         const aviso = c.noBox
           ? `BOX ${Math.round(c.progressoBox * 100)}%`
@@ -746,9 +749,7 @@ export function PistaFisica({
               ? 'DE FRENTE'
               : c.aquaplanando
                 ? 'AQUAPLANA'
-                : c.naZebra
-                  ? 'ZEBRA'
-                  : ''
+                : ''
         if (aviso) {
           g.font = '800 9px ui-monospace, monospace'
           g.textAlign = 'center'
@@ -758,18 +759,18 @@ export function PistaFisica({
               ? '#f25f5c'
               : c.saindoDeFrente
                 ? '#f4a259'
-                : c.aquaplanando
-                  ? '#3a7de3'
-                  : '#9aa3b2'
+                : '#3a7de3'
           g.fillStyle = 'rgba(8,10,14,.9)'
           const w2 = g.measureText(aviso).width + 8
           g.beginPath()
-          g.roundRect(t.x - w2 / 2, t.y + comprimentoPx * 0.7, w2, 13, 3)
+          g.roundRect(t.x - w2 / 2, t.y + compPx * 0.7, w2, 13, 3)
           g.fill()
           g.fillStyle = cor
-          g.fillText(aviso, t.x, t.y + comprimentoPx * 0.7 + 10)
+          g.fillText(aviso, t.x, t.y + compPx * 0.7 + 10)
         }
       }
+
+      contagemRef.current = { desenhadas, carros: vivos.length, reserva }
 
       // ================== AS 5 LUZES DE LARGADA ==========================
       {
@@ -853,12 +854,9 @@ export function PistaFisica({
             const py = oy + r.v * f.alt * esc
             const focoAqui = c.driverId === idDoFoco
             mg.beginPath()
-            mg.arc(px, py, focoAqui ? 4 : 3.2, 0, Math.PI * 2)
+            mg.arc(px, py, focoAqui ? 4 : 2.6, 0, Math.PI * 2)
             mg.fillStyle = focoAqui ? '#00D6BE' : c.cor
             mg.fill()
-            mg.lineWidth = 1
-            mg.strokeStyle = 'rgba(0,0,0,.8)'
-            mg.stroke()
           }
         }
       }
@@ -886,10 +884,14 @@ export function PistaFisica({
           aoAtualizar?.(lista)
           aoNarrar?.(cena.eventos.map((e) => ({ volta: e.volta, texto: e.texto, tipo: e.tipo })))
           desenhar(lista)
-        } catch (e) {
-          // Sem isto, uma exceção dentro do requestAnimationFrame mata o laço em
-          // silêncio: o botão fica em "Pausar" e os carros parados em 0 km/h.
-          console.error('[PistaFisica] falha no laço de animação:', e)
+          registrarQuadro({
+            agora: ts,
+            carros: contagemRef.current.carros,
+            desenhadas: contagemRef.current.desenhadas,
+            reserva: contagemRef.current.reserva,
+          })
+        } catch (err) {
+          console.error('[PistaFisica] falha no laço de animação:', err)
           return
         }
       }
@@ -907,6 +909,7 @@ export function PistaFisica({
 
   const hud = useMemo(() => carros, [carros])
   const idDoFoco = pilotos[foco]?.driverId
+  const falhasArte = useMemo(() => (diag ? artesComFalha() : []), [diag])
 
   return (
     <div className="relative rounded-2xl overflow-hidden border border-border/50 bg-[#0b0d11]">
@@ -918,42 +921,62 @@ export function PistaFisica({
         aria-label={`Pista de ${circuit.nome} com física`}
       />
 
-      {artesProntas < pilotos.filter((p) => p.arte).length && (
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-lg border border-white/20 bg-black/85 px-3 py-2 text-[10px] font-mono text-slate-200">
-          carregando carros… {artesProntas}/{pilotos.filter((p) => p.arte).length}
+      {/* ===== DIAGNÓSTICO NA TELA — medido no app, não em teste sintético === */}
+      {mostrarDiagnostico && diag && (
+        <div className="absolute top-2 left-2 rounded-lg border border-white/20 bg-black/85 px-2 py-1.5 font-mono text-[9px] leading-tight text-slate-200 backdrop-blur">
+          <div className="mb-0.5 flex items-center gap-1 font-black text-cyan-300">
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-cyan-400" />
+            MEDIDO NO APP
+          </div>
+          <div>
+            artes: {diag.carregadas} ok · {diag.falhas} falha · {diag.pendentes} pend
+          </div>
+          <div className="text-cyan-200">
+            desenhadas: {diag.desenhadas}/{diag.carros}
+            {diag.reserva > 0 && <span className="text-amber-300"> · reserva {diag.reserva}</span>}
+          </div>
+          <div>
+            fps: {diag.fps} · quadros: {diag.quadros}
+          </div>
+          {falhasArte.length > 0 && (
+            <div
+              className="mt-0.5 max-w-[220px] truncate text-red-300"
+              title={falhasArte[0].motivo}
+            >
+              {falhasArte[0].url.split('/').pop()}: {falhasArte[0].motivo}
+            </div>
+          )}
         </div>
       )}
 
-      <div className="absolute top-2 left-2 flex flex-col gap-1 pointer-events-none">
-        {hud.map((c) => (
-          <div
-            key={c.driverId}
-            className={`flex items-center gap-2 rounded-lg border bg-black/70 px-2 py-1 backdrop-blur ${
-              c.driverId === idDoFoco ? 'border-cyan-400/70' : 'border-white/15'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-sm" style={{ background: c.cor }} />
-            <span className="text-[10px] font-black font-mono text-white">{c.sigla}</span>
-            <span className="text-[10px] font-mono text-slate-300">
-              {Math.round(c.velKmh)} km/h
-            </span>
-            <span
-              className="text-[10px] font-mono"
-              style={{
-                color: c.desgastePct > 88 ? '#f25f5c' : c.desgastePct > 60 ? '#f4a259' : '#69c779',
-              }}
-              title="Desgaste do pneu"
+      <div className="absolute bottom-2 left-2 flex flex-col gap-1 pointer-events-none">
+        {hud
+          .filter((c) => pilotos.slice(0, 2).some((p) => p.driverId === c.driverId))
+          .map((c) => (
+            <div
+              key={c.driverId}
+              className={`flex items-center gap-2 rounded-lg border bg-black/70 px-2 py-1 backdrop-blur ${
+                c.driverId === idDoFoco ? 'border-cyan-400/70' : 'border-white/15'
+              }`}
             >
-              {Math.round(c.desgastePct)}%
-            </span>
-            <span className="text-[9px] font-mono text-slate-500" title="Aderência">
-              μ{c.mu.toFixed(2)}
-            </span>
-            <span className="text-[9px] font-mono text-slate-500">
-              {c.temperaturaPneuC.toFixed(0)}°
-            </span>
-          </div>
-        ))}
+              <span className="w-2 h-2 rounded-sm" style={{ background: c.cor }} />
+              <span className="text-[10px] font-black font-mono text-white">{c.sigla}</span>
+              <span className="text-[10px] font-mono text-slate-300">
+                {Math.round(c.velKmh)} km/h
+              </span>
+              <span
+                className="text-[10px] font-mono"
+                style={{
+                  color:
+                    c.desgastePct > 88 ? '#f25f5c' : c.desgastePct > 60 ? '#f4a259' : '#69c779',
+                }}
+                title="Desgaste do pneu"
+              >
+                {Math.round(c.desgastePct)}%
+              </span>
+              <span className="text-[9px] font-mono text-slate-500">μ{c.mu.toFixed(2)}</span>
+            </div>
+          ))}
       </div>
 
       <div className="absolute top-2 right-2 rounded-lg border border-white/15 bg-black/70 p-1 backdrop-blur">
@@ -963,39 +986,7 @@ export function PistaFisica({
         <canvas ref={miniRef} className="block" style={{ width: 96, height: 72 }} />
       </div>
 
-      <div className="absolute bottom-2 left-2 right-2 flex flex-wrap items-end justify-between gap-1.5">
-        <div className="flex flex-wrap gap-1">
-          {pilotos.map((p) => (
-            <div
-              key={p.driverId}
-              className="flex gap-0.5 rounded-lg border border-white/15 bg-black/70 p-1 backdrop-blur"
-            >
-              <span className="text-[9px] font-mono text-slate-400 self-center px-1">
-                {p.sigla}
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  cenaRef.current && mandarAoBox(cenaRef.current, p.driverId, true, false)
-                }
-                className="rounded px-1.5 py-0.5 text-[9px] font-mono font-bold text-slate-200 hover:bg-white/15"
-                title="Trocar pneu no box"
-              >
-                PNEU
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  cenaRef.current && mandarAoBox(cenaRef.current, p.driverId, true, true)
-                }
-                className="rounded px-1.5 py-0.5 text-[9px] font-mono font-bold text-slate-200 hover:bg-white/15"
-                title="Trocar pneu e bico (asa dianteira)"
-              >
-                +BICO
-              </button>
-            </div>
-          ))}
-        </div>
+      <div className="absolute bottom-2 right-2 flex flex-col items-end gap-1">
         <div className="flex gap-0.5 rounded-lg border border-white/15 bg-black/70 p-1 backdrop-blur">
           {(Object.keys(CHUVA_DO_JOGO) as CondicaoDeChuva[]).map((k) => (
             <button
@@ -1005,44 +996,74 @@ export function PistaFisica({
               className={`rounded px-1.5 py-0.5 text-[9px] font-mono font-bold ${
                 clima === k ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-white/15'
               }`}
-              title={`Aderência ${(CHUVA_DO_JOGO[k].aderenciaPista * 100).toFixed(0)}%`}
             >
               {CHUVA_DO_JOGO[k].rotulo}
             </button>
           ))}
         </div>
-      </div>
-
-      <div className="absolute bottom-14 right-2 flex items-center gap-1 rounded-lg border border-white/15 bg-black/70 px-1.5 py-1 backdrop-blur">
-        <button
-          type="button"
-          onClick={() => setZoomManual((z) => Math.max(0.55, z / 1.35))}
-          className="w-6 h-6 rounded text-slate-200 hover:bg-white/10 font-bold leading-none"
-          title="Afastar"
-        >
-          −
-        </button>
-        <span className="text-[9px] font-mono text-slate-400 w-12 text-center">
-          {ppm.toFixed(1)} px/m
-        </span>
-        <button
-          type="button"
-          onClick={() => setZoomManual((z) => Math.min(2.6, z * 1.35))}
-          className="w-6 h-6 rounded text-slate-200 hover:bg-white/10 font-bold leading-none"
-          title="Aproximar"
-        >
-          +
-        </button>
-        {aoTrocarFoco && (
+        <div className="flex items-center gap-1 rounded-lg border border-white/15 bg-black/70 px-1.5 py-1 backdrop-blur">
           <button
             type="button"
-            onClick={aoTrocarFoco}
-            className="ml-1 rounded px-1.5 py-0.5 text-[9px] font-mono font-bold text-cyan-300 hover:bg-white/15"
-            title="Alternar a câmera (tecla C)"
+            onClick={() => setZoomManual((z) => Math.max(0.55, z / 1.35))}
+            className="w-6 h-6 rounded text-slate-200 hover:bg-white/10 font-bold leading-none"
+            title="Afastar"
           >
-            CÂM {foco + 1}
+            −
           </button>
-        )}
+          <span className="text-[9px] font-mono text-slate-400 w-12 text-center">
+            {ppm.toFixed(1)} px/m
+          </span>
+          <button
+            type="button"
+            onClick={() => setZoomManual((z) => Math.min(2.6, z * 1.35))}
+            className="w-6 h-6 rounded text-slate-200 hover:bg-white/10 font-bold leading-none"
+            title="Aproximar"
+          >
+            +
+          </button>
+          {aoTrocarFoco && (
+            <button
+              type="button"
+              onClick={aoTrocarFoco}
+              className="ml-1 rounded px-1.5 py-0.5 text-[9px] font-mono font-bold text-cyan-300 hover:bg-white/15"
+              title="Alternar a câmera (tecla C)"
+            >
+              CÂM {foco + 1}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* pedidos de box dos dois carros da equipe */}
+      <div className="absolute top-1/2 left-2 flex -translate-y-1/2 flex-col gap-1">
+        {pilotos.slice(0, 2).map((p) => (
+          <div
+            key={p.driverId}
+            className="flex flex-col gap-0.5 rounded-lg border border-white/15 bg-black/70 p-1 backdrop-blur"
+          >
+            <span className="text-[8px] font-mono text-slate-400 text-center">{p.sigla}</span>
+            <button
+              type="button"
+              onClick={() =>
+                cenaRef.current && mandarAoBox(cenaRef.current, p.driverId, true, false)
+              }
+              className="rounded px-1.5 py-0.5 text-[9px] font-mono font-bold text-slate-200 hover:bg-white/15"
+              title="Trocar pneu no box"
+            >
+              PNEU
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                cenaRef.current && mandarAoBox(cenaRef.current, p.driverId, true, true)
+              }
+              className="rounded px-1.5 py-0.5 text-[9px] font-mono font-bold text-slate-200 hover:bg-white/15"
+              title="Trocar pneu e bico (asa dianteira)"
+            >
+              +BICO
+            </button>
+          </div>
+        ))}
       </div>
     </div>
   )

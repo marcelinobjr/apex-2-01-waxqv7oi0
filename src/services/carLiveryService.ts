@@ -270,6 +270,48 @@ export async function preloadUrls(urls: string[]): Promise<number> {
   return prontas.filter(Boolean).length
 }
 
+export function imagemDaArte(url: string): HTMLImageElement | null {
+  const img = cacheImagens.get(url)
+  if (img && img.complete && img.naturalWidth > 0) return img
+  return null
+}
+  if (img && img.complete && img.naturalWidth > 0) return img
+  return null
+}
+
+export function preloadCarLivery(url: string): void {
+  if (!url || cacheImagens.has(url)) return
+  const img = new Image()
+  img.crossOrigin = 'anonymous'
+  img.decoding = 'async'
+  img.src = url
+  cacheImagens.set(url, img)
+  if (typeof img.decode === 'function') {
+    img.decode().catch(() => {
+      /* se falhar, o desenho simplesmente não usa — não derruba a corrida */
+    })
+  }
+}
+
+/** Pré-carrega uma lista e espera todas decodificarem (ou desistirem). */
+export async function preloadUrls(urls: string[]): Promise<number> {
+  const unicas = Array.from(new Set(urls.filter(Boolean)))
+  for (const u of unicas) preloadCarLivery(u)
+  const prontas = await Promise.all(
+    unicas.map(async (u) => {
+      const img = cacheImagens.get(u)
+      if (!img) return false
+      try {
+        await img.decode()
+      } catch {
+        /* ignora */
+      }
+      return img.complete && img.naturalWidth > 0
+    }),
+  )
+  return prontas.filter(Boolean).length
+}
+
 // ------------------------------------------------------------------- consulta
 
 function arquivoPara(entry: CarLiveryEntry, contexto: CarLiveryContexto): string {
