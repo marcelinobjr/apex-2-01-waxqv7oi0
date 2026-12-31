@@ -575,7 +575,8 @@ function resolverContatos(cena: Cena, meioL: number, tocouAgora: Record<string, 
       const sevLong = Math.min(1, sobrepLong / CARRO.comprimentoM)
       const severidade = (Math.max(sevLat, sevLong) + Math.min(sevLat, sevLong)) / 2
 
-      if (sobrepLat < sobrepLong) {
+      const usarLateral = sobrepLat <= sobrepLong
+      if (usarLateral) {
         const passo = Math.min(EMPURRAO_MAX, sobrepLat / 2)
         const sinal = dOff === 0 ? (ea.off <= 0 ? -1 : 1) : Math.sign(dOff)
         const agoraA = cena.estados[a.driverId]
