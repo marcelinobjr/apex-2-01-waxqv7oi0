@@ -346,6 +346,75 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
     return points
   }, [svgData, trackReady, liveOrder, currentLap, referenceLapTimeS, estadosNaPista])
 
+  // DYN-00B — PONTE DE DIAGNÓSTICO (só leitura). O custo quando desligado é uma
+  // comparação booleana. NÃO altera x/y, ordem, mecanismo ou qualquer cálculo acima.
+  useEffect(() => {
+    if (!diagnosticoAtivo() || carPoints.length === 0) return
+    const carros: CarroObservado[] = []
+    let coincidentes = 0
+    let invalidos = 0
+    for (const { car, drv, res } of liveOrder) {
+      if (car.status === 'DNF') continue
+      const ponto = carPoints.find((p) => p.driverId === car.driverId)
+      if (!ponto) {
+        invalidos++
+        continue
+      }
+      const estadoMotor = (estadosNaPista || []).find((e) => e.driverId === car.driverId)
+      const gapDesteCarro = car.gapToLeaderS || 0
+      const refLapTime = referenceLapTimeS && referenceLapTimeS > 0 ? referenceLapTimeS : 85
+      const gapFracFixa = (gapDesteCarro % refLapTime) / refLapTime
+      const naPista = car.status !== 'PIT'
+      const usaMotor = Boolean(estadoMotor)
+      carros.push({
+        driverId: car.driverId,
+        equipe: res.teamColor,
+        posicaoLargada: drv.posicaoLargada ?? 0,
+        gapInicialGridS: drv.gapInicialGridS ?? 0,
+        gapEsportivoAtualS: gapDesteCarro,
+        tempoVoltaIndividualS: estadoMotor?.lapTimeS ?? 0,
+        tempoAcumuladoS: estadoMotor?.tempoTotalS ?? 0,
+        voltaIndividual: estadoMotor?.voltasCompletas ?? 0,
+        fracaoIndividual: estadoMotor?.fracaoDaVolta ?? 0,
+        distanciaAcumuladaM: estadoMotor?.distanciaAcumuladaM ?? 0,
+        velocidadeDerivadaMS: estadoMotor?.velocidadeMediaMS ?? 0,
+        mecanismo: usaMotor ? 'MOTOR' : 'FALLBACK',
+        motivoFallback: usaMotor
+          ? ''
+          : 'estado do tempo do motor ausente para este piloto (estadosNaPista)',
+        fracaoRecebidaDoMotor: usaMotor ? estadoMotor.fracaoDaVolta : 0,
+        fracaoAposProcessamento: usaMotor
+          ? fracaoNoTracado(
+              estadoMotor.fracaoDaVolta,
+              Number.isFinite(svgData.finishProgress) ? svgData.finishProgress : 0,
+            )
+          : ((((Number.isFinite(svgData.finishProgress) ? svgData.finishProgress : 0) +
+              (isRedFlagFrozen || activeNeutralization?.type === 'RED_FLAG'
+                ? 0.05
+                : currentLap - Math.floor(currentLap)) -
+              gapFracFixa) %
+              1) +
+              1) %
+            1,
+        coordenadaFinalX: ponto.x,
+        coordenadaFinalY: ponto.y,
+        origemDaPosicao:
+          car.status === 'PIT' ? 'BOX' : usaMotor ? 'ESTADO_MOTOR' : 'LEADER_FRAC_GAP_FRAC',
+        diferencaCoordenadas: 0,
+        naPista,
+        nosBoxes: car.status === 'PIT',
+      })
+      if (usaMotor) coincidentes++
+    }
+    registrarObservacaoMapa(carros, {
+      tempoDoFrameS: currentLap,
+      carrosRecebidos: liveOrder.length,
+      estadosIndividuaisValidos: coincidentes,
+      carrosCoincidentes: coincidentes,
+      estadosInvalidos: invalidos,
+    })
+  })
+
   return (
     <div className="relative rounded-2xl bg-slate-100 dark:bg-slate-100 border-2 border-slate-300 dark:border-slate-300 overflow-hidden shadow-md">
       {loadingSvg && (
