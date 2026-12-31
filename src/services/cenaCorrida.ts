@@ -607,8 +607,8 @@ function resolverContatos(cena: Cena, meioL: number, tocouAgora: Record<string, 
 
       const atrasDe = ds > 0 ? a.driverId : b.driverId
       const naFrente = ds > 0 ? b.driverId : a.driverId
-      const perdaBase = 0.35 + severidade * 3.2
-      const perdaEfetiva = contatoNovo ? perdaBase : perdaBase * 0.15
+      const perdaBase = 0.15 + severidade * 2.2
+      const perdaEfetiva = contatoNovo ? perdaBase * 1.4 : Math.min(0.08, perdaBase * 0.06)
       cena.estados[atrasDe] = {
         ...cena.estados[atrasDe],
         v: Math.max(0, cena.estados[atrasDe].v - perdaEfetiva),
