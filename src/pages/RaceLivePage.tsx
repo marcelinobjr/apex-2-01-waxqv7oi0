@@ -38,6 +38,16 @@ import { assetsResolver } from '@/services/assetsResolver'
 import { teamManagementService } from '@/services/teamManagement'
 import type { CarComponentRecord } from '@/services/teamManagement'
 import { CircuitLiveMap } from '@/components/CircuitLiveMap'
+// DYN-01 (31/12/2026): a posição de cada carro passa a vir do TEMPO DO MOTOR.
+// Antes, visualLapProgress avançava 1/20000 por ms de TELA — uma volta levava
+// sempre 20 s, qualquer que fosse o tempo real dela, e todos os carros andavam
+// na MESMA taxa (o espaçamento da largada congelava). Ver raceTrackPosition.ts.
+import {
+  RelogioDaCorrida,
+  acumularTempos,
+  montarEstados,
+  type TemposPorCarro,
+} from '@/services/raceTrackPosition'
 import {
   buildRaceReplay,
   fromPersistedReplay,
@@ -1859,6 +1869,84 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
     if (idx <= 0) return null
     return lapFrames[idx - 1] || null
   }, [visualLapProgress, lapFrames])
+
+  /**
+   * DYN-01 — O RELÓGIO DO MOTOR.
+   *
+   * Conta SEGUNDOS DO MOTOR, não de tela. `tempoMotorS` existe só para disparar
+   * re-render: a posição de cada carro é derivada dele por `montarEstados`, com o
+   * tempo de volta REAL de cada um. O fator 1x/2x/4x multiplica a mesma grandeza
+   * para todos, então muda a duração do show — nunca a diferença entre os carros,
+   * a ordem ou o resultado.
+   */
+  const relogioMotorRef = useRef<RelogioDaCorrida | null>(null)
+  if (!relogioMotorRef.current) relogioMotorRef.current = new RelogioDaCorrida({ fator: 1 })
+  const [tempoMotorS, setTempoMotorS] = useState(0)
+
+  /**
+   * DYN-01 — TEMPOS DE VOLTA DO MOTOR, acumulados uma vez por corrida.
+   *
+   * É a tabela que permite INVERTER o tempo: com ela sabe-se em que volta e em
+   * que ponto dela cada carro está num instante t (s do motor). `lapFrames` já
+   * carrega `lapTimeS` real por carro e por volta — nada é inventado aqui.
+   */
+  const temposDoMotor = useMemo<TemposPorCarro>(() => acumularTempos(lapFrames), [lapFrames])
+
+  /**
+   * DYN-01 — tempo médio de volta do grid, tirado dos TEMPOS DO MOTOR.
+   * Serve só para saber quantas voltas o relógio já consumiu. Sem nenhum tempo
+   * disponível, cai na referência do circuito — nunca em zero (que dividiria).
+   */
+  const lapTimeMedioS = useMemo(() => {
+    const todos: number[] = []
+    for (const id of Object.keys(temposDoMotor.voltas)) {
+      for (const t of temposDoMotor.voltas[id]) if (t > 0) todos.push(t)
+    }
+    if (!todos.length) return circuitObj?.tempoVoltaRefS || 80
+    return todos.reduce((a, b) => a + b, 0) / todos.length
+  }, [temposDoMotor, circuitObj?.tempoVoltaRefS])
+
+  /**
+   * DYN-01 — O ESTADO DOS CARROS no instante do MOTOR.
+   *
+   * `currentFrame` decide o que é ESPORTIVO (posição, composto, desgaste,
+   * status). `tempoMotorS` decide apenas ONDE cada carro está dentro da sua
+   * volta. Cada um anda na própria velocidade — é esta a correção.
+   */
+  const estadosNaPista = useMemo(() => {
+    if (!currentFrame) return []
+    return montarEstados(currentFrame, temposDoMotor, tempoMotorS, {
+      comprimentoM: (circuitObj?.extensaoKm || 4.309) * 1000,
+      voltaReferenciaS: circuitObj?.tempoVoltaRefS || 80,
+    })
+  }, [currentFrame, temposDoMotor, tempoMotorS, circuitObj?.extensaoKm, circuitObj?.tempoVoltaRefS])
+
+  /**
+   * DYN-01 — LOOP DE REPRODUÇÃO NO RELÓGIO DO MOTOR.
+   *
+   * A cada quadro avança o relógio em segundos do MOTOR (nunca de tela) e força
+   * o re-render. É o único lugar que mexe no tempo da visualização: 1x, 2x e 4x
+   * mudam só a taxa, jamais a relação entre os carros.
+   */
+  useEffect(() => {
+    const relogio = relogioMotorRef.current
+    if (!relogio) return
+    let vivo = true
+    let anterior = performance.now()
+    const passo = (agora: number) => {
+      if (!vivo) return
+      const dtReal = (agora - anterior) / 1000
+      anterior = agora
+      const passos = relogio.avancar(dtReal, 0.05)
+      if (passos.length > 0) setTempoMotorS(relogio.tempoS)
+      requestAnimationFrame(passo)
+    }
+    const id = requestAnimationFrame(passo)
+    return () => {
+      vivo = false
+      cancelAnimationFrame(id)
+    }
+  }, [])
 
   // STRATEGY-EDITOR-01: aplicação da entrada do editor ao strategyDraft (fonte única de
   // verdade compartilhada com o configurador clássico). Aplica no carro indicado pela
@@ -3791,6 +3879,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
               onSelectDriver={(dId) => setSelectedDriverId(dId)}
               activeYellowFlags={interactiveState.activeYellowFlags}
               activeNeutralization={interactiveState.activeNeutralization}
+              estadosNaPista={estadosNaPista}
             />
           </div>
 

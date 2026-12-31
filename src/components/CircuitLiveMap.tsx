@@ -6,6 +6,7 @@ import type { RaceDriverResult } from '@/services/raceEngine'
 import { Flag, Wrench, RefreshCw } from 'lucide-react'
 // CORRIDA-2D-01: os carros vistos de cima (sprite do acervo), escolhidos pela cor da equipe.
 import { estiloCarro2D } from '@/services/car2dSprite'
+import { fracaoNoTracado, type EstadoDoCarroNaPista } from '@/services/raceTrackPosition'
 
 export interface CircuitLiveMapProps {
   circuitObj: Circuit
@@ -20,6 +21,8 @@ export interface CircuitLiveMapProps {
   isFinished?: boolean
   isRedFlagFrozen?: boolean
   selectedDriverId?: string | null
+  /** DYN-01: quando presente, a posição vem do TEMPO DO MOTOR, não do relógio de tela. */
+  estadosNaPista?: EstadoDoCarroNaPista[]
   onSelectDriver?: (driverId: string) => void
   activeYellowFlags?: Array<{
     id: string
@@ -66,6 +69,7 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
   isFinished = false,
   isRedFlagFrozen = false,
   selectedDriverId,
+  estadosNaPista,
   onSelectDriver,
   activeYellowFlags = [],
   activeNeutralization,
@@ -225,6 +229,11 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
     const leaderFrac = isRedFlag ? 0.05 : currentLap - Math.floor(currentLap)
     const refLapTime = referenceLapTimeS && referenceLapTimeS > 0 ? referenceLapTimeS : 85
 
+    // DYN-01: índice por piloto do estado vindo do TEMPO DO MOTOR. Vazio quando o
+    // chamador ainda não passa o estado novo — nesse caso vale o caminho antigo.
+    const porDriver = new Map<string, EstadoDoCarroNaPista>()
+    for (const est of estadosNaPista || []) porDriver.set(est.driverId, est)
+
     const points: CarPoint[] = []
 
     for (const { car, drv, res } of liveOrder) {
@@ -291,8 +300,19 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
         // O 3D NÃO tem este defeito: `lerTracado` (track.ts) gira o traçado pela
         // `chegada` antes de montar a pista. É o mapa 2D que estava fora de fase.
         const finishFrac = Number.isFinite(svgData.finishProgress) ? svgData.finishProgress : 0
-        // Progresso no traçado: parte da linha de chegada e anda a fração da volta.
-        const carProg = (((finishFrac + leaderFrac - gapFrac) % 1) + 1) % 1
+        // DYN-01 — A POSIÇÃO VEM DO TEMPO DO MOTOR.
+        //
+        // Caminho antigo: `finishFrac + leaderFrac - gapFrac`. O `gapFrac` só
+        // DESLOCA o carro; a velocidade continuava sendo a do relógio de tela,
+        // igual para todos — e por isso os carros andavam sincronizados.
+        //
+        // Caminho novo: a fração da volta sai do acumulado de `lapTimeS` de cada
+        // piloto (`montarEstados`). Quem faz 71 s e quem faz 72 s percorrem o
+        // desenho em tempos diferentes, e a diferença cresce volta a volta.
+        const estadoMotor = porDriver.get(car.driverId)
+        const carProg = estadoMotor
+          ? fracaoNoTracado(estadoMotor.fracaoDaVolta, finishFrac)
+          : (((finishFrac + leaderFrac - gapFrac) % 1) + 1) % 1
         const dist = carProg * totalLen
         try {
           const pt = trackEl.getPointAtLength(dist)
@@ -324,7 +344,7 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
     }
 
     return points
-  }, [svgData, trackReady, liveOrder, currentLap, referenceLapTimeS])
+  }, [svgData, trackReady, liveOrder, currentLap, referenceLapTimeS, estadosNaPista])
 
   return (
     <div className="relative rounded-2xl bg-slate-100 dark:bg-slate-100 border-2 border-slate-300 dark:border-slate-300 overflow-hidden shadow-md">
@@ -590,7 +610,7 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
                 ? 'BANDEIRA VERMELHA — SESSÃO SUSPENSA'
                 : activeNeutralization.type === 'SAFETY_CAR'
                   ? `SAFETY CAR NA PISTA ${activeNeutralization.phase === 'ENDING' ? '(SC IN THIS LAP)' : ''}`
-                  : `VIRTUAL SAFETY CAR (VSC) ${activeNeutralization.phase === 'ENDING' ? '(TERMINANDO)' : ''}`}
+                  : `VIRTUAL SAFETY CAR (VSC) ${activeNeutralization.phase === 'TERMINANDO' ? '(TERMINANDO)' : ''}`}
             </span>
             {activeNeutralization.incidentSector && (
               <span className="text-[10px] font-bold bg-black/20 px-1.5 py-0.5 rounded">
