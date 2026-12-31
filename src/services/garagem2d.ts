@@ -4,12 +4,11 @@
  * PEDIDO DO DONO: "aqui o carro branco ... vc pode ir construindo com o que temos
  * a garagem 2d" e "o jogador pode mudar de padrão sem perder as cores".
  *
- * A ARTE É DELE: `carro-base-2d-v1` (2144×715, PNG/WebP com transparência, frente
- * à esquerda, pneus com aro vermelho). Não é desenho meu e não foi redesenhado.
+ * A ARTE É DELE: `carro-base-2d-v2` (2144×715), frente à esquerda, pneus com aro
+ * vermelho. Não é desenho meu e não foi redesenhado.
  *
  * COMO A PINTURA FUNCIONA (e por que não é por cor cega):
- *   A imagem é lida pixel a pixel e cada pixel recebe uma REGIÃO por geometria —
- *   a mesma ideia do `teamLiveryResolver` que já existia para as artes antigas.
+ *   A imagem é lida pixel a pixel e cada pixel recebe uma REGIÃO por geometria.
  *   A matiz e a saturação vêm da cor escolhida; a LUMINOSIDADE continua sendo a
  *   do render (brilho do capô, sombra sob a asa, reflexo). É o que separa "carro
  *   pintado" de "adesivo retangular colado por cima".
@@ -19,20 +18,37 @@
  *   vivem num objeto só (`cores`), o padrão é apenas um MAPA de regiões para
  *   papéis. Trocar de padrão reorganiza as mesmas cores; nunca as apaga.
  *
- * MEDIDO NO ARQUIVO (não estimado): carro de x=107 a x=2085, pneus com centro em
- * (395,179) (395,547) (1645,166) (1644,557) e raio ~165 px, aro vermelho
- * (6206 px) marcando cada roda. As constantes abaixo saem daí.
+ * OS SEIS PADRÕES SÃO OS DA PRANCHA DELE (31/12/2026)
+ * ---------------------------------------------------
+ * O dono mandou a prancha "APEX GP Manager 2.01" com a legenda
+ *   Principal (teal) · Secundária (branco) · Destaque (laranja)
+ * e seis desenhos numerados. A ordem e os nomes abaixo são os DA PRANCHA:
+ *   01 Monocolor · 02 Faixa central · 03 Bicolor · 04 Setorizado ·
+ *   05 Frontal / Traseira · 06 Duplo lateral
+ *
+ * A versão anterior tinha nomes inventados (Clássico, Bicolor, Faixa, Carbono,
+ * Nariz, Metade) que não correspondiam a nenhum desenho da prancha. Foram
+ * substituídos; nada de "padrão personalizado" fora da prancha.
+ *
+ * O que a prancha mostra, região a região (lido nas seis imagens):
+ *   01 Monocolor      — corpo inteiro na Principal, asas no Destaque
+ *   02 Faixa central  — Principal no corpo, faixa Secundária no centro,
+ *                       filete de Destaque nas bordas da faixa
+ *   03 Bicolor        — metade de baixo Secundária, faixa de Destaque central,
+ *                       corpo Principal
+ *   04 Setorizado     — frente Secundária, meio Principal, asa traseira Destaque
+ *   05 Frontal/Traseira — frente Secundária, traseira Principal, asas Destaque
+ *   06 Duplo lateral  — faixa Secundária central com bordas Destaque, laterais
+ *                       na Principal
  */
 
 /**
  * O carro base publicado no backend (leitura pública).
  *
  * A URL é ABSOLUTA e isso importa: o app é servido em `*.goskip.app`, mas a API
- * (PocketBase) vive em `*.shrd00.internal.goskip.dev`. Medido em 29/12: pedir
- * `/api/files/...` no domínio do app devolve o `index.html` (200, text/html),
- * e o `new Image()` falha por não ser imagem — foi exatamente o "O carro base
- * não carregou" que o dono viu na tela. Direto no backend: 200, image/webp,
- * 257 KB, `access-control-allow-origin: *` (o canvas não fica contaminado).
+ * vive em `*.shrd00.internal.goskip.dev`. Pedir `/api/files/...` no domínio do
+ * app devolve o `index.html` (200, text/html) e o `new Image()` falha por não ser
+ * imagem — foi exatamente o "O carro base não carregou" que o dono viu na tela.
  */
 export const CARRO_BASE = {
   url: 'https://apex-gp-manager-20-copy-copy-17599.shrd00.internal.goskip.dev/api/files/brand_assets/tbzafsevrni79uz/carro_base_2d_v2_kcbkr7182s.png',
@@ -62,7 +78,7 @@ export type Regiao =
 export const CARBONO = '#1b1d20'
 
 /**
- * OS SEIS PADRÕES.
+ * OS SEIS PADRÕES DA PRANCHA.
  *
  * Cada padrão é só um mapa região → papel. `carbono` é região de peça: continua
  * escura em qualquer padrão, e é o que mantém a leitura de "monoposto" mesmo
@@ -78,86 +94,86 @@ export interface Padrao {
 export const PADROES: readonly Padrao[] = [
   {
     id: 1,
-    nome: 'Clássico',
-    descricao: 'Cor principal no corpo e laterais, asas em carbono',
+    nome: 'Monocolor',
+    descricao: 'Corpo inteiro na principal, asas no destaque — o desenho 01 da prancha',
     regioes: {
-      asa_dianteira: 'carbono',
+      asa_dianteira: 'destaque',
       nariz: 'principal',
       cockpit: 'carbono',
       lateral: 'principal',
       corpo: 'principal',
       tampa_motor: 'principal',
-      asa_traseira: 'carbono',
+      asa_traseira: 'destaque',
     },
   },
   {
     id: 2,
-    nome: 'Bicolor',
-    descricao: 'Laterais na secundária, corpo na principal',
+    nome: 'Faixa central',
+    descricao: 'Faixa clara no centro do corpo, filete de destaque nas bordas — desenho 02',
     regioes: {
-      asa_dianteira: 'carbono',
+      asa_dianteira: 'destaque',
       nariz: 'secundaria',
       cockpit: 'carbono',
-      lateral: 'secundaria',
-      corpo: 'principal',
-      tampa_motor: 'destaque',
-      asa_traseira: 'carbono',
+      lateral: 'destaque',
+      corpo: 'secundaria',
+      tampa_motor: 'principal',
+      asa_traseira: 'destaque',
     },
   },
   {
     id: 3,
-    nome: 'Faixa',
-    descricao: 'Corpo em destaque, laterais na principal — faixa clara no centro',
+    nome: 'Bicolor',
+    descricao: 'Metade de baixo na secundária, corpo na principal, destaque no centro — desenho 03',
     regioes: {
-      asa_dianteira: 'principal',
+      asa_dianteira: 'destaque',
       nariz: 'principal',
       cockpit: 'carbono',
-      lateral: 'principal',
+      lateral: 'secundaria',
       corpo: 'destaque',
       tampa_motor: 'principal',
-      asa_traseira: 'principal',
+      asa_traseira: 'destaque',
     },
   },
   {
     id: 4,
-    nome: 'Carbono',
-    descricao: 'Corpo escuro, só o nariz e a tampa na cor principal',
+    nome: 'Setorizado',
+    descricao: 'Frente na secundária, meio na principal, asa traseira no destaque — desenho 04',
     regioes: {
-      asa_dianteira: 'carbono',
-      nariz: 'principal',
+      asa_dianteira: 'destaque',
+      nariz: 'secundaria',
       cockpit: 'carbono',
-      lateral: 'carbono',
-      corpo: 'carbono',
+      lateral: 'principal',
+      corpo: 'principal',
       tampa_motor: 'principal',
-      asa_traseira: 'carbono',
+      asa_traseira: 'destaque',
     },
   },
   {
     id: 5,
-    nome: 'Nariz',
-    descricao: 'Nariz e asa dianteira na secundária, resto na principal',
+    nome: 'Frontal / Traseira',
+    descricao: 'Frente na secundária e traseira na principal, asas no destaque — desenho 05',
     regioes: {
-      asa_dianteira: 'secundaria',
-      nariz: 'destaque',
+      asa_dianteira: 'destaque',
+      nariz: 'secundaria',
       cockpit: 'carbono',
-      lateral: 'principal',
+      lateral: 'secundaria',
       corpo: 'principal',
-      tampa_motor: 'secundaria',
-      asa_traseira: 'secundaria',
+      tampa_motor: 'principal',
+      asa_traseira: 'destaque',
     },
   },
   {
     id: 6,
-    nome: 'Metade',
-    descricao: 'Frente na principal, traseira na secundária',
+    nome: 'Duplo lateral',
+    descricao: 'Faixa clara central com bordas de destaque, laterais na principal — desenho 06',
     regioes: {
-      asa_dianteira: 'principal',
-      nariz: 'principal',
+      asa_dianteira: 'destaque',
+      nariz: 'secundaria',
       cockpit: 'carbono',
       lateral: 'principal',
-      corpo: 'secundaria',
+      corpo: 'destaque',
       tampa_motor: 'secundaria',
-      asa_traseira: 'destaque',
+      asa_traseira: 'secundaria',
     },
   },
 ]
@@ -172,10 +188,6 @@ export const CORES_PADRAO: CoresDoJogador = {
 // ---------------------------------------------------------------------------
 // AVARIA — os estados que o motor oficial já registra
 // ---------------------------------------------------------------------------
-//
-// O motor (`raceIncidentModel.CarDamageState`) já devolve: `frontWingPct`,
-// `suspensionPct`, `hasPuncture` e `needsWingReplacement`. O que faltava era
-// DESENHAR. Estes são os recortes medidos no arquivo do dono:
 export interface Avaria {
   /** Pneu furado por roda (0 = frente esquerda, 1 = frente direita, 2 = trás esq., 3 = trás dir.) */
   pneusFurados: boolean[]

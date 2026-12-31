@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Check, Palette, RotateCcw, Sparkles, Wrench } from 'lucide-react'
+import { ArrowLeft, Check, Palette, RotateCcw, Search, Sparkles, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { careerService, type CareerRecord } from '@/services/career'
@@ -28,15 +28,27 @@ import {
  * PEDIDO DO DONO, com a tela na mão: "temos que fazer isto por equipe (as 33)".
  *
  * O QUE MUDOU: a garagem deixou de ser só "o carro da minha equipe". Agora tem um
- * seletor com as 33 equipes do catálogo e uma pintura PRÓPRIA para cada uma —
- * cada `team_00NN` guarda seu padrão e suas três cores. A que a pessoa estava
- * editando vem primeiro e é marcada, para não se perder.
+ * seletor com as 33 equipes do catálogo e uma pintura PRÓPRIA para cada uma.
  *
  * E O ERRO QUE ESTAVA NA TELA ("O carro base não carregou"): a URL do arquivo era
  * relativa. O app mora em `*.goskip.app` e a API em `*.shrd00.internal.goskip.dev`;
- * pedir `/api/files/...` no domínio do app devolve o `index.html` (200, text/html)
- * e o `new Image()` falha. Corrigido em `garagem2d.ts` (URL absoluta, medida).
+ * pedir `/api/files/...` no domínio do app devolve o `index.html` (200, text/html).
+ *
+ * LIV-02 BUSCA DE GP (31/12/2026) — pedido do dono:
+ *   "temos que poder buscar os GPs com digitação de parte do nome (busca)"
+ * Antes era um `<select>` com 24 opções; só dava para percorrer a lista. Agora há
+ * um campo de texto que filtra por PARTE do nome do circuito (sem acento, sem
+ * caixa) ou pelo número da rodada, e o resultado é clicável.
  */
+
+/** Remove acentos e baixa a caixa — é o que faz "interlagos" achar "Interlagos". */
+function semAcento(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
+
 export default function Garagem2DPage() {
   const navigate = useNavigate()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -74,7 +86,21 @@ export default function Garagem2DPage() {
   // LIV-02 PARTE 1 — GP selecionado (livery automática) e pilotos da equipe.
   const [eventos, setEventos] = useState<SeasonEventRecord[]>([])
   const [gpIdx, setGpIdx] = useState(0)
+  const [buscaGp, setBuscaGp] = useState('')
   const circuitoAtual = eventos[gpIdx]?.circuit_id || circuits[0]?.id || ''
+
+  /** GPs que casam com o texto digitado (nome parcial ou número da rodada). */
+  const gpsFiltrados = useMemo(() => {
+    const termo = semAcento(buscaGp.trim())
+    const lista = eventos.map((ev, i) => ({ ev, i }))
+    if (!termo) return lista
+    return lista.filter(({ ev }) => {
+      const nome = semAcento(ev.track_name || '')
+      const rodada = String(ev.round ?? '')
+      return nome.includes(termo) || rodada === termo || rodada.startsWith(termo)
+    })
+  }, [eventos, buscaGp])
+
   const pilotosEquipe = useMemo(() => {
     const cfg = career?.teams_config_frozen?.find((tc) => tc.teamId === equipe?.id)
     return [cfg?.driver1Id, cfg?.driver2Id]
@@ -88,7 +114,7 @@ export default function Garagem2DPage() {
     [pilotosEquipe],
   )
 
-  // Eventos da temporada corrente (para o seletor de GP da livery).
+  // Eventos da temporada corrente (para a busca de GP da livery).
   useEffect(() => {
     if (!career) return
     let ativo = true
@@ -98,7 +124,7 @@ export default function Garagem2DPage() {
         if (ativo) setEventos(events)
       })
       .catch(() => {
-        /* sem temporada (ex: sem carreira) — seletor fica só com o catálogo */
+        /* sem temporada (ex: sem carreira) — a busca fica só com o catálogo */
       })
     return () => {
       ativo = false
@@ -130,7 +156,6 @@ export default function Garagem2DPage() {
         })
         // BLINDAGEM (29/12/2026): um WebP válido chegou ao navegador e decodificou como
         // 0×0 — a página ficava sem carro e SEM erro, parecendo "não carregou".
-        // Se a imagem vier vazia, é erro de verdade e a tela precisa dizer isso.
         if (!img.naturalWidth || !img.naturalHeight) {
           throw new Error(
             `A imagem do carro abriu vazia (${img.naturalWidth}×${img.naturalHeight}). Troque o arquivo no acervo — o canvas não tem o que pintar.`,
@@ -168,7 +193,6 @@ export default function Garagem2DPage() {
       setPadraoId(salva.padraoId)
       setCores(salva.cores)
     } else {
-      // Sem pintura própria: parte das cores reais da equipe no catálogo.
       setPadraoId(1)
       setCores({
         principal: normalizarCor(equipe.corPrimaria, CORES_PADRAO.principal),
@@ -176,7 +200,6 @@ export default function Garagem2DPage() {
         destaque: CORES_PADRAO.destaque,
       })
     }
-    // conta quantas equipes já têm pintura
     let n = 0
     for (const t of teams) if (lerPintura(t.id)) n++
     setPintadas(n)
@@ -320,25 +343,54 @@ export default function Garagem2DPage() {
         </div>
       </div>
 
-      {/* LIV-02 PARTE 1 — seletor de GP para a livery automática */}
+      {/* LIV-02 BUSCA DE GP (31/12/2026) — filtro por parte do nome do circuito. */}
       {eventos.length > 0 && (
-        <div className="rounded-2xl border border-border/50 bg-card/40 backdrop-blur px-4 py-2.5 flex items-center gap-3 flex-wrap">
-          <span className="text-[11px] font-black uppercase tracking-wider">GP da livery</span>
-          <select
-            aria-label="Selecionar GP para a livery"
-            value={gpIdx}
-            onChange={(e) => setGpIdx(Number(e.target.value))}
-            className="rounded-lg border border-border/60 bg-black/40 px-2 py-1.5 text-xs font-mono focus-visible:outline-primary"
-          >
-            {eventos.map((ev, i) => (
-              <option key={ev.id} value={i}>
-                R{ev.round} · {ev.track_name}
-              </option>
-            ))}
-          </select>
-          <span className="text-[10px] font-mono text-muted-foreground">
-            a livery dos dois carros muda conforme o GP escolhido
-          </span>
+        <div className="rounded-2xl border border-border/50 bg-card/40 backdrop-blur px-4 py-2.5 space-y-2">
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="text-[11px] font-black uppercase tracking-wider">GP da livery</span>
+            <label className="flex items-center gap-1.5 rounded-lg border border-border/60 bg-black/40 px-2 py-1.5">
+              <Search className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
+              <input
+                value={buscaGp}
+                onChange={(e) => setBuscaGp(e.target.value)}
+                placeholder="buscar GP por nome (ex.: interlagos)"
+                aria-label="Buscar GP por parte do nome"
+                className="bg-transparent text-xs font-mono w-[230px] focus:outline-none"
+              />
+            </label>
+            <span className="text-[10px] font-mono text-muted-foreground">
+              {gpsFiltrados.length} de {eventos.length} GPs · atual:{' '}
+              <strong className="text-foreground">
+                R{eventos[gpIdx]?.round} {eventos[gpIdx]?.track_name}
+              </strong>
+            </span>
+          </div>
+          <div className="flex gap-1.5 overflow-y-auto pb-1 max-h-[86px] flex-wrap">
+            {gpsFiltrados.map(({ ev, i }) => {
+              const ativo = i === gpIdx
+              return (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => setGpIdx(i)}
+                  aria-pressed={ativo}
+                  title={ev.track_name}
+                  className={`shrink-0 rounded-lg border px-2 py-1 text-[10px] font-mono transition-colors ${
+                    ativo
+                      ? 'border-primary bg-primary/15 text-primary font-bold'
+                      : 'border-border/40 bg-black/30 hover:border-border'
+                  }`}
+                >
+                  R{ev.round} · {ev.track_name}
+                </button>
+              )
+            })}
+            {gpsFiltrados.length === 0 && (
+              <span className="text-[10px] font-mono text-amber-300">
+                Nenhum GP com “{buscaGp}”.
+              </span>
+            )}
+          </div>
         </div>
       )}
 
@@ -349,6 +401,7 @@ export default function Garagem2DPage() {
         driver2Id={pilotosEquipe[1]}
         circuitId={circuitoAtual}
         nomesPilotos={nomesPilotos}
+        buscaGp={buscaGp}
       />
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
