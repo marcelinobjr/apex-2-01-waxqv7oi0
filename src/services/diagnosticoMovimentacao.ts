@@ -813,10 +813,15 @@ export function classificarRelogio(obs: ObservacaoDoRelogio): string {
   if (!Number.isFinite(obs.tempoMotorS)) return 'INDISPONIVEL'
   if (obs.tempoMotorS === 0) return 'ZERADO'
   if (!obs.playing) return 'PARADO'
+  // H3: compara o relógio do motor com o TEMPO SIMULADO da seleção do frame
+  // (a 2b renomeou o campo: `tempoDoFrameEsportivoS` deixou de existir em
+  // `ObservacaoDoRelogio` e passou a ser `tempoSimuladoDaSelecaoFrameS`, já em
+  // segundos do motor). Sem esta correção a classificação nunca daria
+  // DESSINCRONIZADO_DO_FRAME — o campo não existe e a comparação era com NaN.
   if (
-    Number.isFinite(obs.tempoDoFrameEsportivoS) &&
-    obs.tempoDoFrameEsportivoS > 0 &&
-    Math.abs(obs.tempoMotorS - obs.tempoDoFrameEsportivoS) > 120
+    Number.isFinite(obs.tempoSimuladoDaSelecaoFrameS) &&
+    obs.tempoSimuladoDaSelecaoFrameS > 0 &&
+    Math.abs(obs.tempoMotorS - obs.tempoSimuladoDaSelecaoFrameS) > 120
   ) {
     return 'DESSINCRONIZADO_DO_FRAME'
   }
