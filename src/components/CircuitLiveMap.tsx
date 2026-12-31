@@ -7,6 +7,14 @@ import { Flag, Wrench, RefreshCw } from 'lucide-react'
 // CORRIDA-2D-01: os carros vistos de cima (sprite do acervo), escolhidos pela cor da equipe.
 import { estiloCarro2D } from '@/services/car2dSprite'
 import { fracaoNoTracado, type EstadoDoCarroNaPista } from '@/services/raceTrackPosition'
+// DYN-00B — instrumentação de diagnóstico (só leitura, desligada por padrão,
+// disponível apenas em dev/preview). O guard `diagnosticoAtivo()` custa uma
+// comparação booleana por render quando o diagnóstico está desligado.
+import {
+  diagnosticoAtivo,
+  registrarObservacaoMapa,
+  type CarroObservado,
+} from '@/services/diagnosticoMovimentacao'
 
 export interface CircuitLiveMapProps {
   circuitObj: Circuit
@@ -365,37 +373,37 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
       const refLapTime = referenceLapTimeS && referenceLapTimeS > 0 ? referenceLapTimeS : 85
       const gapFracFixa = (gapDesteCarro % refLapTime) / refLapTime
       const naPista = car.status !== 'PIT'
+      // H2: FALLBACK quando o estado do tempo do motor não chegou a este piloto.
       const usaMotor = Boolean(estadoMotor)
+      const fracaoRecebida = estadoMotor?.fracaoDaVolta ?? 0
+      const finishFracAtual = Number.isFinite(svgData.finishProgress) ? svgData.finishProgress : 0
+      const leaderFracAtual =
+        isRedFlagFrozen || activeNeutralization?.type === 'RED_FLAG'
+          ? 0.05
+          : currentLap - Math.floor(currentLap)
+      const fracaoFallback = (((finishFracAtual + leaderFracAtual - gapFracFixa) % 1) + 1) % 1
       carros.push({
         driverId: car.driverId,
         equipe: res.teamColor,
-        posicaoLargada: drv.posicaoLargada ?? 0,
-        gapInicialGridS: drv.gapInicialGridS ?? 0,
+        posicaoLargada: res.startGridPosition || 0,
+        // H1: o gap inicial do grid não chega ao mapa — será ligado pela
+        // instrumentação da RaceLivePage (DYN-00B.2). Aqui fica 0, sem fingir dado.
+        gapInicialGridS: 0,
         gapEsportivoAtualS: gapDesteCarro,
-        tempoVoltaIndividualS: estadoMotor?.lapTimeS ?? 0,
-        tempoAcumuladoS: estadoMotor?.tempoTotalS ?? 0,
-        voltaIndividual: estadoMotor?.voltasCompletas ?? 0,
-        fracaoIndividual: estadoMotor?.fracaoDaVolta ?? 0,
-        distanciaAcumuladaM: estadoMotor?.distanciaAcumuladaM ?? 0,
-        velocidadeDerivadaMS: estadoMotor?.velocidadeMediaMS ?? 0,
+        tempoVoltaIndividualS: 0,
+        tempoAcumuladoS: 0,
+        voltaIndividual: estadoMotor?.lap ?? 0,
+        fracaoIndividual: fracaoRecebida,
+        distanciaAcumuladaM: estadoMotor?.metrosTotais ?? 0,
+        velocidadeDerivadaMS: estadoMotor?.velocidadeMS ?? 0,
         mecanismo: usaMotor ? 'MOTOR' : 'FALLBACK',
         motivoFallback: usaMotor
           ? ''
           : 'estado do tempo do motor ausente para este piloto (estadosNaPista)',
-        fracaoRecebidaDoMotor: usaMotor ? estadoMotor.fracaoDaVolta : 0,
+        fracaoRecebidaDoMotor: fracaoRecebida,
         fracaoAposProcessamento: usaMotor
-          ? fracaoNoTracado(
-              estadoMotor.fracaoDaVolta,
-              Number.isFinite(svgData.finishProgress) ? svgData.finishProgress : 0,
-            )
-          : ((((Number.isFinite(svgData.finishProgress) ? svgData.finishProgress : 0) +
-              (isRedFlagFrozen || activeNeutralization?.type === 'RED_FLAG'
-                ? 0.05
-                : currentLap - Math.floor(currentLap)) -
-              gapFracFixa) %
-              1) +
-              1) %
-            1,
+          ? fracaoNoTracado(fracaoRecebida, finishFracAtual)
+          : fracaoFallback,
         coordenadaFinalX: ponto.x,
         coordenadaFinalY: ponto.y,
         origemDaPosicao:

@@ -402,7 +402,7 @@ export function exportarCsv(): string {
           amostra.instanteMs,
           amostra.tempoMotorS,
           amostra.visualLapProgress,
-          ...CABECALHO_CSV.slice(3).map((k) => escaparCsv((c as Record<string, unknown>)[k])),
+          ...CABECALHO_CSV.slice(3).map((k) => escaparCsv(c[k as keyof RegistroPorCarro])),
         ].join(','),
       )
     }
@@ -560,7 +560,10 @@ export function observarCarros(carros: CarroObservado[], resumo: ResumoDoFrame):
   }
   const dispersao = Number.isFinite(minDist) ? maxDist - minDist : 0
 
-  pendente.carros = carros
+  pendente.carros = carros.map((c) => ({
+    ...c,
+    gapInicialParticipaDoCalculo: false,
+  }))
   pendente.carrosRecebidos = resumo.carrosRecebidos
   pendente.estadosIndividuaisValidos = resumo.estadosIndividuaisValidos
   pendente.carrosMotor = motor

@@ -2,70 +2,91 @@
  * DYN-00B — PAINEL DE DIAGNÓSTICO DA MOVIMENTAÇÃO (dev/preview apenas).
  *
  * Compacto, fora do fluxo esportivo: canto inferior direito, colapsável, com
- * borda ciano. Resumo coletivo + tabela individual (22 carros) + exportação.
- * Ligar/desligar SEM rebuild: botão no painel, `apexDiag.enable()` no console
- * ou querystring `?diag=1` (a página já consome o estado no primeiro render).
+ * borda ciano. Resumo coletivo + tabela individual (22 carros) + exportação
+ * JSON/CSV. Ligar/desligar SEM rebuild: botão no painel, querystring
+ * `?diagmov=1` ou `window.__apexDiagMov(true)` no console.
  *
- * Quando desligado, o componente não renderiza nada — custo zero no layout.
+ * Contrato: consome EXCLUSIVAMENTE a API exportada por
+ * `src/services/diagnosticoMovimentacao.ts` (estadoDaPorta/aoMudarPorta/
+ * diagnosticoAtivo/amostrasColetadas/eventosColetados/exportarJson/
+ * exportarCsv/definirAmostragem/iniciarCaptura/pararCaptura/limparCaptura/
+ * capturandoAgora/ultimoEstadoDoRelogio). Quando desligado, o componente não
+ * renderiza nada — custo zero no layout.
  */
 
 import React, { useEffect, useState } from 'react'
 import { Activity, ChevronDown, ChevronUp, Download, Pause, Play, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
-  diagnostico,
+  AMOSTRAS_POR_SEGUNDO_MAX,
+  AMOSTRAS_POR_SEGUNDO_PADRAO,
+  LIMITE_MEMORIA_AMOSTRAS,
+  LIMITE_MEMORIA_EVENTOS,
+  aoMudarPorta,
+  amostrasColetadas,
+  capturandoAgora,
+  definirAmostragem,
   diagnosticoAtivo,
-  assinarEstado,
-  lerUltimaObservacaoMapa,
-  lerRelogioAoVivo,
-  type EstadoDiagnostico,
-  type ObservacaoMapa,
+  estadoDaPorta,
+  eventosColetados,
+  exportarCsv,
+  exportarJson,
+  iniciarCaptura,
+  limparCaptura,
+  pararCaptura,
+  ultimoEstadoDoRelogio,
+  type AmostraDiagnostico,
+  type EventoDiagnostico,
+  type RegistroPorCarro,
 } from '@/services/diagnosticoMovimentacao'
 
-const fmt = (v: number | undefined, d = 3) =>
-  v === undefined || v === null || !Number.isFinite(v) ? '—' : v.toFixed(d)
-const fmtS = (v: number | undefined) => (v === undefined ? '—' : `${fmt(v, 3)} s`)
+const fmt = (v: number, d = 3) => (Number.isFinite(v) ? v.toFixed(d) : '—')
+const fmtS = (v: number) => (Number.isFinite(v) ? `${fmt(v, 3)} s` : '—')
 
-function RotuloRelogio(e: EstadoDiagnostico['motor']) {
-  if (!e.disponivel) return 'INDISPONÍVEL'
-  if (e.zerado) return 'ZERADO'
-  if (e.dessincronizadoDoFrame) return 'DESSINCRONIZADO'
-  if (e.parado) return 'PARADO'
-  return 'AVANÇANDO'
+const ROTULO_RELOGIO: Record<string, string> = {
+  AVANCANDO: 'AVANÇANDO',
+  PARADO: 'PARADO',
+  ZERADO: 'ZERADO',
+  INDISPONIVEL: 'INDISPONÍVEL',
+  DESSINCRONIZADO_DO_FRAME: 'DESSINCRONIZADO DO FRAME',
 }
 
 export function DiagnosticoMovimentacaoPanel() {
   const [visivel, setVisivel] = useState(() => diagnosticoAtivo())
   const [aberto, setAberto] = useState(true)
-  const [estado, setEstado] = useState<EstadoDiagnostico>(() => diagnostico.obterEstado())
-  const [observacao, setObservacao] = useState<ObservacaoMapa | null>(() =>
-    lerUltimaObservacaoMapa(),
-  )
+  const [porta, setPorta] = useState(() => estadoDaPorta())
+  const [amostras, setAmostras] = useState<AmostraDiagnostico[]>([])
+  const [eventos, setEventos] = useState<EventoDiagnostico[]>([])
 
   useEffect(() => {
-    const desativar = assinarEstado((s) => {
-      setEstado(s)
-      setVisivel(s.ativo)
+    const desativar = aoMudarPorta((ligado) => {
+      setVisivel(ligado)
+      setPorta(estadoDaPorta())
     })
     return desativar
   }, [])
 
+  // Polling leve (2 Hz) — apenas quando o diagnóstico está ativo; lê os buffers
+  // em memória do serviço, nunca o servidor.
   useEffect(() => {
-    if (!estado.ativo) return
+    if (!visivel) return
     const id = window.setInterval(() => {
-      setObservacao(lerUltimaObservacaoMapa())
+      setAmostras([...amostrasColetadas()])
+      setEventos([...eventosColetados()])
     }, 500)
     return () => window.clearInterval(id)
-  }, [estado.ativo])
+  }, [visivel])
 
-  if (!visivel || !estado.ambientePermitido) return null
+  if (!visivel || !porta.disponivel) return null
 
-  const obs = observacao
-  const rel = lerRelogioAoVivo()
-  const carros = obs?.carros || []
+  const ultima = amostras.length > 0 ? amostras[amostras.length - 1] : null
+  const carros: RegistroPorCarro[] = ultima?.carros ?? []
+  const totalMotor = carros.filter((c) => c.mecanismo === 'MOTOR').length
+  const totalFallback = carros.filter((c) => c.mecanismo === 'FALLBACK').length
+  const capturando = capturandoAgora()
 
   const exportar = (formato: 'json' | 'csv') => {
-    const texto = formato === 'json' ? diagnostico.exportarJson() : diagnostico.exportarCsv()
+    const texto = formato === 'json' ? exportarJson() : exportarCsv()
     if (!texto) return
     const blob = new Blob([texto], {
       type: formato === 'json' ? 'application/json' : 'text/csv',
@@ -80,8 +101,18 @@ export function DiagnosticoMovimentacaoPanel() {
     URL.revokeObjectURL(url)
   }
 
-  const totalMotor = carros.filter((c) => c.mecanismo === 'MOTOR').length
-  const totalFallback = carros.filter((c) => c.mecanismo === 'FALLBACK').length
+  const alternarCaptura = () => {
+    if (capturando) pararCaptura()
+    else iniciarCaptura()
+    setAmostras([...amostrasColetadas()])
+    setEventos([...eventosColetados()])
+  }
+
+  const limpar = () => {
+    limparCaptura()
+    setAmostras([])
+    setEventos([])
+  }
 
   return (
     <aside
@@ -93,6 +124,10 @@ export function DiagnosticoMovimentacaoPanel() {
         <h2 className="text-xs font-bold uppercase tracking-wide text-cyan-300">
           DYN-00B · Diagnóstico da movimentação
         </h2>
+        <span className="text-[9px] text-slate-400">
+          fonte: {porta.fonte}
+          {capturando ? ' · capturando' : ''}
+        </span>
         <div className="ml-auto flex items-center gap-1">
           <Button
             size="sm"
@@ -114,8 +149,8 @@ export function DiagnosticoMovimentacaoPanel() {
             size="sm"
             variant="ghost"
             className="h-6 px-2 text-cyan-200 hover:text-white hover:bg-cyan-500/20"
-            onClick={() => diagnostico.desativar()}
-            aria-label="Desativar diagnóstico e fechar painel"
+            onClick={() => setVisivel(false)}
+            aria-label="Fechar painel de diagnóstico"
           >
             <X className="w-3.5 h-3.5" />
           </Button>
@@ -125,69 +160,80 @@ export function DiagnosticoMovimentacaoPanel() {
       {aberto && (
         <div className="overflow-y-auto overscroll-contain">
           <section className="grid grid-cols-2 gap-x-4 gap-y-0.5 px-3 py-2 border-b border-slate-800">
-            <span className="text-slate-400">Rota</span>
-            <span className="text-right">{estado.rota || '—'}</span>
-            <span className="text-slate-400">Motor de simulação</span>
-            <span className="text-right">{obs?.motorAtivo || '—'}</span>
-            <span className="text-slate-400">Volta</span>
-            <span className="text-right">
-              {obs?.voltaAtual !== undefined ? Math.floor(obs.voltaAtual) : '—'} /{' '}
-              {obs?.totalVoltas ?? '—'}
-            </span>
             <span className="text-slate-400">Tempo do motor</span>
-            <span className="text-right">{fmtS(rel?.tempoMotorS)}</span>
-            <span className="text-slate-400">Tempo do renderizador</span>
-            <span className="text-right">{fmtS(rel?.tempoRenderizadorS)}</span>
+            <span className="text-right">{fmtS(ultima?.tempoMotorS ?? NaN)}</span>
+            <span className="text-slate-400">Relógio visual (legado)</span>
+            <span className="text-right">{fmt(ultima?.visualLapProgress ?? NaN, 4)}</span>
+            <span className="text-slate-400">Prova estimada pelo relógio</span>
+            <span className="text-right">{fmtS(ultima?.provaEstimadaPeloRelogioS ?? NaN)}</span>
+            <span className="text-slate-400">Estado do relógio do motor</span>
+            <span className="text-right">
+              {ROTULO_RELOGIO[ultimoEstadoDoRelogio()] ?? ultimoEstadoDoRelogio()}
+            </span>
             <span className="text-slate-400">Diferença de relógios</span>
             <span
               className={
-                rel && Math.abs(rel.diferencaRelogiosS) > 5 ? 'text-amber-400' : 'text-right'
+                ultima && Math.abs(ultima.diferencaRelogiosS) > 5
+                  ? 'text-right text-amber-400'
+                  : 'text-right'
               }
             >
-              {fmtS(rel?.diferencaRelogiosS)} · {rel ? RotuloRelogio(rel.motor) : '—'}
+              {fmtS(ultima?.diferencaRelogiosS ?? NaN)}
             </span>
             <span className="text-slate-400">Velocidade de reprodução</span>
-            <span className="text-right">{rel?.fatorReproducao ?? '—'}×</span>
-            <span className="text-slate-400">Carros MOTOR</span>
-            <span className="text-right text-emerald-400">{totalMotor}</span>
-            <span className="text-slate-400">Carros FALLBACK</span>
-            <span className="text-right text-amber-400">{totalFallback}</span>
+            <span className="text-right">{ultima ? `${ultima.velocidadeReproducao}×` : '—'}</span>
+            <span className="text-slate-400">Volta do motor</span>
+            <span className="text-right">{ultima?.voltasDoMotor ?? '—'}</span>
+            <span className="text-slate-400">Carros MOTOR / FALLBACK</span>
+            <span className="text-right">
+              <span className="text-emerald-400">{totalMotor}</span> /{' '}
+              <span className="text-amber-400">{totalFallback}</span>
+            </span>
             <span className="text-slate-400">Coincidentes / inválidos</span>
             <span className="text-right">
-              {obs?.carrosCoincidentes ?? '—'} / {obs?.estadosInvalidos ?? '—'}
+              {ultima ? `${ultima.carrosCoincidentes} / ${ultima.estadosInvalidos}` : '—'}
             </span>
-            <span className="text-slate-400">Frequência</span>
+            <span className="text-slate-400">Dispersão do grid (distância)</span>
             <span className="text-right">
-              {obs?.frequenciaHz !== undefined ? `${obs.frequenciaHz.toFixed(1)} Hz` : '—'}
+              {ultima ? `${fmt(ultima.dispersaoGridMetros, 0)} m` : '—'}
             </span>
-            <span className="text-slate-400">Amostras capturadas</span>
+            <span className="text-slate-400">Fallbacks acumulados</span>
+            <span className="text-right text-amber-400">
+              {ultima?.ocorrenciasFallbackAcumuladas ?? 0}
+            </span>
+            <span className="text-slate-400">Amostras / eventos em memória</span>
             <span className="text-right">
-              {estado.amostras} · {estado.taxaAmostragemHz} Hz · {estado.bytes} bytes
+              {amostras.length}/{LIMITE_MEMORIA_AMOSTRAS} · {eventos.length}/
+              {LIMITE_MEMORIA_EVENTOS}
             </span>
           </section>
 
-          <section className="px-3 py-1.5 border-b border-slate-800 flex flex-wrap gap-1.5">
-            {!estado.capturando ? (
-              <Button
-                size="sm"
-                className="h-6 px-2 bg-emerald-600 hover:bg-emerald-500 text-white text-[10px]"
-                onClick={() => diagnostico.iniciarCaptura()}
-              >
-                <Play className="w-3 h-3 mr-1" /> Iniciar captura
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                className="h-6 px-2 bg-amber-600 hover:bg-amber-500 text-white text-[10px]"
-                onClick={() => diagnostico.pararCaptura()}
-              >
-                <Pause className="w-3 h-3 mr-1" /> Parar captura
-              </Button>
-            )}
+          <section className="px-3 py-1.5 border-b border-slate-800 flex flex-wrap gap-1.5 items-center">
+            <Button
+              size="sm"
+              className={`h-6 px-2 text-white text-[10px] ${
+                capturando
+                  ? 'bg-amber-600 hover:bg-amber-500'
+                  : 'bg-emerald-600 hover:bg-emerald-500'
+              }`}
+              onClick={alternarCaptura}
+              aria-label={capturando ? 'Parar captura de amostras' : 'Iniciar captura de amostras'}
+            >
+              {capturando ? (
+                <>
+                  <Pause className="w-3 h-3 mr-1" /> Parar captura
+                </>
+              ) : (
+                <>
+                  <Play className="w-3 h-3 mr-1" /> Iniciar captura
+                </>
+              )}
+            </Button>
             <Button
               size="sm"
               className="h-6 px-2 bg-slate-700 hover:bg-slate-600 text-white text-[10px]"
-              onClick={() => diagnostico.limparCaptura()}
+              onClick={limpar}
+              aria-label="Limpar amostras e eventos coletados"
             >
               <Trash2 className="w-3 h-3 mr-1" /> Limpar
             </Button>
@@ -195,7 +241,7 @@ export function DiagnosticoMovimentacaoPanel() {
               size="sm"
               className="h-6 px-2 bg-cyan-700 hover:bg-cyan-600 text-white text-[10px]"
               onClick={() => exportar('json')}
-              disabled={!estado.amostras}
+              disabled={amostras.length === 0}
               aria-label="Exportar captura em JSON"
             >
               <Download className="w-3 h-3 mr-1" /> JSON
@@ -204,7 +250,7 @@ export function DiagnosticoMovimentacaoPanel() {
               size="sm"
               className="h-6 px-2 bg-cyan-700 hover:bg-cyan-600 text-white text-[10px] mr-auto"
               onClick={() => exportar('csv')}
-              disabled={!estado.amostras}
+              disabled={amostras.length === 0}
               aria-label="Exportar captura em CSV"
             >
               <Download className="w-3 h-3 mr-1" /> CSV
@@ -213,11 +259,16 @@ export function DiagnosticoMovimentacaoPanel() {
               Taxa
               <select
                 className="bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-[10px]"
-                value={estado.taxaAmostragemHz}
-                onChange={(e) => diagnostico.definirTaxaAmostragemHz(Number(e.target.value))}
+                defaultValue={AMOSTRAS_POR_SEGUNDO_PADRAO}
+                onChange={(e) => {
+                  definirAmostragem(Number(e.target.value))
+                }}
                 aria-label="Taxa de amostragem (amostras por segundo)"
               >
-                {[5, 6, 7, 8, 9, 10].map((h) => (
+                {Array.from(
+                  { length: AMOSTRAS_POR_SEGUNDO_MAX - AMOSTRAS_POR_SEGUNDO_PADRAO + 1 },
+                  (_, i) => AMOSTRAS_POR_SEGUNDO_PADRAO + i,
+                ).map((h) => (
                   <option key={h} value={h}>
                     {h} Hz
                   </option>
@@ -234,7 +285,7 @@ export function DiagnosticoMovimentacaoPanel() {
                     Piloto
                   </th>
                   <th scope="col" className="px-2 py-1">
-                    Pos
+                    Pos. larg.
                   </th>
                   <th scope="col" className="px-2 py-1">
                     Volta
@@ -252,7 +303,7 @@ export function DiagnosticoMovimentacaoPanel() {
                     Dist. acum.
                   </th>
                   <th scope="col" className="px-2 py-1">
-                    Fração rend.
+                    Fração
                   </th>
                   <th scope="col" className="px-2 py-1">
                     Modo
@@ -260,62 +311,45 @@ export function DiagnosticoMovimentacaoPanel() {
                 </tr>
               </thead>
               <tbody>
-                {carros.map((c) => {
-                  const gapInicialParticipa = c.mecanismo === 'MOTOR' && c.gapInicialGridS !== 0
-                  return (
-                    <tr
-                      key={c.driverId}
-                      className={
-                        c.destaque
-                          ? 'bg-cyan-900/50'
-                          : c.mecanismo === 'FALLBACK'
-                            ? 'bg-amber-900/20'
-                            : ''
-                      }
+                {carros.map((c) => (
+                  <tr
+                    key={c.driverId}
+                    className={c.mecanismo === 'FALLBACK' ? 'bg-amber-900/20' : ''}
+                  >
+                    <td className="px-2 py-0.5 whitespace-nowrap">
+                      <span
+                        className="inline-block w-2 h-2 rounded-full mr-1 align-middle"
+                        style={{ backgroundColor: c.equipe }}
+                        aria-hidden
+                      />
+                      {c.driverId.slice(0, 12)}
+                    </td>
+                    <td className="px-2 py-0.5 text-right">{c.posicaoLargada}</td>
+                    <td className="px-2 py-0.5 text-right">{c.voltaIndividual || '—'}</td>
+                    <td className="px-2 py-0.5 text-right">{fmt(c.tempoVoltaIndividualS)}</td>
+                    {/* H1: gap inicial SEMPRE fora do acumulado — exibido em cinza */}
+                    <td
+                      className="text-right text-slate-500"
+                      title="gap inicial descartado pelo acumulado (H1)"
                     >
-                      <td className="px-2 py-0.5 whitespace-nowrap">
-                        <span
-                          className="inline-block w-2 h-2 rounded-full mr-1 align-middle"
-                          style={{ backgroundColor: c.equipe }}
-                          aria-hidden
-                        />
-                        {c.driverId.slice(0, 12)}
-                      </td>
-                      <td className="px-2 py-0.5 text-right">
-                        {c.posicaoLargada}→{c.posicaoAtual}
-                      </td>
-                      <td className="px-2 py-0.5 text-right">{c.voltaIndividual || '—'}</td>
-                      <td className="px-2 py-0.5 text-right">{fmt(c.tempoVoltaIndividualS)}</td>
-                      <td
-                        className={
-                          gapInicialParticipa
-                            ? 'text-right text-amber-300'
-                            : 'text-right text-slate-500'
-                        }
-                        title={
-                          gapInicialParticipa
-                            ? 'gap inicial presente (mas fora do acumulado: ver H1)'
-                            : 'gap inicial descartado pelo acumulado (H1)'
-                        }
-                      >
-                        {fmt(c.gapInicialGridS, 2)}
-                      </td>
-                      <td className="px-2 py-0.5 text-right">{fmt(c.gapEsportivoAtualS, 2)}</td>
-                      <td className="px-2 py-0.5 text-right">{fmt(c.distanciaAcumuladaM, 0)}</td>
-                      <td className="px-2 py-0.5 text-right">{fmt(c.fracaoRecebidaDoMotor, 3)}</td>
-                      <td
-                        className={c.mecanismo === 'MOTOR' ? 'text-emerald-400' : 'text-amber-400'}
-                        title={c.motivoFallback || 'posição vinda do estado do tempo do motor'}
-                      >
-                        {c.mecanismo}
-                      </td>
-                    </tr>
-                  )
-                })}
+                      {fmt(c.gapInicialGridS, 2)}
+                    </td>
+                    <td className="px-2 py-0.5 text-right">{fmt(c.gapEsportivoAtualS, 2)}</td>
+                    <td className="px-2 py-0.5 text-right">{fmt(c.distanciaAcumuladaM, 0)}</td>
+                    <td className="px-2 py-0.5 text-right">{fmt(c.fracaoRecebidaDoMotor, 3)}</td>
+                    <td
+                      className={c.mecanismo === 'MOTOR' ? 'text-emerald-400' : 'text-amber-400'}
+                      title={c.motivoFallback || 'posição vinda do estado do tempo do motor'}
+                    >
+                      {c.mecanismo}
+                    </td>
+                  </tr>
+                ))}
                 {carros.length === 0 && (
                   <tr>
                     <td colSpan={9} className="px-2 py-2 text-center text-slate-500">
-                      Sem observação ainda — aguardando o próximo ciclo do mapa.
+                      Sem observação ainda — aguardando o próximo ciclo do mapa (diagnóstico{' '}
+                      {visivel ? 'ligado' : 'desligado'}).
                     </td>
                   </tr>
                 )}
@@ -323,9 +357,32 @@ export function DiagnosticoMovimentacaoPanel() {
             </table>
           </div>
 
+          <section
+            className="px-3 py-1.5 border-t border-slate-800"
+            aria-label="Eventos registrados"
+          >
+            <h3 className="text-[10px] font-bold uppercase text-slate-300 mb-1">
+              Eventos ({eventos.length})
+            </h3>
+            {eventos.length === 0 ? (
+              <p className="text-[10px] text-slate-500">Nenhum evento registrado.</p>
+            ) : (
+              <ul className="space-y-0.5 max-h-28 overflow-y-auto">
+                {[...eventos]
+                  .reverse()
+                  .slice(0, 12)
+                  .map((ev, i) => (
+                    <li key={`${ev.instanteMs}-${i}`} className="text-[10px] text-slate-300">
+                      <span className="text-cyan-400">{ev.tipo}</span> · {ev.detalhe}
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </section>
+
           <p className="px-3 py-1.5 text-[9px] text-slate-500 border-t border-slate-800">
-            Leitura só. Não interfere nos estados esportivos. Destacados: 3 carros comparados
-            simultaneamente.
+            Leitura só. Não interfere nos estados esportivos. Amostragem 5–10/s, limites em memória:{' '}
+            {LIMITE_MEMORIA_AMOSTRAS} amostras, {LIMITE_MEMORIA_EVENTOS} eventos.
           </p>
         </div>
       )}
