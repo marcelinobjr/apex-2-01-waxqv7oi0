@@ -5,28 +5,29 @@
  * POR QUE
  * -------
  * A 0151 regularizou `official_closed_at` das dez provas já disputadas, e o
- * gatilho de P&D (`rd_m1c_d_gp_close_trigger.js`) precisa distinguir um
- * ENCERRAMENTO REAL de um ENCERRAMENTO RETROATIVO de regularização — porque o
- * dono vetou explicitamente efeito econômico retroativo ("Não disparar
- * novamente premiações, despesas, desgaste ou cobranças de P&D referentes aos
- * GPs anteriores").
+ * gatilho de P&D precisa distinguir um ENCERRAMENTO REAL de um RETROATIVO —
+ * o dono vetou efeito econômico retroativo ("Não disparar novamente premiações,
+ * despesas, desgaste ou cobranças de P&D referentes aos GPs anteriores").
  *
- * A 0151 tentou gravar `official_close_origin`, mas **o campo não existia na
- * coleção**: o PocketBase descartou o valor em silêncio e a guarda do gatilho
- * ficaria sem efeito, deixando os dez GPs prontos para processar P&D de uma
- * vez. Medido depois de publicar: `official_close_origin` vazio em 10 de 10.
+ * A 0151 tentou gravar `official_close_origin`, mas **o campo não existia**:
+ * o PocketBase descartou o valor em silêncio. Medido depois de publicar:
+ * vazio em 10 de 10. Sem a marca, os dez GPs ficariam prontos para processar
+ * P&D de uma vez.
  *
- * Esta migração CRIA o campo e MARCA os dez encerramentos da regularização.
+ * ORDEM DAS OPERAÇÕES (erro real da primeira versão desta migração):
+ * o filtro `official_close_origin = ''` rodava ANTES de o campo existir, e o
+ * PocketBase recusou com "unknown field". Agora o campo é criado primeiro e
+ * SALVO; só então os registros são lidos pelo filtro que já o enxerga.
  *
- * IDEMPOTÊNCIA: criar o campo é idempotente (ignora se já existe) e a marcação
- * só toca evento cujo campo está vazio e cujo encerramento veio da 0151.
+ * IDEMPOTÊNCIA: criar o campo ignora quando já existe; a marcação só toca
+ * evento cujo campo está vazio.
  */
 
 migrate(
   (app) => {
     const col = app.findCollectionByNameOrId('season_events')
 
-    // 1. Cria o campo, se ainda não existir.
+    // ------- FASE 1: cria o campo, se ainda não existir, e SALVA. ----------
     let jaTem = false
     try {
       col.fields.getByName('official_close_origin')
@@ -45,9 +46,7 @@ migrate(
       console.log('[GP-COUNTER-02] campo official_close_origin criado.')
     }
 
-    // 2. Marca os encerramentos que vieram da regularização do contador.
-    //    Critério: TEM encerramento e ele é anterior a esta migração — os dez
-    //    da 0151. Encerramentos futuros nascem vazios e são reais.
+    // ------- FASE 2: só agora o filtro pode citar o campo. -----------------
     const eventos = app.findRecordsByFilter(
       'season_events',
       "official_closed_at != '' && official_close_origin = ''",
