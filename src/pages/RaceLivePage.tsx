@@ -64,11 +64,15 @@ import {
 // DYN-00B.2a — relógios reais + gap inicial do grid no diagnóstico (só leitura).
 import {
   coletarCicloSeAtivo,
+  definirDiagnostico,
   diagnosticoAtivo,
+  estadoDaPorta,
   registrarGridInicial,
   registrarTemposDoMotor,
   type OrigemGapInicial,
 } from '@/services/diagnosticoMovimentacao'
+// DYN-00B.2c: o painel existente montado na página. Oculto por padrão.
+import { DiagnosticoMovimentacaoPanel } from '@/components/race/DiagnosticoMovimentacaoPanel'
 import {
   buildCompetitorsList,
   simulateQualifying,
@@ -2331,6 +2335,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
 
   /**
    * DYN-00B.2b — REGISTRA A TABELA DE TEMPOS DO MOTOR.
+
    *
    * É a MESMA tabela que posiciona os carros (`acumularTempos(lapFrames)`),
    * guardada por referência. O diagnóstico a lê com `posicaoEm` para reportar o
@@ -2340,6 +2345,25 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
     if (!diagnosticoAtivo()) return
     registrarTemposDoMotor(temposDoMotor)
   }, [temposDoMotor])
+
+  /**
+   * DYN-00B.2c — TECLA F10: liga/desliga o painel, SEM rebuild.
+   *
+   * Só existe quando a porta de build está aberta (dev/preview), e o serviço
+   * `definirDiagnostico` recusa por conta própria fora desses ambientes. O
+   * listener é removido no desmonte — sem registro duplicado ao navegar.
+   * NÃO inicia captura: apenas torna o painel visível.
+   */
+  useEffect(() => {
+    if (!estadoDaPorta().disponivel) return
+    const aoTeclar = (ev: KeyboardEvent) => {
+      if (ev.key !== 'F10') return
+      ev.preventDefault()
+      definirDiagnostico(!diagnosticoAtivo(), 'CONSOLE')
+    }
+    window.addEventListener('keydown', aoTeclar)
+    return () => window.removeEventListener('keydown', aoTeclar)
+  }, [])
 
   // Bandeirada: pausa a reprodução quando concluir
   useEffect(() => {
@@ -7398,6 +7422,13 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
           </div>
         </div>
       )}
+
+      {/* DYN-00B.2c — PAINEL DE DIAGNÓSTICO DA MOVIMENTAÇÃO.
+          Componente existente, montado aqui sem alterar o layout: ele é
+          `fixed` e retorna `null` quando a porta está desligada, então não
+          ocupa espaço nem intercepta cliques na corrida. Abrir NÃO inicia
+          captura. */}
+      <DiagnosticoMovimentacaoPanel />
     </div>
   )
 }

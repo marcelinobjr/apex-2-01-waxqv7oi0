@@ -1,17 +1,19 @@
 /**
  * DYN-00B — PAINEL DE DIAGNÓSTICO DA MOVIMENTAÇÃO (dev/preview apenas).
  *
- * Compacto, fora do fluxo esportivo: canto inferior direito, colapsável, com
- * borda ciano. Resumo coletivo + tabela individual (22 carros) + exportação
- * JSON/CSV. Ligar/desligar SEM rebuild: botão no painel, querystring
- * `?diagmov=1` ou `window.__apexDiagMov(true)` no console.
+ * DYN-00B.2c (31/12/2026) — adequado à API interna 0.0.3 do serviço.
  *
- * Contrato: consome EXCLUSIVAMENTE a API exportada por
- * `src/services/diagnosticoMovimentacao.ts` (estadoDaPorta/aoMudarPorta/
- * diagnosticoAtivo/amostrasColetadas/eventosColetados/exportarJson/
- * exportarCsv/definirAmostragem/iniciarCaptura/pararCaptura/limparCaptura/
- * capturandoAgora/ultimoEstadoDoRelogio). Quando desligado, o componente não
- * renderiza nada — custo zero no layout.
+ * Compacto, fora do fluxo esportivo: canto inferior direito, colapsável, com
+ * borda ciano. Oculto por padrão: só aparece quando a porta está ligada
+ * (`?diagmov=1`, F10 ou `window.__apexDiagMov(true)`), e SOMENTE em dev/preview.
+ *
+ * REGRAS:
+ *   - Não bloqueia os controles da corrida (pointer-events só no próprio painel).
+ *   - Abrir o painel NÃO inicia captura. Captura é sempre por clique.
+ *   - Informação ausente aparece como `—` (nunca 0 inventado).
+ *   - Nenhum indicador além dos previstos na DYN-00B.2c.
+ *
+ * Contrato: consome EXCLUSIVAMENTE `src/services/diagnosticoMovimentacao.ts`.
  */
 
 import React, { useEffect, useState } from 'react'
@@ -40,8 +42,17 @@ import {
   type RegistroPorCarro,
 } from '@/services/diagnosticoMovimentacao'
 
-const fmt = (v: number, d = 3) => (Number.isFinite(v) ? v.toFixed(d) : '—')
-const fmtS = (v: number) => (Number.isFinite(v) ? `${fmt(v, 3)} s` : '—')
+/** Traço para INDISPONÍVEL. `null` nunca vira `0`. */
+const TRACO = '—'
+
+const num = (v: number | null | undefined, casas = 3): string =>
+  v === null || v === undefined || !Number.isFinite(v) ? TRACO : Number(v).toFixed(casas)
+
+const seg = (v: number | null | undefined, casas = 3): string =>
+  v === null || v === undefined || !Number.isFinite(v) ? TRACO : `${Number(v).toFixed(casas)} s`
+
+const ms = (v: number | null | undefined, casas = 1): string =>
+  v === null || v === undefined || !Number.isFinite(v) ? TRACO : `${Number(v).toFixed(casas)} ms`
 
 const ROTULO_RELOGIO: Record<string, string> = {
   AVANCANDO: 'AVANÇANDO',
@@ -49,6 +60,11 @@ const ROTULO_RELOGIO: Record<string, string> = {
   ZERADO: 'ZERADO',
   INDISPONIVEL: 'INDISPONÍVEL',
   DESSINCRONIZADO_DO_FRAME: 'DESSINCRONIZADO DO FRAME',
+}
+
+const ROTULO_SELECAO: Record<string, string> = {
+  INDICE_DE_VOLTA: 'índice de volta',
+  INDISPONIVEL: 'indisponível',
 }
 
 export function DiagnosticoMovimentacaoPanel() {
@@ -66,8 +82,8 @@ export function DiagnosticoMovimentacaoPanel() {
     return desativar
   }, [])
 
-  // Polling leve (2 Hz) — apenas quando o diagnóstico está ativo; lê os buffers
-  // em memória do serviço, nunca o servidor.
+  // Polling leve (2 Hz) — apenas quando o painel está visível; lê os buffers em
+  // memória do serviço, nunca o servidor.
   useEffect(() => {
     if (!visivel) return
     const id = window.setInterval(() => {
@@ -81,8 +97,6 @@ export function DiagnosticoMovimentacaoPanel() {
 
   const ultima = amostras.length > 0 ? amostras[amostras.length - 1] : null
   const carros: RegistroPorCarro[] = ultima?.carros ?? []
-  const totalMotor = carros.filter((c) => c.mecanismo === 'MOTOR').length
-  const totalFallback = carros.filter((c) => c.mecanismo === 'FALLBACK').length
   const capturando = capturandoAgora()
 
   const exportar = (formato: 'json' | 'csv') => {
@@ -117,7 +131,8 @@ export function DiagnosticoMovimentacaoPanel() {
   return (
     <aside
       aria-label="Painel de diagnóstico da movimentação"
-      className="fixed bottom-2 right-2 z-[9999] w-[560px] max-w-[calc(100vw-1rem)] max-h-[70dvh] rounded-xl border-2 border-cyan-400/70 bg-slate-950/95 text-slate-100 shadow-2xl flex flex-col text-[11px] font-mono"
+      data-dyn00b-painel="1"
+      className="fixed bottom-2 right-2 z-[9999] w-[720px] max-w-[calc(100vw-1rem)] max-h-[70dvh] rounded-xl border-2 border-cyan-400/70 bg-slate-950/95 text-slate-100 shadow-2xl flex flex-col text-[11px] font-mono pointer-events-auto"
     >
       <header className="flex items-center gap-2 px-3 py-2 border-b border-cyan-400/30 shrink-0">
         <Activity className="w-3.5 h-3.5 text-cyan-400" aria-hidden />
@@ -126,7 +141,7 @@ export function DiagnosticoMovimentacaoPanel() {
         </h2>
         <span className="text-[9px] text-slate-400">
           fonte: {porta.fonte}
-          {capturando ? ' · capturando' : ''}
+          {capturando ? ' · capturando' : ' · parado'}
         </span>
         <div className="ml-auto flex items-center gap-1">
           <Button
@@ -159,48 +174,64 @@ export function DiagnosticoMovimentacaoPanel() {
 
       {aberto && (
         <div className="overflow-y-auto overscroll-contain">
+          {/* ---------------- RESUMO (DYN-00B.2c) ---------------- */}
           <section className="grid grid-cols-2 gap-x-4 gap-y-0.5 px-3 py-2 border-b border-slate-800">
-            <span className="text-slate-400">Tempo do motor</span>
-            <span className="text-right">{fmtS(ultima?.tempoMotorS ?? NaN)}</span>
-            <span className="text-slate-400">Relógio visual (legado)</span>
-            <span className="text-right">{fmt(ultima?.visualLapProgress ?? NaN, 4)}</span>
-            <span className="text-slate-400">Prova estimada pelo relógio</span>
-            <span className="text-right">{fmtS(ultima?.provaEstimadaPeloRelogioS ?? NaN)}</span>
+            <span className="text-slate-400">Motor ativo</span>
+            <span className="text-right">{ultima ? (ultima.pausado ? 'Não' : 'Sim') : TRACO}</span>
+
+            <span className="text-slate-400">Volta atual</span>
+            <span className="text-right">
+              {ultima ? `${num(ultima.voltaAtual, 2)} / ${num(ultima.voltasTotais, 0)}` : TRACO}
+            </span>
+
+            <span className="text-slate-400">Tempo simulado do motor</span>
+            <span className="text-right">{seg(ultima?.tempoMotorS)}</span>
+
+            <span className="text-slate-400">Volta do frame esportivo</span>
+            <span className="text-right">{num(ultima?.lapDoFrameEsportivo, 0)}</span>
+
+            <span className="text-slate-400">Tempo simulado da seleção do frame</span>
+            <span className="text-right">{seg(ultima?.tempoSimuladoDaSelecaoFrameS)}</span>
+
+            <span className="text-slate-400">Método de seleção do frame</span>
+            <span className="text-right">
+              {ultima
+                ? (ROTULO_SELECAO[ultima.selecaoDoFramePor] ?? ultima.selecaoDoFramePor)
+                : TRACO}
+            </span>
+
+            <span className="text-slate-400">Tempo simulado das posições</span>
+            <span className="text-right">{seg(ultima?.tempoSimuladoDasPosicoesS)}</span>
+
+            <span className="text-slate-400">Latência de exibição</span>
+            <span className="text-right">{ms(ultima?.latenciaExibicaoMs)}</span>
+
+            <span className="text-slate-400">Velocidade de reprodução</span>
+            <span className="text-right">{ultima ? `${ultima.velocidadeReproducao}×` : TRACO}</span>
+
+            <span className="text-slate-400">Carros em MOTOR</span>
+            <span className="text-right text-emerald-400">
+              {ultima ? ultima.carrosMotor : TRACO}
+            </span>
+
+            <span className="text-slate-400">Carros em FALLBACK</span>
+            <span className="text-right text-amber-400">
+              {ultima ? ultima.carrosFallback : TRACO}
+            </span>
+
+            <span className="text-slate-400">Carros com dados individuais válidos</span>
+            <span className="text-right">
+              {ultima ? ultima.carrosComTempoIndividual : TRACO}
+              {ultima && ultima.carrosSemTempoIndividual > 0 ? (
+                <span className="text-slate-500"> (sem: {ultima.carrosSemTempoIndividual})</span>
+              ) : null}
+            </span>
+
             <span className="text-slate-400">Estado do relógio do motor</span>
             <span className="text-right">
               {ROTULO_RELOGIO[ultimoEstadoDoRelogio()] ?? ultimoEstadoDoRelogio()}
             </span>
-            <span className="text-slate-400">Diferença de relógios</span>
-            <span
-              className={
-                ultima && Math.abs(ultima.diferencaRelogiosS) > 5
-                  ? 'text-right text-amber-400'
-                  : 'text-right'
-              }
-            >
-              {fmtS(ultima?.diferencaRelogiosS ?? NaN)}
-            </span>
-            <span className="text-slate-400">Velocidade de reprodução</span>
-            <span className="text-right">{ultima ? `${ultima.velocidadeReproducao}×` : '—'}</span>
-            <span className="text-slate-400">Volta do motor</span>
-            <span className="text-right">{ultima?.voltasDoMotor ?? '—'}</span>
-            <span className="text-slate-400">Carros MOTOR / FALLBACK</span>
-            <span className="text-right">
-              <span className="text-emerald-400">{totalMotor}</span> /{' '}
-              <span className="text-amber-400">{totalFallback}</span>
-            </span>
-            <span className="text-slate-400">Coincidentes / inválidos</span>
-            <span className="text-right">
-              {ultima ? `${ultima.carrosCoincidentes} / ${ultima.estadosInvalidos}` : '—'}
-            </span>
-            <span className="text-slate-400">Dispersão do grid (distância)</span>
-            <span className="text-right">
-              {ultima ? `${fmt(ultima.dispersaoGridMetros, 0)} m` : '—'}
-            </span>
-            <span className="text-slate-400">Fallbacks acumulados</span>
-            <span className="text-right text-amber-400">
-              {ultima?.ocorrenciasFallbackAcumuladas ?? 0}
-            </span>
+
             <span className="text-slate-400">Amostras / eventos em memória</span>
             <span className="text-right">
               {amostras.length}/{LIMITE_MEMORIA_AMOSTRAS} · {eventos.length}/
@@ -208,6 +239,7 @@ export function DiagnosticoMovimentacaoPanel() {
             </span>
           </section>
 
+          {/* ---------------- CONTROLES ---------------- */}
           <section className="px-3 py-1.5 border-b border-slate-800 flex flex-wrap gap-1.5 items-center">
             <Button
               size="sm"
@@ -277,6 +309,7 @@ export function DiagnosticoMovimentacaoPanel() {
             </label>
           </section>
 
+          {/* ---------------- TABELA INDIVIDUAL ---------------- */}
           <div className="overflow-x-auto">
             <table className="w-full text-[10px] border-collapse">
               <thead>
@@ -285,28 +318,37 @@ export function DiagnosticoMovimentacaoPanel() {
                     Piloto
                   </th>
                   <th scope="col" className="px-2 py-1">
-                    Pos. larg.
+                    Pos.
                   </th>
                   <th scope="col" className="px-2 py-1">
                     Volta
                   </th>
                   <th scope="col" className="px-2 py-1">
-                    T. volta
-                  </th>
-                  <th scope="col" className="px-2 py-1">
-                    Gap inicial
+                    Gap ini.
                   </th>
                   <th scope="col" className="px-2 py-1">
                     Gap atual
                   </th>
                   <th scope="col" className="px-2 py-1">
-                    Dist. acum.
+                    T. volta
                   </th>
                   <th scope="col" className="px-2 py-1">
-                    Fração
+                    T. acum.
+                  </th>
+                  <th scope="col" className="px-2 py-1">
+                    Progressão
+                  </th>
+                  <th scope="col" className="px-2 py-1">
+                    Fr. calc.
+                  </th>
+                  <th scope="col" className="px-2 py-1">
+                    Fr. render.
                   </th>
                   <th scope="col" className="px-2 py-1">
                     Modo
+                  </th>
+                  <th scope="col" className="px-2 py-1">
+                    Motivo do fallback
                   </th>
                 </tr>
               </thead>
@@ -314,7 +356,7 @@ export function DiagnosticoMovimentacaoPanel() {
                 {carros.map((c) => (
                   <tr
                     key={c.driverId}
-                    className={c.mecanismo === 'FALLBACK' ? 'bg-amber-900/20' : ''}
+                    className={c.mecanismo === 'FALLBACK' ? 'bg-amber-900/20' : undefined}
                   >
                     <td className="px-2 py-0.5 whitespace-nowrap">
                       <span
@@ -322,34 +364,47 @@ export function DiagnosticoMovimentacaoPanel() {
                         style={{ backgroundColor: c.equipe }}
                         aria-hidden
                       />
-                      {c.driverId.slice(0, 12)}
+                      {c.driverId.slice(0, 14)}
                     </td>
-                    <td className="px-2 py-0.5 text-right">{c.posicaoLargada}</td>
-                    <td className="px-2 py-0.5 text-right">{c.voltaIndividual || '—'}</td>
-                    <td className="px-2 py-0.5 text-right">{fmt(c.tempoVoltaIndividualS)}</td>
-                    {/* H1: gap inicial SEMPRE fora do acumulado — exibido em cinza */}
+                    <td className="px-2 py-0.5 text-right">{num(c.posicaoEsportiva, 0)}</td>
+                    <td className="px-2 py-0.5 text-right">{num(c.voltaIndividual, 0)}</td>
+                    {/* H1: gap inicial fora do acumulado — exibido em cinza */}
                     <td
-                      className="text-right text-slate-500"
-                      title="gap inicial descartado pelo acumulado (H1)"
+                      className="px-2 py-0.5 text-right text-slate-500"
+                      title={`origem: ${c.gapInicialOrigem} · não entra no cálculo (H1)`}
                     >
-                      {fmt(c.gapInicialGridS, 2)}
+                      {num(c.gapInicialGridS, 2)}
                     </td>
-                    <td className="px-2 py-0.5 text-right">{fmt(c.gapEsportivoAtualS, 2)}</td>
-                    <td className="px-2 py-0.5 text-right">{fmt(c.distanciaAcumuladaM, 0)}</td>
-                    <td className="px-2 py-0.5 text-right">{fmt(c.fracaoRecebidaDoMotor, 3)}</td>
+                    <td className="px-2 py-0.5 text-right">{num(c.gapEsportivoAtualS, 2)}</td>
+                    <td className="px-2 py-0.5 text-right">{num(c.tempoIndividualDaVoltaS, 3)}</td>
+                    <td className="px-2 py-0.5 text-right">{num(c.tempoAcumuladoS, 1)}</td>
+                    <td className="px-2 py-0.5 text-right">
+                      {num(c.progressaoAcumuladaVoltas, 2)} v · {num(c.progressaoAcumuladaM, 0)} m
+                    </td>
+                    <td className="px-2 py-0.5 text-right">{num(c.fracaoCalculada, 3)}</td>
+                    <td className="px-2 py-0.5 text-right">{num(c.fracaoRenderizada, 3)}</td>
                     <td
-                      className={c.mecanismo === 'MOTOR' ? 'text-emerald-400' : 'text-amber-400'}
-                      title={c.motivoFallback || 'posição vinda do estado do tempo do motor'}
+                      className={
+                        c.mecanismo === 'MOTOR'
+                          ? 'px-2 py-0.5 text-emerald-400'
+                          : 'px-2 py-0.5 text-amber-400'
+                      }
                     >
                       {c.mecanismo}
+                    </td>
+                    <td
+                      className="px-2 py-0.5 text-slate-400 max-w-[180px] truncate"
+                      title={c.motivoFallback || undefined}
+                    >
+                      {c.motivoFallback || TRACO}
                     </td>
                   </tr>
                 ))}
                 {carros.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="px-2 py-2 text-center text-slate-500">
-                      Sem observação ainda — aguardando o próximo ciclo do mapa (diagnóstico{' '}
-                      {visivel ? 'ligado' : 'desligado'}).
+                    <td colSpan={12} className="px-2 py-2 text-center text-slate-500">
+                      Sem amostra ainda. Clique em <b>Iniciar captura</b> para coletar — abrir o
+                      painel não inicia captura.
                     </td>
                   </tr>
                 )}
@@ -357,6 +412,7 @@ export function DiagnosticoMovimentacaoPanel() {
             </table>
           </div>
 
+          {/* ---------------- EVENTOS ---------------- */}
           <section
             className="px-3 py-1.5 border-t border-slate-800"
             aria-label="Eventos registrados"
@@ -381,8 +437,9 @@ export function DiagnosticoMovimentacaoPanel() {
           </section>
 
           <p className="px-3 py-1.5 text-[9px] text-slate-500 border-t border-slate-800">
-            Leitura só. Não interfere nos estados esportivos. Amostragem 5–10/s, limites em memória:{' '}
-            {LIMITE_MEMORIA_AMOSTRAS} amostras, {LIMITE_MEMORIA_EVENTOS} eventos.
+            Leitura só. Não interfere nos estados esportivos. F10 liga/desliga · ?diagmov=1 ativa ·
+            limites em memória: {LIMITE_MEMORIA_AMOSTRAS} amostras, {LIMITE_MEMORIA_EVENTOS}{' '}
+            eventos.
           </p>
         </div>
       )}

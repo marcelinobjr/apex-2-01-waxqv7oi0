@@ -292,6 +292,8 @@ export interface RegistroPorCarro {
   driverId: string
   equipe: string
   posicaoLargada: number
+  /** Posição esportiva no frame atual (1 = líder). REAL do frame; null se ausente. */
+  posicaoEsportiva: number | null
 
   // --- DYN-00B.2b: TEMPOS INDIVIDUAIS (null = indisponível) ----------------
   /** Tempo da volta em que está, em s. REAL: `lapTimeS` do motor. */
@@ -710,6 +712,8 @@ export interface CarroObservado {
   driverId: string
   equipe: string
   posicaoLargada: number
+  /** Posição ESPORTIVA no frame atual (1 = líder). REAL; null quando ausente. */
+  posicaoEsportiva: number | null
   /** Pode vir nulo do mapa (ele não tem o grid); a RaceLivePage complementa. */
   gapInicialGridS: GapInicialS
   /** Gap ao líder do frame esportivo (s). `null` = indisponível. */
@@ -939,6 +943,7 @@ export function observarCarros(carros: CarroObservado[], resumo: ResumoDoFrame):
       equipe: c.equipe,
       posicaoLargada:
         doGrid && doGrid.posicaoLargada > 0 ? doGrid.posicaoLargada : c.posicaoLargada,
+      posicaoEsportiva: numeroOuNulo(c.posicaoEsportiva),
       tempoIndividualDaVoltaS: individual.tempoDaVoltaS,
       tempoAcumuladoS: individual.tempoAcumuladoS,
       voltaIndividual: individual.volta,
