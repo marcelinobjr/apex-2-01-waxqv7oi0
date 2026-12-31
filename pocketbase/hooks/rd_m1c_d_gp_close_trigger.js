@@ -1,9 +1,5 @@
 // pocketbase/hooks/rd_m1c_d_gp_close_trigger.js
-// APEX 2.01 — M1C-D: INTEGRAÇÃO OPERACIONAL DO P&D V2 AO ENCERRAMENTO DO GP.
-//
-// O QUE FALTAVA: o processador de P&D existia e estava homologado (M1C-B,
-// 11/11), mas NADA o chamava quando um GP era encerrado oficialmente. A
-// pesquisa só avançava se alguém batesse na rota na mão.
+// APEX 2.01 — M1C-D: integração do P&D V2 ao encerramento do GP.
 //
 // O QUE ESTE HOOK FAZ: ao encerrar oficialmente um GP (primeira fixação de
 // `official_closed_at` em season_events), dispara o processamento do P&D.
@@ -13,42 +9,35 @@
 // declarada em outro arquivo NÃO fica visível dentro deste callback. Medido no
 // servidor:
 //     ReferenceError: buildRdGpProcessorCore is not defined
-// O padrão que atravessa arquivos é o registro de rota (`routerAdd`), que é
-// global ao processo. Exportar função entre arquivos não funciona.
-//
-// Então o motor é reutilizado pela ROTA que já o expõe — `POST
-// /backend/v1/rd/gp/process` — por chamada interna HTTP autenticada. Assim:
-//   - existe UM caminho de processamento só (nada duplicado, nada divergente);
-//   - o gatilho herda TODAS as validações e proteções já homologadas;
-//   - falha de P&D não toca o resultado esportivo.
-// Custo: uma requisição interna por GP encerrado — irrelevante (um GP por
-// rodada) e o processamento é idempotente de qualquer forma.
-//
-// AUTENTICAÇÃO (medida): a rota exige `requireAuth`. Chamada interna não
-// carrega sessão de jogador — sem token ela responde 401 (visto no log). O hook
-// emite um token do DONO da carreira, que é o mesmo usuário que o jogo usaria.
+// O padrão que atravessa arquivos é o registro de rota (`routerAdd`), global ao
+// processo. Então o motor é reutilizado pela ROTA que já o expõe —
+// `POST /backend/v1/rd/gp/process` — por chamada interna HTTP autenticada.
 //
 // TRÊS GARANTIAS DO DESENHO:
-// 1. NUNCA invalida nem duplica o resultado esportivo. Qualquer falha vira log
-//    e o evento segue válido; o resultado homologado não é tocado.
-// 2. RD-02 (Correção do P&D): o padrão agora é LIGADO. A causa raiz do P&D
-//    parado foi exatamente o default desligado — carreira real nunca era
-//    processada (só fixtures de QA). O sinal é inspecionado, não presumido:
+// 1. NUNCA invalida nem duplica o resultado esportivo.
+// 2. RD-02: o processamento automático é LIGADO por padrão. Sinal em três
+//    estados, inspecionado e não presumido:
 //      - RD_V2_GP_AUTOPROCESS ausente/vazio  → PROCESSA (novo default RD-02);
 //      - 'true' / '1'                        → PROCESSA;
-//      - 'false' / '0' / outro valor         → NÃO processa (kill-switch
-//        explícito do operador é respeitado). Fixture de QA processa sempre.
-//    O processamento em si continua idempotente e transacional (M1C-B).
-// 3. CARREIRA DE FIXTURE exercita o caminho completo mesmo com a flag
-//    desligada, via `rules_frozen.qa_dev_env = true`. Carreira real com a flag
-//    desligada não é processada.
-
-// PÓS-COMMIT, NÃO DURANTE A TRANSAÇÃO.
-// Medido: com `onRecordUpdate` a chamada interna enxergava o evento AINDA
-// dentro da transação — sem `official_closed_at` visível — e a rota respondia
-// 422 (GP não encerrado), embora o registro tivesse sido gravado logo depois.
-// `onRecordAfterUpdateSuccess` roda DEPOIS do commit, então o processador lê o
-// evento como o resto do sistema lê.
+//      - 'false' / '0' / outro valor         → NÃO processa (kill-switch).
+//    Fixture de QA processa sempre.
+// 3. Carreira de fixture exercita o caminho completo mesmo com a flag desligada.
+//
+// GP-COUNTER-01 (30/12/2026) — GUARDA CONTRA FECHAMENTO RETROATIVO:
+// A migração 0151 regularizou `official_closed_at` das dez provas já disputadas,
+// e essa gravação acorda este hook. Esses encerramentos são RETROATIVOS: o P&D
+// daqueles GPs nunca rodou e NÃO deve rodar agora, porque processar dez GPs de
+// uma vez concederia de uma vez toda a pesquisa que já deveria ter acontecido —
+// efeito econômico que o dono vetou explicitamente ("Não disparar novamente
+// premiações, despesas, desgaste ou cobranças de P&D referentes aos GPs
+// anteriores"). O fechamento retroativo carrega
+// `official_close_origin = 'backfill_gp_counter_0151'`, e este hook ignora
+// quando essa marca está presente.
+//
+// PÓS-COMMIT, NÃO DURANTE A TRANSAÇÃO: com `onRecordUpdate` a chamada interna
+// enxergava o evento ainda dentro da transação (sem `official_closed_at`
+// visível) e a rota respondia 422. `onRecordAfterUpdateSuccess` roda depois do
+// commit.
 onRecordAfterUpdateSuccess((e) => {
   try {
     const ev = e.record
@@ -64,6 +53,23 @@ onRecordAfterUpdateSuccess((e) => {
     const newClose = String(ev.get('official_closed_at') || '')
     if (!newClose || originalClose) return e.next()
 
+    // GP-COUNTER-01: encerramento retroativo (regularização do contador) não
+    // dispara P&D — o efeito econômico retroativo foi vetado pelo dono.
+    let origemFechamento = ''
+    try {
+      origemFechamento = String(ev.get('official_close_origin') || '')
+    } catch (_) {
+      origemFechamento = ''
+    }
+    if (origemFechamento === 'backfill_gp_counter_0151') {
+      console.log(
+        '[RD-M1C-D] evento ' +
+          String(ev.get('round') || '?') +
+          ': encerramento retroativo (GP-COUNTER-01) — P&D não disparado, por decisão do dono.',
+      )
+      return e.next()
+    }
+
     const careerId = String(ev.get('career_id') || '')
     const eventId = String(ev.get('id') || '')
 
@@ -78,8 +84,7 @@ onRecordAfterUpdateSuccess((e) => {
       brutoSinal === '' ? 'default' : ['true', '1'].indexOf(brutoSinal) >= 0 ? 'on' : 'off'
     const ehLigada = sinal !== 'off'
 
-    // Fixture de QA: prova o caminho real com a flag desligada, sem tocar
-    // carreira real.
+    // Fixture de QA: prova o caminho real com a flag desligada.
     let ehFixture = false
     let tokenDono = ''
     try {
