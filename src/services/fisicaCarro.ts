@@ -346,7 +346,14 @@ export function passo(
   }
 
   const rodando = Math.abs(beta) > 0.34 && Math.abs(yaw) > 0.9 && vNovo > 10
-  const saindoDeFrente = saturando && Math.abs(erroOff) > 1.4 && vNovo > 15
+  // DE FRENTE — só quando o carro REALMENTE perdeu a curva.
+  //
+  // Antes bastava `saturando && |erroOff| > 1,4`: qualquer disputa lateral
+  // acendia o aviso, mesmo com o carro no meio da pista. Isso enchia a tela de
+  // "DE FRENTE" em carro sozinho e tirava o sentido do aviso. Agora exige as
+  // três coisas juntas: pneu saturado, carro FORA da pista e velocidade alta.
+  const foraDaPistaAgora = Math.abs(off) > pista.larguraM / 2
+  const saindoDeFrente = saturando && foraDaPistaAgora && vNovo > 15
   const saindoDeTras = Math.abs(beta) > 0.16 && vNovo > 18 && patinando
 
   // ---------------------------------------------------------------- 5. PNEU
