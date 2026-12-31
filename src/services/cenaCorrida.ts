@@ -576,7 +576,20 @@ function resolverContatos(cena: Cena, meioL: number, tocouAgora: Record<string, 
       const severidade = (Math.max(sevLat, sevLong) + Math.min(sevLat, sevLong)) / 2
 
       const usarLateral = sobrepLat <= sobrepLong
-      if (usarLateral) {
+      const offA = cena.estados[a.driverId].off
+      const offB = cena.estados[b.driverId].off
+      const sinalLat = dOff === 0 ? (offA <= 0 ? -1 : 1) : Math.sign(dOff)
+      const pedidoLat = Math.min(EMPURRAO_MAX, sobrepLat / 2)
+      const destinoA = offA - sinalLat * pedidoLat
+      const destinoB = offB + sinalLat * pedidoLat
+      // Se qualquer um dos dois já está no limite da pista, o empurrão lateral
+      // não tem para onde ir: as duas coordenadas ficam presas e os carros
+      // continuam colados. Nesse caso a separação é feita no COMPRIMENTO.
+      const batNaBorda =
+        Math.abs(Math.max(-limiteOff, Math.min(limiteOff, destinoA)) - destinoA) > 1e-9 ||
+        Math.abs(Math.max(-limiteOff, Math.min(limiteOff, destinoB)) - destinoB) > 1e-9
+      const lateralOk = sobrepLat <= sobrepLong && !batNaBorda
+      if (lateralOk) {
         const passo = Math.min(EMPURRAO_MAX, sobrepLat / 2)
         const sinal = dOff === 0 ? (ea.off <= 0 ? -1 : 1) : Math.sign(dOff)
         const agoraA = cena.estados[a.driverId]
