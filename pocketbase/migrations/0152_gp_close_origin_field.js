@@ -5,19 +5,20 @@
  * POR QUE
  * -------
  * A 0151 regularizou `official_closed_at` das dez provas já disputadas, e o
- * gatilho de P&D precisa distinguir um ENCERRAMENTO REAL de um RETROATIVO —
- * o dono vetou efeito econômico retroativo ("Não disparar novamente premiações,
+ * gatilho de P&D precisa distinguir ENCERRAMENTO REAL de RETROATIVO — o dono
+ * vetou efeito econômico retroativo ("Não disparar novamente premiações,
  * despesas, desgaste ou cobranças de P&D referentes aos GPs anteriores").
  *
- * A 0151 tentou gravar `official_close_origin`, mas **o campo não existia**:
- * o PocketBase descartou o valor em silêncio. Medido depois de publicar:
- * vazio em 10 de 10. Sem a marca, os dez GPs ficariam prontos para processar
- * P&D de uma vez.
+ * A 0151 tentou gravar `official_close_origin`, mas o campo não existia: o
+ * PocketBase descartou o valor em silêncio (medido: vazio em 10 de 10). Sem a
+ * marca, os dez GPs ficariam prontos para processar P&D de uma vez.
  *
- * ORDEM DAS OPERAÇÕES (erro real da primeira versão desta migração):
- * o filtro `official_close_origin = ''` rodava ANTES de o campo existir, e o
- * PocketBase recusou com "unknown field". Agora o campo é criado primeiro e
- * SALVO; só então os registros são lidos pelo filtro que já o enxerga.
+ * DUAS CORREÇÕES APRENDIDAS AQUI (as duas primeiras versões falharam):
+ *  1. O filtro que citava `official_close_origin` era validado contra o schema
+ *     do INÍCIO da migração — criar o campo e salvar não bastou. Por isso esta
+ *     versão NÃO USA FILTRO: lê os eventos e compara em código.
+ *  2. `findRecordsByFilter` com campo recém-criado é frágil por natureza; a
+ *     comparação em memória não depende do parser de regras.
  *
  * IDEMPOTÊNCIA: criar o campo ignora quando já existe; a marcação só toca
  * evento cujo campo está vazio.
@@ -46,17 +47,32 @@ migrate(
       console.log('[GP-COUNTER-02] campo official_close_origin criado.')
     }
 
-    // ------- FASE 2: só agora o filtro pode citar o campo. -----------------
-    const eventos = app.findRecordsByFilter(
-      'season_events',
-      "official_closed_at != '' && official_close_origin = ''",
-      'round',
-      5000,
-      0,
-    )
+    // ---- FASE 2: sem filtro; compara em memória. -------------------------
+    // `findRecordsByFilter` com campo recém-criado é validado contra o schema
+    // de entrada da migração e falha com "unknown field". Ler tudo e comparar
+    // aqui não depende do parser de regras.
+    let todos = []
+    try {
+      todos = app.findRecordsByFilter('season_events', 'id != ""', 'round', 5000, 0)
+    } catch (_) {
+      todos = []
+    }
+
     let marcados = 0
-    for (let i = 0; i < eventos.length; i++) {
-      const ev = eventos[i]
+    let candidatos = 0
+    for (let i = 0; i < todos.length; i++) {
+      const ev = todos[i]
+      let fechado = ''
+      let origem = ''
+      try {
+        fechado = String(ev.get('official_closed_at') || '')
+        origem = String(ev.get('official_close_origin') || '')
+      } catch (_) {
+        continue
+      }
+      if (!fechado) continue
+      if (origem) continue
+      candidatos++
       try {
         ev.set('official_close_origin', 'backfill_gp_counter_0151')
         app.save(ev)
@@ -66,24 +82,27 @@ migrate(
       }
     }
     console.log(
-      '[GP-COUNTER-02] encerramentos marcados como retroativos: ' +
-        marcados +
-        ' de ' +
-        eventos.length,
+      '[GP-COUNTER-02] eventos lidos: ' +
+        todos.length +
+        ' · com encerramento e sem origem: ' +
+        candidatos +
+        ' · marcados como retroativos: ' +
+        marcados,
     )
   },
 
   (app) => {
     try {
-      const eventos = app.findRecordsByFilter(
-        'season_events',
-        "official_close_origin = 'backfill_gp_counter_0151'",
-        '',
-        5000,
-        0,
-      )
-      for (let i = 0; i < eventos.length; i++) {
-        const ev = eventos[i]
+      const todos = app.findRecordsByFilter('season_events', 'id != ""', '', 5000, 0)
+      for (let i = 0; i < todos.length; i++) {
+        const ev = todos[i]
+        let origem = ''
+        try {
+          origem = String(ev.get('official_close_origin') || '')
+        } catch (_) {
+          continue
+        }
+        if (origem !== 'backfill_gp_counter_0151') continue
         try {
           ev.set('official_close_origin', '')
           app.save(ev)
