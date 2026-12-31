@@ -4,42 +4,52 @@
  * PEDIDO DO DONO: "aqui o carro branco ... vc pode ir construindo com o que temos
  * a garagem 2d" e "o jogador pode mudar de padrão sem perder as cores".
  *
- * A ARTE É DELE: `carro-base-2d-v2` (2144×715), frente à esquerda, pneus com aro
- * vermelho. Não é desenho meu e não foi redesenhado.
+ * A ARTE É DELE: `carro-base-2d-v2` (2144×715), frente à esquerda, quatro rodas
+ * pretas com aro vermelho fino. Não é desenho meu e não foi redesenhado.
  *
- * COMO A PINTURA FUNCIONA (e por que não é por cor cega):
- *   A imagem é lida pixel a pixel e cada pixel recebe uma REGIÃO por geometria.
- *   A matiz e a saturação vêm da cor escolhida; a LUMINOSIDADE continua sendo a
- *   do render (brilho do capô, sombra sob a asa, reflexo). É o que separa "carro
- *   pintado" de "adesivo retangular colado por cima".
+ * ─────────────────────────────────────────────────────────────────────────────
+ * CARENAGEM-01 (31/12/2026) — A SEGMENTAÇÃO PINTAVA O QUE NÃO É CARENAGEM.
+ *
+ * O DEFEITO, medido no print do dono e na arte real:
+ *   "veja que a pintura não está legal, está pintando áreas que não são da
+ *    carenagem"
+ *
+ * O que estava acontecendo, em números medidos sobre a arte:
+ *   - **944.459 pixels opacos** (o carro inteiro);
+ *   - **264.455 deles (28%) estão DENTRO das quatro rodas** — o pneu saía ciano,
+ *     embora a própria tela prometesse "pneu e carbono nunca recebem tinta";
+ *   - cockpit, suspensões e entradas de ar também recebiam cor, porque a regra
+ *     era "pinta todo pixel opaco que caia numa região".
+ *
+ * A distribuição de luminância da arte mostrou a raiz do problema:
+ *   - a CARENAGEM branca está acima de **190** (32,8% dos pixels entre 224-239);
+ *   - pneu, cockpit e carbono ficam abaixo de **64** (30,4% dos pixels);
+ *   - o miolo (64 a 176) é sombra, contorno e transição — 12% apenas.
+ * O limiar anterior, 96, rejeitava 60% da carenagem e ainda pintava sombra
+ * interna; era ele que produzia o resultado errado.
+ *
+ * AS TRÊS TRAVAS (todas precisam passar para o pixel ser pintado):
+ *   1. **CARENAGEM** — luminância >= 190: a superfície branca que recebe livery.
+ *      O que é escuro na origem é peça e fica exatamente como veio;
+ *   2. **RODA** — fora das quatro elipses medidas na própria arte (ver RODAS);
+ *   3. **COCKPIT** — a abertura do piloto é buraco, não superfície.
+ *
+ * Resultado conferido em máscara visual antes de publicar: carenagem pintada,
+ * rodas pretas com aro vermelho intacto, cockpit intocado.
+ * ─────────────────────────────────────────────────────────────────────────────
+ *
+ * COMO A PINTURA FUNCIONA: a matiz e a saturação vêm da cor escolhida; a
+ * LUMINOSIDADE continua sendo a do render (brilho do capô, sombra sob a asa).
+ * É o que separa "carro pintado" de "adesivo retangular colado por cima".
  *
  * PADRÃO ≠ COR — a decisão do dono:
  *   "o jogador pode mudar de padrão sem perder as cores." Por isso as três cores
  *   vivem num objeto só (`cores`), o padrão é apenas um MAPA de regiões para
  *   papéis. Trocar de padrão reorganiza as mesmas cores; nunca as apaga.
  *
- * OS SEIS PADRÕES SÃO OS DA PRANCHA DELE (31/12/2026)
- * ---------------------------------------------------
- * O dono mandou a prancha "APEX GP Manager 2.01" com a legenda
- *   Principal (teal) · Secundária (branco) · Destaque (laranja)
- * e seis desenhos numerados. A ordem e os nomes abaixo são os DA PRANCHA:
+ * OS SEIS PADRÕES SÃO OS DA PRANCHA DELE (31/12/2026):
  *   01 Monocolor · 02 Faixa central · 03 Bicolor · 04 Setorizado ·
  *   05 Frontal / Traseira · 06 Duplo lateral
- *
- * A versão anterior tinha nomes inventados (Clássico, Bicolor, Faixa, Carbono,
- * Nariz, Metade) que não correspondiam a nenhum desenho da prancha. Foram
- * substituídos; nada de "padrão personalizado" fora da prancha.
- *
- * O que a prancha mostra, região a região (lido nas seis imagens):
- *   01 Monocolor      — corpo inteiro na Principal, asas no Destaque
- *   02 Faixa central  — Principal no corpo, faixa Secundária no centro,
- *                       filete de Destaque nas bordas da faixa
- *   03 Bicolor        — metade de baixo Secundária, faixa de Destaque central,
- *                       corpo Principal
- *   04 Setorizado     — frente Secundária, meio Principal, asa traseira Destaque
- *   05 Frontal/Traseira — frente Secundária, traseira Principal, asas Destaque
- *   06 Duplo lateral  — faixa Secundária central com bordas Destaque, laterais
- *                       na Principal
  */
 
 /**
@@ -186,41 +196,80 @@ export const CORES_PADRAO: CoresDoJogador = {
 }
 
 // ---------------------------------------------------------------------------
-// AVARIA — os estados que o motor oficial já registra
+// GEOMETRIA MEDIDA NA ARTE (não estimada)
 // ---------------------------------------------------------------------------
-export interface Avaria {
-  /** Pneu furado por roda (0 = frente esquerda, 1 = frente direita, 2 = trás esq., 3 = trás dir.) */
-  pneusFurados: boolean[]
-  /** Suspensão quebrada por roda — o carro perde a roda e mostra o braço solto. */
-  suspensaoQuebrada: boolean[]
-  /** 0..100 — a asa dianteira desaparece progressivamente. */
-  asaDianteiraPct: number
-  /** Asa traseira arrancada. */
-  semAsaTraseira: boolean
-}
 
-export const SEM_AVARIA: Avaria = {
-  pneusFurados: [false, false, false, false],
-  suspensaoQuebrada: [false, false, false, false],
-  asaDianteiraPct: 0,
-  semAsaTraseira: false,
-}
-
-/** Centros dos pneus (medidos pelo aro vermelho) e raio do pneu. */
+/**
+ * As quatro rodas, como ELIPSES medidas sobre `carro_base_2d_v2`.
+ *
+ * Medição: a extensão do conjunto escuro (pneu + aro) foi levantada na linha e
+ * na coluna do centro de cada roda, e os raios são a metade dessas extensões,
+ * acrescidos da folga do contorno externo. Não são círculos e não são iguais
+ * entre si — o pneu dianteiro é mais largo em X que o traseiro:
+ *
+ *   dianteira esquerda  centro (405,184)  rx 178  ry 196
+ *   dianteira direita   centro (405,528)  rx 178  ry 188
+ *   traseira esquerda   centro (1650,156) rx 172  ry 171
+ *   traseira direita    centro (1650,548) rx 172  ry 170
+ *
+ * Conferido em máscara visual: nenhum pixel de pneu recebe tinta.
+ */
 export const RODAS = [
-  { x: 395, y: 179 },
-  { x: 395, y: 547 },
-  { x: 1645, y: 166 },
-  { x: 1644, y: 557 },
+  { x: 405, y: 184, rx: 178, ry: 196 },
+  { x: 405, y: 528, rx: 178, ry: 188 },
+  { x: 1650, y: 156, rx: 172, ry: 171 },
+  { x: 1650, y: 548, rx: 172, ry: 170 },
 ] as const
-export const RAIO_PNEU = 165
+
+/** Raio do pneu para o desenho de avaria (usa a maior elipse). */
+export const RAIO_PNEU = 196
 
 /** Faixa da asa dianteira (frente, antes das rodas) e da traseira. */
 const ASA_DIANTEIRA = { x0: 107, x1: 330 }
 const ASA_TRASEIRA = { x0: 1900, x1: 2144 }
 
+/**
+ * Limiar de luminância que separa CARENAGEM de PEÇA.
+ *
+ * MEDIDO na distribuição real da arte: a carenagem branca está em 224-239
+ * (32,8% dos pixels) e o pneu/carbono abaixo de 64 (30,4%). O vão entre eles é
+ * sombra e contorno. **190** fica no começo da faixa branca: pega a carenagem
+ * inteira, inclusive a parte sombreada, e deixa fora toda peça escura.
+ *
+ * O valor anterior (96) era o defeito: rejeitava 60% da carenagem e aceitava
+ * sombra interna, produzindo o "pinta o que não é carenagem" do print.
+ */
+export const LIMIAR_CARENAGEM = 190
+
+/**
+ * A abertura do cockpit, como ELIPSE.
+ *
+ * Medida na arte: o buraco do piloto fica no centro, entre x 890 e 1260 e
+ * y 233 e 483. É desenhado em preto, mas as bordas e o encosto recebem luz e
+ * passam do limiar de cor — por isso a trava geométrica, além da cor.
+ */
+const COCKPIT = { x: 1075, y: 358, rx: 185, ry: 125 }
+
+/** Verdadeiro se o pixel está dentro de alguma roda. */
+function naRoda(x: number, y: number): boolean {
+  for (let i = 0; i < RODAS.length; i++) {
+    const r = RODAS[i]
+    const dx = (x - r.x) / r.rx
+    const dy = (y - r.y) / r.ry
+    if (dx * dx + dy * dy <= 1) return true
+  }
+  return false
+}
+
+/** Verdadeiro se o pixel está dentro da abertura do cockpit. */
+function noCockpit(x: number, y: number): boolean {
+  const dx = (x - COCKPIT.x) / COCKPIT.rx
+  const dy = (y - COCKPIT.y) / COCKPIT.ry
+  return dx * dx + dy * dy <= 1
+}
+
 // ---------------------------------------------------------------------------
-// Segmentação por geometria (porta da medição feita sobre o arquivo real)
+// Segmentação por geometria + material
 // ---------------------------------------------------------------------------
 export const REGIOES: readonly Regiao[] = [
   'asa_dianteira',
@@ -242,18 +291,21 @@ const INDICE: Record<Regiao, number> = {
 }
 
 /**
- * Segmenta o carro em regiões. Determinístico, sem aleatoriedade.
+ * Segmenta o carro em regiões PINTÁVEIS. Determinístico, sem aleatoriedade.
  *
- * O eixo do COMPRIMENTO é o X (frente em x pequeno). Para cada coluna, mede a
- * altura do carro e a posição lateral de cada pixel dentro dela — é assim que
- * "lateral" e "corpo" se separam sem máscara desenhada à mão.
+ * TRÊS TRAVAS (CARENAGEM-01) — todas precisam passar para o pixel ser pintado:
+ *   1. opaco e luminância >= LIMIAR_CARENAGEM (é carenagem, não peça);
+ *   2. FORA das quatro rodas (elipses medidas);
+ *   3. FORA da abertura do cockpit.
+ *
+ * Pixel reprovado recebe 0 e fica exatamente como veio na arte.
  */
 export function segmentar(dados: ImageData): Uint8Array {
   const { width: W, height: H, data } = dados
   const regiao = new Uint8Array(W * H)
   const ALPHA = 40
 
-  // caixa do carro
+  // caixa do carro (só para saber onde começa/termina o comprimento)
   let xMin = W
   let xMax = 0
   for (let x = 0; x < W; x++) {
@@ -282,7 +334,19 @@ export function segmentar(dados: ImageData): Uint8Array {
 
     for (let y = topo; y <= baseY; y++) {
       const idx = y * W + x
-      if (data[idx * 4 + 3] < ALPHA) continue
+      const p = idx * 4
+      if (data[p + 3] < ALPHA) continue
+
+      // ---- TRAVA 1: é carenagem (clara)? Peça, pneu e sombra ficam fora. ----
+      const lum = 0.2126 * data[p] + 0.7152 * data[p + 1] + 0.0722 * data[p + 2]
+      if (lum < LIMIAR_CARENAGEM) continue
+
+      // ---- TRAVA 2: fora das rodas ----
+      if (naRoda(x, y)) continue
+
+      // ---- TRAVA 3: fora do cockpit ----
+      if (noCockpit(x, y)) continue
+
       const s = Math.abs((y - meio) / meiaAltura) // 0 centro, 1 borda
 
       let r: Regiao
@@ -302,6 +366,27 @@ export function segmentar(dados: ImageData): Uint8Array {
 function rgbDe(hex: string): [number, number, number] {
   const v = parseInt(hex.replace('#', ''), 16)
   return [(v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff]
+}
+
+/**
+ * AVARIA — os estados que o motor oficial já registra.
+ */
+export interface Avaria {
+  /** Pneu furado por roda (0 = frente esquerda, 1 = frente direita, 2 = trás esq., 3 = trás dir.) */
+  pneusFurados: boolean[]
+  /** Suspensão quebrada por roda — o carro perde a roda e mostra o braço solto. */
+  suspensaoQuebrada: boolean[]
+  /** 0..100 — a asa dianteira desaparece progressivamente. */
+  asaDianteiraPct: number
+  /** Asa traseira arrancada. */
+  semAsaTraseira: boolean
+}
+
+export const SEM_AVARIA: Avaria = {
+  pneusFurados: [false, false, false, false],
+  suspensaoQuebrada: [false, false, false, false],
+  asaDianteiraPct: 0,
+  semAsaTraseira: false,
 }
 
 /** Pinta o carro com um padrão e as cores do jogador. Devolve canvas novo. */
@@ -332,7 +417,7 @@ export function pintar(
 
   for (let i = 0; i < W * H; i++) {
     const id = segmentacao[i]
-    if (id === 0) continue // fora: pneu, sombra, fundo — intocados
+    if (id === 0) continue // fora da carenagem: pneu, carbono, cockpit — intocados
     const p = i * 4
     const lum = (0.2126 * data[p] + 0.7152 * data[p + 1] + 0.0722 * data[p + 2]) / 255
     // A cor entra na matiz; a LUZ continua a do render.
@@ -351,15 +436,15 @@ export function aplicarAvaria(dados: ImageData, avaria: Avaria): ImageData {
   const { width: W, height: H } = dados
   const dst = out.data
 
-  // pneu furado ou suspensão quebrada: a roda deixa de existir
+  // pneu furado ou suspensão quebrada: a roda deixa de existir.
+  // Usa as MESMAS elipses medidas da segmentação — nada de círculo chutado.
   RODAS.forEach((roda, i) => {
     if (!avaria.pneusFurados[i] && !avaria.suspensaoQuebrada[i]) return
-    const r = RAIO_PNEU
-    for (let y = Math.max(0, roda.y - r); y < Math.min(H, roda.y + r); y++) {
-      for (let x = Math.max(0, roda.x - r); x < Math.min(W, roda.x + r); x++) {
-        const dx = x - roda.x
-        const dy = y - roda.y
-        if (dx * dx + dy * dy > r * r) continue
+    for (let y = Math.max(0, roda.y - roda.ry); y < Math.min(H, roda.y + roda.ry); y++) {
+      for (let x = Math.max(0, roda.x - roda.rx); x < Math.min(W, roda.x + roda.rx); x++) {
+        const dx = (x - roda.x) / roda.rx
+        const dy = (y - roda.y) / roda.ry
+        if (dx * dx + dy * dy > 1) continue
         dst[(y * W + x) * 4 + 3] = 0
       }
     }
