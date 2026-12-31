@@ -114,6 +114,8 @@ export interface CarroDesenhado {
   tempoVolta: number
   melhorVolta: number
   posicao: number
+  /** Diferença para o líder, em segundos (0 = líder). */
+  gapLiderS: number
 }
 
 export interface Cena {
@@ -1035,6 +1037,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       tempoVolta: cr.tVolta,
       melhorVolta: cr.melhor,
       posicao: ordenado.findIndex((o) => o.id === p.driverId) + 1,
+      gapLiderS: Math.max(0, (ordenado[0].v - progressoTotal(cena, p.driverId)) / 55),
     }
   })
 }
