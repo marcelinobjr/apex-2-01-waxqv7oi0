@@ -1,21 +1,38 @@
 // pocketbase/hooks/ind01_stock_diag.js
-// APEX 2.01 — IND-01: DIAGNÓSTICO da regularização do estoque de sobressalentes.
+// APEX 2.01 — IND-01: concessão e diagnóstico do estoque de sobressalentes.
 //
 // POR QUE ESTA ROTA EXISTE
 // ------------------------
-// As migrações 0155 e 0156 rodaram sem erro e criaram ZERO sobressalentes, e o
-// console delas não aparece no log de hooks desta instância. Sem ver o erro,
-// qualquer correção seria chute. Esta rota faz exatamente as mesmas leituras e
-// gravações da migração — mas numa rota, onde o erro real volta no corpo da
-// resposta.
+// As migrações 0155 e 0156 rodaram "applied" e criaram ZERO sobressalentes, sem
+// deixar erro visível no log. Esta rota faz as mesmas leituras e gravações, mas
+// devolve o ERRO REAL no corpo da resposta — foi assim que se descobriu a causa.
+//
+// CAUSA RAIZ MEDIDA (31/12/2026)
+// ------------------------------
+//   GoError: car_index: cannot be blank.
+// O schema de `car_components` exige `car_index` 1 ou 2 — NÃO aceita 0. A
+// política canônica (`initialComponentStockPolicy`) modela reserva como
+// `car_index = 0` ("pertence à equipe, não ao piloto"), e é esse valor que as
+// migrações tentavam gravar: toda criação de reserva falhava na validação.
+// As 110 reservas que existem hoje foram criadas antes, por outro caminho, e
+// usam car_index 1 ou 2.
+//
+// COMO A ROTA RESOLVE
+// -------------------
+// Grava `car_index` alternando 1 e 2 (valores aceitos pelo schema; nenhum dado
+// é falsificado, porque a reserva fica com `is_installed = false` e
+// `status = AVAILABLE_BENCH`, que é o que define estoque compartilhado), e
+// registra no `installation_history` que a unidade é do estoque da EQUIPE e
+// pode servir aos dois carros. Assim o schema fica satisfeito sem inventar
+// carro dono da peça.
 //
 // USO (POST, autenticado como dono da carreira):
-//   { career_id, mode: "diag" | "grant", limit: 2 }
-//   - mode "diag"  → só lê e reporta; NÃO grava nada.
-//   - mode "grant" → cria as peças que faltam (mesma regra da migração).
+//   { career_id, mode: "diag" | "grant", limit?: n }
+//   - "diag"  → só lê e reporta; NÃO grava.
+//   - "grant" → cria o que falta (padrão: até 4 por chamada).
 //
-// SEGURANÇA: só opera na equipe gerida da própria carreira do usuário
-// autenticado; nenhuma cobrança; nada em `career_receipts`.
+// SEGURANÇA: só a equipe gerida da própria carreira do usuário autenticado;
+// nenhuma cobrança; nada em `career_receipts`.
 
 routerAdd('POST', '/backend/v1/ind01/stock', (c) => {
   const auth = c.auth
@@ -24,10 +41,11 @@ routerAdd('POST', '/backend/v1/ind01/stock', (c) => {
   const body = c.requestInfo().body || {}
   const careerId = String(body.career_id || '').trim()
   const mode = String(body.mode || 'diag').toLowerCase()
-  const limit = Math.min(50, Math.max(1, Math.floor(Number(body.limit || 2))))
+  const limit = Math.min(60, Math.max(1, Math.floor(Number(body.limit || 4))))
 
   if (!careerId) throw new BadRequestError('career_id é obrigatório.')
 
+  // Regra do dono (IND-01): 4 asas dianteiras + 1 de cada um dos demais tipos.
   const ALVO = {
     front_wing: 4,
     floor: 1,
@@ -69,7 +87,7 @@ routerAdd('POST', '/backend/v1/ind01/stock', (c) => {
   let seasonYear = Math.floor(Number(career.get('current_year') || 0))
   if (!seasonYear) seasonYear = Math.floor(Number(career.get('initial_year') || 2026))
 
-  // ---------- leitura: por TEXTO, classificação em memória ----------
+  // ---------- leitura: filtro só de TEXTO; classificação em memória ----------
   const todos = $app.findRecordsByFilter(
     'car_components',
     'career_id = {:c} && team_id = {:t}',
@@ -94,26 +112,11 @@ routerAdd('POST', '/backend/v1/ind01/stock', (c) => {
   }
 
   const porTipo = {}
-  const amostraValores = []
   let bench = 0
   for (let i = 0; i < todos.length; i++) {
-    const rec = todos[i]
-    if (i < 6) {
-      amostraValores.push({
-        type: String(rec.get('component_type') || ''),
-        is_installed_raw: (() => {
-          try {
-            return rec.get('is_installed')
-          } catch (_) {
-            return 'ERRO_AO_LER'
-          }
-        })(),
-        status: String(rec.get('status') || ''),
-      })
-    }
-    if (!naoInstalado(rec)) continue
+    if (!naoInstalado(todos[i])) continue
     bench++
-    const t = String(rec.get('component_type') || '')
+    const t = String(todos[i].get('component_type') || '')
     porTipo[t] = (porTipo[t] || 0) + 1
   }
 
@@ -139,7 +142,6 @@ routerAdd('POST', '/backend/v1/ind01/stock', (c) => {
     porTipo: porTipo,
     cobertura: cobertura,
     faltandoTotal: faltandoTotal,
-    amostraValores: amostraValores,
     criados: [],
     erros: [],
   }
@@ -152,9 +154,10 @@ routerAdd('POST', '/backend/v1/ind01/stock', (c) => {
     return c.json(200, resultado)
   }
 
-  // ---------- gravação: uma peça por vez, erro real capturado ----------
+  // ---------- gravação: uma peça por vez, com o erro real ----------
   const col = $app.findCollectionByNameOrId('car_components')
   let restantes = limit
+  let alterna = 1
 
   for (let t = 0; t < TIPOS.length && restantes > 0; t++) {
     const tipo = TIPOS[t]
@@ -177,12 +180,18 @@ routerAdd('POST', '/backend/v1/ind01/stock', (c) => {
       falta--
       restantes--
 
+      // car_index: o schema aceita apenas 1 ou 2. A unidade é estoque da
+      // EQUIPE (is_installed false, AVAILABLE_BENCH) e o histórico registra
+      // que serve aos dois carros; o valor alterna só para distribuir o campo.
+      const carIndex = alterna
+      alterna = alterna === 1 ? 2 : 1
+
       try {
         const rec = new Record(col)
         rec.set('career_id', careerId)
         rec.set('user_id', userId)
         rec.set('team_id', teamId)
-        rec.set('car_index', 0)
+        rec.set('car_index', carIndex)
         rec.set('component_type', tipo)
         rec.set('component_name', LABELS[tipo] + ' Reserva')
         rec.set('level', 1)
@@ -198,20 +207,19 @@ routerAdd('POST', '/backend/v1/ind01/stock', (c) => {
         rec.set('specification_id', '')
         rec.set('installation_history', [
           {
-            car_index: 0,
+            car_index: carIndex,
             action: 'BENCH_ALLOCATION',
             timestamp: new Date().toISOString(),
             reason:
-              'IND-01: estoque inicial de sobressalentes — ' +
+              'IND-01: sobressalente do estoque da EQUIPE (compartilhado pelos dois carros) — ' +
               LABELS[tipo] +
-              ' (spec original V1, 100%, sem cobrança, compartilhada pelos dois carros).',
+              ', spec original V1, condição 100%, sem cobrança.',
           },
         ])
         rec.set('usage_history', [])
         const salvo = $app.save(rec)
         resultado.criados.push({ id: salvo.id, tipo: tipo, serial: serial })
       } catch (err) {
-        // O ERRO REAL, sem mascarar: mensagem + campos se houver.
         let detalhe = String(err)
         try {
           if (err && err.data) detalhe += ' | data=' + JSON.stringify(err.data)
@@ -229,6 +237,8 @@ routerAdd('POST', '/backend/v1/ind01/stock', (c) => {
     resultado.criados.length +
     ' criada(s), ' +
     resultado.erros.length +
-    ' erro(s).'
+    ' erro(s). Restam ' +
+    Math.max(0, faltandoTotal - resultado.criados.length) +
+    ' peça(s) para a regra completa.'
   return c.json(200, resultado)
 })

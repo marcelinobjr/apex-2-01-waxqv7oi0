@@ -163,7 +163,10 @@ async function readRd(careerId: string): Promise<{
 /** Componentes: conta peças abaixo do limite seguro de desgaste.
  * ESCOPO-ALERTA-01: só peças da equipe gerenciada pela carreira — sem o
  * filtro por team_id, o "Peças em risco" somava componentes do grid inteiro. */
-async function readComponents(careerId: string, teamId: string): Promise<{
+async function readComponents(
+  careerId: string,
+  teamId: string,
+): Promise<{
   atRisk: number | null
   unavailable: string | null
 }> {
