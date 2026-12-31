@@ -12,17 +12,21 @@
  * que o servidor entrega, dá para dizer qual versão e qual commit estão ali —
  * sem adivinhar, sem confiar no painel.
  *
- * REGRA: `ENTREGA` muda a CADA publicação. Se o bundle servido não contém a
+ * REGRA: `entrega` muda a CADA publicação. Se o bundle servido não contém a
  * string da entrega que acabou de sair, ele NÃO é o bundle novo, e a entrega não
  * pode ser declarada.
+ *
+ * 31/12/2026 — GP-COUNTER + IND-01: esta marca estava parada em 0.0.1025 e foi
+ * a razão de o portão de publicação recusar a entrega depois de o painel dizer
+ * "published". O painel mostrava `lastPublishedRef`, não o conteúdo do bundle.
  */
 
 export const BUILD = {
-  version: '0.0.1025',
-  commit: 'RD02-FECHAMENTO-1',
-  builtAt: '2026-12-30T22:00Z',
-  /** Trocar em toda publicação. É a prova de que o bundle servido é este. */
-  entrega: 'RD02-FECHAMENTO-1-20261230',
+  version: '0.0.1048',
+  commit: 'IND01-REG-01',
+  builtAt: '2026-12-31T01:45Z',
+  /** Troca em toda publicação. É a prova de que o bundle servido é este. */
+  entrega: 'IND01-REG-01-20261231',
 } as const
 
 export interface MarcaDeBuild {
@@ -36,7 +40,7 @@ export function marcaDeBuild(): MarcaDeBuild {
   return { ...BUILD }
 }
 
-/** Uma linha para a tela: `0.0.1012 · buildstamp · LIV02-P0-20261230A` */
+/** Uma linha para a tela: `0.0.1048 · IND01-REG-01 · IND01-REG-01-20261231` */
 export function assinaturaDeBuild(): string {
   return `${BUILD.version} · ${BUILD.commit} · ${BUILD.entrega}`
 }
