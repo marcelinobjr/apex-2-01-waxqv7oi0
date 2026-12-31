@@ -851,10 +851,10 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
             offOutro: cena.estados[frente.id].off,
             dsOutro: cena.estados[frente.id].s - est.s,
             comprimentoM: pista.comprimentoM,
+            meiaLargura: meioL,
           })
           offAlvo = Math.max(-meioL, Math.min(meioL, offAlvo))
         }
-
         // ============================ VELOCIDADE =============================
         const pena = penalidadePorDesgaste(est.desgaste * 100)
         const folga = 0.9 + 0.1 * perfilP.agressividade

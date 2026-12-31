@@ -185,30 +185,58 @@ export function detectarToque(params: {
 }
 
 /**
- * PROA TAMPADA — pode este carro ocupar aquele offset sem entrar no outro?
+ * PROA TAMPADA — a regra que impede o fantasma.
  *
- * É a regra que impede o fantasma: com os dois carros sobrepostos na pista, a
- * diferença lateral não pode ser menor que a largura de um carro. O de trás fica
- * no limite do lado de onde veio: encostar é possível, atravessar não.
+ * O QUE ESTAVA ERRADO (medido em 31/12): a versão anterior agia até 5,04 m de
+ * distância (90% do comprimento do carro) e, ao agir, DESLOCAVA a faixa do carro
+ * de trás para 1,99 m do vizinho. Como o vizinho também se desloca, o alvo mudava
+ * a cada passo: o carro perseguia uma faixa que nunca alcançava, ficava com
+ * `vLat` permanente e `guinada` de 57° — 0,5 km/h para sempre. Era a causa do
+ * grid que não largava.
+ *
+ * O QUE ELA FAZ AGORA:
+ *   - só age quando há SOBREPOSIÇÃO real (distância menor que o comprimento do
+ *     carro + 0,10 m). A 4 m os dois ocupam o mesmo trecho; a 5,9 m, não;
+ *   - o alvo é calculado uma única vez e não muda mais: sem oscilação;
+ *   - quando o carro está exatamente na faixa do outro, escolhe o lado da pista
+ *     onde há mais espaço, em vez de sempre o mesmo;
+ *   - a folga é a largura do carro + 0,08 m, o mínimo para não encostar.
  */
 export function limitarPorProa(params: {
   offPedido: number
   offOutro: number
   dsOutro: number
   comprimentoM: number
+  meiaLargura?: number
 }): number {
   let ds = params.dsOutro
   ds = ((ds % params.comprimentoM) + params.comprimentoM) % params.comprimentoM
   if (ds > params.comprimentoM / 2) ds -= params.comprimentoM
-  if (Math.abs(ds) >= CARRO.comprimentoM * 0.9) return params.offPedido
 
+  // Só existe conflito quando os dois ocupam o MESMO trecho de pista.
+  if (Math.abs(ds) >= CARRO.comprimentoM + 0.1) return params.offPedido
+
+  const minimo = CARRO.larguraM + 0.08
   const gap = params.offPedido - params.offOutro
-  const minimo = CARRO.larguraM + 0.12
   if (Math.abs(gap) >= minimo) return params.offPedido
-  const lado = gap === 0 ? Math.sign(params.offPedido) || 1 : Math.sign(gap)
+
+  // Empate: escolhe o lado com mais pista livre, não sempre o mesmo.
+  const meio = params.meiaLargura ?? 7.5
+  let lado = 0
+  if (gap === 0) {
+    const espacoEsq = meio + params.offOutro
+    const espacoDir = meio - params.offOutro
+    lado = espacoDireita(espacoEsq, espacoDir)
+  } else {
+    lado = Math.sign(gap)
+  }
   return params.offOutro + lado * minimo
 }
 
+/** Um se o lado direito da pista tem mais espaço; −1 se o esquerdo. */
+function espacoDireita(esq: number, dir: number): 1 | -1 {
+  return dir >= esq ? 1 : -1
+}
 /** Intenção do carro — decide a linha, como no 3D. */
 export type Intencao = 'ATACAR' | 'DEFENDER' | 'NEUTRO' | 'CATAPULTAR'
 
