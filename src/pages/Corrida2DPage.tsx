@@ -24,6 +24,7 @@ import type { RaceDriverResult } from '@/services/raceEngine'
 import type { AtributosDoPiloto } from '@/services/parametrosDoJogo'
 import { prepararGridDoGp } from '@/services/carLiveryService'
 import { assinaturaDeBuild } from '@/config/buildStamp'
+import { formatarDiferenca } from '@/services/cameraAoVivo'
 
 /**
  * CORRIDA 2D — LAYOUT GPRO (30/12/2026) · LIV-02 P1
@@ -656,6 +657,12 @@ export default function Corrida2DPage() {
                               {arte?.numero && (
                                 <span className="text-slate-500"> #{arte.numero}</span>
                               )}
+                            </span>
+                            <span
+                              className="w-9 text-right text-[9px] text-cyan-300/90"
+                              title="Diferença para o líder"
+                            >
+                              {formatarDiferenca(c.gapLiderS)}
                             </span>
                             <span
                               className="w-7 text-right"
