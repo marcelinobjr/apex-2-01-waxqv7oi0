@@ -392,12 +392,15 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
         // o grid em `registrarGridInicial` — é de lá que o diagnóstico o lê.
         gapInicialGridS: null,
         gapEsportivoAtualS: gapDesteCarro,
-        tempoVoltaIndividualS: 0,
-        tempoAcumuladoS: 0,
-        voltaIndividual: estadoMotor?.lap ?? 0,
-        fracaoIndividual: fracaoRecebida,
-        distanciaAcumuladaM: estadoMotor?.metrosTotais ?? 0,
-        velocidadeDerivadaMS: estadoMotor?.velocidadeMS ?? 0,
+        // DYN-00B.2b: o mapa NÃO calcula tempo individual (não tem a tabela do
+        // motor). `null` = indisponível aqui — a RaceLivePage deriva o valor real
+        // por `posicaoEm` e o serviço usa a fonte certa. Zero seria mentira.
+        tempoVoltaIndividualS: null,
+        tempoAcumuladoS: null,
+        voltaIndividual: estadoMotor?.lap ?? null,
+        fracaoIndividual: estadoMotor ? fracaoRecebida : null,
+        distanciaAcumuladaM: estadoMotor ? estadoMotor.metrosTotais : null,
+        velocidadeDerivadaMS: estadoMotor ? estadoMotor.velocidadeMS : null,
         mecanismo: usaMotor ? 'MOTOR' : 'FALLBACK',
         motivoFallback: usaMotor
           ? ''

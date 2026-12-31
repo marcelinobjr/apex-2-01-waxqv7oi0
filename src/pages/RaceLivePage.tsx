@@ -66,6 +66,7 @@ import {
   coletarCicloSeAtivo,
   diagnosticoAtivo,
   registrarGridInicial,
+  registrarTemposDoMotor,
   type OrigemGapInicial,
 } from '@/services/diagnosticoMovimentacao'
 import {
@@ -2288,7 +2289,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
   }, [tempoMotorS])
 
   /**
-   * DYN-00B.2a — ALIMENTA O DIAGNÓSTICO com os relógios REAIS da corrida.
+   * DYN-00B.2b — ALIMENTA O DIAGNÓSTICO com os relógios REAIS da corrida.
    *
    * Desligado (padrão), `coletarCicloSeAtivo` custa UMA comparação booleana e
    * retorna: nenhum cálculo, nenhuma escrita. Ligado, apenas lê.
@@ -2296,19 +2297,24 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
   useEffect(() => {
     if (!diagnosticoAtivo()) return
     const cicloInicio = performance.now()
+    // DYN-00B.2b: a seleção do frame é por ÍNDICE DE VOLTA (Math.floor do
+    // progresso), não por tempo. O equivalente em segundos do motor é uma
+    // CONVERSÃO declarada — não uma medição nova, e não um relógio paralelo.
+    const lapEsportivo = Math.floor(visualLapProgress)
     coletarCicloSeAtivo({
       tempoMotorS,
       visualLapProgress,
       provaEstimadaPeloRelogioS: elapsedS,
-      tempoDoFrameEsportivoS: currentFrame ? Number(currentFrame.lap) || 0 : 0,
+      tempoSimuladoDaSelecaoFrameS: lapEsportivo * Math.max(1, lapTimeMedioS),
+      lapDoFrameEsportivo: lapEsportivo,
       velocidadeReproducao: speed,
       playing,
       voltasDoMotor: tempoMotorS / Math.max(1, lapTimeMedioS),
       voltaAtual: visualLapProgress,
       voltasTotais: totalLaps,
-      tempoSelecaoFrameMs: tempoSelecaoFrameRef.current,
+      tempoCalculoFrameMs: tempoSelecaoFrameRef.current,
       tempoCalculoPosicoesMs: tempoCalculoPosicoesRef.current,
-      tempoExibicaoMs,
+      latenciaExibicaoMs: tempoExibicaoMs,
       tempoCicloMs: performance.now() - cicloInicio,
     })
   }, [
@@ -2322,6 +2328,18 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
     totalLaps,
     tempoExibicaoMs,
   ])
+
+  /**
+   * DYN-00B.2b — REGISTRA A TABELA DE TEMPOS DO MOTOR.
+   *
+   * É a MESMA tabela que posiciona os carros (`acumularTempos(lapFrames)`),
+   * guardada por referência. O diagnóstico a lê com `posicaoEm` para reportar o
+   * tempo individual de cada piloto — não existe segundo cálculo de posição.
+   */
+  useEffect(() => {
+    if (!diagnosticoAtivo()) return
+    registrarTemposDoMotor(temposDoMotor)
+  }, [temposDoMotor])
 
   // Bandeirada: pausa a reprodução quando concluir
   useEffect(() => {
