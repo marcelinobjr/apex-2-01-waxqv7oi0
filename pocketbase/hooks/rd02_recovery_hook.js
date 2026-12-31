@@ -223,6 +223,10 @@ routerAdd('POST', '/backend/v1/qa/rd02-recover', (c) => {
     if (soSnapshot) {
       return c.json(200, { success: true, career_id: careerId, snapshot_id: snapshotId })
     }
+    // PROJETOS da carreira (a variável que o laço abaixo consome). Lê tudo e
+    // filtra por career_id EM CÓDIGO — filtro por relação não casa nesta
+    // instância (medido na suíte RD02).
+    const projetos = lerDaCarreira('rd_projects', 500)
     for (let i = 0; i < projetos.length; i++) {
       const proj = projetos[i]
       const projId = proj.id
