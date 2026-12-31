@@ -9,9 +9,18 @@
 //     passam, o cron fica silencioso (idempotente e sem repetição infinita);
 //   - cada ciclo persiste o laudo completo (status PASSED/FAILED + results[]).
 //
+// AUDITORIA (v0.0.1035): a cada 5 min a suíte criava/apagava carreiras de
+// fixture e gravava laudos, acumulando registros mesmo com a suíte verde.
+// A partir da versão homologada, o cron passa a rodar DIARIAMENTE (03:20) —
+// fora do horário de jogo — apenas para revalidação de regressão, e a suíte
+// completa segue disponível ON DEMAND via POST /backend/v1/qa/rd02-homolog
+// (com keep_fixtures=false, as fixtures são criadas e apagadas no mesmo
+// ciclo; zero interferência em carreiras reais). Laudos RD02 antigos são
+// podados a cada execução: ficam os 12 mais recentes por suíte RD02*.
+//
 // LEMBRETE CRÍTICO JSVM: callbacks de cronAdd rodam em pool VM separado — toda a
 // lógica está INLINE no corpo do callback (nenhuma função/var top-level compartilhada).
-cronAdd('rd02_qa_autorun', '*/5 * * * *', () => {
+cronAdd('rd02_qa_autorun', '20 3 * * *', () => {
   // ---- credencial (secreta; nunca logada, nunca retornada) ----
   const credencial = String(
     $os.getenv('QA_SELFTEST_TOKEN') || $os.getenv('QA_BOOTSTRAP_TOKEN') || '',
@@ -153,6 +162,29 @@ cronAdd('rd02_qa_autorun', '*/5 * * * *', () => {
       })
       $app.save(line)
     }
+
+    // ---- poda de laudos RD02 antigos (evita acúmulo de registros) ----
+    // Mantém os 12 mais recentes de cada suíte RD02* (linha e agregado).
+    try {
+      const suitesVistas = {}
+      let todos = []
+      try {
+        todos = $app.findRecordsByFilter('qa_selftest_runs', 'id != ""', '-created', 3000, 0)
+      } catch (_) {
+        todos = []
+      }
+      for (let k = 0; k < todos.length; k++) {
+        const su = String(todos[k].getString('suite') || '')
+        if (su.indexOf('RD02') < 0) continue
+        if (su === 'RD02-RECOVERY-SNAPSHOT') continue // snapshot de recuperação: nunca podado
+        suitesVistas[su] = (suitesVistas[su] || 0) + 1
+        if (suitesVistas[su] > 12) {
+          try {
+            $app.delete(todos[k])
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
   } catch (e) {
     console.log('[rd02_qa_autorun] erro no ciclo: ' + (e && e.message ? e.message : String(e)))
   }
