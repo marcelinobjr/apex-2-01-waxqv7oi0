@@ -61,6 +61,13 @@ import {
   type ReplayCarFrame,
   type ReplayCompound,
 } from '@/services/raceReplay'
+// DYN-00B.2a — relógios reais + gap inicial do grid no diagnóstico (só leitura).
+import {
+  coletarCicloSeAtivo,
+  diagnosticoAtivo,
+  registrarGridInicial,
+  type OrigemGapInicial,
+} from '@/services/diagnosticoMovimentacao'
 import {
   buildCompetitorsList,
   simulateQualifying,
@@ -738,6 +745,44 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
     // Fallback: simula a classificação a partir da lista base.
     return simulateQualifying(competitorsBase, circuitObj, gpSeed).startingGrid
   }, [isSprintRace, simResult, event.results, competitorsBase, circuitObj, gpSeed])
+
+  /**
+   * DYN-00B.2a — GAP INICIAL DO GRID (registro no diagnóstico).
+   *
+   * FONTE REAL: `startingGrid[].gapToLeaderS` — o mesmo campo que a tela já usa
+   * para exibir o gap. Ele vem de `gapToPoleS ?? gapToLeaderS` do grid
+   * homologado (oficial, sprint ou simulado, conforme a origem acima).
+   *
+   * REGRA DO ZERO: piloto na pole tem gap 0 LEGÍTIMO. Quando o campo não existe
+   * ou não é número, o valor é `null` (INDISPONÍVEL) — nunca 0, para não
+   * transformar dado ausente em "largou na pole".
+   *
+   * NÃO altera nada: não mexe no grid, no cálculo das posições nem no acumulado
+   * do motor. O gap inicial continua FORA do cálculo (H1), como antes.
+   */
+  useEffect(() => {
+    if (!diagnosticoAtivo()) return
+    const origem: OrigemGapInicial = isSprintRace
+      ? 'GRID_SPRINT'
+      : simResult.qualifying?.startingGrid && simResult.qualifying.startingGrid.length > 0
+        ? 'GRID_OFICIAL'
+        : 'GRID_SIMULADO'
+    registrarGridInicial(
+      (startingGrid || []).map((g) => {
+        const bruto = (g as unknown as { gapToLeaderS?: number | null }).gapToLeaderS
+        return {
+          driverId: g.driverId,
+          posicaoLargada: Number(g.position) || 0,
+          gapInicialGridS:
+            bruto === null || bruto === undefined || !Number.isFinite(Number(bruto))
+              ? null
+              : Number(bruto),
+          origem,
+        }
+      }),
+      origem,
+    )
+  }, [startingGrid, isSprintRace, simResult])
 
   // INJURY-LINEUP-06: agora que existe o grid, reconcilia a lista de competidores com ele.
   // Quem está no grid e não está na lista (o reserva que assumiu) entra; quem está na lista
@@ -1860,8 +1905,11 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
 
   // Frame atual para renderização da telemetria e classificação
   const currentFrame = useMemo<ReplayLapFrame>(() => {
+    const tFrame = performance.now()
     const idx = Math.min(Math.floor(visualLapProgress), lapFrames.length - 1)
-    return lapFrames[idx] || lapFrames[lapFrames.length - 1] || lapFrames[0]
+    const frameAtual = lapFrames[idx] || lapFrames[lapFrames.length - 1] || lapFrames[0]
+    tempoSelecaoFrameRef.current = performance.now() - tFrame
+    return frameAtual
   }, [visualLapProgress, lapFrames])
 
   const prevFrame = useMemo<ReplayLapFrame | null>(() => {
@@ -1883,12 +1931,20 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
   if (!relogioMotorRef.current) relogioMotorRef.current = new RelogioDaCorrida({ fator: 1 })
   const [tempoMotorS, setTempoMotorS] = useState(0)
 
+  // DYN-00B.2a — MEDIÇÕES REAIS DA CADEIA. Nenhum relógio novo: os existentes,
+  // cronometrados. Cada uma custa uma leitura de `performance.now()`.
+  //   tempoSelecaoFrameMs    — escolher o frame esportivo (lapFrames[idx]).
+  //   tempoCalculoPosicoesMs — montar as posições (montarEstados).
+  //   tempoExibicaoMs        — do avanço do relógio até este quadro ser pintado.
+  const tempoSelecaoFrameRef = useRef(0)
+  const tempoCalculoPosicoesRef = useRef(0)
+  const ultimoAvancoDoMotorMsRef = useRef(0)
+  const [tempoExibicaoMs, setTempoExibicaoMs] = useState(0)
+
   /**
    * DYN-01 — TEMPOS DE VOLTA DO MOTOR, acumulados uma vez por corrida.
    *
-   * É a tabela que permite INVERTER o tempo: com ela sabe-se em que volta e em
-   * que ponto dela cada carro está num instante t (s do motor). `lapFrames` já
-   * carrega `lapTimeS` real por carro e por volta — nada é inventado aqui.
+   * Fonte: `lapFrames` (`lapTimeS` real de cada carro, volta a volta).
    */
   const temposDoMotor = useMemo<TemposPorCarro>(() => acumularTempos(lapFrames), [lapFrames])
 
@@ -1915,10 +1971,13 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
    */
   const estadosNaPista = useMemo(() => {
     if (!currentFrame) return []
-    return montarEstados(currentFrame, temposDoMotor, tempoMotorS, {
+    const tPos = performance.now()
+    const estados = montarEstados(currentFrame, temposDoMotor, tempoMotorS, {
       comprimentoM: (circuitObj?.extensaoKm || 4.309) * 1000,
       voltaReferenciaS: circuitObj?.tempoVoltaRefS || 80,
     })
+    tempoCalculoPosicoesRef.current = performance.now() - tPos
+    return estados
   }, [currentFrame, temposDoMotor, tempoMotorS, circuitObj?.extensaoKm, circuitObj?.tempoVoltaRefS])
 
   /**
@@ -1938,6 +1997,7 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
       const dtReal = (agora - anterior) / 1000
       anterior = agora
       const passos = relogio.avancar(dtReal, 0.05)
+      ultimoAvancoDoMotorMsRef.current = performance.now()
       if (passos.length > 0) setTempoMotorS(relogio.tempoS)
       requestAnimationFrame(passo)
     }
@@ -2212,6 +2272,55 @@ export const RaceLivePage: React.FC<RaceLivePageProps> = ({
     totalLaps,
     circuitObj.tempoVoltaRefS,
     stepOneLap,
+  ])
+
+  /**
+   * DYN-00B.2a — FIM DA LATÊNCIA DE EXIBIÇÃO.
+   *
+   * `ultimoAvancoDoMotorMsRef` é marcado no laço do motor; a distância até ESTE
+   * efeito é o tempo que o quadro levou do relógio até ser pintado. Mede, não
+   * interfere: nenhum estado esportivo é escrito.
+   */
+  useEffect(() => {
+    const inicio = ultimoAvancoDoMotorMsRef.current
+    if (inicio <= 0) return
+    setTempoExibicaoMs(performance.now() - inicio)
+  }, [tempoMotorS])
+
+  /**
+   * DYN-00B.2a — ALIMENTA O DIAGNÓSTICO com os relógios REAIS da corrida.
+   *
+   * Desligado (padrão), `coletarCicloSeAtivo` custa UMA comparação booleana e
+   * retorna: nenhum cálculo, nenhuma escrita. Ligado, apenas lê.
+   */
+  useEffect(() => {
+    if (!diagnosticoAtivo()) return
+    const cicloInicio = performance.now()
+    coletarCicloSeAtivo({
+      tempoMotorS,
+      visualLapProgress,
+      provaEstimadaPeloRelogioS: elapsedS,
+      tempoDoFrameEsportivoS: currentFrame ? Number(currentFrame.lap) || 0 : 0,
+      velocidadeReproducao: speed,
+      playing,
+      voltasDoMotor: tempoMotorS / Math.max(1, lapTimeMedioS),
+      voltaAtual: visualLapProgress,
+      voltasTotais: totalLaps,
+      tempoSelecaoFrameMs: tempoSelecaoFrameRef.current,
+      tempoCalculoPosicoesMs: tempoCalculoPosicoesRef.current,
+      tempoExibicaoMs,
+      tempoCicloMs: performance.now() - cicloInicio,
+    })
+  }, [
+    tempoMotorS,
+    visualLapProgress,
+    elapsedS,
+    currentFrame,
+    speed,
+    playing,
+    lapTimeMedioS,
+    totalLaps,
+    tempoExibicaoMs,
   ])
 
   // Bandeirada: pausa a reprodução quando concluir

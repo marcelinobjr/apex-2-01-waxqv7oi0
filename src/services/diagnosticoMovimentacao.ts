@@ -5,6 +5,18 @@
  * Diagnóstico EXCLUSIVO — NÃO corrige H1/H2/H3/H4, NÃO altera física, tempos,
  * separação do grid, relógios, fallbacks, motores, traçados ou imagens.
  *
+ * ── DYN-00B.2a (31/12/2026) — RELÓGIOS E GAP INICIAL ─────────────────────
+ * 1. Os relógios e as DURAÇÕES REAIS da corrida passam a chegar ao serviço
+ *    vindos da RaceLivePage: `tempoMotorS`, tempo gasto na seleção do frame
+ *    esportivo, tempo gasto no cálculo das posições, tempo de exibição
+ *    (do avanço do relógio até o quadro pintado), velocidade de reprodução,
+ *    volta atual, estado de pausa, carros recebidos e estados individuais
+ *    válidos. Nenhum relógio novo é criado: são os existentes, medidos.
+ * 2. O GAP INICIAL do grid é registrado pela RaceLivePage — a fonte real é
+ *    `startingGrid[].gapToLeaderS` (que vem de `gapToPoleS ?? gapToLeaderS`
+ *    do grid homologado). Fica associado ao ID estável do piloto e distingue
+ *    ZERO LEGÍTIMO (pole) de INDISPONÍVEL (`null`).
+ *
  * REGRAS RÍGIDAS:
  *   - DESLIGADO por padrão. Acionável em runtime SEM rebuild (querystring `?diagmov=1`,
  *     tecla F10 na /corrida-ao-vivo ou `window.__apexDiagMov` no console).
@@ -27,7 +39,8 @@
  *        CircuitLiveMap (único caminho do PIT): contagem de MOTOR vs
  *        FALLBACK por carro + MOTIVO do acionamento do fallback.
  *   H3 — relógios incoerentes: `tempoMotorS` (relógio do motor, DYN-01) vs
- *        `visualLapProgress` (relógio de tela legado) vs `provaEstimadaPeloRelogioS`.
+ *        `visualLapProgress` (relógio de tela legado) vs `provaEstimadaPeloRelogioS`,
+ *        agora com as durações medidas em cada etapa da cadeia.
  *        O relógio do motor é sinalizado: AVANCANDO / PARADO / ZERADO /
  *        INDISPONIVEL / DESSINCRONIZADO_DO_FRAME.
  *   H4 — deltas ~0,3%/volta pouco perceptíveis: distribuição de velocidades
@@ -178,6 +191,7 @@ export type TipoEvento =
   | 'SAIDA_BOXES'
   | 'PORTA_DIAGNOSTICO'
   | 'OBSERVACAO_MAPA'
+  | 'GRID_INICIAL'
 
 export interface EventoDiagnostico {
   tipo: TipoEvento
@@ -189,13 +203,27 @@ export interface EventoDiagnostico {
 /** Linha de amostra: um instante observado de toda a cadeia. */
 export interface AmostraDiagnostico {
   instanteMs: number
+  /** Relógio do MOTOR em segundos (DYN-01) — o relógio real da corrida. */
   tempoMotorS: number
   visualLapProgress: number
   provaEstimadaPeloRelogioS: number
   voltasDoMotor: number
+  /** DYN-00B.2a — volta atual de exibição (a mesma que o mapa recebe). */
+  voltaAtual: number
+  voltasTotais: number
   velocidadeReproducao: number
+  /** DYN-00B.2a — estado de pausa do relógio de reprodução. */
+  pausado: boolean
   relogioDoMotor: string
   tempoDoFrameEsportivoS: number
+  /** DYN-00B.2a — ms gastos para SELECIONAR o frame esportivo (lapFrames[idx]). */
+  tempoSelecaoFrameMs: number
+  /** DYN-00B.2a — ms gastos para CALCULAR as posições (montarEstados). */
+  tempoCalculoPosicoesMs: number
+  /** DYN-00B.2a — ms do avanço do relógio até o quadro pintado (latência de exibição). */
+  tempoExibicaoMs: number
+  /** DYN-00B.2a — ms do ciclo completo observado pela RaceLivePage. */
+  tempoCicloMs: number
   carrosRecebidos: number
   estadosIndividuaisValidos: number
   carrosMotor: number
@@ -203,17 +231,40 @@ export interface AmostraDiagnostico {
   ocorrenciasFallbackAcumuladas: number
   carrosCoincidentes: number
   estadosInvalidos: number
+  /** DYN-00B.2a — pilotos do grid com gap inicial REGISTRADO (de qualquer origem). */
+  gapsIniciaisRegistrados: number
+  /** DYN-00B.2a — pilotos do grid com gap inicial INDISPONÍVEL (null). */
+  gapsIniciaisIndisponiveis: number
   dispersaoGridMetros: number
   diferencaRelogiosS: number
   carros: RegistroPorCarro[]
 }
 
+/**
+ * GAP INICIAL DO GRID — DYN-00B.2a.
+ *
+ * `null` = informação INDISPONÍVEL (o grid não trouxe o campo, ou o piloto não
+ * está no grid). `0` = ZERO LEGÍTIMO (o piloto largou na pole: gap ao líder 0).
+ * São coisas diferentes e nunca são convertidas uma na outra.
+ */
+export type GapInicialS = number | null
+
+/** De onde veio o gap inicial de um piloto. */
+export type OrigemGapInicial = 'GRID_SPRINT' | 'GRID_OFICIAL' | 'GRID_SIMULADO' | 'INDISPONIVEL'
+
 export interface RegistroPorCarro {
   driverId: string
   equipe: string
   posicaoLargada: number
-  gapInicialGridS: number
-  /** SEMPRE false neste código: o gap inicial NÃO entra no acumulado (H1). */
+  /** DYN-00B.2a — gap inicial do grid em segundos; null = indisponível. */
+  gapInicialGridS: GapInicialS
+  /** DYN-00B.2a — de onde veio esse gap inicial. */
+  gapInicialOrigem: OrigemGapInicial
+  /**
+   * H1 — este gap inicial NÃO entra no cálculo da movimentação. O acumulado
+   * (`acumularTempos`) soma apenas `lapTimeS`; `gapToLeaderS` da largada nunca
+   * é somado. A flag existe para que isso seja MEDIDO, não suposto.
+   */
   gapInicialParticipaDoCalculo: boolean
   gapEsportivoAtualS: number
   tempoVoltaIndividualS: number
@@ -336,19 +387,105 @@ export function registrarEvento(params: {
 }
 
 // ---------------------------------------------------------------------------
+// 2b. GAP INICIAL DO GRID — registro vindo da RaceLivePage (DYN-00B.2a)
+// ---------------------------------------------------------------------------
+
+export interface EntradaGridInicial {
+  driverId: string
+  posicaoLargada: number
+  /** `null` quando o grid não trouxe o campo — NUNCA 0 por omissão. */
+  gapInicialGridS: GapInicialS
+  origem: OrigemGapInicial
+}
+
+const gridInicial = new Map<string, EntradaGridInicial>()
+let origemDoGridAtual: OrigemGapInicial = 'INDISPONIVEL'
+
+/**
+ * Registra o gap inicial do grid, por ID ESTÁVEL de piloto.
+ *
+ * Chamado pela RaceLivePage a cada mudança de grid. Fora isso, é leitura pura.
+ * Não altera o cálculo das posições: o acumulado do motor continua somando
+ * somente `lapTimeS` (é exatamente H1 — registrado, não corrigido).
+ */
+export function registrarGridInicial(
+  entradas: EntradaGridInicial[],
+  origem: OrigemGapInicial,
+): void {
+  gridInicial.clear()
+  origemDoGridAtual = origem
+  let comValor = 0
+  let indisponiveis = 0
+  for (const e of entradas) {
+    if (!e || !e.driverId) continue
+    const valor =
+      e.gapInicialGridS === null || !Number.isFinite(e.gapInicialGridS as number)
+        ? null
+        : Number(e.gapInicialGridS)
+    gridInicial.set(e.driverId, {
+      driverId: e.driverId,
+      posicaoLargada: Number.isFinite(e.posicaoLargada) ? Number(e.posicaoLargada) : 0,
+      gapInicialGridS: valor,
+      origem: e.origem,
+    })
+    if (valor === null) indisponiveis++
+    else comValor++
+  }
+  registrarEvento({
+    tipo: 'GRID_INICIAL',
+    detalhe: `Grid inicial registrado (${origem}): ${comValor} com gap, ${indisponiveis} indisponível(is)`,
+    tempoS: 0,
+  })
+}
+
+/** Origem do grid em vigor (para a amostra). */
+export function origemDoGapInicial(): OrigemGapInicial {
+  return origemDoGridAtual
+}
+
+/** Gap inicial registrado para um piloto (null quando não há informação). */
+export function gapInicialRegistrado(driverId: string): EntradaGridInicial | null {
+  return gridInicial.get(driverId) ?? null
+}
+
+/** Contagem rápida do registro do grid (para a amostra). */
+export function contagemGapsIniciais(): { registrados: number; indisponiveis: number } {
+  let registrados = 0
+  let indisponiveis = 0
+  for (const e of gridInicial.values()) {
+    if (e.gapInicialGridS === null) indisponiveis++
+    else registrados++
+  }
+  return { registrados, indisponiveis }
+}
+
+/** Limpa o registro do grid (troca de prova/carreira). */
+export function limparGridInicial(): void {
+  gridInicial.clear()
+  origemDoGridAtual = 'INDISPONIVEL'
+}
+
+// ---------------------------------------------------------------------------
 // 3. EXPORTAÇÃO — JSON ou CSV, analisável fora do app
 // ---------------------------------------------------------------------------
 
 export function exportarJson(): string {
+  const contagem = contagemGapsIniciais()
   return JSON.stringify(
     {
-      modulo: 'DYN-00B — diagnosticoMovimentacao',
-      versao: '0.0.1',
+      modulo: 'DYN-00B — diagnosticoMovimentacao (DYN-00B.2a)',
+      versao: '0.0.2',
       capturadoEm: new Date().toISOString(),
       amostragemPorSegundo: Math.round(1000 / intervaloMinimoMs),
       totalAmostras: amostras.length,
       totalEventos: eventos.length,
       ocorrenciasFallbackTotais: ocorrenciasFallbackTotal(),
+      gridInicial: {
+        origem: origemDoGridAtual,
+        pilotosComGap: contagem.registrados,
+        pilotosSemGap: contagem.indisponiveis,
+        entradas: Array.from(gridInicial.values()),
+      },
       amostras,
       eventos,
     },
@@ -358,15 +495,17 @@ export function exportarJson(): string {
 }
 
 const CABECALHO_CSV: Array<
-  keyof RegistroPorCarro | 'instanteMs' | 'tempoMotorS' | 'visualLapProgress'
+  keyof RegistroPorCarro | 'instanteMs' | 'tempoMotorS' | 'visualLapProgress' | 'voltaAtual'
 > = [
   'instanteMs',
   'tempoMotorS',
   'visualLapProgress',
+  'voltaAtual',
   'driverId',
   'equipe',
   'posicaoLargada',
   'gapInicialGridS',
+  'gapInicialOrigem',
   'gapInicialParticipaDoCalculo',
   'gapEsportivoAtualS',
   'tempoVoltaIndividualS',
@@ -388,7 +527,8 @@ const CABECALHO_CSV: Array<
 ]
 
 function escaparCsv(valor: unknown): string {
-  const s = String(valor ?? '')
+  // null continua vazio no CSV (nunca vira "0"): zero e indisponível são distintos.
+  const s = valor === null || valor === undefined ? '' : String(valor)
   return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
@@ -402,7 +542,8 @@ export function exportarCsv(): string {
           amostra.instanteMs,
           amostra.tempoMotorS,
           amostra.visualLapProgress,
-          ...CABECALHO_CSV.slice(3).map((k) => escaparCsv(c[k as keyof RegistroPorCarro])),
+          amostra.voltaAtual,
+          ...CABECALHO_CSV.slice(4).map((k) => escaparCsv(c[k as keyof RegistroPorCarro])),
         ].join(','),
       )
     }
@@ -411,7 +552,7 @@ export function exportarCsv(): string {
 }
 
 // ---------------------------------------------------------------------------
-// 4. COLETA — alimentada por RaceLivePage / raceTrackPosition / CircuitLiveMap
+// 4. COLETA — alimentada por RaceLivePage (relógios) e CircuitLiveMap (posições)
 // ---------------------------------------------------------------------------
 
 export interface ObservacaoDoRelogio {
@@ -422,13 +563,26 @@ export interface ObservacaoDoRelogio {
   velocidadeReproducao: number
   playing: boolean
   voltasDoMotor: number
+  /** DYN-00B.2a — volta atual exibida (a mesma que o mapa recebe). */
+  voltaAtual: number
+  /** DYN-00B.2a — voltas totais da prova. */
+  voltasTotais: number
+  /** DYN-00B.2a — ms para selecionar o frame esportivo. */
+  tempoSelecaoFrameMs: number
+  /** DYN-00B.2a — ms para calcular as posições. */
+  tempoCalculoPosicoesMs: number
+  /** DYN-00B.2a — ms do avanço do relógio até o quadro pintado. */
+  tempoExibicaoMs: number
+  /** DYN-00B.2a — ms do ciclo de coleta observado. */
+  tempoCicloMs: number
 }
 
 export interface CarroObservado {
   driverId: string
   equipe: string
   posicaoLargada: number
-  gapInicialGridS: number
+  /** Pode vir nulo do mapa (ele não tem o grid); a RaceLivePage complementa. */
+  gapInicialGridS: GapInicialS
   gapEsportivoAtualS: number
   tempoVoltaIndividualS: number
   tempoAcumuladoS: number
@@ -483,9 +637,16 @@ export function observarRelogio(obs: ObservacaoDoRelogio): void {
     visualLapProgress: obs.visualLapProgress,
     provaEstimadaPeloRelogioS: obs.provaEstimadaPeloRelogioS,
     voltasDoMotor: obs.voltasDoMotor,
+    voltaAtual: obs.voltaAtual,
+    voltasTotais: obs.voltasTotais,
     velocidadeReproducao: obs.velocidadeReproducao,
+    pausado: !obs.playing,
     relogioDoMotor: relogio,
     tempoDoFrameEsportivoS: obs.tempoDoFrameEsportivoS,
+    tempoSelecaoFrameMs: obs.tempoSelecaoFrameMs,
+    tempoCalculoPosicoesMs: obs.tempoCalculoPosicoesMs,
+    tempoExibicaoMs: obs.tempoExibicaoMs,
+    tempoCicloMs: obs.tempoCicloMs,
     carrosRecebidos: 0,
     estadosIndividuaisValidos: 0,
     carrosMotor: 0,
@@ -493,6 +654,8 @@ export function observarRelogio(obs: ObservacaoDoRelogio): void {
     ocorrenciasFallbackAcumuladas: 0,
     carrosCoincidentes: 0,
     estadosInvalidos: 0,
+    gapsIniciaisRegistrados: 0,
+    gapsIniciaisIndisponiveis: 0,
     dispersaoGridMetros: 0,
     diferencaRelogiosS: obs.tempoMotorS - obs.provaEstimadaPeloRelogioS,
     carros: [],
@@ -521,7 +684,13 @@ export function classificarRelogio(obs: ObservacaoDoRelogio): string {
   return 'AVANCANDO'
 }
 
-/** Complementa a amostra pendente com a visão por carro (CircuitLiveMap). */
+/**
+ * Complementa a amostra pendente com a visão por carro (CircuitLiveMap).
+ *
+ * O gap inicial vem do REGISTRO do grid feito pela RaceLivePage (fonte real),
+ * nunca do mapa — o mapa não conhece o grid. Quando o piloto não está no
+ * registro, o valor é `null` (indisponível), jamais 0.
+ */
 export function observarCarros(carros: CarroObservado[], resumo: ResumoDoFrame): void {
   if (!capturando || !temPendente || !pendente) return
   const agora = Date.now()
@@ -560,10 +729,38 @@ export function observarCarros(carros: CarroObservado[], resumo: ResumoDoFrame):
   }
   const dispersao = Number.isFinite(minDist) ? maxDist - minDist : 0
 
-  pendente.carros = carros.map((c) => ({
-    ...c,
-    gapInicialParticipaDoCalculo: false,
-  }))
+  // GAP INICIAL: o registro do grid manda; o que o mapa mandou é só reserva.
+  const registrados = new Set<string>()
+  let indisponiveis = 0
+  const comGap = carros.map((c) => {
+    const doGrid = gridInicial.get(c.driverId) || null
+    const valor =
+      doGrid !== null
+        ? doGrid.gapInicialGridS
+        : c.gapInicialGridS === null || c.gapInicialGridS === undefined
+          ? null
+          : Number.isFinite(c.gapInicialGridS)
+            ? Number(c.gapInicialGridS)
+            : null
+    const origem: OrigemGapInicial = doGrid
+      ? doGrid.origem
+      : valor === null
+        ? 'INDISPONIVEL'
+        : origemDoGridAtual
+    if (valor === null) indisponiveis++
+    else registrados.add(c.driverId)
+    return {
+      ...c,
+      posicaoLargada:
+        doGrid && doGrid.posicaoLargada > 0 ? doGrid.posicaoLargada : c.posicaoLargada,
+      gapInicialGridS: valor,
+      gapInicialOrigem: origem,
+      // H1: o acumulado soma APENAS lapTimeS — o gap inicial fica de fora.
+      gapInicialParticipaDoCalculo: false,
+    }
+  })
+
+  pendente.carros = comGap
   pendente.carrosRecebidos = resumo.carrosRecebidos
   pendente.estadosIndividuaisValidos = resumo.estadosIndividuaisValidos
   pendente.carrosMotor = motor
@@ -572,6 +769,8 @@ export function observarCarros(carros: CarroObservado[], resumo: ResumoDoFrame):
   pendente.carrosCoincidentes = resumo.carrosCoincidentes
   pendente.estadosInvalidos = invalidos
   pendente.estadosIndividuaisValidos = Math.max(validos, resumo.estadosIndividuaisValidos)
+  pendente.gapsIniciaisRegistrados = registrados.size
+  pendente.gapsIniciaisIndisponiveis = indisponiveis
   pendente.dispersaoGridMetros = dispersao
 
   if (amostras.length >= LIMITE_MEMORIA_AMOSTRAS) amostras.shift()

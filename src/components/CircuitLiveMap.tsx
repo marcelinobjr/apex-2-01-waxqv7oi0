@@ -386,9 +386,11 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
         driverId: car.driverId,
         equipe: res.teamColor,
         posicaoLargada: res.startGridPosition || 0,
-        // H1: o gap inicial do grid não chega ao mapa — será ligado pela
-        // instrumentação da RaceLivePage (DYN-00B.2). Aqui fica 0, sem fingir dado.
-        gapInicialGridS: 0,
+        // H1: o gap inicial do grid não chega ao mapa — O MAPA NÃO CONHECE O GRID.
+        // `null` = informação indisponível nesta camada (nunca 0, que seria
+        // "largou na pole"). O valor real chega pela RaceLivePage, que registra
+        // o grid em `registrarGridInicial` — é de lá que o diagnóstico o lê.
+        gapInicialGridS: null,
         gapEsportivoAtualS: gapDesteCarro,
         tempoVoltaIndividualS: 0,
         tempoAcumuladoS: 0,
