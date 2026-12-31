@@ -499,7 +499,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
   const alvoS = Math.min(0.5, Math.max(0, dtReal) * Math.max(0.1, velocidadeTela))
   const rv = (cena.relogioVisual ??= { acumuladoS: 0, passoM: PASSO_FIXO_S })
   rv.passoM = PASSO_FIXO_S
-  rv.acumuladoS = Math.min(rv.acumuladoS + alvoS, PASSO_FIXO_S * 6)
+  rv.acumuladoS = Math.min(rv.acumuladoS + alvoS, PASSO_FIXO_S * 16)
   const passos = Math.floor(rv.acumuladoS / PASSO_FIXO_S)
   rv.acumuladoS -= passos * PASSO_FIXO_S
   const dtSim = PASSO_FIXO_S

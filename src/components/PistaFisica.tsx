@@ -107,6 +107,16 @@ const MOLHADO = 'rgba(70,110,150,0.34)'
 const ESCALA_DETALHE = 3.4
 const LIMITE_BOLINHA = 1.7
 
+/**
+ * DYN-F01 — suavização da câmera, por quadro.
+ *
+ * Era 0,18 fixo. Como o laço roda em qualquer FPS, em 30 FPS a câmera chegava
+ * no alvo em metade do tempo de tela que em 60 — enquadramento instável é o
+ * que se vê como tremor do cenário. 0,14 aproxima a câmera do carro com um
+ * atraso pequeno e constante, sem chicotear quando o carro sai do foco.
+ */
+const SUAVIZACAO_CAMERA = 0.14
+
 const CORES_PNEU: Record<string, string> = {
   SOFT: '#e33b3b',
   MEDIUM: '#f0c93a',
@@ -591,8 +601,9 @@ export function PistaFisica({
       const alvoCarro = carroDoFoco ?? vivos[0]
       const alvoX = alvoCarro ? alvoCarro.x : camRef.current.x
       const alvoY = alvoCarro ? alvoCarro.y : camRef.current.y
-      camRef.current.x += (alvoX - camRef.current.x) * 0.18
-      camRef.current.y += (alvoY - camRef.current.y) * 0.18
+      camRef.current.x += (alvoX - camRef.current.x) * SUAVIZACAO_CAMERA
+      camRef.current.y += (alvoY - camRef.current.y) * SUAVIZACAO_CAMERA
+
       const cx = camRef.current.x
       const cy = camRef.current.y
       const k = ppmAtual / e
