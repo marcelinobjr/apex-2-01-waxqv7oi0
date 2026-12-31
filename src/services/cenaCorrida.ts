@@ -482,10 +482,145 @@ function carroDaFrente(cena: Cena, driverId: string): { id: string; metros: numb
   return melhor
 }
 
+/**
+ * CONTATO-01 — RESOLVE OS TOQUES DE UM PASSO.
+ *
+ * Tem de rodar DENTRO do laço de passos, uma vez por passo de 1/60 s. Quando
+ * rodava uma vez por quadro, em 4x (quatro passos por quadro) a física andava
+ * quatro vezes antes de qualquer separação — era a razão de o teste a 4x dar
+ * três vezes mais sobreposição que a 1x.
+ *
+ * Dois carros nunca ocupam o mesmo espaço: se os retângulos de 5,6 m x 1,87 m
+ * se cruzam, os dois são afastados pelo eixo de MENOR sobreposição (o caminho
+ * mais curto), com um limite por passo para não parecer teletransporte.
+ * A perda de velocidade acontece uma vez por toque, não a cada passo.
+ */
+function resolverContatos(cena: Cena, meioL: number, tocouAgora: Record<string, boolean>): void {
+  const lista = cena.pilotos
+  const volta = cena.pista.comprimentoM
+  cena.contatos ??= {}
+  const MARGEM_LAT = 0.06
+  const MARGEM_LONG = 0.1
+  const EMPURRAO_MAX = 0.3
+  const JANELA_CONTATO = 0.8
+  const limiteOff = Math.max(0.8, meioL - CARRO.larguraM / 2)
+
+  for (let i = 0; i < lista.length; i++) {
+    for (let j = i + 1; j < lista.length; j++) {
+      const a = lista[i]
+      const b = lista[j]
+      if (cena.box[a.driverId]?.naVia || cena.box[b.driverId]?.naVia) continue
+
+      const ea = cena.estados[a.driverId]
+      const eb = cena.estados[b.driverId]
+
+      let ds = eb.s - ea.s
+      ds = ((ds % volta) + volta) % volta
+      if (ds > volta / 2) ds -= volta
+      const dOff = eb.off - ea.off
+
+      const sobrepLong = CARRO.comprimentoM + MARGEM_LONG - Math.abs(ds)
+      const sobrepLat = CARRO.larguraM + MARGEM_LAT - Math.abs(dOff)
+      const chave = [a.driverId, b.driverId].sort().join('|')
+
+      if (sobrepLong <= 0 || sobrepLat <= 0) {
+        const reg = cena.contatos[chave]
+        if (reg && cena.tempo - reg.ultimoT > JANELA_CONTATO) delete cena.contatos[chave]
+        continue
+      }
+
+      const registro = cena.contatos[chave]
+      const contatoNovo = !registro || cena.tempo - registro.ultimoT > JANELA_CONTATO
+
+      const sevLat = Math.min(1, sobrepLat / CARRO.larguraM)
+      const sevLong = Math.min(1, sobrepLong / CARRO.comprimentoM)
+      const severidade = (Math.max(sevLat, sevLong) + Math.min(sevLat, sevLong)) / 2
+
+      if (sobrepLat < sobrepLong) {
+        const passo = Math.min(EMPURRAO_MAX, sobrepLat / 2)
+        const sinal = dOff === 0 ? (ea.off <= 0 ? -1 : 1) : Math.sign(dOff)
+        const agoraA = cena.estados[a.driverId]
+        const agoraB = cena.estados[b.driverId]
+        cena.estados[a.driverId] = {
+          ...agoraA,
+          off: Math.max(-limiteOff, Math.min(limiteOff, agoraA.off - sinal * passo)),
+          vLat: agoraA.vLat * 0.5,
+        }
+        cena.estados[b.driverId] = {
+          ...agoraB,
+          off: Math.max(-limiteOff, Math.min(limiteOff, agoraB.off + sinal * passo)),
+          vLat: agoraB.vLat * 0.5,
+        }
+      } else {
+        const passo = Math.min(EMPURRAO_MAX, sobrepLong / 2)
+        const sinal = ds === 0 ? 1 : Math.sign(ds)
+        const agoraA = cena.estados[a.driverId]
+        const agoraB = cena.estados[b.driverId]
+        cena.estados[a.driverId] = {
+          ...agoraA,
+          s: (agoraA.s - sinal * passo + volta) % volta,
+        }
+        cena.estados[b.driverId] = {
+          ...agoraB,
+          s: (agoraB.s + sinal * passo + volta) % volta,
+        }
+      }
+
+      const atrasDe = ds > 0 ? a.driverId : b.driverId
+      const naFrente = ds > 0 ? b.driverId : a.driverId
+      const perdaBase = 0.35 + severidade * 3.2
+      const perdaEfetiva = contatoNovo ? perdaBase : perdaBase * 0.15
+      cena.estados[atrasDe] = {
+        ...cena.estados[atrasDe],
+        v: Math.max(0, cena.estados[atrasDe].v - perdaEfetiva),
+      }
+      cena.estados[naFrente] = {
+        ...cena.estados[naFrente],
+        v: Math.max(0, cena.estados[naFrente].v - perdaEfetiva * 0.25),
+      }
+
+      if (contatoNovo) {
+        const r = detectarToque({
+          a: { s: ea.s, off: ea.off, movendoParaDentro: ea.vLat * ea.off < 0 },
+          b: { s: eb.s, off: eb.off, movendoParaDentro: eb.vLat * eb.off < 0 },
+          comprimentoM: volta,
+        })
+        if (r.houve) {
+          const da = cena.danos[a.driverId]
+          const db = cena.danos[b.driverId]
+          const escala = 0.35 + severidade * 0.65
+          da.asa = Math.min(1, da.asa + r.danoAsaA * escala)
+          db.asa = Math.min(1, db.asa + r.danoAsaB * escala)
+          da.suspensao = Math.min(1, da.suspensao + r.danoSuspensaoA * escala)
+          db.suspensao = Math.min(1, db.suspensao + r.danoSuspensaoB * escala)
+        }
+        cena.contatos[chave] = { ultimoT: cena.tempo, danoAplicado: severidade }
+        cena.ultimoContato[a.driverId] = cena.tempo
+        cena.ultimoContato[b.driverId] = cena.tempo
+        tocouAgora[a.driverId] = true
+        tocouAgora[b.driverId] = true
+        cena.narrador.adicionar({
+          volta: cena.cron[a.driverId].voltas + 1,
+          t: cena.tempo,
+          tipo: 'ERRO',
+          texto: `Toque entre ${a.sigla} e ${b.sigla}${severidade > 0.35 ? ', com dano' : ''}.`,
+          autorId: a.driverId,
+          autorNome: a.nome,
+          alvoId: b.driverId,
+          alvoNome: b.nome,
+        })
+      } else if (registro) {
+        registro.ultimoT = cena.tempo
+      }
+    }
+  }
+}
+
 /** Avança a cena e devolve os carros prontos para desenhar. */
 export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): CarroDesenhado[] {
   const pista = cena.pista
   const PASSO_FIXO_S = 1 / 60
+  const tocouAgora: Record<string, boolean> = {}
   const chuva = cena.clima !== 'SECO'
   const agua = CHUVA_DO_JOGO[cena.clima].agua
   const aderenciaPista = CHUVA_DO_JOGO[cena.clima].aderenciaPista
@@ -766,152 +901,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
 
       cena.estados[p.driverId] = est
     }
-  }
-
-  // ==================== TOQUE: dois corpos, um lugar ========================
-  // CONTATO-01 (31/12/2026).
-  //
-  // O QUE ESTAVA ERRADO no bloco anterior:
-  //  1. a velocidade era elevada a um PISO de 4 m/s (`Math.max(4, v - perda)`).
-  //     4 m/s = 14,4 km/h — exatamente o número que o dono viu no vídeo. O carro
-  //     não andava: era empurrado por esse piso a cada passo;
-  //  2. a separação só agia na LATERAL. Dois carros enfileirados atravessavam um
-  //     ao outro e a "correção" empurrava os dois para o lado, trocando o
-  //     engavetamento por um bolo lateral;
-  //  3. não havia controle de toque repetido: encostados, os dois levavam dano a
-  //     cada passo de 1/60 s (60 vezes por segundo);
-  //  4. a perda de velocidade era aplicada mesmo sem sobreposição real.
-  //
-  // COMO FICA: colisão em DUAS dimensões, saindo pelo eixo de menor sobreposição
-  // (o caminho mais curto para separar), perda pequena no toque leve, dano uma vez
-  // por toque e nenhum piso de velocidade.
-  const tocouAgora: Record<string, boolean> = {}
-  const lista = cena.pilotos
-  cena.contatos ??= {}
-  const MARGEM_LAT = 0.06
-  const MARGEM_LONG = 0.1
-  /** Quanto cada carro pode ser empurrado num único passo (m). */
-  const EMPURRAO_MAX = 0.3
-  /** Intervalo mínimo para o MESMO par voltar a ser penalizado (s). */
-  const JANELA_CONTATO = 0.8
-  /** Meia-largura útil: o carro inteiro caber dentro da pista. */
-  const limiteOff = Math.max(0.8, meioL - CARRO.larguraM / 2)
-
-  for (let i = 0; i < lista.length; i++) {
-    for (let j = i + 1; j < lista.length; j++) {
-      const a = lista[i]
-      const b = lista[j]
-      const ea = cena.estados[a.driverId]
-      const eb = cena.estados[b.driverId]
-      // Carro na via de boxes não disputa espaço com quem está na pista.
-      if (cena.box[a.driverId]?.naVia || cena.box[b.driverId]?.naVia) continue
-
-      // --- diferenças nas DUAS dimensões, com a volta tratada como ciclo ---
-      let ds = eb.s - ea.s
-      const volta = pista.comprimentoM
-      ds = ((ds % volta) + volta) % volta
-      if (ds > volta / 2) ds -= volta
-      const dOff = eb.off - ea.off
-
-      const sobrepLong = CARRO.comprimentoM + MARGEM_LONG - Math.abs(ds)
-      const sobrepLat = CARRO.larguraM + MARGEM_LAT - Math.abs(dOff)
-      if (sobrepLong <= 0 || sobrepLat <= 0) {
-        // Sem sobreposição nas duas dimensões: não há toque, e o par pode voltar
-        // a ser penalizado no próximo encontro.
-        const chaveLivre = [a.driverId, b.driverId].sort().join('|')
-        const reg = cena.contatos[chaveLivre]
-        if (reg && cena.tempo - reg.ultimoT > JANELA_CONTATO) delete cena.contatos[chaveLivre]
-        continue
-      }
-
-      const chave = [a.driverId, b.driverId].sort().join('|')
-      const registro = cena.contatos[chave]
-      const contatoNovo = !registro || cena.tempo - registro.ultimoT > JANELA_CONTATO
-
-      // Severidade 0..1 pela sobreposição real (quanto invadiu de fato).
-      const sevLat = Math.min(1, sobrepLat / CARRO.larguraM)
-      const sevLong = Math.min(1, sobrepLong / CARRO.comprimentoM)
-      const severidade = Math.max(sevLat, sevLong) * 0.5 + Math.min(sevLat, sevLong) * 0.5
-
-      // ---------- separação pelo eixo de MENOR sobreposição ----------
-      // Empurrar pelo eixo onde a invasão é menor custa menos e não joga o carro
-      // para fora da pista nem o faz recuar uma volta.
-      const usarLateral = sobrepLat < sobrepLong
-      if (usarLateral) {
-        const passo = Math.min(EMPURRAO_MAX, sobrepLat / 2)
-        const sinal = dOff === 0 ? (ea.off <= 0 ? -1 : 1) : Math.sign(dOff)
-        const novoA = Math.max(-limiteOff, Math.min(limiteOff, ea.off - sinal * passo))
-        const novoB = Math.max(-limiteOff, Math.min(limiteOff, eb.off + sinal * passo))
-        cena.estados[a.driverId] = { ...cena.estados[a.driverId], off: novoA }
-        cena.estados[b.driverId] = { ...cena.estados[b.driverId], off: novoB }
-        // quem se deslocou lateralmente perde a inércia lateral
-        cena.estados[a.driverId].vLat *= 0.5
-        cena.estados[b.driverId].vLat *= 0.5
-      } else {
-        const passo = Math.min(EMPURRAO_MAX, sobrepLong / 2)
-        const sinal = ds === 0 ? 1 : Math.sign(ds)
-        // `b` está à frente quando ds > 0: afasta um do outro na longitudinal
-        cena.estados[a.driverId] = {
-          ...cena.estados[a.driverId],
-          s: (ea.s - sinal * passo + volta) % volta,
-        }
-        cena.estados[b.driverId] = {
-          ...cena.estados[b.driverId],
-          s: (eb.s + sinal * passo + volta) % volta,
-        }
-      }
-
-      // ---------- consequência dinâmica ----------
-      // Toque leve custa POUCO tempo: a perda é proporcional à severidade e não
-      // existe piso de velocidade. Quem está atrás (ds > 0) é quem freia.
-      const atrasDe = ds > 0 ? a.driverId : b.driverId
-      const naFrente = ds > 0 ? b.driverId : a.driverId
-      const perdaBase = 0.35 + severidade * 3.2
-      const perdaEfetiva = contatoNovo ? perdaBase : perdaBase * 0.15
-
-      cena.estados[atrasDe] = {
-        ...cena.estados[atrasDe],
-        v: Math.max(0, cena.estados[atrasDe].v - perdaEfetiva),
-      }
-      cena.estados[naFrente] = {
-        ...cena.estados[naFrente],
-        v: Math.max(0, cena.estados[naFrente].v - perdaEfetiva * 0.25),
-      }
-
-      if (contatoNovo) {
-        const r = detectarToque({
-          a: { s: ea.s, off: ea.off, movendoParaDentro: ea.vLat * ea.off < 0 },
-          b: { s: eb.s, off: eb.off, movendoParaDentro: eb.vLat * eb.off < 0 },
-          comprimentoM: volta,
-        })
-        if (r.houve) {
-          const da = cena.danos[a.driverId]
-          const db = cena.danos[b.driverId]
-          const escala = 0.35 + severidade * 0.65
-          da.asa = Math.min(1, da.asa + r.danoAsaA * escala)
-          db.asa = Math.min(1, db.asa + r.danoAsaB * escala)
-          da.suspensao = Math.min(1, da.suspensao + r.danoSuspensaoA * escala)
-          db.suspensao = Math.min(1, db.suspensao + r.danoSuspensaoB * escala)
-        }
-        cena.contatos[chave] = { ultimoT: cena.tempo, danoAplicado: severidade }
-        cena.ultimoContato[a.driverId] = cena.tempo
-        cena.ultimoContato[b.driverId] = cena.tempo
-        tocouAgora[a.driverId] = true
-        tocouAgora[b.driverId] = true
-        cena.narrador.adicionar({
-          volta: cena.cron[a.driverId].voltas + 1,
-          t: cena.tempo,
-          tipo: 'ERRO',
-          texto: `Toque entre ${a.sigla} e ${b.sigla}${severidade > 0.35 ? ', com dano' : ''}.`,
-          autorId: a.driverId,
-          autorNome: a.nome,
-          alvoId: b.driverId,
-          alvoNome: b.nome,
-        })
-      } else if (registro) {
-        registro.ultimoT = cena.tempo
-      }
-    }
+    resolverContatos(cena, meioL, tocouAgora)
   }
 
   cena.eventos = cena.narrador.ultimos(3)
