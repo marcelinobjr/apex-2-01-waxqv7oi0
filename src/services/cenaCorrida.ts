@@ -855,7 +855,28 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           Math.sin(est.t * 1.13) * perfilP.erro * 0.5
 
         const limiteLateral = Math.max(1, meioL - CARRO.larguraM * 0.55)
-        let offAlvo = Math.max(-limiteLateral, Math.min(limiteLateral, offsetBase + tremida))
+        // FAIXA PRÓPRIA DO PILOTO (31/12).
+        //
+        // A sobreposição real medida era P11×P12 a 0,95 m um do outro, os dois
+        // em off ≈ −0,94 e 0,02: a MESMA faixa. A causa é que a linha (PADRAO/
+        // INTERNA/EXTERNA) é IGUAL para vários pilotos, e em reta `offsetDaLinha`
+        // devolve 0 para todos — eles convergem para o meio e andam lado a lado
+        // na mesma altura, como se fosso um só carro desenhado duas vezes.
+        //
+        // Solução: seis faixas fixas distribuídas pela largura útil, uma por
+        // piloto. Na reta cada um corre na sua; na curva a linha manda (por isso
+        // o fator `semCurva`). O passo acompanha a largura da pista, com piso de
+        // 2,0 m — acima da largura do carro (1,87 m), então as faixas não se
+        // encostam.
+        const FAIXAS = 6
+        const posFaixa = (indice % FAIXAS) - (FAIXAS - 1) / 2
+        const passoFaixa = Math.max(2.0, (2 * limiteLateral) / FAIXAS)
+        const faixaPiloto = posFaixa * passoFaixa
+        const semCurva = Math.max(0, 1 - Math.abs(curvAqui) * 90)
+        let offAlvo = Math.max(
+          -limiteLateral,
+          Math.min(limiteLateral, offsetBase + tremida + faixaPiloto * semCurva),
+        )
         if (frente) {
           offAlvo = limitarPorProa({
             offPedido: offAlvo,
