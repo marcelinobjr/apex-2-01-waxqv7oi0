@@ -160,14 +160,16 @@ async function readRd(careerId: string): Promise<{
   }
 }
 
-/** Componentes: conta peças abaixo do limite seguro de desgaste. */
-async function readComponents(careerId: string): Promise<{
+/** Componentes: conta peças abaixo do limite seguro de desgaste.
+ * ESCOPO-ALERTA-01: só peças da equipe gerenciada pela carreira — sem o
+ * filtro por team_id, o "Peças em risco" somava componentes do grid inteiro. */
+async function readComponents(careerId: string, teamId: string): Promise<{
   atRisk: number | null
   unavailable: string | null
 }> {
   try {
     const records = await pb.collection('car_components').getFullList({
-      filter: `career_id = "${careerId}"`,
+      filter: `career_id = "${careerId}" && team_id = "${teamId}"`,
       fields: 'id,component_name,condition_pct,is_installed',
     })
     let atRisk = 0
@@ -243,7 +245,7 @@ export async function loadManagementSummary(
   const rd = await readRd(career.id)
   if (rd.unavailable) unavailable.push(rd.unavailable)
 
-  const comp = await readComponents(career.id)
+  const comp = await readComponents(career.id, career.managed_team_id)
   if (comp.unavailable) unavailable.push(comp.unavailable)
 
   const seasonYear = season?.year ?? career.current_year

@@ -1,0 +1,234 @@
+// pocketbase/hooks/ind01_stock_diag.js
+// APEX 2.01 — IND-01: DIAGNÓSTICO da regularização do estoque de sobressalentes.
+//
+// POR QUE ESTA ROTA EXISTE
+// ------------------------
+// As migrações 0155 e 0156 rodaram sem erro e criaram ZERO sobressalentes, e o
+// console delas não aparece no log de hooks desta instância. Sem ver o erro,
+// qualquer correção seria chute. Esta rota faz exatamente as mesmas leituras e
+// gravações da migração — mas numa rota, onde o erro real volta no corpo da
+// resposta.
+//
+// USO (POST, autenticado como dono da carreira):
+//   { career_id, mode: "diag" | "grant", limit: 2 }
+//   - mode "diag"  → só lê e reporta; NÃO grava nada.
+//   - mode "grant" → cria as peças que faltam (mesma regra da migração).
+//
+// SEGURANÇA: só opera na equipe gerida da própria carreira do usuário
+// autenticado; nenhuma cobrança; nada em `career_receipts`.
+
+routerAdd('POST', '/backend/v1/ind01/stock', (c) => {
+  const auth = c.auth
+  if (!auth) throw new UnauthorizedError('Usuário não autenticado.')
+  const userId = auth.id
+  const body = c.requestInfo().body || {}
+  const careerId = String(body.career_id || '').trim()
+  const mode = String(body.mode || 'diag').toLowerCase()
+  const limit = Math.min(50, Math.max(1, Math.floor(Number(body.limit || 2))))
+
+  if (!careerId) throw new BadRequestError('career_id é obrigatório.')
+
+  const ALVO = {
+    front_wing: 4,
+    floor: 1,
+    diffuser: 1,
+    brakes: 1,
+    rear_wing: 1,
+    gearbox: 1,
+    sidepods: 1,
+    suspension: 1,
+  }
+  const LABELS = {
+    front_wing: 'Asa Dianteira',
+    rear_wing: 'Asa Traseira',
+    floor: 'Assoalho Venturi',
+    diffuser: 'Difusor Traseiro',
+    sidepods: 'Laterais & Radiadores',
+    suspension: 'Suspensão Pushrod',
+    brakes: 'Sistema de Freios Carbono',
+    gearbox: 'Transmissão & Câmbio 8 Velocidades',
+  }
+  const TIPOS = [
+    'front_wing',
+    'rear_wing',
+    'floor',
+    'diffuser',
+    'sidepods',
+    'suspension',
+    'brakes',
+    'gearbox',
+  ]
+
+  const career = $app.findRecordById('careers', careerId)
+  if (!career) throw new NotFoundError('Carreira não encontrada.')
+  if (String(career.get('user_id') || '') !== userId) {
+    throw new ForbiddenError('Esta carreira não pertence ao usuário autenticado.')
+  }
+  const teamId = String(career.get('managed_team_id') || '')
+  if (!teamId) throw new BadRequestError('A carreira não tem equipe gerida (managed_team_id).')
+  let seasonYear = Math.floor(Number(career.get('current_year') || 0))
+  if (!seasonYear) seasonYear = Math.floor(Number(career.get('initial_year') || 2026))
+
+  // ---------- leitura: por TEXTO, classificação em memória ----------
+  const todos = $app.findRecordsByFilter(
+    'car_components',
+    'career_id = {:c} && team_id = {:t}',
+    '',
+    3000,
+    0,
+    { c: careerId, t: teamId },
+  )
+
+  function naoInstalado(rec) {
+    let v = null
+    try {
+      v = rec.get('is_installed')
+    } catch (_) {
+      return true
+    }
+    if (v === true || v === 1) return false
+    if (v === false || v === 0 || v === null || v === undefined) return true
+    const s = String(v).trim().toLowerCase()
+    if (s === 'true' || s === '1') return false
+    return true
+  }
+
+  const porTipo = {}
+  const amostraValores = []
+  let bench = 0
+  for (let i = 0; i < todos.length; i++) {
+    const rec = todos[i]
+    if (i < 6) {
+      amostraValores.push({
+        type: String(rec.get('component_type') || ''),
+        is_installed_raw: (() => {
+          try {
+            return rec.get('is_installed')
+          } catch (_) {
+            return 'ERRO_AO_LER'
+          }
+        })(),
+        status: String(rec.get('status') || ''),
+      })
+    }
+    if (!naoInstalado(rec)) continue
+    bench++
+    const t = String(rec.get('component_type') || '')
+    porTipo[t] = (porTipo[t] || 0) + 1
+  }
+
+  const cobertura = {}
+  let faltandoTotal = 0
+  for (let t = 0; t < TIPOS.length; t++) {
+    const tipo = TIPOS[t]
+    const atual = porTipo[tipo] || 0
+    const alvo = ALVO[tipo]
+    const falta = Math.max(0, alvo - atual)
+    faltandoTotal += falta
+    cobertura[tipo] = { tem: atual, alvo: alvo, falta: falta }
+  }
+
+  const resultado = {
+    ok: true,
+    mode: mode,
+    careerId: careerId,
+    teamId: teamId,
+    seasonYear: seasonYear,
+    totalComponentesDaEquipe: todos.length,
+    sobressalentesContados: bench,
+    porTipo: porTipo,
+    cobertura: cobertura,
+    faltandoTotal: faltandoTotal,
+    amostraValores: amostraValores,
+    criados: [],
+    erros: [],
+  }
+
+  if (mode !== 'grant' || faltandoTotal === 0) {
+    resultado.message =
+      faltandoTotal === 0
+        ? 'Estoque já regularizado: nenhuma peça a criar.'
+        : 'Diagnóstico apenas (mode=diag). Nada foi gravado; use mode=grant para criar.'
+    return c.json(200, resultado)
+  }
+
+  // ---------- gravação: uma peça por vez, erro real capturado ----------
+  const col = $app.findCollectionByNameOrId('car_components')
+  let restantes = limit
+
+  for (let t = 0; t < TIPOS.length && restantes > 0; t++) {
+    const tipo = TIPOS[t]
+    const atual = porTipo[tipo] || 0
+    const alvo = ALVO[tipo]
+    let falta = Math.max(0, alvo - atual)
+    if (falta === 0) continue
+
+    while (falta > 0 && restantes > 0) {
+      const n = alvo - falta + 1
+      const serial =
+        'PART-' +
+        careerId.substring(0, 8) +
+        '-' +
+        seasonYear +
+        '-IND01REG-' +
+        tipo.toUpperCase() +
+        '-R' +
+        n
+      falta--
+      restantes--
+
+      try {
+        const rec = new Record(col)
+        rec.set('career_id', careerId)
+        rec.set('user_id', userId)
+        rec.set('team_id', teamId)
+        rec.set('car_index', 0)
+        rec.set('component_type', tipo)
+        rec.set('component_name', LABELS[tipo] + ' Reserva')
+        rec.set('level', 1)
+        rec.set('condition_pct', 100)
+        rec.set('physical_serial', serial)
+        rec.set('season_year', seasonYear)
+        rec.set('driver_id', '')
+        rec.set('manufacturer_id', teamId)
+        rec.set('status', 'AVAILABLE_BENCH')
+        rec.set('mileage_km', 0)
+        rec.set('penalty_incurred', false)
+        rec.set('is_installed', false)
+        rec.set('specification_id', '')
+        rec.set('installation_history', [
+          {
+            car_index: 0,
+            action: 'BENCH_ALLOCATION',
+            timestamp: new Date().toISOString(),
+            reason:
+              'IND-01: estoque inicial de sobressalentes — ' +
+              LABELS[tipo] +
+              ' (spec original V1, 100%, sem cobrança, compartilhada pelos dois carros).',
+          },
+        ])
+        rec.set('usage_history', [])
+        const salvo = $app.save(rec)
+        resultado.criados.push({ id: salvo.id, tipo: tipo, serial: serial })
+      } catch (err) {
+        // O ERRO REAL, sem mascarar: mensagem + campos se houver.
+        let detalhe = String(err)
+        try {
+          if (err && err.data) detalhe += ' | data=' + JSON.stringify(err.data)
+          if (err && err.response && err.response.data) {
+            detalhe += ' | response=' + JSON.stringify(err.response.data)
+          }
+        } catch (_) {}
+        resultado.erros.push({ tipo: tipo, serial: serial, erro: detalhe })
+      }
+    }
+  }
+
+  resultado.message =
+    'Criação executada: ' +
+    resultado.criados.length +
+    ' criada(s), ' +
+    resultado.erros.length +
+    ' erro(s).'
+  return c.json(200, resultado)
+})

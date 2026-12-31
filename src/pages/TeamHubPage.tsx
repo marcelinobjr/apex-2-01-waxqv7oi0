@@ -144,7 +144,13 @@ export function TeamHubPage() {
       setSeason(s)
       setEvents(evs)
 
-      const comps = await teamManagementService.getCarComponents(activeCareer.id)
+      // ESCOPO-ALERTA-01: só os componentes da equipe gerenciada pela carreira —
+      // sem o filtro, os alertas de desgaste contavam peças do grid inteiro.
+      const comps = await teamManagementService.getCarComponents(
+        activeCareer.id,
+        activeCareer.managed_team_id,
+        { omitHistory: false },
+      )
       setComponents(comps)
 
       // Condição média dos componentes instalados, por carro (car_index 1/2) —
