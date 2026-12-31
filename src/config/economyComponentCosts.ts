@@ -83,9 +83,17 @@ export const CHASSIS_COMPONENT_FABRICATION_REFERENCE_COSTS: Record<
  * - Reservas pertencem à EQUIPE (não ao piloto) e seguem a quantidade por família.
  * - Custo unitário = custo canônico de FABRICAÇÃO (não confundir com custo de revisão
  *   nem com substituição operacional).
- * - Totais obrigatórios (verificados por teste): 16 instaladas, 11 reservas,
- *   27 unidades físicas e US$ 2.550.000 de custo nominal das reservas.
  * - Power Units (engine) ficam FORA destes totais — regidas pela cota PU (4/carro).
+ *
+ * IND-01 (31/12/2026) — DISTRIBUIÇÃO DAS RESERVAS REVISADA PELO DONO.
+ * A regra passou a ser: **4 asas dianteiras** sobressalentes — que é o TOTAL
+ * inicial desse tipo, não 4 adicionais sobre uma unidade padrão — e
+ * **1 sobressalente de cada um dos demais tipos**. O total continua 11, então
+ * o custo nominal cai de US$ 2.550.000 para US$ 2.250.000 porque a asa
+ * dianteira (US$ 150.000) é mais barata que assoalho e difusor (US$ 300.000
+ * cada), que perderam uma reserva cada. Nenhum teste que dependa do total de
+ * 11 reservas muda; qualquer teste que fixe o custo nominal em 2.550.000
+ * precisa acompanhar esta revisão.
  */
 export interface ChassisComponentInitialStockEntry {
   installedPerTeam: number
@@ -97,17 +105,20 @@ export const CHASSIS_COMPONENT_INITIAL_STOCK: Record<
   ChassisComponentCostKey,
   ChassisComponentInitialStockEntry
 > = {
-  floor: { installedPerTeam: 2, reserveTotal: 2, fabricationCost: 300_000 },
-  diffuser: { installedPerTeam: 2, reserveTotal: 2, fabricationCost: 300_000 },
+  front_wing: { installedPerTeam: 2, reserveTotal: 4, fabricationCost: 150_000 },
+  floor: { installedPerTeam: 2, reserveTotal: 1, fabricationCost: 300_000 },
+  diffuser: { installedPerTeam: 2, reserveTotal: 1, fabricationCost: 300_000 },
   brakes: { installedPerTeam: 2, reserveTotal: 1, fabricationCost: 100_000 },
-  front_wing: { installedPerTeam: 2, reserveTotal: 2, fabricationCost: 150_000 },
   rear_wing: { installedPerTeam: 2, reserveTotal: 1, fabricationCost: 120_000 },
   gearbox: { installedPerTeam: 2, reserveTotal: 1, fabricationCost: 450_000 },
   sidepods: { installedPerTeam: 2, reserveTotal: 1, fabricationCost: 200_000 },
   suspension: { installedPerTeam: 2, reserveTotal: 1, fabricationCost: 180_000 },
 }
 
-/** Totais canônicos de referência do estoque inicial das 8 famílias não-PU (por equipe). */
+/**
+ * Totais canônicos de referência do estoque inicial das 8 famílias não-PU (por equipe).
+ * IND-01: 16 instaladas + 11 reservas = 27 unidades físicas por equipe.
+ */
 export const CHASSIS_COMPONENT_INITIAL_STOCK_TOTALS = {
   installedTotal: Object.values(CHASSIS_COMPONENT_INITIAL_STOCK).reduce(
     (acc, e) => acc + e.installedPerTeam,

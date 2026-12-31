@@ -4,10 +4,11 @@
  * APEX 2.01 — Engenharia V2, Etapa B1 (POLÍTICA CANÔNICA DE ESTOQUE INICIAL).
  *
  * Suíte isolada (padrão do projeto: execução sem PocketBase/I/O real, sem UI)
- * cobrindo os 7 casos exigidos:
+ * cobrindo os cenários exigidos:
  * - B1-01: Quantidades iniciais corretas (16 instaladas, 11 reservas, 27 físicas).
- * - B1-02: Valor nominal das reservas = US$ 2.550.000 (custo de fabricação,
- *          NÃO custo de revisão nem substituição).
+ * - B1-02: Valor nominal das reservas = US$ 2.250.000 (custo de fabricação,
+ *          NÃO custo de revisão nem substituição). IND-01 revisou a distribuição
+ *          das reservas em 31/12/2026: 4 asas dianteiras + 1 de cada outro tipo.
  * - B1-03: Power Units (engine) excluídas dos totais do estoque inicial.
  * - B1-04: Serial físico sem duplicidade (instaladas e reservas, entre cockpits,
  *          famílias, equipes e temporadas).
@@ -18,6 +19,8 @@
  * - B1-07: Preservação de registros existentes — unidades legadas (condição/
  *          quilometragem/histórico próprios) não são sobrescritas nem
  *          classificadas automaticamente como V1.
+ * - B1-08: Escopo inválido rejeitado.
+ * - EST02: Quatro asas dianteiras disponíveis inicialmente (IND-01).
  */
 
 import {
@@ -161,9 +164,15 @@ export async function executeInitialStockPolicyTestSuite(): Promise<InitialStock
     )
   }
 
-  // ---------- B1-02: valor nominal das reservas US$ 2.550.000 ----------
+  // ---------- B1-02: valor nominal das reservas ----------
+  // IND-01 (31/12/2026): 4 asas dianteiras (US$ 150k cada) + 1 de cada um dos
+  // outros 7 tipos = 11 reservas = US$ 2.250.000. O total de reservas não
+  // mudou (11); só a distribuição, e por isso o valor nominal caiu de
+  // 2.550.000 para 2.250.000 (assoalho e difusor, US$ 300k cada, perderam uma
+  // reserva cada; a asa dianteira ganhou duas, a US$ 150k).
+  const EXPECTED_RESERVE_COST = 2_250_000
   try {
-    const expectedCost = 2_550_000
+    const expectedCost = EXPECTED_RESERVE_COST
     const totalsCost = CHASSIS_COMPONENT_INITIAL_STOCK_TOTALS.reserveNominalCost
     const planCost = planScopeA().grantLedgerEntry.totals.reserveNominalCost
     const reserveCountCost = planScopeA().reserves.reduce(
@@ -176,17 +185,55 @@ export async function executeInitialStockPolicyTestSuite(): Promise<InitialStock
       totalsCost === expectedCost && planCost === expectedCost && reserveCountCost === expectedCost
     record(
       'B1-02',
-      'Valor nominal das reservas = US$ 2.550.000 (custo de fabricação; sem custo de revisão/substituição)',
+      'Valor nominal das reservas = US$ 2.250.000 (4 asas dianteiras + 1 de cada outro tipo; custo de fabricação)',
       passed,
       passed
-        ? 'Sucesso: totais derivados da config, do plano e das reservas somam exatamente US$ 2.550.000.'
-        : `Falha: esperado 2.550.000; totais=${totalsCost}, plano=${planCost}, contagem manual=${reserveCountCost}.`,
+        ? 'Sucesso: totais derivados da config, do plano e das reservas somam exatamente US$ 2.250.000.'
+        : `Falha: esperado ${expectedCost}; totais=${totalsCost}, plano=${planCost}, contagem manual=${reserveCountCost}.`,
       { totalsCost, planCost, reserveCountCost, expectedCost },
     )
   } catch (err: unknown) {
     record(
       'B1-02',
       'Valor nominal das reservas',
+      false,
+      err instanceof Error ? err.message : String(err),
+    )
+  }
+
+  // ---------- EST02: quatro asas dianteiras disponíveis inicialmente ----------
+  // IND-01: as quatro asas dianteiras são o TOTAL inicial de sobressalentes
+  // desse tipo — não 4 unidades adicionais sobre uma unidade padrão — e uma de
+  // cada um dos demais tipos é sobressalente.
+  try {
+    const plan = planScopeA()
+    const asas = plan.reserves.filter((u) => u.component_type === 'front_wing')
+    const outras = INITIAL_STOCK_COMPONENT_TYPES.filter((t) => t !== 'front_wing')
+    const umaDeCadaRestante = outras.every(
+      (t) => plan.reserves.filter((u) => u.component_type === t).length === 1,
+    )
+    const asasDisponiveis = asas.every((u) => !u.is_installed && u.condition_pct === 100)
+    const asasDistintas = new Set(asas.map((u) => u.physical_serial)).size === asas.length
+    const duasInstaladas = plan.installed.filter((u) => u.component_type === 'front_wing').length
+    const passed =
+      asas.length === 4 &&
+      umaDeCadaRestante &&
+      asasDisponiveis &&
+      asasDistintas &&
+      duasInstaladas === 2
+    record(
+      'EST02',
+      'Quatro asas dianteiras disponíveis inicialmente (total do tipo, não adicionais), uma sobressalente de cada demais tipo',
+      passed,
+      passed
+        ? 'Sucesso: 4 asas dianteiras de reserva (100%, seriais distintos, car_index 0) + 1 reserva de cada um dos outros 7 tipos = 11; 2 asas instaladas nos cockpits.'
+        : `Falha: asas=${asas.length}, umaDeCadaRestante=${umaDeCadaRestante}, disponiveis=${asasDisponiveis}, distintas=${asasDistintas}, instaladas=${duasInstaladas}.`,
+      { asas: asas.length, umaDeCadaRestante, asasDisponiveis, asasDistintas, duasInstaladas },
+    )
+  } catch (err: unknown) {
+    record(
+      'EST02',
+      'Quatro asas dianteiras disponíveis',
       false,
       err instanceof Error ? err.message : String(err),
     )
