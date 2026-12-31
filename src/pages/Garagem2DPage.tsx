@@ -113,6 +113,16 @@ export default function Garagem2DPage() {
       }),
     [pilotosEquipe],
   )
+  // FIX Nº DO CARRO 2: o card de cada carro exibe o número canônico DO SEU
+  // piloto (Bortoleto 5, Hülkenberg 27) — nunca o herdado da linha do outro.
+  const numerosPilotos = useMemo(
+    () =>
+      pilotosEquipe.map((id) => {
+        const d = findCanonicalDriver(id)
+        return d ? String(d.numeroPreferido ?? '') : ''
+      }),
+    [pilotosEquipe],
+  )
 
   // Eventos da temporada corrente (para a busca de GP da livery).
   useEffect(() => {
@@ -402,6 +412,9 @@ export default function Garagem2DPage() {
         circuitId={circuitoAtual}
         nomesPilotos={nomesPilotos}
         buscaGp={buscaGp}
+        numerosPilotos={numerosPilotos}
+        careerId={career?.id}
+        careerUserId={career?.user_id}
       />
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">

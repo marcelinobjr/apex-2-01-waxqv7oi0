@@ -103,12 +103,14 @@ export async function lerLiveryEscolhidas(
  */
 export async function salvarLiveryEscolhida(params: {
   careerId: string
+  /** Dono da carreira (user_id) — a regra de create da coleção exige o campo. */
+  userId: string
   teamId: string
   carSlot: CarSlot
   liveryId: string
   liveryNumero: string
 }): Promise<CarLiveryChoiceRecord> {
-  const { careerId, teamId, liveryId, liveryNumero } = params
+  const { careerId, userId, teamId, liveryId, liveryNumero } = params
   const slot = toIntSlot(params.carSlot)
   if (!careerId) {
     throw new CarLiveryChoiceError('Nenhuma carreira ativa para salvar a livery.')
@@ -118,6 +120,9 @@ export async function salvarLiveryEscolhida(params: {
   }
   if (!liveryId) {
     throw new CarLiveryChoiceError('Escolha uma livery antes de aplicar.')
+  }
+  if (!userId) {
+    throw new CarLiveryChoiceError('Sessão sem usuário: entre de novo para salvar a livery.')
   }
 
   const atual = await lerLiveryEscolhida(careerId, teamId, slot)
@@ -132,6 +137,7 @@ export async function salvarLiveryEscolhida(params: {
     }
     return await pb.collection(CAR_LIVERIES_COLLECTION).create({
       career_id: careerId,
+      user_id: userId,
       team_id: teamId,
       car_slot: slot,
       livery_id: liveryId,

@@ -393,8 +393,11 @@ export async function resolverArteDoGrid(params: {
   const { indice, teamId, driverId, contexto } = params
 
   const doTime = indice.porEquipe.get(teamId) || []
-  let escolhida: CarLiveryPorGpRow | undefined =
-    (driverId ? doTime.find((r) => r.driver_id === driverId) : undefined) || doTime[0]
+  // LIV-02 FIX Nº DO CARRO 2: a linha do GP só vale para o slot quando é DELE.
+  // Sem o casamento, o slot 2 herdava a linha (e o nº 27) do carro 1 — o bug do
+  // Bortoleto exibindo o número do Hülkenberg.
+  const linhaDoPiloto = driverId ? doTime.find((r) => r.driver_id === driverId) : undefined
+  let escolhida: CarLiveryPorGpRow | undefined = linhaDoPiloto || doTime[0]
 
   let origem = escolhida ? 'piloto-no-gp' : ''
 
@@ -404,6 +407,11 @@ export async function resolverArteDoGrid(params: {
     origem = escolhida ? 'generico-da-equipe' : ''
   }
 
+  // O nº estampado na arte só é do piloto quando a linha é DELE; linha
+  // genérica/herdada NÃO define o número do card — nesse caso o canônico do
+  // piloto no jogo (numeroNoJogo) manda, e o estampado vira só o fallback.
+  const numeroDaLinha = linhaDoPiloto ? linhaDoPiloto.numero_estampado : params.numeroNoJogo || ''
+
   if (!escolhida) {
     const doCatalogo = await resolveCarLivery({
       teamId,
@@ -412,9 +420,13 @@ export async function resolverArteDoGrid(params: {
       contexto,
     })
     if (!doCatalogo) return null
+    const numeroDoCatalogo =
+      doCatalogo.entry.driver_id && doCatalogo.entry.driver_id === driverId
+        ? doCatalogo.entry.numero_estampado
+        : params.numeroNoJogo || doCatalogo.entry.numero_estampado
     return {
       url: doCatalogo.url,
-      numero: doCatalogo.entry.numero_estampado || params.numeroNoJogo || '',
+      numero: numeroDoCatalogo || '',
       tipo: doCatalogo.entry.regra_gp,
       nome: doCatalogo.entry.id,
       origem: 'catalogo',
@@ -424,7 +436,7 @@ export async function resolverArteDoGrid(params: {
   const arquivo = contexto === 'garagem' ? escolhida.arquivo_garagem : escolhida.arquivo_corrida
   return {
     url: urlDaArte(arquivo, contexto),
-    numero: escolhida.numero_estampado || params.numeroNoJogo || '',
+    numero: numeroDaLinha || escolhida.numero_estampado || '',
     tipo: escolhida.tipo_livery,
     nome: escolhida.nome_livery,
     origem,
