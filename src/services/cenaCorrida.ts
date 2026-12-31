@@ -149,6 +149,17 @@ export interface Cena {
   totalVoltas: number
   /** Valor usado no grid, para o desenho das marcações. */
   larguraGridM: number
+  /**
+   * DYN-F01 — RELÓGIO VISUAL (acumulador).
+   *
+   * O estado em `estados` é o estado FÍSICO autoritativo, avançado em passos
+   * discretos. Este acumulador mede quanto tempo de simulação AINDA NÃO foi
+   * consumido pelos passos, e é ele que gera o `alpha` usado para desenhar um
+   * ponto intermediário — sem alterar a física.
+   */
+  relogioVisual?: { acumuladoS: number; passoM: number }
+  /** Estado físico do quadro anterior, para a interpolação. */
+  visualAnterior?: Record<string, EstadoDoCarro>
 }
 
 /** Suaviza o traçado (Catmull-Rom) e reamostra a cada 2 m. */
@@ -389,6 +400,63 @@ function progressoTotal(cena: Cena, driverId: string): number {
   return cena.cron[driverId].voltas * cena.pista.comprimentoM + cena.estados[driverId].s
 }
 
+/** Diferença longitudinal CURTA entre dois `s`, tratando a volta como ciclo. */
+function deltaLongitudinal(sAntes: number, sAgora: number, volta: number): number {
+  let d = sAgora - sAntes
+  if (d > volta / 2) d -= volta
+  if (d < -volta / 2) d += volta
+  return d
+}
+
+/** Interpola ângulo pelo caminho CURTO (359° → 1° anda 2°, não 358°). */
+function interpolarAngulo(antes: number, agora: number, alpha: number): number {
+  let d = agora - antes
+  while (d > Math.PI) d -= Math.PI * 2
+  while (d < -Math.PI) d += Math.PI * 2
+  return antes + d * alpha
+}
+
+/**
+ * DYN-F01 — ESTADO VISUAL INTERPOLADO de um carro.
+ *
+ * A física avança em passos discretos; o desenho acontece em QUALQUER quadro.
+ * Sem interpolar, o carro fica na MESMA coordenada enquanto o relógio visual não
+ * fecha um passo, e depois salta — o congelamento medido no clipe do dono.
+ *
+ * `alpha` = fração do passo de simulação que o acumulador já não consumiu:
+ *   0 → desenha o estado anterior; 1 → desenha o estado atual.
+ *
+ * Regras que evitam os defeitos que a interpolação ingênua cria:
+ *   - `s` é interpolado como CICLO: 99,9% da volta → 0,1% avança 0,2% e NUNCA
+ *     percorre o circuito ao contrário na linha de chegada;
+ *   - `off` (lateral) e `guinada` (orientação) também são interpolados, cada um
+ *     pelo caminho curto — nada de salto lateral nem rodada de 358°;
+ *   - só interpola quando o estado anterior é da MESMA volta; numa troca de
+ *     volta (ou de período no box) usa o estado atual, sem inventar trajetória;
+ *   - é LEITURA PURA: não escreve em `cena.estados`, que segue autoritativo.
+ */
+export function estadoVisual(
+  cena: Cena,
+  driverId: string,
+): { s: number; off: number; guinada: number } {
+  const agora = cena.estados[driverId]
+  const antes = cena.visualAnterior?.[driverId]
+  const volta = cena.pista.comprimentoM
+  const bruto = cena.relogioVisual?.acumuladoS ?? 0
+  const passo = Math.max(1e-6, cena.relogioVisual?.passoM ?? 0)
+  const alpha = Math.max(0, Math.min(1, bruto / passo))
+  if (!antes || !(alpha > 0) || !Number.isFinite(alpha) || antes.voltas !== agora.voltas) {
+    return { s: agora.s, off: agora.off, guinada: agora.guinada }
+  }
+  const ds = deltaLongitudinal(antes.s, agora.s, volta)
+  const sVisual = (((antes.s + ds * alpha) % volta) + volta) % volta
+  return {
+    s: sVisual,
+    off: antes.off + (agora.off - antes.off) * alpha,
+    guinada: interpolarAngulo(antes.guinada, agora.guinada, alpha),
+  }
+}
+
 /** Quem está à frente, e a quantos metros (só até 140 m). */
 function carroDaFrente(cena: Cena, driverId: string): { id: string; metros: number } | null {
   const meu = progressoTotal(cena, driverId)
@@ -408,262 +476,287 @@ function carroDaFrente(cena: Cena, driverId: string): { id: string; metros: numb
 /** Avança a cena e devolve os carros prontos para desenhar. */
 export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): CarroDesenhado[] {
   const pista = cena.pista
-  const SUB = 3
-  const dtSim = Math.max(0.002, Math.min(0.05, (dtReal * velocidadeTela) / SUB))
+  const PASSO_FIXO_S = 1 / 60
   const chuva = cena.clima !== 'SECO'
   const agua = CHUVA_DO_JOGO[cena.clima].agua
   const aderenciaPista = CHUVA_DO_JOGO[cena.clima].aderenciaPista
   const ctxBase: Omit<Contexto, 'dt'> = { aderenciaPista, temperaturaAr: 22, chuva }
   const meioL = pista.larguraM / 2
-  cena.tempo += dtSim
-  cena.largada = avancarLargada(cena.largada, dtSim)
-  const liberada = cena.largada.fase === 'CORRIDA'
+  // ============ DYN-F01 — RELÓGIO DE QUADRO ==============================
+  // Quantos segundos de SIMULAÇÃO este quadro deve consumir, e quantos ficam
+  // devendo. `acumuladoS` é o resto que vira `alpha` no desenho: 0 = desenhar
+  // o estado anterior, 1 = o atual. É isso que transforma passos discretos em
+  // movimento contínuo, sem tocar na física.
+  //   - antes: cada quadro usava o próprio dt e dava passos de tamanho variável
+  //     (dtReal do requestAnimationFrame, que oscila e some em aba em segundo
+  //     plano). Agora o passo é FIXO em 1/60 s de simulação;
+  //   - o excedente fica no acumulador (nunca é descartado) e o que exceder 6
+  //     passos num único quadro é processado no quadro seguinte, para não
+  //     travar o aparelho depois de uma pausa;
+  //   - `SUB = 1`: três sub-passos por quadro somavam tempo demais e ainda
+  //     escondiam cada um deles atrás do mesmo desenho.
+  const SUB = 1
+  const alvoS = Math.min(0.5, Math.max(0, dtReal) * Math.max(0.1, velocidadeTela))
+  const rv = (cena.relogioVisual ??= { acumuladoS: 0, passoM: PASSO_FIXO_S })
+  rv.passoM = PASSO_FIXO_S
+  rv.acumuladoS = Math.min(rv.acumuladoS + alvoS, PASSO_FIXO_S * 6)
+  const passos = Math.floor(rv.acumuladoS / PASSO_FIXO_S)
+  rv.acumuladoS -= passos * PASSO_FIXO_S
+  const dtSim = PASSO_FIXO_S
+  cena.visualAnterior ??= {}
+  cena.visualAnterior = { ...cena.estados }
 
-  for (const p of cena.pilotos) {
-    let est = cena.estados[p.driverId]
-    const cfgCarro = cena.cfg[p.driverId]
-    const perfil = cena.perfis[p.driverId]
-    const perfilP = perfilDoPiloto(p.atributos)
-    const cr = cena.cron[p.driverId]
-    let bx = cena.box[p.driverId]
-    const indice = cena.pilotos.indexOf(p)
+  for (let passoAtual = 0; passoAtual < passos; passoAtual++) {
+    cena.tempo += dtSim
+    cena.largada = avancarLargada(cena.largada, dtSim)
+    const liberada = cena.largada.fase === 'CORRIDA'
+    for (const p of cena.pilotos) {
+      let est = cena.estados[p.driverId]
+      const cfgCarro = cena.cfg[p.driverId]
+      const perfil = cena.perfis[p.driverId]
+      const perfilP = perfilDoPiloto(p.atributos)
+      const cr = cena.cron[p.driverId]
+      let bx = cena.box[p.driverId]
+      const indice = cena.pilotos.indexOf(p)
 
-    for (let k = 0; k < SUB; k++) {
-      if (!liberada) {
-        const vaga = posicaoNoGrid(indice, pista.larguraM)
-        const offVaga = vaga.offM
-        if (cena.largada.fase === 'APRESENTACAO') {
-          const vApr = Math.min(est.v + 6 * dtSim, 22)
-          est = { ...est, v: vApr, s: est.s + vApr * dtSim, off: offVaga }
+      for (let k = 0; k < SUB; k++) {
+        if (!liberada) {
+          const vaga = posicaoNoGrid(indice, pista.larguraM)
+          const offVaga = vaga.offM
+          if (cena.largada.fase === 'APRESENTACAO') {
+            const vApr = Math.min(est.v + 6 * dtSim, 22)
+            est = { ...est, v: vApr, s: est.s + vApr * dtSim, off: offVaga }
+            cr.t += dtSim
+            continue
+          }
+          const sVaga =
+            ((vaga.centroS % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM
+          let ds = sVaga - est.s
+          if (ds > pista.comprimentoM / 2) ds -= pista.comprimentoM
+          if (ds < -pista.comprimentoM / 2) ds += pista.comprimentoM
+          const avanco = Math.max(-18 * dtSim, Math.min(18 * dtSim, ds))
+          const novoOff = est.off + Math.max(-12 * dtSim, Math.min(12 * dtSim, offVaga - est.off))
+          est = { ...est, s: est.s + avanco, off: novoOff, v: 0 }
           cr.t += dtSim
           continue
         }
-        const sVaga =
-          ((vaga.centroS % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM
-        let ds = sVaga - est.s
-        if (ds > pista.comprimentoM / 2) ds -= pista.comprimentoM
-        if (ds < -pista.comprimentoM / 2) ds += pista.comprimentoM
-        const avanco = Math.max(-18 * dtSim, Math.min(18 * dtSim, ds))
-        const novoOff = est.off + Math.max(-12 * dtSim, Math.min(12 * dtSim, offVaga - est.off))
-        est = { ...est, s: est.s + avanco, off: novoOff, v: 0 }
-        cr.t += dtSim
-        continue
-      }
 
-      // ===== BOX: A VIA É UMA TRAJETÓRIA PRÓPRIA ==========================
-      const pedido = bx.acao !== 'NENHUMA' && !bx.parada && !bx.noBox
-      if (pedido && dentroDoTrecho(cena.via, est.s, pista.comprimentoM)) {
-        bx = { ...bx, noBox: true, parada: iniciarParada(bx.acao), trocou: false, arcoM: 0 }
-        cena.box[p.driverId] = bx
-        cena.narrador.adicionar(
-          narrarBox({
-            volta: cr.voltas + 1,
-            t: cena.tempo,
-            nome: p.nome,
-            id: p.driverId,
-            fase: 'ENTRANDO',
-            acao: bx.acao,
-            desgastePct: est.desgaste * 100,
-          }),
-        )
-      }
-
-      if (bx.noBox && bx.parada) {
-        const antes = bx.parada.fase
-        const passoBox = avancarParadaBox({
-          estado: bx.parada,
-          dt: dtSim,
-          velocidadeAtual: est.v,
-        })
-        const arcoAtual = bx.arcoM ?? 0
-        let arcoNovo = arcoAtual + Math.max(0, passoBox.velMS) * dtSim
-        const baia = baiaDaEquipe(cena.pit, cena.equipeDoJogador)
-        if (passoBox.estado.fase === 'PARADO' && baia) arcoNovo = baia.arcoM
-        const naVia = pontoNoArco(cena.pit, arcoNovo)
-
-        bx = {
-          ...bx,
-          parada: passoBox.estado,
-          progresso: arcoNovo / Math.max(1, cena.pit.comprimentoM),
-          arcoM: arcoNovo,
-          naVia,
-        }
-        cena.box[p.driverId] = bx
-        cr.t += dtSim
-        cr.tVolta += dtSim
-        est = { ...est, v: passoBox.velMS, off: 0 }
-
-        if (antes !== bx.parada.fase) {
+        // ===== BOX: A VIA É UMA TRAJETÓRIA PRÓPRIA ==========================
+        const pedido = bx.acao !== 'NENHUMA' && !bx.parada && !bx.noBox
+        if (pedido && dentroDoTrecho(cena.via, est.s, pista.comprimentoM)) {
+          bx = { ...bx, noBox: true, parada: iniciarParada(bx.acao), trocou: false, arcoM: 0 }
+          cena.box[p.driverId] = bx
           cena.narrador.adicionar(
             narrarBox({
               volta: cr.voltas + 1,
               t: cena.tempo,
               nome: p.nome,
               id: p.driverId,
-              fase: bx.parada.fase,
+              fase: 'ENTRANDO',
               acao: bx.acao,
               desgastePct: est.desgaste * 100,
             }),
           )
         }
 
-        if (bx.parada.fase === 'SAINDO' && !bx.trocou) {
-          bx = { ...bx, trocou: true }
+        if (bx.noBox && bx.parada) {
+          const antes = bx.parada.fase
+          const passoBox = avancarParadaBox({
+            estado: bx.parada,
+            dt: dtSim,
+            velocidadeAtual: est.v,
+          })
+          const arcoAtual = bx.arcoM ?? 0
+          let arcoNovo = arcoAtual + Math.max(0, passoBox.velMS) * dtSim
+          const baia = baiaDaEquipe(cena.pit, cena.equipeDoJogador)
+          if (passoBox.estado.fase === 'PARADO' && baia) arcoNovo = baia.arcoM
+          const naVia = pontoNoArco(cena.pit, arcoNovo)
+
+          bx = {
+            ...bx,
+            parada: passoBox.estado,
+            progresso: arcoNovo / Math.max(1, cena.pit.comprimentoM),
+            arcoM: arcoNovo,
+            naVia,
+          }
           cena.box[p.driverId] = bx
-          est = { ...est, desgaste: 0, temperatura: 80 }
-          if (bx.parada.acao === 'TROCAR_BICO' || bx.parada.acao === 'TROCAR_AMBOS') {
-            cena.danos[p.driverId] = { asa: 0, suspensao: cena.danos[p.driverId].suspensao }
+          cr.t += dtSim
+          cr.tVolta += dtSim
+          est = { ...est, v: passoBox.velMS, off: 0 }
+
+          if (antes !== bx.parada.fase) {
+            cena.narrador.adicionar(
+              narrarBox({
+                volta: cr.voltas + 1,
+                t: cena.tempo,
+                nome: p.nome,
+                id: p.driverId,
+                fase: bx.parada.fase,
+                acao: bx.acao,
+                desgastePct: est.desgaste * 100,
+              }),
+            )
           }
-        }
-        if (paradaConcluida(bx.parada)) {
-          est = { ...est, s: cena.pit.sSaida, off: 0 }
-          cena.box[p.driverId] = {
-            noBox: false,
-            progresso: 0,
-            duracaoS: 0,
-            acao: 'NENHUMA',
-            decorridoS: 0,
+
+          if (bx.parada.fase === 'SAINDO' && !bx.trocou) {
+            bx = { ...bx, trocou: true }
+            cena.box[p.driverId] = bx
+            est = { ...est, desgaste: 0, temperatura: 80 }
+            if (bx.parada.acao === 'TROCAR_BICO' || bx.parada.acao === 'TROCAR_AMBOS') {
+              cena.danos[p.driverId] = { asa: 0, suspensao: cena.danos[p.driverId].suspensao }
+            }
           }
+          if (paradaConcluida(bx.parada)) {
+            est = { ...est, s: cena.pit.sSaida, off: 0 }
+            cena.box[p.driverId] = {
+              noBox: false,
+              progresso: 0,
+              duracaoS: 0,
+              acao: 'NENHUMA',
+              decorridoS: 0,
+            }
+          }
+          cena.estados[p.driverId] = est
+          continue
         }
-        cena.estados[p.driverId] = est
-        continue
-      }
 
-      // ============================== VÁCUO ================================
-      const frente = carroDaFrente(cena, p.driverId)
-      const vc = frente
-        ? vacuo({
-            sDeTras: est.s,
-            sDaFrente: cena.estados[frente.id].s,
-            offDeTras: est.off,
-            offDaFrente: cena.estados[frente.id].off,
-            comprimentoM: pista.comprimentoM,
-            meiaLargura: meioL,
-          })
-        : 0
-      cena.vacuoAtual[p.driverId] = vc
+        // ============================== VÁCUO ================================
+        const frente = carroDaFrente(cena, p.driverId)
+        const vc = frente
+          ? vacuo({
+              sDeTras: est.s,
+              sDaFrente: cena.estados[frente.id].s,
+              offDeTras: est.off,
+              offDaFrente: cena.estados[frente.id].off,
+              comprimentoM: pista.comprimentoM,
+              meiaLargura: meioL,
+            })
+          : 0
+        cena.vacuoAtual[p.driverId] = vc
 
-      // ========================= INTENÇÃO E LINHA ==========================
-      const alcancando = frente != null && frente.metros < 60 && est.v > 8
-      const linha: LinhaDeCorrida = alcancando && perfilP.agressividade > 0.42 ? 'INTERNA' : p.linha
-      cena.linhas[p.driverId] = linha
+        // ========================= INTENÇÃO E LINHA ==========================
+        const alcancando = frente != null && frente.metros < 60 && est.v > 8
+        const linha: LinhaDeCorrida =
+          alcancando && perfilP.agressividade > 0.42 ? 'INTERNA' : p.linha
+        cena.linhas[p.driverId] = linha
 
-      const curvAqui = curvaturaEm(pista, est.s)
-      const faseAqui = faseDaCurva(pista, est.s, curvAqui)
-      const offsetBase = offsetDaLinha({
-        curvatura: curvAqui,
-        fase: faseAqui,
-        meiaLargura: meioL,
-        linha,
-      })
-
-      const semente = (p.atributos.consistency ?? 70) * 0.01
-      const tremida =
-        Math.sin(est.t * 0.41 + semente) * perfilP.erro * 1.4 +
-        Math.sin(est.t * 1.13) * perfilP.erro * 0.5
-
-      const limiteLateral = Math.max(1, meioL - CARRO.larguraM * 0.55)
-      let offAlvo = Math.max(-limiteLateral, Math.min(limiteLateral, offsetBase + tremida))
-
-      if (frente) {
-        offAlvo = limitarPorProa({
-          offPedido: offAlvo,
-          offOutro: cena.estados[frente.id].off,
-          dsOutro: cena.estados[frente.id].s - est.s,
-          comprimentoM: pista.comprimentoM,
+        const curvAqui = curvaturaEm(pista, est.s)
+        const faseAqui = faseDaCurva(pista, est.s, curvAqui)
+        const offsetBase = offsetDaLinha({
+          curvatura: curvAqui,
+          fase: faseAqui,
+          meiaLargura: meioL,
+          linha,
         })
-        offAlvo = Math.max(-meioL, Math.min(meioL, offAlvo))
-      }
 
-      // ============================ VELOCIDADE =============================
-      const pena = penalidadePorDesgaste(est.desgaste * 100)
-      const folga = 0.9 + 0.1 * perfilP.agressividade
-      const alvo =
-        Math.max(
-          vDoPerfil(perfil, pista, est.s),
-          vDoPerfil(perfil, pista, est.s + Math.max(6, est.v * 0.3)),
-        ) *
-        folga *
-        (1 - Math.min(0.12, pena / 25))
+        const semente = (p.atributos.consistency ?? 70) * 0.01
+        const tremida =
+          Math.sin(est.t * 0.41 + semente) * perfilP.erro * 1.4 +
+          Math.sin(est.t * 1.13) * perfilP.erro * 0.5
 
-      let acelerador = 0
-      let freio = 0
-      if (est.v > alvo * 1.004) freio = Math.min(1, (est.v - alvo) / 2 + 0.3)
-      else if (est.v < alvo * 0.99) acelerador = 1
-      else acelerador = 0.35
-      if (est.usoPneu > 1.02) acelerador = Math.min(acelerador, 0.2)
+        const limiteLateral = Math.max(1, meioL - CARRO.larguraM * 0.55)
+        let offAlvo = Math.max(-limiteLateral, Math.min(limiteLateral, offsetBase + tremida))
 
-      const cfgComVacuo: ConfigCarro =
-        vc > 0.02 ? { ...cfgCarro, arrastoK: cfgCarro.arrastoK * (1 - 0.5 * vc) } : cfgCarro
-
-      const vAntes = est.v
-      est = passo(
-        est,
-        cfgComVacuo,
-        pista,
-        { dt: dtSim, ...ctxBase },
-        { acelerador, freio, offAlvo, faseCurva: faseAqui },
-      )
-      est.i = amostraEm(pista, est.s)
-
-      // ============ NARRAÇÃO DA DISPUTA ====================================
-      if (frente && frente.metros < 12) {
-        const dvKmh = (est.v - cena.estados[frente.id].v) * 3.6
-        const alvoP = cena.pilotos.find((x) => x.driverId === frente.id)
-        if (alvoP) {
-          cena.narrador.adicionar(
-            narrarDisputa({
-              volta: cr.voltas + 1,
-              t: cena.tempo,
-              autorNome: p.nome,
-              autorId: p.driverId,
-              alvoNome: alvoP.nome,
-              alvoId: alvoP.driverId,
-              dsAtrasM: frente.metros,
-              dvKmh,
-              vacuo: vc,
-              naReta: Math.abs(curvAqui) < 0.004,
-              passou: vAntes > 0 && frente.metros < 0.5,
-            }),
-          )
-        }
-      }
-
-      const demanda = Math.min(1, Math.abs(curvaturaEm(pista, est.s)) * 55)
-      const desgastePp = desgasteDoPasso({
-        composto: cfgCarro.composto,
-        metrosRodados: est.v * dtSim,
-        circuitoId: cena.circuitoId,
-        demandaLateral: demanda,
-        demandaFreioTracao: freio > 0.1 ? 1 : 0.35,
-        gestaoPneu: perfilP.gestaoPneu,
-        agressividade: perfilP.agressividade,
-      })
-      est = { ...est, desgaste: Math.min(1, est.desgaste + desgastePp / 100) }
-
-      cr.t += dtSim
-      cr.tVolta += dtSim
-      cr.totalM += est.v * dtSim
-      if (est.voltas > cr.voltas) {
-        cr.voltas = est.voltas
-        if (cr.melhor === 0 || cr.tVolta < cr.melhor) cr.melhor = cr.tVolta
-        cr.tVolta = 0
-
-        const restantes = Math.max(1, cena.totalVoltas - cr.voltas)
-        const penaAgora = penalidadePorDesgaste(est.desgaste * 100)
-        if (
-          deveIrAoBoxPorPneu({
-            desgastePct: est.desgaste * 100,
-            voltasRestantes: restantes,
-            penalidadeAgoraS: penaAgora,
+        if (frente) {
+          offAlvo = limitarPorProa({
+            offPedido: offAlvo,
+            offOutro: cena.estados[frente.id].off,
+            dsOutro: cena.estados[frente.id].s - est.s,
+            comprimentoM: pista.comprimentoM,
           })
-        ) {
-          mandarAoBox(cena, p.driverId, true, false)
+          offAlvo = Math.max(-meioL, Math.min(meioL, offAlvo))
+        }
+
+        // ============================ VELOCIDADE =============================
+        const pena = penalidadePorDesgaste(est.desgaste * 100)
+        const folga = 0.9 + 0.1 * perfilP.agressividade
+        const alvo =
+          Math.max(
+            vDoPerfil(perfil, pista, est.s),
+            vDoPerfil(perfil, pista, est.s + Math.max(6, est.v * 0.3)),
+          ) *
+          folga *
+          (1 - Math.min(0.12, pena / 25))
+
+        let acelerador = 0
+        let freio = 0
+        if (est.v > alvo * 1.004) freio = Math.min(1, (est.v - alvo) / 2 + 0.3)
+        else if (est.v < alvo * 0.99) acelerador = 1
+        else acelerador = 0.35
+        if (est.usoPneu > 1.02) acelerador = Math.min(acelerador, 0.2)
+
+        const cfgComVacuo: ConfigCarro =
+          vc > 0.02 ? { ...cfgCarro, arrastoK: cfgCarro.arrastoK * (1 - 0.5 * vc) } : cfgCarro
+
+        const vAntes = est.v
+        est = passo(
+          est,
+          cfgComVacuo,
+          pista,
+          { dt: dtSim, ...ctxBase },
+          { acelerador, freio, offAlvo, faseCurva: faseAqui },
+        )
+        est.i = amostraEm(pista, est.s)
+
+        // ============ NARRAÇÃO DA DISPUTA ====================================
+        if (frente && frente.metros < 12) {
+          const dvKmh = (est.v - cena.estados[frente.id].v) * 3.6
+          const alvoP = cena.pilotos.find((x) => x.driverId === frente.id)
+          if (alvoP) {
+            cena.narrador.adicionar(
+              narrarDisputa({
+                volta: cr.voltas + 1,
+                t: cena.tempo,
+                autorNome: p.nome,
+                autorId: p.driverId,
+                alvoNome: alvoP.nome,
+                alvoId: alvoP.driverId,
+                dsAtrasM: frente.metros,
+                dvKmh,
+                vacuo: vc,
+                naReta: Math.abs(curvAqui) < 0.004,
+                passou: vAntes > 0 && frente.metros < 0.5,
+              }),
+            )
+          }
+        }
+
+        const demanda = Math.min(1, Math.abs(curvaturaEm(pista, est.s)) * 55)
+        const desgastePp = desgasteDoPasso({
+          composto: cfgCarro.composto,
+          metrosRodados: est.v * dtSim,
+          circuitoId: cena.circuitoId,
+          demandaLateral: demanda,
+          demandaFreioTracao: freio > 0.1 ? 1 : 0.35,
+          gestaoPneu: perfilP.gestaoPneu,
+          agressividade: perfilP.agressividade,
+        })
+        est = { ...est, desgaste: Math.min(1, est.desgaste + desgastePp / 100) }
+
+        cr.t += dtSim
+        cr.tVolta += dtSim
+        cr.totalM += est.v * dtSim
+        if (est.voltas > cr.voltas) {
+          cr.voltas = est.voltas
+          if (cr.melhor === 0 || cr.tVolta < cr.melhor) cr.melhor = cr.tVolta
+          cr.tVolta = 0
+
+          const restantes = Math.max(1, cena.totalVoltas - cr.voltas)
+          const penaAgora = penalidadePorDesgaste(est.desgaste * 100)
+          if (
+            deveIrAoBoxPorPneu({
+              desgastePct: est.desgaste * 100,
+              voltasRestantes: restantes,
+              penalidadeAgoraS: penaAgora,
+            })
+          ) {
+            mandarAoBox(cena, p.driverId, true, false)
+          }
         }
       }
-    }
 
-    cena.estados[p.driverId] = est
+      cena.estados[p.driverId] = est
+    }
   }
 
   // ==================== TOQUE: dois corpos, um lugar ========================
@@ -734,7 +827,8 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
     const cr = cena.cron[p.driverId]
     const bx = cena.box[p.driverId]
     const dano = cena.danos[p.driverId]
-    const pt = pontoEm(cena.pista, est.s)
+    const visual = estadoVisual(cena, p.driverId)
+    const pt = pontoEm(cena.pista, visual.s)
     const muInfo = aderenciaDoComposto({
       composto: cfgCarro.composto,
       desgastePct: est.desgaste * 100,
@@ -748,9 +842,9 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       cor: p.cor,
       livery: p.livery,
       composto: cfgCarro.composto,
-      x: bx.naVia ? bx.naVia.x : pt.x + pt.nx * est.off,
-      y: bx.naVia ? bx.naVia.y : pt.y + pt.ny * est.off,
-      angulo: bx.naVia ? bx.naVia.angulo : Math.atan2(pt.ty, pt.tx) + est.guinada,
+      x: bx.naVia ? bx.naVia.x : pt.x + pt.nx * visual.off,
+      y: bx.naVia ? bx.naVia.y : pt.y + pt.ny * visual.off,
+      angulo: bx.naVia ? bx.naVia.angulo : Math.atan2(pt.ty, pt.tx) + visual.guinada,
       velKmh: est.v * 3.6,
       desgastePct: est.desgaste * 100,
       temperaturaPneuC: est.temperatura,
