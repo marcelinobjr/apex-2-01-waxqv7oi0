@@ -51,6 +51,8 @@ import {
   avancarLargada,
   criarLargada,
   posicaoNoGrid,
+  sementeNumerica,
+  tempoDeReacao,
   type EstadoDaLargada,
 } from '@/services/largada'
 import { acharRetaDosBoxes, dentroDoTrecho, type TrechoDaVia } from '@/services/viaDeBoxes'
@@ -169,6 +171,21 @@ export interface Cena {
    * continuam encostados.
    */
   contatos?: Record<string, { ultimoT: number; danoAplicado: number }>
+  /**
+   * LARGADA-02 — estado da largada por piloto.
+   *
+   * `reacao` = segundos que o piloto demora a sair quando as luzes apagam
+   *           (vem de `tempoDeReacao`, que existia e nunca era chamado).
+   * `patinando` = qualidade da largada: 0 = perfeita, 1 = patina muito.
+   * `largouEm` = instante em que a tração engatou.
+   * `largou`   = já passou da fase de reação e está acelerando na própria faixa.
+   */
+  largadaDe?: Record<
+    string,
+    { reacao: number; patinando: number; largouEm: number; largou: boolean }
+  >
+  /** Momento (tempo de simulação) em que as luzes apagaram. */
+  instanteDaLargada?: number | null
 }
 
 /** Suaviza o traçado (Catmull-Rom) e reamostra a cada 2 m. */
@@ -292,6 +309,11 @@ export function montarCena(
   const ultimoContato: Cena['ultimoContato'] = {}
   const agua = CHUVA_DO_JOGO[clima].agua
 
+  // LARGADA-02 — cada piloto tem a própria reação e a própria qualidade de saída.
+  // `tempoDeReacao` já existia em `largada.ts` e NUNCA era chamado; por isso todos
+  // saíam no mesmo instante e o pelotão abria em bloco.
+  const largadaDe: NonNullable<Cena['largadaDe']> = {}
+
   pilotos.forEach((p, idx) => {
     const composto: Composto =
       agua > 0.1
@@ -337,6 +359,21 @@ export function montarCena(
     linhas[p.driverId] = p.linha ?? 'PADRAO'
     vacuoAtual[p.driverId] = 0
     ultimoContato[p.driverId] = -999
+
+    // LARGADA-02 — reação e qualidade de saída, calculadas do piloto.
+    largadaDe[p.driverId] = {
+      reacao: tempoDeReacao({
+        starts: p.atributos.starts ?? 70,
+        composto,
+        temperaturaPneuC: 90,
+        temperaturaPistaC: 32,
+        aderenciaPista: CHUVA_DO_JOGO[clima].aderenciaPista,
+        semente: sementeNumerica(`${p.driverId}_${circuitoId}`),
+      }),
+      patinando: Math.max(0, Math.min(1, (70 - (p.atributos.starts ?? 70)) / 90)),
+      largouEm: -1,
+      largou: false,
+    }
   })
 
   const via = acharRetaDosBoxes({
@@ -361,6 +398,8 @@ export function montarCena(
     pista,
     circuitoId,
     pilotos,
+    largadaDe,
+    instanteDaLargada: null,
     estados,
     cfg,
     perfis,
@@ -654,6 +693,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
     cena.tempo += dtSim
     cena.largada = avancarLargada(cena.largada, dtSim)
     const liberada = cena.largada.fase === 'CORRIDA'
+    if (liberada && cena.instanteDaLargada == null) cena.instanteDaLargada = cena.tempo
     for (const p of cena.pilotos) {
       let est = cena.estados[p.driverId]
       const cfgCarro = cena.cfg[p.driverId]
@@ -678,7 +718,11 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           let ds = sVaga - est.s
           if (ds > pista.comprimentoM / 2) ds -= pista.comprimentoM
           if (ds < -pista.comprimentoM / 2) ds += pista.comprimentoM
-          const avanco = Math.max(-18 * dtSim, Math.min(18 * dtSim, ds))
+          const ld = cena.largadaDe?.[p.driverId]
+          const podeLargar = ld ? cena.tempo >= (cena.instanteDaLargada ?? 0) + ld.reacao : false
+          const avanco = podeLargar
+            ? Math.min(18 * dtSim, ds) * (1 - 0.6 * (ld?.patinando ?? 0))
+            : Math.max(-18 * dtSim, Math.min(18 * dtSim, ds))
           const novoOff = est.off + Math.max(-12 * dtSim, Math.min(12 * dtSim, offVaga - est.off))
           est = { ...est, s: est.s + avanco, off: novoOff, v: 0 }
           cr.t += dtSim
