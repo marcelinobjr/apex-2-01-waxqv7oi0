@@ -6,7 +6,6 @@
  * Publiquei uma versão dizendo que estava no ar. O build do Skip tinha morrido
  * com exit 137 (OOM), e o `publish` seguinte publicou o bundle ANTERIOR — e o
  * `skip_project_status` mostrava o commit novo mesmo assim. Tudo PARECIA certo.
- * Eu só descobri procurando uma string nova dentro do `assets/index-*.js`.
  *
  * A marca abaixo é compilada LITERALMENTE para dentro do bundle. Lendo o arquivo
  * que o servidor entrega, dá para dizer qual versão e qual commit estão ali —
@@ -15,18 +14,14 @@
  * REGRA: `entrega` muda a CADA publicação. Se o bundle servido não contém a
  * string da entrega que acabou de sair, ele NÃO é o bundle novo, e a entrega não
  * pode ser declarada.
- *
- * 31/12/2026 — GP-COUNTER + IND-01: esta marca estava parada em 0.0.1025 e foi
- * a razão de o portão de publicação recusar a entrega depois de o painel dizer
- * "published". O painel mostrava `lastPublishedRef`, não o conteúdo do bundle.
  */
 
 export const BUILD = {
-  version: '0.0.1048',
-  commit: 'IND01-REG-01',
-  builtAt: '2026-12-31T01:45Z',
+  version: '0.0.1055',
+  commit: 'CARENAGEM-01',
+  builtAt: '2026-12-31T02:55Z',
   /** Troca em toda publicação. É a prova de que o bundle servido é este. */
-  entrega: 'IND01-REG-01-20261231',
+  entrega: 'CARENAGEM-01-20261231',
 } as const
 
 export interface MarcaDeBuild {
@@ -40,7 +35,7 @@ export function marcaDeBuild(): MarcaDeBuild {
   return { ...BUILD }
 }
 
-/** Uma linha para a tela: `0.0.1048 · IND01-REG-01 · IND01-REG-01-20261231` */
+/** Uma linha para a tela: `0.0.1055 · CARENAGEM-01 · CARENAGEM-01-20261231` */
 export function assinaturaDeBuild(): string {
   return `${BUILD.version} · ${BUILD.commit} · ${BUILD.entrega}`
 }
