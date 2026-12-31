@@ -7,20 +7,22 @@
  * F1A-VIS-06B — modo "direct": o botão Substituir do cartão abre ESTE MESMO
  * diálogo direto (sem passar pela ficha técnica). Nesse modo a coluna direita
  * lista as unidades sobressalentes INDIVIDUALMENTE (seletor único, nº de
- * série, versão, integridade, km) e a peça selecionada fica destacada. A
- * confirmação permanece BLOQUEADA nos dois modos (gates industriais
- * desativados); a seleção de peça NÃO habilita a confirmação.
+ * série, versão, integridade, km) e a peça selecionada fica destacada.
+ *
+ * IND-02 — confirmação ATIVA: o botão "Confirmar substituição" chama o hook
+ * transacional POST /backend/v1/engineering/v2/physical-installation
+ * (requestPhysicalInstallation). A validação FINAL é SEMPRE do servidor
+ * (titularidade, escopo, especificação LIBERADA, regulamento, idempotência);
+ * a elegibilidade B2 aqui é prévia e orientativa. Instalação de unidade já
+ * fabricada e paga custa US$ 0 (nenhuma cobrança de fabricação).
  *
  * Entrada: unidade selecionada no ComponentBankSheet (ficha do banco) OU
  * chamada direta do cartão + escopo da TeamCarPage. NÃO cria rota, inventário
  * ou regra nova: reusa assessSharedStockPhysicalEligibility (B2),
  * CHASSIS_COMPONENT_SPECS (catálogo canônico) e a régua de condição da página.
- *
- * ESCOPO BLOQUEADO: NENHUM handler executa movimentação física, instalação,
- * transferência ou débito; sem handlers fictícios; o comando de confirmação
- * permanece desativado com a justificativa exata "Nova operação de estoque
- * disponível após a integração da fabricação e das regras financeiras."
- * Mensagens sempre em pt-BR (diretriz I18N-ERRORS).
+ * SUBSTITUTION_LOCKED_REASON permanece como motivo legível quando a operação
+ * não pode ser habilitada (sem reserva elegível/escopo). Mensagens sempre em
+ * pt-BR (diretriz I18N-ERRORS).
  */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -29,6 +31,7 @@ import {
   ArrowDownUp,
   CheckCircle2,
   Info,
+  Loader2,
   Lock,
   ShieldAlert,
   XCircle,
@@ -45,6 +48,10 @@ import {
   chassisConditionTone,
   type ChassisComponentSpec,
 } from '@/components/team/ChassisComponentCard'
+import {
+  buildInstallationIdempotencyKey,
+  requestPhysicalInstallation,
+} from '@/services/physicalInstallationV2'
 
 export const SUBSTITUTION_LOCKED_REASON =
   'Nova operação de estoque disponível após a integração da fabricação e das regras financeiras.'
@@ -82,6 +89,11 @@ export interface ComponentSubstitutionDialogProps {
   availableUnits?: PhysicalInventoryUnit[]
   /** Falha de consulta do estoque: mensagem própria, sem painel vazio. */
   stockUnavailable?: boolean
+  /** Escopo da carreira ativa — exigido para confirmar a instalação (IND-02). */
+  careerId?: string
+  teamId?: string
+  /** Recarrega o inventário da página após instalação confirmada pelo servidor. */
+  onInstalledSuccess?: () => void | Promise<void>
   onOpenChange: (open: boolean) => void
   /** Retorno à ficha técnica: o hospedeiro fecha este modal ANTES de reabri-la. */
   onBackToSheet: () => void
@@ -193,6 +205,9 @@ export function ComponentSubstitutionDialog({
   mode = 'confirm',
   availableUnits = [],
   stockUnavailable = false,
+  careerId,
+  teamId,
+  onInstalledSuccess,
   onOpenChange,
   onBackToSheet,
 }: ComponentSubstitutionDialogProps) {
@@ -200,9 +215,15 @@ export function ComponentSubstitutionDialog({
   // Modo direto: seleção do sobressalente VIVE aqui (um seletor individual;
   // limpo ao fechar para não vazar entre famílias).
   const [selectedReserveId, setSelectedReserveId] = useState<string | null>(null)
+  // IND-02: envio da instalação ao hook transacional + retorno ao usuário.
+  const [submitting, setSubmitting] = useState(false)
+  const [feedback, setFeedback] = useState<{ tone: 'ok' | 'fail'; message: string } | null>(null)
 
   useEffect(() => {
-    if (!open) setSelectedReserveId(null)
+    if (!open) {
+      setSelectedReserveId(null)
+      setFeedback(null)
+    }
   }, [open])
 
   // Alvos derivados de dados reais: reserva sempre; instalada é OPCIONAL (a
@@ -307,6 +328,75 @@ export function ComponentSubstitutionDialog({
     ...(isSessionInProgress ? ['Sessão em andamento — substituição não autorizada.'] : []),
     ...(isParcFerme ? ['Parque fechado — substituição não autorizada.'] : []),
   ]
+
+  // IND-02: a confirmação fica disponível quando há reserva elegível e nenhuma
+  // restrição operacional. A validação FINAL (gates, escopo, especificação
+  // LIBERADA, regulamento, idempotência) é SEMPRE do servidor transacional.
+  const canConfirm =
+    !!activeReserve &&
+    !!careerId &&
+    !!teamId &&
+    seasonYear !== null &&
+    !!eligibility?.eligible &&
+    operationalRestrictions.length === 0 &&
+    !submitting
+
+  const handleConfirmSubstitution = async () => {
+    if (!canConfirm || !activeReserve || !family || seasonYear === null) return
+    setSubmitting(true)
+    setFeedback(null)
+    try {
+      // Chave de idempotência DESTA operação (F1A-17): estável por estado — o
+      // mesmo reenvio devolve o recibo original; uma nova substituição legítima
+      // (após a instalação) muda de estado e recebe chave distinta.
+      const idempotencyKey = buildInstallationIdempotencyKey({
+        careerId,
+        teamId,
+        seasonYear,
+        family: familyType ?? '',
+        targetCockpit: targetCar,
+        newUnitId: activeReserve.id,
+        previousUnitId: installedUnit?.id ?? null,
+        sequence: activeReserve.installationHistory.length + 1,
+      })
+      const response = await requestPhysicalInstallation({
+        careerId,
+        teamId,
+        seasonYear,
+        family: familyType ?? '',
+        targetCockpit: targetCar,
+        newUnitId: activeReserve.id,
+        currentUnitId: installedUnit?.id ?? null,
+        idempotencyKey,
+      })
+      if (response.ok) {
+        setFeedback({
+          tone: 'ok',
+          message:
+            response.message ??
+            'Substituição concluída: a reserva foi instalada e a peça anterior retirada conforme o estado físico (US$ 0 — nenhuma cobrança de fabricação).',
+        })
+        await onInstalledSuccess?.()
+      } else {
+        setFeedback({
+          tone: 'fail',
+          message:
+            response.message ??
+            'A instalação não foi autorizada pelo servidor. Nada foi gravado — verifique o inventário e tente novamente.',
+        })
+      }
+    } catch (err: unknown) {
+      setFeedback({
+        tone: 'fail',
+        message:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Falha de comunicação com o servidor. Nada foi gravado — tente novamente.',
+      })
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   return (
     <section
@@ -545,27 +635,42 @@ export function ComponentSubstitutionDialog({
           <div className="apx2car-sub-block">
             <h4 className="apx2car-sub-block-title">
               <ArrowDownUp size={14} aria-hidden="true" />
-              Operação futura
+              Efeitos da operação
             </h4>
             {removedUnitFate && (
               <p className="apx2car-sub-check neutral">
                 <CheckCircle2 size={14} aria-hidden="true" />
-                Destino previsto da unidade removida: {removedUnitFate}. Serial, versão, desgaste e
-                histórico permanecem preservados.
+                Destino da unidade removida: {removedUnitFate}. Serial, versão, desgaste e histórico
+                permanecem preservados.
               </p>
             )}
-            <p className="apx2car-sub-check warn">
-              <AlertTriangle size={14} aria-hidden="true" />
-              Política financeira futura (ainda não ativa): a instalação de uma unidade já produzida
-              e paga não gerará nova cobrança de fabricação. A operação do sistema legado permanece
-              cobrada — este modal não apresenta US$ 0.
+            <p className="apx2car-sub-check ok">
+              <CheckCircle2 size={14} aria-hidden="true" />
+              Política financeira ativa: a instalação de uma unidade já produzida e paga não gera
+              nova cobrança de fabricação — custo da operação US$ 0 (teto 0, 0 pontos industriais).
+            </p>
+          </div>
+        )}
+
+        {/* IND-02: retorno da instalação (sucesso / rejeição do servidor) */}
+        {feedback && (
+          <div className="apx2car-sub-block" role="status" aria-live="polite">
+            <p className={`apx2car-sub-check ${feedback.tone === 'ok' ? 'ok' : 'fail'}`}>
+              {feedback.tone === 'ok' ? (
+                <CheckCircle2 size={14} aria-hidden="true" />
+              ) : (
+                <XCircle size={14} aria-hidden="true" />
+              )}
+              {feedback.message}
             </p>
           </div>
         )}
       </div>
 
-      {/* 5. Rodapé fixo — retorno + confirmação bloqueada (gates desativados;
-          a seleção de peça NÃO habilita a confirmação — integração na F1B). */}
+      {/* 5. Rodapé fixo — retorno + confirmação ATIVA (IND-02): habilitada com
+          reserva elegível e sem restrição operacional; a validação FINAL é do
+          servidor transacional (hook F1A). Sem reserva/escopo, segue travado
+          com o motivo legível no lugar da antiga trava permanente. */}
       <footer className="apx2car-sub-footer">
         <button
           type="button"
@@ -584,16 +689,35 @@ export function ComponentSubstitutionDialog({
         <button
           type="button"
           className="apx2car-sub-confirm"
-          disabled
-          aria-disabled="true"
-          title={SUBSTITUTION_LOCKED_REASON}
+          disabled={!canConfirm}
+          aria-disabled={!canConfirm}
+          title={canConfirm ? undefined : SUBSTITUTION_LOCKED_REASON}
+          onClick={() => void handleConfirmSubstitution()}
         >
-          <Lock size={14} aria-hidden="true" />
-          Confirmar substituição
+          {submitting ? (
+            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+          ) : (
+            <Lock size={14} aria-hidden="true" />
+          )}
+          {submitting ? 'Processando substituição…' : 'Confirmar substituição'}
         </button>
         <p className="apx2car-sub-lock-reason" role="note">
-          <Lock size={12} aria-hidden="true" />
-          {SUBSTITUTION_LOCKED_REASON}
+          {canConfirm ? (
+            <>
+              <CheckCircle2 size={12} aria-hidden="true" />
+              Pronto para instalar {activeReserve.serial || 'a reserva selecionada'} no Carro{' '}
+              {targetCar} — custo US$ 0.
+            </>
+          ) : (
+            <>
+              <Lock size={12} aria-hidden="true" />
+              {operationalRestrictions[0] ??
+                eligibility?.rejectionMessage ??
+                (activeReserve
+                  ? 'Escopo da carreira indisponível — reabra a ficha técnica e tente novamente.'
+                  : SUBSTITUTION_LOCKED_REASON)}
+            </>
+          )}
         </p>
       </footer>
     </section>

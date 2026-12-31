@@ -1461,6 +1461,16 @@ export function TeamCarPage() {
                 isSessionInProgress={isSessionInProgress}
                 isParcFerme={isParcFerme}
                 installedInTarget={substitutionTargetInstalled}
+                careerId={career.id}
+                teamId={career.managed_team_id}
+                onInstalledSuccess={async () => {
+                  // Recarrega o inventário físico APÓS a confirmação persistida
+                  // do servidor (IND-02) — ficha, banco e estoque atualizados.
+                  await loadData()
+                  toast.success(
+                    'Substituição registrada: reserva instalada e peça anterior retirada.',
+                  )
+                }}
                 onOpenChange={(open) => {
                   if (!open) handleCloseSubstitution()
                 }}
