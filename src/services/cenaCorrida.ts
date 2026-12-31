@@ -841,7 +841,6 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         const linha: LinhaDeCorrida =
           alcancando && perfilP.agressividade > 0.42 ? 'INTERNA' : p.linha
         cena.linhas[p.driverId] = linha
-
         const curvAqui = curvaturaEm(pista, est.s)
         const faseAqui = faseDaCurva(pista, est.s, curvAqui)
         const offsetBase = offsetDaLinha({
@@ -850,7 +849,6 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           meiaLargura: meioL,
           linha,
         })
-
         const semente = (p.atributos.consistency ?? 70) * 0.01
         const tremida =
           Math.sin(est.t * 0.41 + semente) * perfilP.erro * 1.4 +
@@ -858,7 +856,6 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
 
         const limiteLateral = Math.max(1, meioL - CARRO.larguraM * 0.55)
         let offAlvo = Math.max(-limiteLateral, Math.min(limiteLateral, offsetBase + tremida))
-
         if (frente) {
           offAlvo = limitarPorProa({
             offPedido: offAlvo,
