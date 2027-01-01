@@ -952,7 +952,9 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
 
   for (let passoAtual = 0; passoAtual < passos; passoAtual++) {
     cena.tempo += dtSim
-    cena.largada = avancarLargada(cena.largada, dtSim)
+    // DYN-F07 — a contagem de luzes roda em TEMPO REAL, então ela recebe a
+    // velocidade de tela para se defender do acelerador (§1 do pedido).
+    cena.largada = avancarLargada(cena.largada, dtSim, velocidadeTela)
     // A VOLTA DE FORMAÇÃO é medida a partir do próprio estado da largada: assim
     // o botão "pular" funciona sem sincronizar dois relógios.
     if (cena.voltaFormacao) {

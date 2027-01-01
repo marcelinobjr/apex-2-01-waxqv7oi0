@@ -38,9 +38,23 @@ export const DURACAO = {
   /** Quanto tempo o pelotão leva para sair da vaga e se alinhar na pista. */
   saidaGrid: 12,
   grade: 6,
-  intervaloEntreLuzes: 0.9,
-  esperaMin: 0.9,
-  esperaMax: 3.4,
+  /**
+   * DYN-F07 — 1 SEGUNDO POR COLUNA, como o dono pediu.
+   *
+   * Era 0,9 s. Ele foi explícito: "as colunas acendem uma a uma, a cada 1 s".
+   * Não é um detalhe: com 5 colunas e 1 s, a expectativa do piloto (e do
+   * jogador) é a do pórtico real, onde a contagem é legível.
+   */
+  intervaloEntreLuzes: 1.0,
+  /**
+   * Espera com as 5 acesas, antes de apagar: 0,5 a 3 s, aleatória.
+   *
+   * Era 0,9 a 3,4 s. O dono fixou a faixa e ela é a correta: o regulamento real
+   * não define um tempo fixo, e é justamente a imprevisibilidade que separa quem
+   * larga bem de quem queima a largada.
+   */
+  esperaMin: 0.5,
+  esperaMax: 3.0,
 } as const
 
 /** Semente determinística a partir de texto. */
@@ -67,10 +81,32 @@ export function criarLargada(semente: string): EstadoDaLargada {
   }
 }
 
-/** Avança a largada e devolve o novo estado. */
-export function avancarLargada(e: EstadoDaLargada, dt: number): EstadoDaLargada {
+/**
+ * Avança a largada e devolve o novo estado.
+ *
+ * DYN-F07 — A SEQUÊNCIA DE LUZES RODA EM TEMPO REAL, mesmo a 2x e 4x.
+ *
+ * O dono foi explícito: "Em 2x e 4x, a sequência continua em tempo real."
+ *
+ * Sem isto, a 4x o semáforo acendia as 5 colunas em 1,25 s de relógio em vez de
+ * 5 s: o jogador via um piscar rápido e não a contagem legível que ele pediu. E
+ * pior: a espera de 0,5-3 s virava 0,12-0,75 s, o que tira toda a tensão da
+ * largada.
+ *
+ * A CORREÇÃO é dividir o passo pela velocidade SÓ nas fases da contagem
+ * (GRADE e LUZES). O resto da corrida continua acelerando normalmente. Assim a
+ * contagem leva sempre 5+ segundos de relógio, em qualquer velocidade de tela.
+ */
+export function avancarLargada(
+  e: EstadoDaLargada,
+  dt: number,
+  velocidadeTela = 1,
+): EstadoDaLargada {
   if (e.fase === 'CORRIDA') return e
-  const t = e.t + dt
+  const vel = Math.max(0.1, velocidadeTela)
+  // Fases da contagem: relógio de parede, não tempo de simulação acelerado.
+  const dtContagem = e.fase === 'GRADE' || e.fase === 'LUZES' ? dt / vel : dt
+  const t = e.t + dtContagem
 
   if (e.fase === 'APRESENTACAO') {
     const dur = e.duracaoApresentacaoS ?? DURACAO.apresentacao
@@ -85,6 +121,8 @@ export function avancarLargada(e: EstadoDaLargada, dt: number): EstadoDaLargada 
     if (t >= e.duracaoLuzes) {
       return { fase: 'CORRIDA', t: 0, luzes: 0, duracaoLuzes: e.duracaoLuzes, liberada: true }
     }
+    // DYN-F07 — 1 coluna por segundo. `luzes` conta quantas estão acesas; a
+    // quinta acesa é a que dispara a espera aleatória até o apagamento.
     const luzes = Math.min(5, Math.floor(t / DURACAO.intervaloEntreLuzes) + 1)
     return { ...e, t, luzes }
   }

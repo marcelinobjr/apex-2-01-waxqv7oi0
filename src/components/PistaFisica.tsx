@@ -992,11 +992,13 @@ export function PistaFisica({
           const raio = Math.max(14, Math.min(17, 15 * (larguraCss / 620)))
           const espaco = raio * (estreito ? 2.25 : 2.7)
           const total = 5 * espaco
+          // O pórtico precisa de mais altura: banner + duas luzes empilhadas.
           const larguraCaixa = total + raio * 2.2
-          const alturaCaixa = raio * 2 + 38 * esc
+          const alturaCaixa = raio * 2 + 46 * esc
           const cxLuz = larguraCss / 2
           const topo = estreito ? 118 : 12
-          const yLuz = topo + 22 * esc + raio
+          // yLuz empurrado para baixo do banner (que agora tem ~raio*0.82).
+          const yLuz = topo + raio * 0.82 + 16 * esc + raio
           g.save()
           g.globalAlpha = apagado ? Math.max(0, 1 - desdeLiberada / 1.5) : 1
           g.fillStyle = 'rgba(6,8,12,0.94)'
@@ -1037,22 +1039,62 @@ export function PistaFisica({
             g.fillStyle = '#7fe3d0'
             g.fillText(etapaTxt, cxLuz, yLuz + raio + 13 * esc)
           }
+          // ================== PÓRTICO DE 5 COLUNAS =========================
+          // DYN-F07 — o dono mandou a foto do pórtico real: 5 COLUNAS, cada uma
+          // com 2 luzes vermelhas empilhadas, sob um banner. Antes eu desenhava
+          // 5 bolinhas soltas, o que não é o objeto.
+          //
+          // O banner traz o LOGO DO APEX — ele foi explícito: "com o logo do
+          // APEX (não usar o logo da F1)". Desenho o monograma AX em vez de
+          // qualquer marca de terceiro.
+          const passoCol = espaco
           for (let i = 0; i < 5; i++) {
-            const px = cxLuz - total / 2 + espaco / 2 + i * espaco
+            const px = cxLuz - total / 2 + passoCol / 2 + i * passoCol
             const aceso = !apagado && larg.fase === 'LUZES' && i < larg.luzes
-            g.beginPath()
-            g.arc(px, yLuz, raio, 0, Math.PI * 2)
-            g.fillStyle = aceso ? '#f01924' : 'rgba(255,255,255,0.08)'
-            g.fill()
-            if (aceso) {
-              g.shadowColor = '#f01924'
-              g.shadowBlur = 22 * esc
+            // Cada coluna: 2 luzes empilhadas (como na foto).
+            for (const dy of [-raio * 0.62, raio * 0.62]) {
+              g.beginPath()
+              g.arc(px, yLuz + dy, raio * 0.52, 0, Math.PI * 2)
+              g.fillStyle = aceso ? '#f01924' : 'rgba(255,255,255,0.07)'
               g.fill()
-              g.shadowBlur = 0
+              if (aceso) {
+                g.shadowColor = '#f01924'
+                g.shadowBlur = 16 * esc
+                g.fill()
+                g.shadowBlur = 0
+              }
+              g.strokeStyle = aceso ? '#ff8b90' : 'rgba(255,255,255,0.24)'
+              g.lineWidth = 1.6
+              g.stroke()
             }
-            g.strokeStyle = aceso ? '#ff8b90' : 'rgba(255,255,255,0.26)'
-            g.lineWidth = 2
+            // Mastro entre as duas luzes e a base da coluna
+            g.strokeStyle = 'rgba(255,255,255,0.18)'
+            g.lineWidth = 1.4
+            g.beginPath()
+            g.moveTo(px, yLuz - raio * 0.1)
+            g.lineTo(px, yLuz + raio * 0.1)
             g.stroke()
+          }
+          // BANNER DO PÓRTICO com o monograma APEX (AX).
+          {
+            const bannAlt = Math.max(11, raio * 0.82)
+            const bannLarg = larguraCaixa * 0.92
+            const bx0 = cxLuz - bannLarg / 2
+            const by0 = topo + 2
+            g.fillStyle = '#15181f'
+            g.beginPath()
+            g.roundRect(bx0, by0, bannLarg, bannAlt, 3)
+            g.fill()
+            g.strokeStyle = 'rgba(255,255,255,0.16)'
+            g.lineWidth = 1
+            g.stroke()
+            // Monograma AX + nome, na cor primária do jogo (ciano).
+            g.font = `900 ${Math.max(8, Math.round(bannAlt * 0.72))}px ui-monospace, monospace`
+            g.textAlign = 'center'
+            g.textBaseline = 'middle'
+            g.fillStyle = '#00d6be'
+            g.fillText('APEX', cxLuz, by0 + bannAlt / 2 + 0.5)
+            g.textBaseline = 'alphabetic'
           }
           g.restore()
         }
