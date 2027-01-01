@@ -1546,27 +1546,69 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         // A folga tem dois mínimos: o carro inteiro (5,6 m) parado, e ~0,45 s de
         // distância no ritmo atual — que é o que evita o toque em curva lenta sem
         // transformar o pelotão numa fila de trem.
+        // ============ EFEITO SANFONA (DYN-F07 §3) — v2 ====================
+        //
+        // A v1 tinha um defeito grave, medido no vídeo do dono e reproduzido no
+        // harness: ela limitava a velocidade pela GEOMETRIA (distância de
+        // parada) de quem nem estava perto do carro da frente. Numa reta, com o
+        // pelotão em fila, o efeito CASCATEAVA até o fundo:
+        //
+        //   pos   vmax na reta    freia em
+        //    1      332 km/h       1249 m
+        //    8      287 km/h       1323 m   <-- freando DENTRO da reta
+        //   15      248 km/h       1383 m
+        //   22      232 km/h       1397 m   <-- 100 km/h abaixo do líder
+        //
+        // É exatamente o que ele descreveu: "a correção da sanfona fez cada
+        // carro frear antes do carro da frente, e o efeito se acumula até o
+        // fundo". A v2 corrige com três regras:
+        //
+        //   1. SÓ FREIA SE ESTIVER REALMENTE FECHANDO. Compara a velocidade com
+        //      a do carro da frente, não a distância crua. Numa reta em que
+        //      todos aceleram, ninguém tem motivo para frear.
+        //   2. A DISTÂNCIA LEVA A DIFERENÇA DE VELOCIDADE EM CONTA. O que
+        //      importa é o TEMPO até alcançar, não os metros. A 330 km/h,
+        //      30 m são 0,33 s; a 80 km/h, são 1,35 s.
+        //   3. FREIA NO PONTO DA CURVA. A velocidade de curva é do próprio
+        //      perfil (`vDoPerfil`), que já freia no lugar certo. A sanfona só
+        //      entra quando há alguém na frente — e sai assim que houver espaço.
         let alvo = alvoPuro
         let distanciaAteOFrenteM: number | null = null
         if (frente) {
           const estFrente = cena.estados[frente.id]
           const vFrente = estFrente.v
           distanciaAteOFrenteM = frente.metros
-          // desaceleração disponível: o grip do composto, já com o desgaste
-          const aFreio = Math.max(4, cfgCarro.aLatBase * 0.55)
-          const folgaM = Math.max(CARRO.comprimentoM + 0.6, vFrente * 0.45)
-          const margem = frente.metros - folgaM
-          if (margem < 0) {
-            // já dentro da folga: acompanha a velocidade dele e alivia
-            alvo = Math.min(alvo, Math.max(2, vFrente * 0.85))
-          } else {
-            // distância de parada: quanto posso ir e ainda parar atrás dele
-            const vSegura = Math.sqrt(Math.max(0, vFrente * vFrente + 2 * aFreio * margem))
-            // só limita se o limite estiver ABAIXO do que ele faria — é o que
-            // preserva o ataque: quando há espaço, ele ataca normalmente
-            if (vSegura < alvo) alvo = vSegura
+          const gap = frente.metros
+
+          // --- REGRA 1: só interessa se estou mais rápido que ele ---
+          const fechando = est.v - vFrente
+          if (fechando > 0.5) {
+            // --- REGRA 2: tempo até encostar, com folga de 1 corpo + reação ---
+            const folgaM = CARRO.comprimentoM + 0.8 + est.v * 0.25
+            const sobraM = gap - folgaM
+            if (sobraM <= 0) {
+              // já encostado na folga: iguala a velocidade dele, sem travar
+              alvo = Math.min(alvo, Math.max(vFrente * 0.97, 2))
+            } else {
+              // tempo até alcançar, na diferença de velocidade ATUAL
+              const tAteEncostar = sobraM / fechando
+              // Se o tempo for menor que a reação + frenagem, aí sim antecipa.
+              // Abaixo disso é ultrapassagem normal, não é para frear.
+              const tReacao = 0.45
+              if (tAteEncostar < tReacao) {
+                // freia o mínimo para voltar ao tempo seguro
+                const vSegura = vFrente + sobraM / tReacao
+                if (vSegura < alvo) alvo = vSegura
+              }
+              // Se o tempo é maior, NÃO MEXE: ele acelera, ganha vácuo e ataca.
+            }
+          }
+          // --- REGRA 3: dentro da folga, nunca acelera para cima dele ---
+          if (gap < CARRO.comprimentoM + 1.0 && est.v > vFrente) {
+            alvo = Math.min(alvo, Math.max(vFrente, 2))
           }
         }
+        void alvoPuro
 
         let acelerador = 0
         let freio = 0
