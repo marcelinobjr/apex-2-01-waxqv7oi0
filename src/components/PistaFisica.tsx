@@ -57,6 +57,7 @@ import {
 } from '@/services/parametrosDoJogo'
 import { CARRO, type LinhaDeCorrida } from '@/services/tracado'
 import { GRID, posicaoNoGrid } from '@/services/largada'
+import { entradaDaCamera } from '@/services/cameraAoVivo'
 
 export interface PilotoDaTela {
   driverId: string
@@ -85,6 +86,10 @@ export interface PistaFisicaProps {
   aoNarrar?: (eventos: Array<{ volta: number; texto: string; tipo: string }>) => void
   foco?: number
   aoTrocarFoco?: () => void
+  /** Piloto que a câmera segue, por ID. Manda mais que `foco`. */
+  focoDriverId?: string | null
+  /** Chamado quando o piloto seguido abandona e a câmera precisa trocar. */
+  aoAvisarAbandono?: (nome: string) => void
   /** Mostra o painel de diagnóstico na tela. */
   mostrarDiagnostico?: boolean
 }
@@ -461,6 +466,8 @@ export function PistaFisica({
   aoNarrar,
   foco = 0,
   aoTrocarFoco,
+  focoDriverId,
+  aoAvisarAbandono,
   mostrarDiagnostico = true,
 }: PistaFisicaProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -597,7 +604,31 @@ export function PistaFisica({
       const ppmAtual = Math.max(1.15, Math.min(9.5, 6.0 * escalaTela * zoomManual))
       ppmRef.current = ppmAtual
 
-      const carroDoFoco = vivos.find((c) => c.driverId === pilotos[foco]?.driverId)
+      // A1 — CÂMERA POR PILOTO, NÃO POR ÍNDICE.
+      //
+      // Antes: `pilotos[foco]?.driverId`. O `foco` é um ÍNDICE na lista, e a lista
+      // é reordenada pela classificação a cada quadro — quando o carro seguido era
+      // ultrapassado, o índice passava a apontar para OUTRO carro e a câmera
+      // trocava sozinha. `entradaDaCamera` resolve isso: ela recebe o driverId
+      // pedido e devolve quem seguir, inclusive quando o piloto abandonou (passa
+      // para o vizinho na classificação e devolve o aviso).
+      const classificados = [...vivos].sort((a, b) => a.posicao - b.posicao).map((c) => c.driverId)
+      const abandonados = pilotos
+        .filter((p) => !classificados.includes(p.driverId))
+        .map((p) => p.driverId)
+      const decisaoCam = entradaDaCamera({
+        driverId: focoDriverId ?? null,
+        classificados,
+        abandonados,
+        preferidos: pilotos.slice(0, 2).map((p) => p.driverId),
+      })
+      if (decisaoCam.trocouPorAbandono && decisaoCam.abandonou) {
+        const quem = pilotos.find((p) => p.driverId === decisaoCam.abandonou)
+        aoAvisarAbandono?.(quem?.nome || decisaoCam.abandonou)
+      }
+      const carroDoFoco = vivos.find(
+        (c) => c.driverId === (decisaoCam.driverId ?? pilotos[foco]?.driverId),
+      )
       const alvoCarro = carroDoFoco ?? vivos[0]
       const alvoX = alvoCarro ? alvoCarro.x : camRef.current.x
       const alvoY = alvoCarro ? alvoCarro.y : camRef.current.y
@@ -783,50 +814,72 @@ export function PistaFisica({
 
       contagemRef.current = { desenhadas, carros: vivos.length, reserva }
 
-      // ================== AS 5 LUZES DE LARGADA ==========================
+      // ================== SEMÁFORO DE LARGADA (TORRE) ====================
+      // O dono pediu: "o semáforo que não dá pra ver". A versão anterior desenhava
+      // 5 bolinhas de raio 11 px no RODAPÉ do canvas — exatamente onde o HUD dos
+      // dois carros (canto inferior esquerdo) e os botões de clima/zoom (canto
+      // inferior direito) já estavam. Três elementos no mesmo canto.
+      //
+      // Agora é TORRE, no centro-alto (área livre entre o DIAG e o minimapa), com
+      // raio 15 px escalado ao tamanho do canvas, halo nas luzes acesas e um
+      // estado "LARGADA LIBERADA" verde por 1,5 s depois de apagar — apagar é o
+      // sinal, e antes ele acontecia e o quadro já não desenhava mais nada.
       {
         const larg = cena.largada
-        if (larg && larg.fase !== 'CORRIDA') {
-          const cxLuz = larguraCss / 2
-          const yLuz = altura - 26
-          const raio = 11
-          const espaco = 30
+        const desdeLiberada =
+          cena.instanteDaLargada == null ? 0 : cena.tempo - cena.instanteDaLargada
+        const apagado = !larg || larg.fase === 'CORRIDA'
+        const mostrar = larg && (!apagado || desdeLiberada < 1.5)
+        if (mostrar && larg) {
+          const esc = Math.min(1, larguraCss / 620)
+          const raio = 15 * esc
+          const espaco = 40 * esc
           const total = 5 * espaco
+          const larguraCaixa = total + 44 * esc
+          const alturaCaixa = raio * 2 + 40 * esc
+          const cxLuz = larguraCss / 2
+          const topo = 12
+          const yLuz = topo + 22 * esc + raio
           g.save()
-          g.fillStyle = 'rgba(6,8,12,0.92)'
+          g.globalAlpha = apagado ? Math.max(0, 1 - desdeLiberada / 1.5) : 1
+          g.fillStyle = 'rgba(6,8,12,0.94)'
           g.beginPath()
-          g.roundRect(cxLuz - total / 2 - 14, yLuz - raio - 10, total + 28, raio * 2 + 20, 8)
+          g.roundRect(cxLuz - larguraCaixa / 2, topo, larguraCaixa, alturaCaixa, 10)
           g.fill()
-          g.strokeStyle = 'rgba(255,255,255,0.18)'
-          g.lineWidth = 1
+          g.strokeStyle = apagado ? 'rgba(105,199,121,0.95)' : 'rgba(255,255,255,0.24)'
+          g.lineWidth = 1.6
           g.stroke()
+          g.font = `800 ${Math.max(8, Math.round(10 * esc))}px ui-monospace, monospace`
+          g.textAlign = 'center'
+          g.fillStyle = apagado ? '#69c779' : '#9aa4b4'
+          g.fillText(
+            apagado
+              ? 'LARGADA LIBERADA'
+              : larg.fase === 'APRESENTACAO'
+                ? 'VOLTA DE APRESENTACAO'
+                : larg.fase === 'GRADE'
+                  ? 'NA GRADE'
+                  : 'LUZES',
+            cxLuz,
+            yLuz - raio - 7 * esc,
+          )
           for (let i = 0; i < 5; i++) {
             const px = cxLuz - total / 2 + espaco / 2 + i * espaco
-            const aceso = larg.fase === 'LUZES' && i < larg.luzes
+            const aceso = !apagado && larg.fase === 'LUZES' && i < larg.luzes
             g.beginPath()
             g.arc(px, yLuz, raio, 0, Math.PI * 2)
-            g.fillStyle = aceso ? '#f01924' : 'rgba(255,255,255,0.06)'
+            g.fillStyle = aceso ? '#f01924' : 'rgba(255,255,255,0.08)'
             g.fill()
             if (aceso) {
               g.shadowColor = '#f01924'
-              g.shadowBlur = 16
+              g.shadowBlur = 22 * esc
               g.fill()
               g.shadowBlur = 0
             }
-            g.strokeStyle = aceso ? '#ff7a80' : 'rgba(255,255,255,0.22)'
-            g.lineWidth = 1.5
+            g.strokeStyle = aceso ? '#ff8b90' : 'rgba(255,255,255,0.26)'
+            g.lineWidth = 2
             g.stroke()
           }
-          const rotulo =
-            larg.fase === 'APRESENTACAO'
-              ? 'VOLTA DE APRESENTACAO'
-              : larg.fase === 'GRADE'
-                ? 'NA GRADE'
-                : 'LUZES'
-          g.font = '800 9px ui-monospace, monospace'
-          g.textAlign = 'center'
-          g.fillStyle = '#9aa4b4'
-          g.fillText(rotulo, cxLuz, yLuz + raio + 16)
           g.restore()
         }
       }
