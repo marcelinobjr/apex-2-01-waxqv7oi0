@@ -31,6 +31,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Circuit } from '@/data/game'
 import {
   avancar,
+  forcarSafetyCar,
   fronteira,
   mandarAoBox,
   montarCena,
@@ -60,6 +61,13 @@ import { CARRO, type LinhaDeCorrida } from '@/services/tracado'
 import { GRID, posicaoNoGrid } from '@/services/largada'
 import { entradaDaCamera } from '@/services/cameraAoVivo'
 import type { EtapaDaVolta as EtapaVolta } from '@/services/voltaDeFormacao'
+import {
+  bitmapDoSafetyCar,
+  desenharLuzesAmbar,
+  desenharSafetyCar,
+  MEDIDAS_SC,
+  prepararSafetyCars,
+} from '@/services/safetyCarSprite'
 
 export interface PilotoDaTela {
   driverId: string
@@ -504,6 +512,36 @@ export function PistaFisica({
    * continuaria aparecendo depois de a volta acabar.
    */
   const [etapaVolta, setEtapaVolta] = useState<EtapaVolta | null>(null)
+  /**
+   * SAFETY-01 — estado visível do safety car, para a UI.
+   *
+   * Vive em estado (não só na cena) porque a etiqueta DEPLOYED / IN THIS LAP /
+   * GREEN precisa re-renderizar quando a fase muda. A POSIÇÃO dele no canvas é
+   * lida direto da cena no laço de desenho (não pode passar por estado: seriam
+   * 60 setState por segundo).
+   */
+  const [scFase, setScFase] = useState<string | null>(null)
+  const [scVoltas, setScVoltas] = useState(0)
+  const [scModelo, setScModelo] = useState('')
+  const [artesSc, setArtesSc] = useState(0)
+
+  // PRÉ-CARREGA das três artes de safety car, UMA vez, antes da corrida começar.
+  // É o que garante que o desenho nunca precise baixar nem decodificar: no laço
+  // de animação só há leitura de Map. (§3 do pedido: "pré-carregar e decodificar
+  // as imagens antes da corrida; não realizar downloads a cada frame".)
+  useEffect(() => {
+    let ativo = true
+    void prepararSafetyCars().then((r) => {
+      if (!ativo) return
+      setArtesSc(r.carregados.length)
+      if (r.falhados.length > 0) {
+        console.warn('[PistaFisica] safety car: artes não carregadas:', r.falhados)
+      }
+    })
+    return () => {
+      ativo = false
+    }
+  }, [])
   /** Quantos carros o último quadro desenhou de fato, e quantos no reserva. */
   const contagemRef = useRef({ desenhadas: 0, carros: 0, reserva: 0 })
   const ppmRef = useRef(6)
@@ -832,6 +870,92 @@ export function PistaFisica({
 
       contagemRef.current = { desenhadas, carros: vivos.length, reserva }
 
+      // ================== SAFETY CAR — DESENHO (SAFETY-01) =================
+      //
+      // Desenhado DEPOIS dos monopostos, na mesma transformação de tela, então
+      // aparece em cima quando estão próximos — que é o correto: o carro de
+      // segurança está à frente da fila, não escondido atrás dela.
+      //
+      // A POSIÇÃO vem da cena (autoritativa) e passa por `estadoVisual`, a MESMA
+      // interpolação dos monopostos. Sem isso o safety car ficaria aos saltos
+      // enquanto os outros deslizam.
+      //
+      // "Permanecer visível em todas as câmeras aplicáveis" (§3): como o desenho
+      // é em coordenadas de mundo projetadas na tela, ele aparece em qualquer
+      // enquadramento. E há uma SETA DE BORDA para quando ele está fora do quadro
+      // — um safety car que existe mas não se vê não serve para nada.
+      {
+        const sc = cena.safetyCar
+        const ativo = sc && sc.fase !== 'NENHUMA' && sc.fase !== 'GREEN'
+        if (ativo && sc) {
+          const modelo = cena.modeloSc || 'safety-porsche'
+          const arte = bitmapDoSafetyCar(modelo)
+          const ptSc = pontoEm(pistaRef.current ?? cena.pista, sc.s)
+          const tSc = paraTela(ptSc.x, ptSc.y)
+          const angSc = Math.atan2(ptSc.ty, ptSc.tx)
+          const dentro =
+            tSc.x > -40 && tSc.x < larguraCss + 40 && tSc.y > -40 && tSc.y < altura + 40
+
+          if (dentro) {
+            desenharSafetyCar({
+              g,
+              arte,
+              modelo,
+              x: tSc.x,
+              y: tSc.y,
+              angulo: angSc,
+              ppm: ppmAtual,
+            })
+            // Camada INDEPENDENTE das luzes âmbar (pedido explícito do dono).
+            desenharLuzesAmbar({
+              g,
+              x: tSc.x,
+              y: tSc.y,
+              angulo: angSc,
+              tempoS: cena.tempo,
+              ppm: ppmAtual,
+              comprimentoM: MEDIDAS_SC[modelo],
+            })
+            // Etiqueta SC, para não confundir com um carro da corrida.
+            g.font = '800 10px ui-monospace, monospace'
+            g.textAlign = 'center'
+            g.fillStyle = '#f5a524'
+            g.fillText('SC', tSc.x, tSc.y - Math.max(12, 4.55 * ppmAtual * 0.5) - 6)
+          } else {
+            // FORA DO QUADRO: seta na borda, apontando para onde ele está.
+            const cx = larguraCss / 2
+            const cy = altura / 2
+            const dx = tSc.x - cx
+            const dy = tSc.y - cy
+            const ang = Math.atan2(dy, dx)
+            const margem = 22
+            const bx = Math.max(
+              margem,
+              Math.min(larguraCss - margem, cx + Math.cos(ang) * (larguraCss / 2 - margem)),
+            )
+            const by = Math.max(
+              margem,
+              Math.min(altura - margem, cy + Math.sin(ang) * (altura / 2 - margem)),
+            )
+            g.save()
+            g.translate(bx, by)
+            g.fillStyle = 'rgba(245,165,36,0.92)'
+            g.beginPath()
+            g.moveTo(10, 0)
+            g.lineTo(-6, -7)
+            g.lineTo(-6, 7)
+            g.closePath()
+            g.fill()
+            g.rotate(ang)
+            g.font = '800 9px ui-monospace, monospace'
+            g.textAlign = 'center'
+            g.fillStyle = '#0b0d11'
+            g.fillText('SC', 0, 3)
+            g.restore()
+          }
+        }
+      }
+
       // ================== SEMÁFORO DE LARGADA (TORRE) ====================
       // O dono pediu: "o semáforo que não dá pra ver". A versão anterior desenhava
       // 5 bolinhas de raio 11 px no RODAPÉ do canvas — exatamente onde o HUD dos
@@ -998,6 +1122,17 @@ export function PistaFisica({
           // derrubaria a taxa de quadros sem motivo.
           const etapaAgora = (cena.voltaFormacao?.etapa ?? null) as EtapaVolta | null
           setEtapaVolta((anterior) => (anterior === etapaAgora ? anterior : etapaAgora))
+          // Idem para o safety car: só notifica a UI quando a fase ou as voltas
+          // mudam. A posição dele é lida direto da cena no desenho.
+          const scAtual = cena.safetyCar
+          const faseSc = scAtual && scAtual.fase !== 'NENHUMA' ? scAtual.fase : null
+          const voltasSc = scAtual?.voltasRestantes ?? 0
+          setScFase((ant) => (ant === faseSc ? ant : faseSc))
+          setScVoltas((ant) => (ant === voltasSc ? ant : voltasSc))
+          setScModelo((ant) => {
+            const m = cena.modeloSc || 'safety-porsche'
+            return ant === m ? ant : m
+          })
           setCarros(lista)
           aoAtualizar?.(lista)
           aoNarrar?.(cena.eventos.map((e) => ({ volta: e.volta, texto: e.texto, tipo: e.tipo })))
@@ -1039,6 +1174,29 @@ export function PistaFisica({
         aria-label={`Pista de ${circuit.nome} com física`}
       />
 
+      {/* ===== SAFETY CAR: ETIQUETA DE ESTADO (§7 do pedido) =====
+          DEPLOYED / IN THIS LAP / GREEN FLAG, com as voltas de neutralização e
+          o modelo em uso. Fica no topo, abaixo da torre do semáforo, para não
+          competir com ela. */}
+      {scFase && (
+        <div
+          className={`absolute left-1/2 top-[2px] z-10 -translate-x-1/2 rounded-md border px-2 py-0.5 font-mono text-[9px] font-black tracking-wide backdrop-blur ${
+            scFase === 'PACE'
+              ? 'border-amber-400/70 bg-amber-500/20 text-amber-200'
+              : scFase === 'PITTING'
+                ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200'
+                : 'border-white/25 bg-black/80 text-slate-200'
+          }`}
+          title={scModelo ? `Modelo: ${scModelo}` : undefined}
+        >
+          {scFase === 'PACE'
+            ? `SAFETY CAR IN THIS LAP · ${scVoltas}`
+            : scFase === 'PITTING'
+              ? 'GREEN FLAG'
+              : 'SAFETY CAR DEPLOYED'}
+        </div>
+      )}
+
       {/* ===== BOTÃO: PULAR A VOLTA DE APRESENTAÇÃO =====
           O dono pediu "um botão é legal para termos opção". Ele aparece SÓ na
           volta de apresentação — depois não há o que pular. Ao pular, o carro vai
@@ -1059,6 +1217,30 @@ export function PistaFisica({
           title="Pular a volta de apresentação (a largada continua)"
         >
           PULAR VOLTA
+        </button>
+      )}
+
+      {/* ===== BOTÃO DE DIAGNÓSTICO: ACIONAR O SAFETY CAR (§4) =====
+          Gatilho MANUAL exclusivo para homologação — o dono precisa poder ver o
+          safety car sem esperar um acidente. Só aparece com a corrida rodando e
+          sem neutralização em andamento. As artes carregadas aparecem no title,
+          para o diagnóstico dizer se o problema é rede ou lógica. */}
+      {pronto && tocando && !scFase && (
+        <button
+          type="button"
+          onClick={() => {
+            const cena = cenaRef.current
+            if (!cena) return
+            const novo = forcarSafetyCar(cena)
+            if (!novo) return
+            setScFase(novo.fase)
+            setScVoltas(novo.voltasRestantes)
+            setScModelo(cena.modeloSc || '')
+          }}
+          className="absolute top-2 right-[200px] rounded-lg border border-amber-400/60 bg-black/80 px-2 py-1 text-[9px] font-mono font-bold text-amber-300 backdrop-blur hover:bg-amber-500/20"
+          title={`Acionar o safety car (diagnóstico) · ${artesSc}/3 artes carregadas`}
+        >
+          SC
         </button>
       )}
 
