@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PistaFisica } from '@/components/PistaFisica'
+import { SemaforoLargada } from '@/components/race/SemaforoLargada'
 import type { CarroDesenhado, Livery } from '@/services/cenaCorrida'
 import { circuits, type Circuit } from '@/data/game'
 import { buildCompetitorsList, simulateQualifying, simulateRace } from '@/services/raceEngine'
@@ -95,6 +96,21 @@ export default function Corrida2DPage() {
   const [telaCheia, setTelaCheia] = useState(false)
   const [abaMovel, setAbaMovel] = useState<'telemetria' | 'classificacao' | 'card'>('classificacao')
   const [verDiag, setVerDiag] = useState(false)
+  /**
+   * DYN-UX01 — estado da largada para a FAIXA DO SEMÁFORO (fora do canvas).
+   *
+   * `null` = ainda não montou. `gridCompleto` é `null` porque o motor da cena
+   * NÃO informa quando todos os 22 estão posicionados no grid: a fase `GRADE`
+   * tem duração fixa (6 s em `largada.ts`) e não expõe a condição. Mostrar `true`
+   * aqui seria inventar uma confirmação — fica registrado como pendência para a
+   * DYN-04G (ver relatório).
+   */
+  const [estadoLargada, setEstadoLargada] = useState<{
+    fase: 'APRESENTACAO' | 'GRADE' | 'LUZES' | 'CORRIDA'
+    luzes: number
+    faltaApresentacaoS: number | null
+    etapaApresentacao: string | null
+  } | null>(null)
   const boxRef = useRef<HTMLDivElement | null>(null)
 
   // ------------------------------------------------- tecla C troca a câmera
@@ -556,6 +572,17 @@ export default function Corrida2DPage() {
 
             {/* ---- CENTRO: A PISTA (elemento principal) ---- */}
             <div className="min-w-0 flex-1">
+              {estadoLargada && (
+                <SemaforoLargada
+                  fase={estadoLargada.fase}
+                  luzes={estadoLargada.luzes}
+                  gridCompleto={null}
+                  faltaApresentacaoS={estadoLargada.faltaApresentacaoS}
+                  etapaApresentacao={estadoLargada.etapaApresentacao}
+                  circuitoNome={circuito?.nome}
+                  className="mb-1.5"
+                />
+              )}
               <PistaFisica
                 circuit={circuito}
                 circuitoId={String(circuito.id)}
@@ -577,6 +604,7 @@ export default function Corrida2DPage() {
                 }}
                 aoTrocarFoco={() => setFoco((f) => (f === 0 ? 1 : 0))}
                 mostrarDiagnostico={verDiag}
+                aoEstadoDaLargada={setEstadoLargada}
               />
 
               {/* ---- NARRAÇÃO + TIMELINE (embaixo) ---- */}

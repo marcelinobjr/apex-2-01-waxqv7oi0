@@ -109,8 +109,18 @@ export interface PistaFisicaProps {
   aoAvisarAbandono?: (nome: string) => void
   /** Mostra o painel de diagnóstico na tela. */
   mostrarDiagnostico?: boolean
+  /**
+   * DYN-UX01 — avisa a página o estado da largada, para a FAIXA DO SEMÁFORO que
+   * fica ACIMA do canvas. Chamado só quando a fase, o número de luzes ou o
+   * tempo restante mudam (não a cada quadro).
+   */
+  aoEstadoDaLargada?: (e: {
+    fase: 'APRESENTACAO' | 'GRADE' | 'LUZES' | 'CORRIDA'
+    luzes: number
+    faltaApresentacaoS: number | null
+    etapaApresentacao: string | null
+  }) => void
 }
-
 const GRAMA_A = '#244a2a'
 const GRAMA_B = '#1f4224'
 const CASCALHO = '#96826a'
@@ -127,6 +137,24 @@ const MURO = '#aaacb2'
 const MOLHADO = 'rgba(70,110,150,0.34)'
 
 const ESCALA_DETALHE = 3.4
+const LIMITE_BOLINHA = 1.7
+
+/**
+ * DYN-UX01 (01/01/2027) — O SEMÁFORO SAIU DO CANVAS.
+ *
+ * O pórtico era desenhado DENTRO da pista, no centro-alto: no celular descia
+ * para y=118 e tomava 96 px da área da disputa; no desktop ficava sobre o
+ * traçado. O dono pediu faixa própria acima do canvas.
+ *
+ * A faixa agora é `components/race/SemaforoLargada.tsx`, alimentada pela MESMA
+ * máquina de `largada.ts` (nada de segundo relógio).
+ *
+ * Esta flag mantém o desenho antigo DESLIGADO, sem apagar 7 KB de código de
+ * uma vez — apagar bloco grande neste arquivo já corrompeu arquivo antes.
+ * A remoção definitiva é a fase 6 do plano da DYN-04A.
+ */
+const DYN_UX01_SEMAFORO_NO_CANVAS = false
+
 const LIMITE_BOLINHA = 1.7
 
 /**
@@ -486,6 +514,7 @@ export function PistaFisica({
   focoDriverId,
   aoAvisarAbandono,
   mostrarDiagnostico = true,
+  aoEstadoDaLargada,
 }: PistaFisicaProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const miniRef = useRef<HTMLCanvasElement | null>(null)
@@ -515,6 +544,8 @@ export function PistaFisica({
    * continuaria aparecendo depois de a volta acabar.
    */
   const [etapaVolta, setEtapaVolta] = useState<EtapaVolta | null>(null)
+  /** DYN-UX01 — última chave emitida para a faixa do semáforo (evita setState por quadro). */
+  const chaveLargadaRef = useRef('')
   /**
    * SAFETY-01 — estado visível do safety car, para a UI.
    *
@@ -1072,7 +1103,6 @@ export function PistaFisica({
       }
 
       // ================== SEMÁFORO DE LARGADA (TORRE) ====================
-      // O dono pediu: "o semáforo que não dá pra ver". A versão anterior desenhava
       // 5 bolinhas de raio 11 px no RODAPÉ do canvas — exatamente onde o HUD dos
       // dois carros (canto inferior esquerdo) e os botões de clima/zoom (canto
       // inferior direito) já estavam. Três elementos no mesmo canto.
@@ -1090,7 +1120,7 @@ export function PistaFisica({
         // A etapa da volta de formação: `cena` já está no escopo deste callback,
         // então leio direto dela (não da ref), que é o estado autoritativo.
         const vfAgora = cena.voltaFormacao ?? null
-        if (mostrar && larg) {
+        if (DYN_UX01_SEMAFORO_NO_CANVAS && mostrar && larg) {
           // MEDIDO em 31/12: com `esc = larguraCss/620` e `topo = 12`, no CELULAR
           // (390 px) o raio caía para 9,4 px e a caixa encostava no painel DIAG,
           // que chega a x≈222. No aparelho do dono o semáforo ficava pequeno de
@@ -1279,6 +1309,29 @@ export function PistaFisica({
           // derrubaria a taxa de quadros sem motivo.
           const etapaAgora = (cena.voltaFormacao?.etapa ?? null) as EtapaVolta | null
           setEtapaVolta((anterior) => (anterior === etapaAgora ? anterior : etapaAgora))
+          // DYN-UX01 — A FAIXA DO SEMÁFORO FICA FORA DO CANVAS.
+          //
+          // Só emito quando algo muda (fase, luzes ou o segundo restante), pelo
+          // mesmo motivo do `setEtapaVolta`: um setState por quadro derruba o FPS.
+          if (aoEstadoDaLargada) {
+            const largAtual = cena.largada
+            const vf = cena.voltaFormacao
+            const faltaS =
+              largAtual.fase === 'APRESENTACAO' && vf
+                ? Math.max(0, Math.ceil(vf.duracaoVoltaS - vf.t))
+                : null
+            const chave =
+              largAtual.fase + '|' + largAtual.luzes + '|' + (faltaS == null ? '-' : faltaS)
+            if (chave !== chaveLargadaRef.current) {
+              chaveLargadaRef.current = chave
+              aoEstadoDaLargada({
+                fase: largAtual.fase,
+                luzes: largAtual.luzes,
+                faltaApresentacaoS: faltaS,
+                etapaApresentacao: vf?.etapa ?? null,
+              })
+            }
+          }
           // Idem para o safety car: só notifica a UI quando a fase ou as voltas
           // mudam. A posição dele é lida direto da cena no desenho.
           const scAtual = cena.safetyCar
