@@ -78,6 +78,19 @@ import {
   type LinhaDeCorrida,
 } from '@/services/tracado'
 import { erroDeLinha, linhaDoPiloto } from '@/services/trajetoriaPiloto'
+import {
+  avancarSafetyCar,
+  corridaLiberada,
+  criarSafetyCar,
+  modeloDoCircuito,
+  podeAcelerar,
+  posicaoNaFila,
+  semSafetyCar,
+  voltasDoIncidente,
+  SC,
+  type EstadoDoSafetyCar,
+  type GravidadeDoIncidente,
+} from '@/services/safetyCar'
 
 export type Livery = 'branco' | 'audi' | 'equipe'
 
@@ -138,6 +151,29 @@ export interface CarroDesenhado {
   posicao: number
   /** Diferença para o líder, em segundos (0 = líder). */
   gapLiderS: number
+}
+
+/**
+ * SAFETY CAR PRONTO PARA DESENHAR.
+ *
+ * Separado do `CarroDesenhado[]` de propósito: o dono foi explícito (§7) que o
+ * safety car "não contabiliza como competidor, piloto ou posição adicional".
+ * Devolver isso num item da lista contaminaria classificação, contagem e mapa.
+ * Aqui ele tem o próprio tipo, com a posição dele e nada mais.
+ */
+export interface SafetyCarDesenhado {
+  x: number
+  y: number
+  angulo: number
+  /** Modelo do GP (`safety-porsche` etc.) — resolvido uma vez, não muda. */
+  modelo: string
+  fase: EstadoDoSafetyCar['fase']
+  /** Voltas de neutralização que faltam. */
+  voltasRestantes: number
+  /** Tempo de SIMULAÇÃO, para o pisca das luzes acompanhar 1x/2x/4x. */
+  tempoS: number
+  /** A corrida está liberada? (fase GREEN ou NENHUMA). */
+  liberada: boolean
 }
 
 export interface Cena {
@@ -225,9 +261,24 @@ export interface Cena {
   faseZigzag?: Record<string, number>
   /** Quantas curvas o traçado tem — entra no aquecimento do pneu. */
   curvasDoCircuito?: number
+  /**
+   * SAFETY-01 — a neutralização em pista (DYN-F06-SC).
+   *
+   * A corrida 2D não tinha NENHUM safety car: `SAFETY_CAR` existia só como
+   * etiqueta na camada interativa. Aqui o estado do carro, as etapas, a fila e a
+   * liberação vivem junto do resto da física, para o desenho e a corrida lerem a
+   * MESMA verdade.
+   *
+   * `undefined` = não houve neutralização nesta corrida. O estado criado em
+   * `montarCena` é `semSafetyCar()`, então o código de sempre não muda de
+   * comportamento quando ninguém aciona.
+   */
+  safetyCar?: EstadoDoSafetyCar
+  /** Modelo sorteado para ESTE GP. Resolvido uma vez; nunca muda em corrida. */
+  modeloSc?: string
+  /** Gatilho de diagnóstico: aciona o SC na próxima volta (seção 4 do pedido). */
+  scForcado?: boolean
 }
-
-/** Suaviza o traçado (Catmull-Rom) e reamostra a cada 2 m. */
 export function prepararPista(brutos: Array<[number, number]>, larguraM: number): DadosPista {
   const n = brutos.length
   const SUB = 12
@@ -466,6 +517,11 @@ export function montarCena(
     zigzagDe,
     faseZigzag,
     curvasDoCircuito: curvasDoTracado(pista.curvaturas),
+    // SAFETY-01 — modelo sorteado por CIRCUITO (estável), estado inicial sem
+    // neutralização, e nenhum gatilho forçado.
+    modeloSc: modeloDoCircuito(circuitoId),
+    safetyCar: semSafetyCar(),
+    scForcado: false,
     instanteDaLargada: null,
     estados,
     cfg,
@@ -518,6 +574,99 @@ export function pularVoltaDeApresentacao(cena: Cena): boolean {
     cena.estados[p.driverId] = { ...cena.estados[p.driverId], s, v: 0, off: vaga.offM }
   })
   return true
+}
+
+/**
+ * ACIONA O SAFETY CAR (SAFETY-01, seção 4 do pedido).
+ *
+ * Duas entradas, como o dono pediu:
+ *   - `acionarSafetyCar(cena, gravidade)` — pelos INCIDENTES reais. A cena
+ *     chama quando um acidente derruba um carro na pista;
+ *   - `forcarSafetyCar(cena)` — gatilho MANUAL de diagnóstico, para homologar
+ *     sem esperar um acidente acontecer.
+ *
+ * O CARRO NÃO SURGE POR TELETRANSPORTE. Ele entra pela via de boxes: a posição
+ * inicial é o começo do trecho da via (`cena.pit`), e daí ele percorre a pista.
+ * Se já houver neutralização em andamento, não faz nada (não empilha incidentes).
+ *
+ * O LÍDER é identificado pelo progresso real (voltas × comprimento + s), o mesmo
+ * critério da classificação. Ele será o primeiro atrás do safety car, e é por
+ * isso que o safety car precisa estar À FRENTE dele — por isso a entrada pela via,
+ * que desemboca adiante.
+ *
+ * Devolve o estado criado, ou `null` se não havia o que acionar.
+ */
+export function acionarSafetyCar(
+  cena: Cena,
+  gravidade: GravidadeDoIncidente = 'GRAVE',
+): EstadoDoSafetyCar | null {
+  const atual = cena.safetyCar ?? semSafetyCar()
+  // Já há neutralização: não empilha.
+  if (atual.fase !== 'NENHUMA' && atual.fase !== 'GREEN') return null
+  // Não há corrida para neutralizar antes da largada.
+  if (cena.largada.fase !== 'CORRIDA') return null
+
+  // Líder pelo progresso, igual à classificação.
+  let liderId: string | null = null
+  let melhor = -Infinity
+  for (const p of cena.pilotos) {
+    if (cena.box[p.driverId]?.noBox) continue
+    const prog = progressoTotal(cena, p.driverId)
+    if (prog > melhor) {
+      melhor = prog
+      liderId = p.driverId
+    }
+  }
+  if (!liderId) return null
+
+  // Entrada PELA VIA DE BOXES: o carro começa no início do trecho da via.
+  const sEntrada =
+    ((cena.via.inicioS % cena.pista.comprimentoM) + cena.pista.comprimentoM) %
+    cena.pista.comprimentoM
+
+  const voltas = voltasDoIncidente(
+    gravidade,
+    Math.max(1, cena.totalVoltas - cena.cron[liderId].voltas),
+  )
+
+  const novo = criarSafetyCar({
+    sEntrada,
+    sLider: cena.estados[liderId].s,
+    lider: liderId,
+    voltas,
+  })
+  cena.safetyCar = novo
+  cena.narrador.adicionar({
+    volta: cena.cron[liderId].voltas + 1,
+    t: cena.tempo,
+    tipo: 'NEUTRALIZACAO',
+    texto: `SAFETY CAR na pista — ${voltas} volta${voltas > 1 ? 's' : ''} de neutralização (${gravidade.toLowerCase().replace('_', ' ')}).`,
+    autorId: liderId,
+    autorNome: cena.pilotos.find((p) => p.driverId === liderId)?.nome || liderId,
+  })
+  return novo
+}
+
+/**
+ * GATILHO MANUAL DE DIAGNÓSTICO.
+ *
+ * Mesma coisa que `acionarSafetyCar`, com gravidade GRAVE (3 voltas, o cenário
+ * determinístico da homologação). Existe para o dono poder ver o safety car sem
+ * esperar um acidente — e para os testes SC-T09 e SC-T10 rodarem sozinhos.
+ */
+export function forcarSafetyCar(cena: Cena): EstadoDoSafetyCar | null {
+  return acionarSafetyCar(cena, 'GRAVE')
+}
+
+/**
+ * SOLTA O SAFETY CAR FORA DE HORA — fim de corrida, pular etapa, ou teste.
+ *
+ * Devolve o carro ao estado liberado SEM teletransporte: ele simplesmente deixa
+ * de existir no desenho porque a corrida acabou, e o estado diz GREEN. Usado só
+ * quando a corrida termina antes de a neutralização terminar.
+ */
+export function encerrarSafetyCar(cena: Cena): void {
+  cena.safetyCar = semSafetyCar()
 }
 
 /**
@@ -773,6 +922,10 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
   const aderenciaPista = CHUVA_DO_JOGO[cena.clima].aderenciaPista
   const ctxBase: Omit<Contexto, 'dt'> = { aderenciaPista, temperaturaAr: 22, chuva }
   const meioL = pista.larguraM / 2
+  // Duração de referência da volta de CORRIDA deste circuito. É a base do ritmo
+  // neutralizado: guardado no `montarCena` (comprimento/55 m/s ≈ 198 km/h de
+  // média), e aqui lido de volta. Se por algum motivo faltar, derivo igual.
+  const duracaoCorridaS = pista.comprimentoM / 55
   // ============ DYN-F01 — RELÓGIO DE QUADRO ==============================
   // Quantos segundos de SIMULAÇÃO este quadro deve consumir, e quantos ficam
   // devendo. `acumuladoS` é o resto que vira `alpha` no desenho: 0 = desenhar
@@ -814,6 +967,42 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
     }
     const liberada = cena.largada.fase === 'CORRIDA'
     if (liberada && cena.instanteDaLargada == null) cena.instanteDaLargada = cena.tempo
+
+    // ================= SAFETY CAR — AVANÇO E FILA (SAFETY-01) ===============
+    //
+    // O estado do carro avança aqui, uma vez por passo, junto do resto da física.
+    // A POSIÇÃO dos 22 é conduzida por `posicaoNaFila`, mas com a regra que o
+    // dono exigiu: 25 m e 12 m são REFERÊNCIA, não restrição rígida. Por isso o
+    // carro não é teletransportado para a posição-alvo — ele ACELERA ou FREIA em
+    // direção a ela, com limite de aceleração. É o mesmo motor físico de sempre.
+    let alvoNaFila: Map<string, { s: number; off: number }> | null = null
+    if (cena.safetyCar && cena.safetyCar.fase !== 'NENHUMA' && cena.safetyCar.fase !== 'GREEN') {
+      cena.safetyCar = avancarSafetyCar(cena.safetyCar, dtSim, {
+        comprimentoM: pista.comprimentoM,
+        duracaoVoltaS: duracaoCorridaS,
+        carrosNaFila: cena.pilotos.length,
+      })
+      // A fila só é imposta DEPOIS da entrada: enquanto o carro entra pela via,
+      // o pelotão segue correndo. É o que acontece de verdade — o safety car
+      // precisa alcançar o líder, e não o contrário.
+      if (
+        cena.safetyCar.fase === 'GATHERING' ||
+        cena.safetyCar.fase === 'PACE' ||
+        cena.safetyCar.fase === 'PITTING'
+      ) {
+        const ordem = [...cena.pilotos]
+          .sort((a, b) => progressoTotal(cena, b.driverId) - progressoTotal(cena, a.driverId))
+          .map((p) => p.driverId)
+        const fila = posicaoNaFila({
+          sSafetyCar: cena.safetyCar.s,
+          comprimentoM: pista.comprimentoM,
+          ordem,
+          meiaLarguraM: meioL,
+        })
+        alvoNaFila = new Map(fila.map((f) => [f.driverId, { s: f.s, off: f.off }]))
+      }
+    }
+
     for (const p of cena.pilotos) {
       let est = cena.estados[p.driverId]
       const cfgCarro = cena.cfg[p.driverId]
@@ -984,6 +1173,71 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
             }
           }
           cena.estados[p.driverId] = est
+          continue
+        }
+
+        // ============ SAFETY CAR: CONDUÇÃO PARA A FILA =======================
+        //
+        // Quando há fila ativa, o piloto NÃO corre a linha de corrida: ele vai
+        // para a posição dele atrás do safety car. Mas — e é a exigência central
+        // do dono — ele vai ACELERANDO OU FREANDO, nunca saltando:
+        //   - o alvo em `s` é convertido em diferença de distância;
+        //   - essa diferença vira acelerador/freio PROPORCIONAL, limitado;
+        //   - a física de sempre (`passo`) aplica o resultado.
+        // Assim as 25 m e 12 m são referência de espaçamento, e não uma régua que
+        // trava o pelotão em congestionamento.
+        const alvoFila = alvoNaFila?.get(p.driverId) ?? null
+        if (alvoFila) {
+          // Diferença longitudinal até a vaga, como CICLO (não atravessa a linha).
+          let dsAlvo = alvoFila.s - est.s
+          if (dsAlvo > pista.comprimentoM / 2) dsAlvo -= pista.comprimentoM
+          if (dsAlvo < -pista.comprimentoM / 2) dsAlvo += pista.comprimentoM
+
+          // Velocidade do pelotão: a do ritmo neutralizado.
+          const velNeutra = pista.comprimentoM / (duracaoCorridaS + SC.deltaDeRitmo)
+          // Acelerar para fechar espaço / frear para não bater na vaga.
+          // A janela de tolerância evita oscilação (acelerar-frear-acelerar).
+          const JANELA_M = 3
+          let aceleradorSc = 0
+          let freioSc = 0
+          if (dsAlvo > JANELA_M) {
+            // Longe da vaga: acelera forte para alcançar a fila.
+            aceleradorSc = Math.min(1, 0.35 + dsAlvo / 60)
+          } else if (dsAlvo < -JANELA_M) {
+            // Passou da vaga: freia para voltar (nunca ultrapassa, só se recolhe).
+            freioSc = Math.min(1, 0.25 + Math.abs(dsAlvo) / 40)
+          } else {
+            // Na janela: mantém o ritmo neutralizado.
+            aceleradorSc = est.v < velNeutra ? 0.45 : 0
+            freioSc = est.v > velNeutra * 1.06 ? 0.3 : 0
+          }
+
+          // Deslocamento lateral moderado (aquecimento de pneu, o que o dono
+          // permitiu), limitado à faixa da vaga e aos limites da pista.
+          const offSc = Math.max(-meioL * 0.8, Math.min(meioL * 0.8, alvoFila.off))
+
+          const curvSc = curvaturaEm(pista, est.s)
+          const faseSc = faseDaCurva(pista, est.s, curvSc)
+          est = passo(
+            est,
+            cfgCarro,
+            pista,
+            { dt: dtSim, ...ctxBase },
+            { acelerador: aceleradorSc, freio: freioSc, offAlvo: offSc, faseCurva: faseSc },
+          )
+          est.i = amostraEm(pista, est.s)
+
+          // Cronometragem CONTINUA durante a neutralização (seção 6): o tempo de
+          // volta e o total seguem correndo. O que a neutralização muda é o ritmo,
+          // não o relógio — e é isso que permite comparar estratégias depois.
+          cr.t += dtSim
+          cr.tVolta += dtSim
+          cr.totalM += est.v * dtSim
+          if (est.voltas > cr.voltas) {
+            cr.voltas = est.voltas
+            if (cr.melhor === 0 || cr.tVolta < cr.melhor) cr.melhor = cr.tVolta
+            cr.tVolta = 0
+          }
           continue
         }
 
