@@ -283,6 +283,17 @@ export default function Corrida2DPage() {
       }
       const arte = artes[c.car.driverId]
       const ehJogador = pilotosDoJogador.includes(c.car.driverId)
+      // TRAJETORIA-01 — o pacote técnico do CARRO vai junto.
+      // `buildCompetitorsList` já traz `aeroDownforce` e `cockpitTechnicals`; aqui
+      // eles passam para a cena, que é onde a linha de corrida é decidida. Sem
+      // isto `linhaDoPiloto` recebe tudo nulo e cai nos padrões (80 para todos),
+      // e o pelotão volta a fazer a mesma linha.
+      const tecnico = c.res as RaceDriverResult & {
+        aeroDownforce?: number
+        cockpitTechnicals?: Record<string, number>
+      }
+      const gripDoCockpit = tecnico.cockpitTechnicals?.mechanicalGrip
+      const aeroEfDoCockpit = tecnico.cockpitTechnicals?.aeroEfficiency
       return {
         driverId: c.car.driverId,
         sigla: c.res.driverShort || c.drv.sigla,
@@ -292,9 +303,14 @@ export default function Corrida2DPage() {
         arte: arte?.url,
         numero: arte?.numero,
         composto: idx === 0 ? ('SOFT' as const) : ('MEDIUM' as const),
-        linha: (idx === 0 ? 'PADRAO' : 'EXTERNA') as 'INTERNA' | 'PADRAO' | 'EXTERNA',
+        // A `linha` daqui NÃO é mais usada para decidir: a cena calcula a própria
+        // com `linhaDoPiloto`. Fica só como valor inicial declarado.
+        linha: 'PADRAO' as const,
         gapS: Math.max(0, (c.car.gapToLeaderS || 0) - (lider?.car.gapToLeaderS || 0)),
         atributos,
+        aeroDownforce: tecnico.aeroDownforce,
+        mechanicalGrip: gripDoCockpit,
+        aeroEfficiency: aeroEfDoCockpit,
       }
     })
   }, [volta, pilotosDoJogador, artes])

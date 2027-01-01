@@ -72,6 +72,10 @@ export interface PilotoDaTela {
   composto?: Composto
   gapS?: number
   atributos?: AtributosDoPiloto
+  /** TRAJETORIA-01 — pacote técnico do carro, que decide a linha de corrida. */
+  aeroDownforce?: number
+  mechanicalGrip?: number
+  aeroEfficiency?: number
 }
 
 export interface PistaFisicaProps {
@@ -532,6 +536,9 @@ export function PistaFisica({
         linha: (idx === 0 ? 'PADRAO' : 'EXTERNA') as LinhaDeCorrida,
         atributos: p.atributos || {},
         gapS: p.gapS || 0,
+        aeroDownforce: p.aeroDownforce,
+        mechanicalGrip: p.mechanicalGrip,
+        aeroEfficiency: p.aeroEfficiency,
       }))
       const cena = montarCena(pista, circuitoId, daCena, totalVoltas, clima, 11, -1)
       cenaRef.current = cena
