@@ -304,7 +304,14 @@ export default function Corrida2DPage() {
     [hud],
   )
 
-  const pilotoDoFoco = carrosDaPista[foco]
+  // A1 — A CÂMERA É DO PILOTO, NÃO DA POSIÇÃO.
+  // `foco` continua sendo o índice (conveniência de desenho), mas quem manda é
+  // `focoDriverId`. Sem isso, ser ultrapassado trocava o carro seguido.
+  const [focoDriverId, setFocoDriverId] = useState<string | null>(null)
+  const [avisoAbandono, setAvisoAbandono] = useState<string | null>(null)
+  const seguirPiloto = (driverId: string) => setFocoDriverId(driverId)
+
+  const pilotoDoFoco = carrosDaPista.find((c) => c.driverId === focoDriverId) || carrosDaPista[foco]
   const hudDoFoco = classificacao.find((c) => c.driverId === pilotoDoFoco?.driverId)
   const siglaDoFoco = pilotoDoFoco?.sigla || `P${foco + 1}`
 
@@ -415,6 +422,14 @@ export default function Corrida2DPage() {
         </div>
       )}
 
+      {/* A1 — AVISO DE ABANDONO DO PILOTO SEGUIDO */}
+      {avisoAbandono && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-500/50 bg-amber-950/60 px-3 py-2 text-[11px] font-mono text-amber-200">
+          <span className="font-black">{avisoAbandono}</span>
+          <span>abandonou — a câmera foi para o carro mais próximo na classificação.</span>
+        </div>
+      )}
+
       {carregando && (
         <div className="rounded-xl border border-border/40 bg-card/40 p-10 text-center text-xs font-mono text-muted-foreground">
           Preparando o traçado, a física e as artes do GP…
@@ -502,6 +517,12 @@ export default function Corrida2DPage() {
                 aoAtualizar={setHud}
                 aoNarrar={setEventos}
                 foco={foco}
+                focoDriverId={focoDriverId}
+                aoAvisarAbandono={(nome) => {
+                  setAvisoAbandono(nome)
+                  setFocoDriverId(null)
+                  window.setTimeout(() => setAvisoAbandono(null), 6000)
+                }}
                 aoTrocarFoco={() => setFoco((f) => (f === 0 ? 1 : 0))}
                 mostrarDiagnostico={verDiag}
               />
@@ -636,13 +657,12 @@ export default function Corrida2DPage() {
                         return (
                           <button
                             key={c.driverId}
-                            onClick={() =>
-                              setFoco(
-                                carrosDaPista.findIndex((p) => p.driverId === c.driverId) >= 0
-                                  ? carrosDaPista.findIndex((p) => p.driverId === c.driverId)
-                                  : foco,
-                              )
-                            }
+                            onClick={() => {
+                              seguirPiloto(c.driverId)
+                              const idx = carrosDaPista.findIndex((p) => p.driverId === c.driverId)
+                              if (idx >= 0) setFoco(idx)
+                            }}
+                            title="Seguir este piloto na câmera"
                             className={`w-full px-2 py-1 text-[10px] font-mono flex items-center gap-1.5 text-left ${
                               ehFoco ? 'bg-cyan-400/10' : 'hover:bg-white/5'
                             }`}
@@ -722,16 +742,24 @@ export default function Corrida2DPage() {
             <div className="max-h-[220px] overflow-y-auto">
               {abaMovel === 'classificacao' &&
                 classificacao.map((c) => (
-                  <div
+                  <button
                     key={c.driverId}
-                    className="px-2 py-1 text-[10px] font-mono flex items-center gap-1.5 border-b border-border/20"
+                    onClick={() => {
+                      seguirPiloto(c.driverId)
+                      const idx = carrosDaPista.findIndex((p) => p.driverId === c.driverId)
+                      if (idx >= 0) setFoco(idx)
+                    }}
+                    className="w-full px-2 py-1 text-[10px] font-mono flex items-center gap-1.5 border-b border-border/20 text-left"
                   >
                     <span className="w-4 text-right text-slate-500">{c.posicao}</span>
                     <span className="w-1.5 h-1.5 rounded-sm" style={{ background: c.cor }} />
                     <span className="flex-1 truncate">{c.sigla}</span>
                     <span className="text-slate-400">{Math.round(c.velKmh)}</span>
                     <span className="w-7 text-right">{Math.round(c.desgastePct)}%</span>
-                  </div>
+                    <span className="w-9 text-right text-[9px] text-cyan-300/90">
+                      {formatarDiferenca(c.gapLiderS)}
+                    </span>
+                  </button>
                 ))}
               {abaMovel === 'telemetria' &&
                 hud.map((c) => (
