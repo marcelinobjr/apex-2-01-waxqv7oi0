@@ -28,6 +28,15 @@ export type TipoDeEvento =
   | 'LARGADA'
   | 'ERRO'
   | 'VOLTA_RAPIDA'
+  /**
+   * REC-01 — a entrada do safety car é narrada desde a SAFETY-01, mas o tipo
+   * NUNCA a incluiu: `acionarSafetyCar` grava `tipo: 'NEUTRALIZACAO'` e o
+   * TypeScript acusava TS2322 em `cenaCorrida.ts`. O `vite build` não pegava
+   * porque ele TRANSPILA sem checar tipos — é exatamente o tipo de erro que só
+   * um typecheck de verdade encontra. A linha existe no jogo e funcionava em
+   * runtime (o campo é uma string), mas estava fora do contrato do tipo.
+   */
+  | 'NEUTRALIZACAO'
 
 export interface EventoDeCorrida {
   volta: number
