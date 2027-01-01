@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { PistaFisica } from '@/components/PistaFisica'
 import { SemaforoLargada } from '@/components/race/SemaforoLargada'
+import { SeletorDeModo, BarraInferior, type ModoCorrida } from '@/components/race/ControlesDosModos'
 import type { CarroDesenhado, Livery } from '@/services/cenaCorrida'
 import { circuits, type Circuit } from '@/data/game'
 import { buildCompetitorsList, simulateQualifying, simulateRace } from '@/services/raceEngine'
@@ -91,6 +92,12 @@ export default function Corrida2DPage() {
     Record<string, { url: string; numero: string; tipo: string; origem: string }>
   >({})
   const [resumoArtes, setResumoArtes] = useState('')
+  /** DYN-UX01B — modo de visualizacao. Padrao: transmissao (UXB-T01). */
+  const [modo, setModo] = useState<ModoCorrida>('transmissao')
+  /** Painel de fundo: no gerenciamento, qual aba esta aberta. */
+  const [painel, setPainel] = useState<'nenhum' | 'classificacao' | 'pilotos' | 'narracao'>(
+    'nenhum',
+  )
   const [painelDir, setPainelDir] = useState(true)
   const [painelEsq, setPainelEsq] = useState(true)
   const [telaCheia, setTelaCheia] = useState(false)
@@ -406,6 +413,7 @@ export default function Corrida2DPage() {
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <SeletorDeModo modo={modo} aoMudar={setModo} />
           <select
             value={idCircuito}
             onChange={(e) => setIdCircuito(e.target.value)}
@@ -512,9 +520,13 @@ export default function Corrida2DPage() {
           <div className="flex flex-col gap-3 lg:flex-row">
             {/* ---- PAINEL ESQUERDO: TELEMETRIA (recolhível) ---- */}
             <div
-              className={`hidden shrink-0 lg:block ${
-                painelEsq ? 'w-[190px]' : 'w-7'
-              } transition-all duration-200`}
+              className={
+                modo === 'transmissao'
+                  ? 'hidden'
+                  : `hidden shrink-0 lg:block transition-all duration-200 ${
+                      painelEsq ? 'w-[190px]' : 'w-7'
+                    }`
+              }
             >
               {painelEsq ? (
                 <div className="rounded-2xl border border-border/50 bg-card/40 backdrop-blur overflow-hidden">
@@ -605,12 +617,32 @@ export default function Corrida2DPage() {
                   window.setTimeout(() => setAvisoAbandono(null), 6000)
                 }}
                 aoTrocarFoco={() => setFoco((f) => (f === 0 ? 1 : 0))}
-                mostrarDiagnostico={verDiag}
+                mostrarDiagnostico={verDiag && modo === 'engenharia'}
                 aoEstadoDaLargada={setEstadoLargada}
               />
 
+              {/* DYN-UX01B — A BARRA INFERIOR (pausa, 1x/2x/4x, camera, paineis). */}
+              <BarraInferior
+                className="mt-1.5"
+                sigla={siglaDoFoco}
+                posicao={hudDoFoco?.posicao ?? null}
+                velKmh={hudDoFoco?.velKmh ?? null}
+                tocando={tocando}
+                velocidade={velocidade}
+                aoAlternarPausa={() => setTocando((t) => !t)}
+                aoMudarVelocidade={setVelocidade}
+                aoTrocarCamera={() => setFoco((f) => (f === 0 ? 1 : 0))}
+                aoMaisControles={() => setPainel('classificacao')}
+                aoMenosControles={() => setPainel('nenhum')}
+                painelAberto={painel !== 'nenhum'}
+              />
+
               {/* ---- NARRAÇÃO + TIMELINE (embaixo) ---- */}
-              <div className="mt-2 rounded-2xl border border-border/50 bg-black/60 px-3 py-2">
+              <div
+                className={`mt-2 rounded-2xl border border-border/50 bg-black/60 px-3 py-2 ${
+                  modo === 'transmissao' ? 'hidden' : ''
+                }`}
+              >
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
                     Narração
@@ -659,9 +691,13 @@ export default function Corrida2DPage() {
 
             {/* ---- PAINEL DIREITO: CLASSIFICAÇÃO + CARD (recolhível) ---- */}
             <div
-              className={`hidden shrink-0 lg:block ${
-                painelDir ? 'w-[250px]' : 'w-7'
-              } transition-all duration-200`}
+              className={
+                modo === 'transmissao'
+                  ? 'hidden'
+                  : `hidden shrink-0 lg:block transition-all duration-200 ${
+                      painelDir ? 'w-[250px]' : 'w-7'
+                    }`
+              }
             >
               {painelDir ? (
                 <div className="space-y-2">
@@ -803,7 +839,11 @@ export default function Corrida2DPage() {
           </div>
 
           {/* ============ VERSÃO MOBILE: abas abaixo do canvas ============ */}
-          <div className="lg:hidden rounded-2xl border border-border/50 bg-card/40 backdrop-blur overflow-hidden">
+          <div
+            className={`rounded-2xl border border-border/50 bg-card/40 backdrop-blur overflow-hidden ${
+              modo === 'transmissao' ? 'hidden' : 'lg:hidden'
+            }`}
+          >
             <div className="flex border-b border-border/40">
               {(['classificacao', 'telemetria', 'card'] as const).map((aba) => (
                 <button
