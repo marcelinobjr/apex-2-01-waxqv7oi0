@@ -991,74 +991,82 @@ export function PistaFisica({
       // enquadramento. E há uma SETA DE BORDA para quando ele está fora do quadro
       // — um safety car que existe mas não se vê não serve para nada.
       {
-        const sc = cena.safetyCar
-        const ativo = sc && sc.fase !== 'NENHUMA' && sc.fase !== 'GREEN'
-        if (ativo && sc) {
-          const modelo = cena.modeloSc || 'safety-porsche'
-          const arte = bitmapDoSafetyCar(modelo)
-          const ptSc = pontoEm(pistaRef.current ?? cena.pista, sc.s)
-          const tSc = paraTela(ptSc.x, ptSc.y)
-          const angSc = Math.atan2(ptSc.ty, ptSc.tx)
-          const dentro =
-            tSc.x > -40 && tSc.x < larguraCss + 40 && tSc.y > -40 && tSc.y < altura + 40
+        try {
+          const sc = cena.safetyCar
+          const ativo = sc && sc.fase !== 'NENHUMA' && sc.fase !== 'GREEN'
+          if (ativo && sc) {
+            const modelo = cena.modeloSc || 'safety-porsche'
+            const arte = bitmapDoSafetyCar(modelo)
+            const ptSc = pontoEm(pistaRef.current ?? cena.pista, sc.s)
+            const tSc = paraTela(ptSc.x, ptSc.y)
+            const angSc = Math.atan2(ptSc.ty, ptSc.tx)
+            const dentro =
+              tSc.x > -40 && tSc.x < larguraCss + 40 && tSc.y > -40 && tSc.y < altura + 40
 
-          if (dentro) {
-            desenharSafetyCar({
-              g,
-              arte,
-              modelo,
-              x: tSc.x,
-              y: tSc.y,
-              angulo: angSc,
-              ppm: ppmAtual,
-            })
-            // Camada INDEPENDENTE das luzes âmbar (pedido explícito do dono).
-            desenharLuzesAmbar({
-              g,
-              x: tSc.x,
-              y: tSc.y,
-              angulo: angSc,
-              tempoS: cena.tempo,
-              ppm: ppmAtual,
-              comprimentoM: MEDIDAS_SC[modelo],
-            })
-            // Etiqueta SC, para não confundir com um carro da corrida.
-            g.font = '800 10px ui-monospace, monospace'
-            g.textAlign = 'center'
-            g.fillStyle = '#f5a524'
-            g.fillText('SC', tSc.x, tSc.y - Math.max(12, 4.55 * ppmAtual * 0.5) - 6)
-          } else {
-            // FORA DO QUADRO: seta na borda, apontando para onde ele está.
-            const cx = larguraCss / 2
-            const cy = altura / 2
-            const dx = tSc.x - cx
-            const dy = tSc.y - cy
-            const ang = Math.atan2(dy, dx)
-            const margem = 22
-            const bx = Math.max(
-              margem,
-              Math.min(larguraCss - margem, cx + Math.cos(ang) * (larguraCss / 2 - margem)),
-            )
-            const by = Math.max(
-              margem,
-              Math.min(altura - margem, cy + Math.sin(ang) * (altura / 2 - margem)),
-            )
-            g.save()
-            g.translate(bx, by)
-            g.fillStyle = 'rgba(245,165,36,0.92)'
-            g.beginPath()
-            g.moveTo(10, 0)
-            g.lineTo(-6, -7)
-            g.lineTo(-6, 7)
-            g.closePath()
-            g.fill()
-            g.rotate(ang)
-            g.font = '800 9px ui-monospace, monospace'
-            g.textAlign = 'center'
-            g.fillStyle = '#0b0d11'
-            g.fillText('SC', 0, 3)
-            g.restore()
+            if (dentro) {
+              desenharSafetyCar({
+                g,
+                arte,
+                modelo,
+                x: tSc.x,
+                y: tSc.y,
+                angulo: angSc,
+                ppm: ppmAtual,
+              })
+              // Camada INDEPENDENTE das luzes âmbar (pedido explícito do dono).
+              desenharLuzesAmbar({
+                g,
+                x: tSc.x,
+                y: tSc.y,
+                angulo: angSc,
+                tempoS: cena.tempo,
+                ppm: ppmAtual,
+                comprimentoM: MEDIDAS_SC[modelo],
+              })
+              // Etiqueta SC, para não confundir com um carro da corrida.
+              g.font = '800 10px ui-monospace, monospace'
+              g.textAlign = 'center'
+              g.fillStyle = '#f5a524'
+              g.fillText('SC', tSc.x, tSc.y - Math.max(12, 4.55 * ppmAtual * 0.5) - 6)
+            } else {
+              // FORA DO QUADRO: seta na borda, apontando para onde ele está.
+              const cx = larguraCss / 2
+              const cy = altura / 2
+              const dx = tSc.x - cx
+              const dy = tSc.y - cy
+              const ang = Math.atan2(dy, dx)
+              const margem = 22
+              const bx = Math.max(
+                margem,
+                Math.min(larguraCss - margem, cx + Math.cos(ang) * (larguraCss / 2 - margem)),
+              )
+              const by = Math.max(
+                margem,
+                Math.min(altura - margem, cy + Math.sin(ang) * (altura / 2 - margem)),
+              )
+              g.save()
+              g.translate(bx, by)
+              g.fillStyle = 'rgba(245,165,36,0.92)'
+              g.beginPath()
+              g.moveTo(10, 0)
+              g.lineTo(-6, -7)
+              g.lineTo(-6, 7)
+              g.closePath()
+              g.fill()
+              g.rotate(ang)
+              g.font = '800 9px ui-monospace, monospace'
+              g.textAlign = 'center'
+              g.fillStyle = '#0b0d11'
+              g.fillText('SC', 0, 3)
+              g.restore()
+            }
           }
+        } catch (errSc) {
+          // DYN-04.00 — falha de DESENHO do SC (ex.: bitmap ainda não pronto no
+          // cache) não pode derrubar o quadro inteiro: a corrida continua, o SC
+          // aparece no quadro seguinte quando a arte chegar. Complementa a
+          // correção do laço: motor nunca para, renderização degrada com graça.
+          console.warn('[PistaFisica] falha ao desenhar o safety car neste quadro:', errSc)
         }
       }
 
@@ -1292,8 +1300,15 @@ export function PistaFisica({
             reserva: contagemRef.current.reserva,
           })
         } catch (err) {
+          // DYN-04.00 — CAUSA RAIZ DO CONGELAMENTO DO SAFETY CAR (vídeo de
+          // homologação, 4x, ~57–74 s): o `return` aqui dentro saía do laço SEM
+          // reagendar o requestAnimationFrame. Qualquer exceção num quadro —
+          // tipicamente a arte do SC ainda não decodificada em `bitmapDoSafetyCar`
+          // — matava o laço para sempre: relógio parado, carros parados na tela
+          // com a última velocidade exibida (129/114 km/h), desgaste parado e SC
+          // invisível. Um erro num quadro nunca pode matar o laço: registra e
+          // continua; o quadro seguinte redesenha.
           console.error('[PistaFisica] falha no laço de animação:', err)
-          return
         }
       }
       rafRef.current = requestAnimationFrame(loop)
