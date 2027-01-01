@@ -81,6 +81,50 @@ export const SC = {
   saidaNosUltimosM: 200,
 } as const
 
+/** O que pode acionar uma neutralização, com a gravidade que define a duração. */
+export type GravidadeDoIncidente = 'LEVE' | 'MEDIA' | 'GRAVE' | 'MUITO_GRAVE'
+
+/**
+ * QUANTAS VOLTAS CADA GRAVIDADE MERECE (seção 6 do pedido).
+ *
+ * O dono foi explícito: "as três voltas atualmente implementadas poderão ser
+ * utilizadas como cenário determinístico de homologação, mas não deverão
+ * constituir duração obrigatória de todos os incidentes. A duração real deverá
+ * considerar a gravidade do incidente e as condições necessárias para liberar a
+ * pista."
+ *
+ * A régua, do ponto de vista de quem tem de limpar a pista:
+ *   LEVE        — carro parado fora da linha, sem detritos: 1 volta.
+ *   MEDIA       — carro dentro da pista ou detritos leves (guincho): 2 voltas.
+ *   GRAVE       — carro destruído e barreira tocada: 3 voltas, o cenário clássico.
+ *   MUITO_GRAVE — múltiplos carros e barreira danificada: 4 voltas, quando a
+ *                 corrida costuma ficar perto da bandeira vermelha.
+ */
+export const VOLTAS_POR_GRAVIDADE: Record<GravidadeDoIncidente, number> = {
+  LEVE: 1,
+  MEDIA: 2,
+  GRAVE: 3,
+  MUITO_GRAVE: 4,
+}
+
+/**
+ * Duração em voltas, a partir da gravidade.
+ *
+ * Uma volta a menos se o incidente acontecer nas últimas voltas: prender o
+ * pelotão por 4 voltas acabaria a prova sob neutralização, o que nenhuma direção
+ * de prova faz. O piso é 1.
+ */
+export function voltasDoIncidente(
+  gravidade: GravidadeDoIncidente,
+  voltasRestantesDaCorrida?: number,
+): number {
+  const base = VOLTAS_POR_GRAVIDADE[gravidade] ?? SC.voltasPadrao
+  if (typeof voltasRestantesDaCorrida !== 'number') return base
+  if (voltasRestantesDaCorrida <= 2) return 1
+  if (voltasRestantesDaCorrida <= base + 1) return Math.max(1, base - 1)
+  return base
+}
+
 /** Cria o estado "não há neutralização". */
 export function semSafetyCar(): EstadoDoSafetyCar {
   return {
