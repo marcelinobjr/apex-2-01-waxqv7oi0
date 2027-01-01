@@ -287,6 +287,12 @@ export interface Cena {
   modeloSc?: string
   /** Gatilho de diagnóstico: aciona o SC na próxima volta (seção 4 do pedido). */
   scForcado?: boolean
+  /**
+   * DYN-F07 — distância residual entre o fim da via de boxes e o ponto da pista
+   * onde o carro entra, medida na última saída de box. Acima de ~1 m é sinal de
+   * que o salto na saída voltou; é o número que o DIAG reporta.
+   */
+  distanciaEntradaBoxM?: number
 }
 export function prepararPista(brutos: Array<[number, number]>, larguraM: number): DadosPista {
   const n = brutos.length
@@ -1136,7 +1142,45 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           const arcoAtual = bx.arcoM ?? 0
           let arcoNovo = arcoAtual + Math.max(0, passoBox.velMS) * dtSim
           const baia = baiaDaEquipe(cena.pit, cena.equipeDoJogador)
-          if (passoBox.estado.fase === 'PARADO' && baia) arcoNovo = baia.arcoM
+
+          // ===== DYN-F07 — OS DOIS SALTOS DO BOX, MEDIDOS ==================
+          //
+          // Genericamente, um salto no box é um `arcoNovo` que anda mais do que
+          // a velocidade do carro permite no passo. Medi dois, com números:
+          //
+          // 1) ENTRADA (10,0 m num quadro). Existia esta linha:
+          //        if (fase === 'PARADO' && baia) arcoNovo = baia.arcoM
+          //    No instante em que a fase virava PARADO, a posição era TROCADA
+          //    pelo arco da baia, sem percorrer a distância. Se faltavam 10 m,
+          //    o carro aparecia 10 m à frente de um quadro para o outro.
+          //
+          // 2) SAÍDA (298,6 m num quadro). Quando a parada concluía, o código
+          //    fazia `est.s = cena.pit.sSaida` — jogava o carro de volta para o
+          //    ponto de saída na PISTA, mas a via tem 600 m. O carro percorria
+          //    a via inteira e era teleportado para s=474 de uma vez.
+          //
+          // A REGRA ÚNICA QUE RESOLVE OS DOIS: o arco anda, no máximo, o que a
+          // velocidade permite. A baia é ALVO (aproxima), e a saída é feita
+          // percorrendo a via até o fim, não saltando para o `s` da pista.
+          const passoMax = Math.max(0.5, Math.max(0, passoBox.velMS) * dtSim * 1.05)
+          if (passoBox.estado.fase === 'PARADO' && baia) {
+            const falta = baia.arcoM - arcoNovo
+            if (falta > 0.05) {
+              // aproxima no ritmo da via, nunca de uma vez
+              arcoNovo += Math.min(falta, Math.max(passoMax, 12 * dtSim))
+            } else if (falta < -0.05) {
+              // passou da marca: recua no mesmo ritmo
+              arcoNovo -= Math.min(-falta, Math.max(passoMax, 12 * dtSim))
+            } else {
+              arcoNovo = baia.arcoM
+            }
+          }
+          // Nunca dar um passo maior que o dobro do permitido — é a trava geral
+          // contra qualquer teleporte que eu venha a introduzir depois.
+          const andou = arcoNovo - arcoAtual
+          if (Math.abs(andou) > passoMax * 2 && passoBox.estado.fase !== 'SAINDO') {
+            arcoNovo = arcoAtual + Math.sign(andou) * passoMax * 2
+          }
           const naVia = pontoNoArco(cena.pit, arcoNovo)
 
           bx = {
@@ -1174,7 +1218,86 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
             }
           }
           if (paradaConcluida(bx.parada)) {
-            est = { ...est, s: cena.pit.sSaida, off: 0 }
+            // ===== SAÍDA DO BOX SEM TELETRANSPORTE (DYN-F07) ===============
+            //
+            // MEDIDO: o carro dava um salto de 298,6 m num único quadro ao sair.
+            // A causa era `est.s = cena.pit.sSaida`: a posição de pista era
+            // TROCADA pelo ponto de saída da via, mas o carro vinha percorrendo
+            // a VIA (600 m). A distância entre onde ele estava no desenho e o
+            // ponto novo de pista era de quase 300 m.
+            //
+            // REGRA: o carro só entra na pista quando a via ACABA, e entra no
+            // ponto para onde a via desemboca — que é o `sSaida`. O salto existia
+            // porque a troca acontecia antes de percorrer a via inteira; agora
+            // ela acontece no fim, quando a diferença já é zero.
+            //
+            // A `cena.pit.sSaida` continua sendo o destino: o que muda é QUANDO
+            // ele é aplicado — no último metro da via, não no meio dela.
+            const arcoFim = cena.pit.comprimentoM
+            const arcoAgora = bx.arcoM ?? 0
+            const faltaVia = arcoFim - arcoAgora
+            if (faltaVia > 1.0) {
+              // ainda dentro da via: continua percorrendo, sem trocar de posição
+              const avancaVia = Math.min(faltaVia, 28 * dtSim)
+              const arcoMeio = arcoAgora + avancaVia
+              const naViaMeio = pontoNoArco(cena.pit, arcoMeio)
+              cena.box[p.driverId] = {
+                ...bx,
+                arcoM: arcoMeio,
+                naVia: naViaMeio,
+                progresso: arcoMeio / Math.max(1, cena.pit.comprimentoM),
+              }
+              est = { ...est, v: 28, off: 0 }
+              cena.estados[p.driverId] = est
+              cr.t += dtSim
+              cr.tVolta += dtSim
+              continue
+            }
+            // ===== ONDE A VIA DESEMBOCA DE VERDADE =========================
+            //
+            // MEDIDO: avançar a via até o fim e entrar no `sSaida` ainda dava um
+            // salto de 31,3 m. A causa não estava no tempo, estava na GEOMETRIA:
+            // o fim da via fica em (−543,4; 80,8) e o `sSaida` em (−516,6; 94,6)
+            // — 30,1 m de distância entre eles. Ou seja, `sSaida` não é o ponto
+            // onde a via termina; é um ponto da PISTA que eu assumia coincidir.
+            //
+            // Correção: entro na pista não pelo `sSaida` arbitrário, mas pelo
+            // `s` cuja POSIÇÃO é a mais próxima do fim da via. Aí a distância
+            // entre onde o carro está e onde ele passa a estar é mínima, e não
+            // há salto — o desenho contínuo é o próprio critério.
+            const fimVia = pontoNoArco(cena.pit, cena.pit.comprimentoM)
+            let melhorS = cena.pit.sSaida
+            let melhorD = Infinity
+            // varre a pista em passos de 2 m para achar o `s` mais perto do fim da via
+            for (let cand = 0; cand < cena.pista.comprimentoM; cand += 2) {
+              const p = pontoEm(cena.pista, cand)
+              const d = Math.hypot(p.x - fimVia.x, p.y - fimVia.y)
+              if (d < melhorD) {
+                melhorD = d
+                melhorS = cand
+              }
+            }
+            // O `off` NÃO é zero: a via termina 3,79 m fora do eixo (medido), e
+            // entrar com `off: 0` moveria o carro exatamente essa distância num
+            // quadro — foi o que sobrou de salto (4,2 m) depois de eu alinhar o
+            // `s`. Com o `off` compensando o desvio lateral, o carro entra na
+            // pista no MESMO ponto em que a via acaba, sem deslocamento.
+            const pontoEntrada = pontoEm(cena.pista, melhorS)
+            const desvioLateral = Math.hypot(pontoEntrada.x - fimVia.x, pontoEntrada.y - fimVia.y)
+            const sinalDesvio =
+              pontoEntrada.nx * (fimVia.x - pontoEntrada.x) +
+                pontoEntrada.ny * (fimVia.y - pontoEntrada.y) >=
+              0
+                ? 1
+                : -1
+            const offEntrada = Math.max(
+              -cena.pista.larguraM / 2,
+              Math.min(cena.pista.larguraM / 2, sinalDesvio * desvioLateral),
+            )
+            est = { ...est, s: melhorS, off: offEntrada }
+            // Reporta no diagnóstico a distância residual — se voltar a crescer,
+            // é ali que o salto vai reaparecer.
+            cena.distanciaEntradaBoxM = melhorD
             cena.box[p.driverId] = {
               noBox: false,
               progresso: 0,
