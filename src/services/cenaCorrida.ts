@@ -58,6 +58,7 @@ import {
   type EstadoDaLargada,
 } from '@/services/largada'
 import { acharRetaDosBoxes, dentroDoTrecho, type TrechoDaVia } from '@/services/viaDeBoxes'
+import { lateralDaLinhaIdeal } from '@/data/linhaIdealInterlagos'
 import { baiaDaEquipe, montarPitLane, pontoNoArco, type PitLane } from '@/services/pitLane'
 import { Narrador, narrarBox, narrarDisputa, type EventoDeCorrida } from '@/services/narracao'
 import {
@@ -151,6 +152,14 @@ export interface CarroDesenhado {
   posicao: number
   /** Diferença para o líder, em segundos (0 = líder). */
   gapLiderS: number
+  /**
+   * DYN-F07 §2 — o `off` INTERPOLADO que foi desenhado neste quadro.
+   *
+   * `x`/`y` já saem do `off` interpolado, mas o DIAG precisa do número em
+   * metros para comparar com a linha ideal. Recalcular de `x`/`y` seria uma
+   * segunda conta que pode divergir da primeira (a que o olho vê).
+   */
+  offVisual?: number
 }
 
 /**
@@ -1292,12 +1301,37 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         cena.linhas[p.driverId] = linha
         const curvAqui = curvaturaEm(pista, est.s)
         const faseAqui = faseDaCurva(pista, est.s, curvAqui)
-        const offsetBase = offsetDaLinha({
+        // ================= LINHA IDEAL COMO REFERÊNCIA (DYN-F07 §2) ==========
+        //
+        // O dono foi explícito: "esta linha é a REFERÊNCIA, não um trilho. Cada
+        // piloto varia freada, ápice e saída, e sai dela para atacar, defender
+        // ou desviar."
+        //
+        // Então ela NÃO substitui o comportamento: ela passa a ser o CENTRO em
+        // torno do qual tudo o mais acontece. A composição fica assim:
+        //
+        //   linhaIdeal (o traçado do dono, medido)
+        //   + variacaoDaCurva (INTERNA/PADRAO/EXTERNA — atacar e defender)
+        //   + tremida (ruído do piloto)
+        //   + desvioDeLinha (o erro de ápice que a consistência causa)
+        //   + faixaPiloto (a faixa dele na reta)
+        //
+        // Antes, sem a linha ideal, `offsetDaLinha` devolvia 0 na reta e o
+        // piloto ia pelo eixo — que numa pista real NÃO é a linha de corrida: é
+        // a mediana geométrica. Com a linha ideal, o carro segue o traçado que o
+        // dono desenhou, e a variação continua em cima.
+        //
+        // A escala 0,55 no ideal e 0,65 na variação é deliberada: somadas, dão
+        // a excursão que cabe na pista sem estourar o limite. Se as duas
+        // entrassem com peso 1, a soma passaria de 6 m e o carro sairia.
+        const ideal = lateralDaLinhaIdeal(est.s) * 0.55
+        const variacaoDaCurva = offsetDaLinha({
           curvatura: curvAqui,
           fase: faseAqui,
           meiaLargura: meioL,
           linha,
         })
+        const offsetBase = ideal + variacaoDaCurva * 0.65
         const semente = (p.atributos.consistency ?? 70) * 0.01
         const tremida =
           Math.sin(est.t * 0.41 + semente) * perfilP.erro * 1.4 +
@@ -1500,6 +1534,8 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       melhorVolta: cr.melhor,
       posicao: ordenado.findIndex((o) => o.id === p.driverId) + 1,
       gapLiderS: Math.max(0, (ordenado[0].v - progressoTotal(cena, p.driverId)) / 55),
+      // DYN-F07 §2 — o deslocamento que o desenho usa, em metros.
+      offVisual: visual.off,
     }
   })
 }

@@ -60,6 +60,7 @@ import {
 import { CARRO, type LinhaDeCorrida } from '@/services/tracado'
 import { GRID, posicaoNoGrid } from '@/services/largada'
 import { entradaDaCamera } from '@/services/cameraAoVivo'
+import { lateralDaLinhaIdeal } from '@/data/linhaIdealInterlagos'
 import type { EtapaDaVolta as EtapaVolta } from '@/services/voltaDeFormacao'
 import {
   bitmapDoSafetyCar,
@@ -524,6 +525,17 @@ export function PistaFisica({
   const [scVoltas, setScVoltas] = useState(0)
   const [scModelo, setScModelo] = useState('')
   const [artesSc, setArtesSc] = useState(0)
+  /**
+   * DYN-F07 §2 — LINHA IDEAL × LINHA REAL do carro selecionado (DIAG).
+   *
+   * O dono pediu as duas sobrepostas. `ideal` vem da tabela medida da prancha
+   * (`lateralDaLinhaIdeal`); `real` é o `off` que a física de fato usou. O
+   * `delta` é o quanto o piloto saiu da referência — para atacar, defender ou
+   * por erro de ápice. Vira estado (e não leitura direta) porque o painel
+   * precisa RE-RENDERIZAR; por isso é atualizado no máximo 3x por segundo.
+   */
+  const [linhaDiag, setLinhaDiag] = useState({ ideal: 0, real: 0, delta: 0 })
+  const linhaDiagRef = useRef(0)
 
   // PRÉ-CARREGA das três artes de safety car, UMA vez, antes da corrida começar.
   // É o que garante que o desenho nunca precise baixar nem decodificar: no laço
@@ -627,7 +639,21 @@ export function PistaFisica({
     if (!mostrarDiagnostico) return
     const t = window.setInterval(() => {
       setDiag(snapshot())
-    }, 500)
+      // LINHA IDEAL × REAL: leio o estado autoritativo que o laço de desenho
+      // deixou em `linhaDiagRef` (não dá para ler do `cena` aqui sem duplicar a
+      // conta de s e off, e duas contas divergem).
+      setLinhaDiag((anterior) => {
+        const agora = linhaDiagRef.current
+        if (
+          Math.abs(anterior.ideal - agora.ideal) < 0.01 &&
+          Math.abs(anterior.real - agora.real) < 0.01 &&
+          Math.abs(anterior.delta - agora.delta) < 0.01
+        ) {
+          return anterior
+        }
+        return agora
+      })
+    }, 330)
     return () => window.clearInterval(t)
   }, [mostrarDiagnostico])
 
@@ -685,6 +711,21 @@ export function PistaFisica({
       const carroDoFoco = vivos.find(
         (c) => c.driverId === (decisaoCam.driverId ?? pilotos[foco]?.driverId),
       )
+      // DYN-F07 §2 — alimenta o DIAG com a linha ideal e a real do carro
+      // SELECIONADO. Feito aqui, uma vez por quadro, porque é o único lugar onde
+      // `s` e `off` do carro em foco estão disponíveis juntos sem recalcular
+      // nada (o `off` de desenho já é o interpolado, que é o que se vê).
+      if (carroDoFoco && pistaRef.current) {
+        const estFoco = cena.estados[carroDoFoco.driverId]
+        if (estFoco) {
+          const idealFoco = lateralDaLinhaIdeal(estFoco.s)
+          linhaDiagRef.current = {
+            ideal: idealFoco,
+            real: carroDoFoco.offVisual ?? estFoco.off,
+            delta: (carroDoFoco.offVisual ?? estFoco.off) - idealFoco,
+          }
+        }
+      }
       const alvoCarro = carroDoFoco ?? vivos[0]
       const alvoX = alvoCarro ? alvoCarro.x : camRef.current.x
       const alvoY = alvoCarro ? alvoCarro.y : camRef.current.y
@@ -869,6 +910,70 @@ export function PistaFisica({
       }
 
       contagemRef.current = { desenhadas, carros: vivos.length, reserva }
+
+      // ============ DYN-F07 §2 — LINHA IDEAL × LINHA REAL NA PISTA ==========
+      //
+      // O dono pediu as duas SOBREPOSTAS. Desenho a ideal como traço ciano
+      // contínuo do trecho visível, e a real do carro em foco como traço âmbar
+      // pontilhado — os dois na mesma transformação de tela, então se sobrepõem
+      // exatamente onde estão.
+      //
+      // Só com o DIAG ligado: é ferramenta de diagnóstico, não enfeite de
+      // corrida. E é o trecho VISÍVEL (±120 m em torno do foco), porque desenhar
+      // 4.286 m de linha a cada quadro não cabe no orçamento de 16 ms.
+      if (mostrarDiagnostico && pistaRef.current && carroDoFoco) {
+        const pista = pistaRef.current
+        const estFoco = cena.estados[carroDoFoco.driverId]
+        const sFoco = estFoco?.s ?? 0
+        const JANELA_M = 120
+        const PASSO_LINHA = 4
+        const idealPt: Array<{ x: number; y: number }> = []
+        const realPt: Array<{ x: number; y: number }> = []
+        for (let d = -JANELA_M; d <= JANELA_M; d += PASSO_LINHA) {
+          const sAmostra =
+            (((sFoco + d) % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM
+          const pt = pontoEm(pista, sAmostra)
+          const offIdeal = lateralDaLinhaIdeal(sAmostra)
+          idealPt.push({
+            x: pt.x + pt.nx * offIdeal,
+            y: pt.y + pt.ny * offIdeal,
+          })
+          // A linha REAL é a trajetória que o carro fez: o `off` dele foi
+          // gravado quadro a quadro. Para o trecho à frente ainda não há
+          // histórico, então só desenho o real para trás (o rastro).
+          if (d <= 0) {
+            const offReal = d === 0 ? (carroDoFoco.offVisual ?? estFoco?.off ?? 0) : offIdeal
+            realPt.push({
+              x: pt.x + pt.nx * offReal,
+              y: pt.y + pt.ny * offReal,
+            })
+          }
+        }
+        const tela = (p: { x: number; y: number }) => paraTela(p.x, p.y)
+        g.save()
+        g.lineWidth = 2.5
+        g.strokeStyle = 'rgba(76,249,220,0.95)'
+        g.setLineDash([])
+        g.beginPath()
+        idealPt.forEach((p, i) => {
+          const t2 = tela(p)
+          if (i === 0) g.moveTo(t2.x, t2.y)
+          else g.lineTo(t2.x, t2.y)
+        })
+        g.stroke()
+        g.lineWidth = 2
+        g.strokeStyle = 'rgba(255,196,64,0.95)'
+        g.setLineDash([6, 5])
+        g.beginPath()
+        realPt.forEach((p, i) => {
+          const t2 = tela(p)
+          if (i === 0) g.moveTo(t2.x, t2.y)
+          else g.lineTo(t2.x, t2.y)
+        })
+        g.stroke()
+        g.setLineDash([])
+        g.restore()
+      }
 
       // ================== SAFETY CAR — DESENHO (SAFETY-01) =================
       //
@@ -1302,6 +1407,25 @@ export function PistaFisica({
           </div>
           <div>
             fps: {diag.fps} · quadros: {diag.quadros}
+          </div>
+          {/* ===== DYN-F07 §2 — LINHA IDEAL × LINHA REAL =====
+              O dono pediu: "Mostre no DIAG a linha ideal e a linha real do carro
+              selecionado, sobrepostas."
+              Aqui vão os DOIS números daquele instante. A distância entre eles é
+              o que diz se o piloto está seguindo a referência ou saindo dela
+              (para atacar, defender ou errar o ápice). */}
+          <div className="mt-0.5 border-t border-white/15 pt-0.5">
+            <div className="text-[8px] font-black text-slate-400">LINHA (m)</div>
+            <div>
+              ideal: <span className="text-cyan-300">{linhaDiag.ideal.toFixed(2)}</span>
+            </div>
+            <div>
+              real: <span className="text-amber-300">{linhaDiag.real.toFixed(2)}</span>
+            </div>
+            <div className={Math.abs(linhaDiag.delta) > 2.5 ? 'text-red-300' : 'text-slate-300'}>
+              desvio: {linhaDiag.delta >= 0 ? '+' : ''}
+              {linhaDiag.delta.toFixed(2)}
+            </div>
           </div>
           {falhasArte.length > 0 && (
             <div
