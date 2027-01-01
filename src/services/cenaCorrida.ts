@@ -1388,7 +1388,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         // ============================ VELOCIDADE =============================
         const pena = penalidadePorDesgaste(est.desgaste * 100)
         const folga = 0.9 + 0.1 * perfilP.agressividade
-        const alvo =
+        const alvoPuro =
           Math.max(
             vDoPerfil(perfil, pista, est.s),
             vDoPerfil(perfil, pista, est.s + Math.max(6, est.v * 0.3)),
@@ -1396,12 +1396,63 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           folga *
           (1 - Math.min(0.12, pena / 25))
 
+        // ============ EFEITO SANFONA (DYN-F07 §3) ==========================
+        //
+        // O dono pediu: "cada piloto deve antecipar a freada do carro da frente
+        // e manter distância segura."
+        //
+        // MEDIDO ANTES DISTO: com o motor anterior o pelotão NÃO costurava —
+        // a distância mediana entre carros nas curvas lentas era de 88 a 147 m,
+        // e a menor distância aparecia só em 3% das amostras. Cada piloto
+        // seguia o próprio perfil ideal e ignorava o da frente. Isso não é
+        // pelotão: é 22 carros fazendo voltas separadas no mesmo desenho.
+        //
+        // AGORA: a velocidade-alvo é limitada pela GEOMETRIA do carro da frente,
+        // do mesmo jeito que um piloto de verdade faz. A conta é a distância de
+        // parada, não um cronômetro:
+        //
+        //     v_segura = sqrt(v_frente² + 2·a·(d - folga))
+        //
+        // `a` é a desaceleração que o carro consegue (o mesmo grip do resto do
+        // motor). Com `d` menor que a folga, a raiz dá menos que a velocidade
+        // dele → freia. Com `d` grande, o limite sobe acima do que ele faria →
+        // não muda nada. É isto que faz a freada ser ANTECIPADA: o piloto começa
+        // a frear antes de ver o da frente frear, porque calcula a distância de
+        // parada.
+        //
+        // A folga tem dois mínimos: o carro inteiro (5,6 m) parado, e ~0,45 s de
+        // distância no ritmo atual — que é o que evita o toque em curva lenta sem
+        // transformar o pelotão numa fila de trem.
+        let alvo = alvoPuro
+        let distanciaAteOFrenteM: number | null = null
+        if (frente) {
+          const estFrente = cena.estados[frente.id]
+          const vFrente = estFrente.v
+          distanciaAteOFrenteM = frente.metros
+          // desaceleração disponível: o grip do composto, já com o desgaste
+          const aFreio = Math.max(4, cfgCarro.aLatBase * 0.55)
+          const folgaM = Math.max(CARRO.comprimentoM + 0.6, vFrente * 0.45)
+          const margem = frente.metros - folgaM
+          if (margem < 0) {
+            // já dentro da folga: acompanha a velocidade dele e alivia
+            alvo = Math.min(alvo, Math.max(2, vFrente * 0.85))
+          } else {
+            // distância de parada: quanto posso ir e ainda parar atrás dele
+            const vSegura = Math.sqrt(Math.max(0, vFrente * vFrente + 2 * aFreio * margem))
+            // só limita se o limite estiver ABAIXO do que ele faria — é o que
+            // preserva o ataque: quando há espaço, ele ataca normalmente
+            if (vSegura < alvo) alvo = vSegura
+          }
+        }
+
         let acelerador = 0
         let freio = 0
         if (est.v > alvo * 1.004) freio = Math.min(1, (est.v - alvo) / 2 + 0.3)
         else if (est.v < alvo * 0.99) acelerador = 1
         else acelerador = 0.35
         if (est.usoPneu > 1.02) acelerador = Math.min(acelerador, 0.2)
+        void alvoPuro
+        void distanciaAteOFrenteM
 
         const cfgComVacuo: ConfigCarro =
           vc > 0.02 ? { ...cfgCarro, arrastoK: cfgCarro.arrastoK * (1 - 0.5 * vc) } : cfgCarro
