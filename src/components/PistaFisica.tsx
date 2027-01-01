@@ -831,14 +831,26 @@ export function PistaFisica({
         const apagado = !larg || larg.fase === 'CORRIDA'
         const mostrar = larg && (!apagado || desdeLiberada < 1.5)
         if (mostrar && larg) {
-          const esc = Math.min(1, larguraCss / 620)
-          const raio = 15 * esc
-          const espaco = 40 * esc
+          // MEDIDO em 31/12: com `esc = larguraCss/620` e `topo = 12`, no CELULAR
+          // (390 px) o raio caía para 9,4 px e a caixa encostava no painel DIAG,
+          // que chega a x≈222. No aparelho do dono o semáforo ficava pequeno de
+          // novo — o defeito que eu estava consertando.
+          //
+          // Agora: piso de raio em 14 px (nunca abaixo de 28 px de diâmetro, que é
+          // o mínimo legível a distância de braço) e a torre desce para y=74
+          // quando o canvas é estreito, abaixo da faixa do DIAG.
+          const estreito = larguraCss < 560
+          const esc = Math.max(0.85, Math.min(1.15, larguraCss / 620))
+          // No CELULAR o DIAG desce até ~98 px e o minimapa começa em x≈284: não
+          // há espaço no topo. A torre vai para baixo deles (y=118) e encolhe o
+          // passo entre as luzes (2,25 raios) para a caixa caber em 390 px.
+          const raio = Math.max(14, Math.min(17, 15 * (larguraCss / 620)))
+          const espaco = raio * (estreito ? 2.25 : 2.7)
           const total = 5 * espaco
-          const larguraCaixa = total + 44 * esc
-          const alturaCaixa = raio * 2 + 40 * esc
+          const larguraCaixa = total + raio * 2.2
+          const alturaCaixa = raio * 2 + 38 * esc
           const cxLuz = larguraCss / 2
-          const topo = 12
+          const topo = estreito ? 118 : 12
           const yLuz = topo + 22 * esc + raio
           g.save()
           g.globalAlpha = apagado ? Math.max(0, 1 - desdeLiberada / 1.5) : 1
