@@ -48,6 +48,12 @@ import { lateralDaLinhaIdeal } from '@/data/linhaIdealInterlagos'
 import { baiaDaEquipe, montarPitLane, pontoNoArco, type PitLane } from '@/services/pitLane'
 import { Narrador, narrarBox, narrarDisputa, type EventoDeCorrida } from '@/services/narracao'
 import {
+  criarMemoriaDoNucleo,
+  publicar as publicarSnapshot,
+  type MemoriaDoNucleo,
+  type SnapshotCorrida,
+} from '@/services/nucleoCorrida'
+import {
   curvaParaZiguezague,
   avancarVoltaDeFormacao,
   criarVoltaDeFormacao,
@@ -183,6 +189,10 @@ export interface Cena {
   grid?: GridSnapshot | null
   /** Qual lado da pista fica a pole, quando o circuito informa. */
   ladoDaPole: -1 | 1
+  /** DYN-04B — memória do núcleo (passo, cruzamentos, snapshot anterior). */
+  nucleo?: MemoriaDoNucleo
+  /** DYN-04B — ÚLTIMO ESTADO OFICIAL publicado pelo núcleo. */
+  oficial?: SnapshotCorrida | null
   relogioVisual?: { acumuladoS: number; passoM: number }
   visualAnterior?: Record<string, EstadoDoCarro>
   contatos?: Record<string, { ultimoT: number; danoAplicado: number }>
@@ -1222,6 +1232,20 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
       cena.estados[p.driverId] = est
     }
     resolverContatos(cena, meioL, tocouAgora)
+    // DYN-04B — O NÚCLEO PUBLICA O ESTADO OFICIAL A CADA PASSO.
+    //
+    // É aqui, e não no renderizador: o snapshot descreve o que a FÍSICA fez
+    // neste passo. Publicar por quadro de tela daria 60 snapshots por segundo
+    // a 1x, mas a 4x o mesmo passo seria publicado quatro vezes — e a
+    // classificação passaria a depender da velocidade da tela.
+    cena.nucleo ??= criarMemoriaDoNucleo()
+    cena.oficial = publicarSnapshot(
+      cena,
+      cena.nucleo,
+      `${cena.circuitoId}_${cena.pilotos.length}_${cena.totalVoltas}`,
+      `${cena.circuitoId}_${cena.totalVoltas}`,
+      dtSim,
+    )
   }
   cena.eventos = cena.narrador.ultimos(3)
   const progressos = cena.pilotos.map((p) => ({
