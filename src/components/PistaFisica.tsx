@@ -37,6 +37,7 @@ import {
   mudarClima,
   prepararPista,
   pontoRelativo,
+  pularVoltaDeApresentacao,
   type CarroDesenhado,
   type Cena,
   type Livery,
@@ -58,6 +59,7 @@ import {
 import { CARRO, type LinhaDeCorrida } from '@/services/tracado'
 import { GRID, posicaoNoGrid } from '@/services/largada'
 import { entradaDaCamera } from '@/services/cameraAoVivo'
+import type { EtapaDaVolta as EtapaVolta } from '@/services/voltaDeFormacao'
 
 export interface PilotoDaTela {
   driverId: string
@@ -489,6 +491,15 @@ export function PistaFisica({
   const [zoomManual, setZoomManual] = useState(1)
   const [pronto, setPronto] = useState(false)
   const [diag, setDiag] = useState<SnapshotDiagnostico | null>(null)
+  /**
+   * VOLTA-FORM-01 — em que etapa a volta de apresentação está.
+   *
+   * Vive em estado (e não só na `cena`) porque o botão "PULAR VOLTA" e o rótulo
+   * do semáforo precisam RE-RENDERIZAR quando a etapa muda. Ler direto de
+   * `cenaRef.current` dentro do JSX não redesenha, e foi assim que o botão
+   * continuaria aparecendo depois de a volta acabar.
+   */
+  const [etapaVolta, setEtapaVolta] = useState<EtapaVolta | null>(null)
   /** Quantos carros o último quadro desenhou de fato, e quantos no reserva. */
   const contagemRef = useRef({ desenhadas: 0, carros: 0, reserva: 0 })
   const ppmRef = useRef(6)
@@ -830,6 +841,9 @@ export function PistaFisica({
           cena.instanteDaLargada == null ? 0 : cena.tempo - cena.instanteDaLargada
         const apagado = !larg || larg.fase === 'CORRIDA'
         const mostrar = larg && (!apagado || desdeLiberada < 1.5)
+        // A etapa da volta de formação: `cena` já está no escopo deste callback,
+        // então leio direto dela (não da ref), que é o estado autoritativo.
+        const vfAgora = cena.voltaFormacao ?? null
         if (mostrar && larg) {
           // MEDIDO em 31/12: com `esc = larguraCss/620` e `topo = 12`, no CELULAR
           // (390 px) o raio caía para 9,4 px e a caixa encostava no painel DIAG,
@@ -875,6 +889,23 @@ export function PistaFisica({
             cxLuz,
             yLuz - raio - 7 * esc,
           )
+          // VOLTA-FORM-01: abaixo da torre, o que a volta está fazendo AGORA e
+          // quanto falta. Sem isto o jogador olha 22 carros dando volta e não
+          // sabe se o jogo travou — foi o que aconteceu com o "semáforo".
+          if (!apagado && larg.fase === 'APRESENTACAO' && vfAgora) {
+            const falta = Math.max(0, Math.ceil(vfAgora.duracaoVoltaS - vfAgora.t))
+            const mm = Math.floor(falta / 60)
+            const ss = falta - mm * 60
+            const etapaTxt =
+              vfAgora.etapa === 'SAIDA_GRID'
+                ? 'SAINDO DO GRID'
+                : vfAgora.etapa === 'VOLTA'
+                  ? `AQUECENDO · ${mm}:${String(ss).padStart(2, '0')}`
+                  : 'DE VOLTA A GRADE'
+            g.font = `700 ${Math.max(8, Math.round(9 * esc))}px ui-monospace, monospace`
+            g.fillStyle = '#7fe3d0'
+            g.fillText(etapaTxt, cxLuz, yLuz + raio + 13 * esc)
+          }
           for (let i = 0; i < 5; i++) {
             const px = cxLuz - total / 2 + espaco / 2 + i * espaco
             const aceso = !apagado && larg.fase === 'LUZES' && i < larg.luzes
@@ -956,6 +987,10 @@ export function PistaFisica({
       if (cena) {
         try {
           const lista = avancar(cena, dt, velocidadeTela)
+          // Mantém a etapa em estado só quando MUDA: `setState` a cada quadro
+          // derrubaria a taxa de quadros sem motivo.
+          const etapaAgora = (cena.voltaFormacao?.etapa ?? null) as EtapaVolta | null
+          setEtapaVolta((anterior) => (anterior === etapaAgora ? anterior : etapaAgora))
           setCarros(lista)
           aoAtualizar?.(lista)
           aoNarrar?.(cena.eventos.map((e) => ({ volta: e.volta, texto: e.texto, tipo: e.tipo })))
@@ -996,6 +1031,29 @@ export function PistaFisica({
         style={{ height: alturaPx }}
         aria-label={`Pista de ${circuit.nome} com física`}
       />
+
+      {/* ===== BOTÃO: PULAR A VOLTA DE APRESENTAÇÃO =====
+          O dono pediu "um botão é legal para termos opção". Ele aparece SÓ na
+          volta de apresentação — depois não há o que pular. Ao pular, o carro vai
+          para a grade e as luzes continuam: a contagem é que dá a largada.
+          O aquecimento NÃO é inventado: quem pula larga com o pneu mais frio. */}
+      {pronto && cenaRef.current?.largada.fase === 'APRESENTACAO' && etapaVolta !== null && (
+        <button
+          type="button"
+          onClick={() => {
+            const cena = cenaRef.current
+            if (!cena) return
+            if (pularVoltaDeApresentacao(cena)) {
+              setEtapaVolta((cena.voltaFormacao?.etapa ?? null) as EtapaVolta | null)
+              setCarros((c) => [...c])
+            }
+          }}
+          className="absolute top-2 right-[112px] rounded-lg border border-cyan-400/50 bg-black/80 px-2 py-1 text-[9px] font-mono font-bold text-cyan-300 backdrop-blur hover:bg-cyan-500/20"
+          title="Pular a volta de apresentação (a largada continua)"
+        >
+          PULAR VOLTA
+        </button>
+      )}
 
       {/* ===== DIAGNÓSTICO NA TELA — medido no app, não em teste sintético === */}
       {mostrarDiagnostico && diag && (
