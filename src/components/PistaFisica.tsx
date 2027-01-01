@@ -141,7 +141,6 @@ const LIMITE_BOLINHA = 1.7
 
 /**
  * DYN-UX01 (01/01/2027) — O SEMÁFORO SAIU DO CANVAS.
- *
  * O pórtico era desenhado DENTRO da pista, no centro-alto: no celular descia
  * para y=118 e tomava 96 px da área da disputa; no desktop ficava sobre o
  * traçado. O dono pediu faixa própria acima do canvas.
