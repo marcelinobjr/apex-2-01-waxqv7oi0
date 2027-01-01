@@ -333,3 +333,41 @@ precisam de "pode" do dono.
 - Não cria motor paralelo — propõe **promover** o existente.
 - Não inicia a migração (seção 7, fase 0 apenas).
 - Não altera física, estado ou resultado de nenhum GP.
+
+---
+
+## 11. Premissas acrescentadas na DYN-UX01B (01/01/2027)
+
+### 11.1 O motor A fornece referência de ritmo, não resultado pronto
+
+`raceInteractiveEngine` calcula `lapTimeS` por carro e volta. No núcleo novo
+esse número **não entra como chegada**; entra como **alvo de ritmo** que a
+física espacial persegue. Se fosse importado sem essa distinção, o núcleo
+viraria um reprodutor de resultado — a corrida deixaria de reagir a toque,
+safety car e decisão do jogador.
+
+### 11.2 Dupla contabilização é proibida
+
+Cada grandeza tem **um dono**. Penalidade de pneu, bônus de vácuo, degradação
+por composto e efeito de aero aparecem em **um** lugar do núcleo. O erro a
+everter: `COMPOUND_WEAR_PROFILE` (motor A) e `desgasteDoPasso` (motor B)
+descrevendo o mesmo pneu. Dois donos = o dobro do desgaste, silenciosamente.
+
+### 11.3 Custo de 22 carros — medir ANTES de migrar o GP rápido
+
+O GP rápido hoje roda por volta (milissegundos). O núcleo roda 1/60 s por passo:
+71 voltas × ~90 s × 60 = **~383 mil passos** por corrida. Antes de migrar é
+obrigatório medir: (1) tempo de CPU de uma corrida completa com 22 carros;
+(2) memória de pico (o build já estoura por OOM — R2); (3) se cabe no orçamento
+do fechamento de etapa. **Número ainda não medido.** Sem ele, migrar o GP rápido
+é aposta.
+
+### 11.4 Entradas iniciais × comandos dinâmicos
+
+- **Entradas** (carro, piloto, circuito, clima da sessão, regulamento, seed) lidas
+  **uma vez**, imutáveis durante a corrida.
+- **Comandos** (box, troca de bico, SC manual, velocidade de tela) entram na fila
+  do núcleo **datados**, no passo em que chegaram.
+
+Misturar os dois produz o defeito clássico de replay: mudar a seed no meio e o
+resultado de antes mudar junto. Separados, o registro de eventos é reproduzível.
