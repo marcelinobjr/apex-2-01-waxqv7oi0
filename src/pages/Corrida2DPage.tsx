@@ -331,7 +331,43 @@ export default function Corrida2DPage() {
   const hudDoFoco = classificacao.find((c) => c.driverId === pilotoDoFoco?.driverId)
   const siglaDoFoco = pilotoDoFoco?.sigla || `P${foco + 1}`
 
-  const alturaCanvas = painelDir && painelEsq ? 520 : 620
+  /**
+   * DYN-F07 §5 — A ALTURA DO CANVAS NO CELULAR.
+   *
+   * O dono pediu: "corrida e classificação visíveis juntas, sem rolar."
+   *
+   * MEDIDO: com 620 px de canvas (o valor do desktop com um painel aberto),
+   * num celular de 390x844 o canvas sozinho ocupa 73% da altura útil depois do
+   * cabeçalho e da barra do navegador (~700 px). Sobram ~80 px para a
+   * classificação — que tem 22 linhas. Não cabe; o jogador rolava a página.
+   *
+   * A conta certa, de baixo para cima: a classificação compacta no celular
+   * precisa de 22 linhas × 15 px = 330 px, mais o cabeçalho dela. Com ~700 px
+   * úteis, o canvas cabe em ~340 px e os dois aparecem juntos.
+   *
+   * No desktop nada muda: 520/620 continua valendo, porque lá há largura para
+   * os três painéis lado a lado.
+   */
+  const [alturaCanvas, setAlturaCanvas] = useState(painelDir && painelEsq ? 520 : 620)
+  useEffect(() => {
+    const medir = () => {
+      const w = window.innerWidth
+      if (w < 768) {
+        // celular: deixa a classificação caber sem rolar
+        const hUtil = window.innerHeight - 90 // cabeçalho + barra do navegador
+        // 22 linhas compactas a 15 px + título da aba ≈ 350 px
+        const sobraParaClassificacao = 350
+        setAlturaCanvas(Math.max(240, Math.min(420, hUtil - sobraParaClassificacao)))
+      } else if (w < 1100) {
+        setAlturaCanvas(painelDir && painelEsq ? 420 : 480)
+      } else {
+        setAlturaCanvas(painelDir && painelEsq ? 520 : 620)
+      }
+    }
+    medir()
+    window.addEventListener('resize', medir)
+    return () => window.removeEventListener('resize', medir)
+  }, [painelDir, painelEsq])
 
   return (
     <div ref={boxRef} className="space-y-3 animate-in fade-in pb-8">

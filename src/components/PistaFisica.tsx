@@ -1314,10 +1314,37 @@ export function PistaFisica({
   return (
     <div className="relative rounded-2xl overflow-hidden border border-border/50 bg-[#0b0d11]">
       {erro && <div className="p-6 text-xs font-mono text-red-300">{erro}</div>}
+      {/*
+        DYN-F07 §5 — TOCAR NA CORRIDA NÃO PODE DAR ZOOM NEM DESLOCAR A PÁGINA.
+
+        No celular, três coisas aconteciam ao tocar na pista:
+          1. o DUPLO TOQUE dava zoom na página (o canvas não tinha `touch-action`
+             suficiente e o `user-scalable` do viewport não é obedecido por todo
+             navegador Android);
+          2. arrastar o dedo ROLAVA A PÁGINA em vez de ficar na corrida;
+          3. o "toque longo" abria o menu de contexto/seleção.
+
+        Cada um tem a sua trava:
+          - `touch-action: none` no canvas: nenhum gesto do navegador por cima;
+          - `overscroll-behavior: contain`: o scroll não vaza para a página;
+          - `onContextMenu` cancelado: sem menu de toque longo;
+          - `WebkitTouchCallout`/`WebkitUserSelect` desligados: sem seleção.
+          - bloqueio do `dblclick` por código, porque o Safari iOS ignora
+            `touch-action` em alguns casos e o duplo toque ainda dá zoom.
+      */}
       <canvas
         ref={canvasRef}
-        className="w-full block touch-manipulation"
-        style={{ height: alturaPx }}
+        className="w-full block touch-none select-none"
+        style={{
+          height: alturaPx,
+          touchAction: 'none',
+          overscrollBehavior: 'contain',
+          WebkitTouchCallout: 'none',
+          WebkitUserSelect: 'none',
+          userSelect: 'none',
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+        onDoubleClick={(e) => e.preventDefault()}
         aria-label={`Pista de ${circuit.nome} com física`}
       />
 
@@ -1387,7 +1414,7 @@ export function PistaFisica({
           className="absolute top-2 right-[200px] rounded-lg border border-amber-400/60 bg-black/80 px-2 py-1 text-[9px] font-mono font-bold text-amber-300 backdrop-blur hover:bg-amber-500/20"
           title={`Acionar o safety car (diagnóstico) · ${artesSc}/3 artes carregadas`}
         >
-          SC
+          SAFETY CAR
         </button>
       )}
 
