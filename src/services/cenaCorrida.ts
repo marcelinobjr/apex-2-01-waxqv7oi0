@@ -1485,6 +1485,8 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
                 vacuo: vc,
                 naReta: Math.abs(curvAqui) < 0.004,
                 passou: vAntes > 0 && frente.metros < 0.5,
+                // DYN-F07 §4 — gira as variantes de frase deste piloto.
+                variante: cena.narrador.varianteDe('TENTATIVA', p.driverId),
               }),
             )
           }

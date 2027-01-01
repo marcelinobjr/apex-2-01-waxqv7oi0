@@ -50,6 +50,19 @@ export interface EventoDeCorrida {
  *     suficientemente perto".
  *   - vacuo acima de 0,12 é o que permite chegar.
  */
+/**
+ * VARIAÇÃO DE FRASE (DYN-F07 §4) — "variar as frases".
+ *
+ * Cada situação tem 3 a 4 formas equivalentes. O `v` é um contador que cresce
+ * a cada narração daquele piloto naquele tipo, então a mesma manobra não sai
+ * sempre com a mesma palavra — coisa que o dono cobrou e que o motor antigo
+ * não fazia: era uma frase única por caso.
+ */
+function escolher(v: number, formas: string[]): string {
+  if (formas.length === 0) return ''
+  return formas[((v % formas.length) + formas.length) % formas.length]
+}
+
 export function narrarDisputa(params: {
   volta: number
   t: number
@@ -62,8 +75,11 @@ export function narrarDisputa(params: {
   vacuo: number
   naReta: boolean
   passou: boolean
+  /** Quantas vezes este piloto já foi narrado — gira as variantes de frase. */
+  variante?: number
 }): EventoDeCorrida | null {
   const { autorNome, alvoNome, dsAtrasM, dvKmh, passou } = params
+  const v = params.variante ?? 0
 
   if (passou || dsAtrasM < 0.1) {
     if (params.naReta) {
@@ -71,7 +87,12 @@ export function narrarDisputa(params: {
         volta: params.volta,
         t: params.t,
         tipo: 'ULTRAPASSAGEM',
-        texto: `${autorNome} detona ${alvoNome} na reta.`,
+        texto: escolher(v, [
+          `${autorNome} detona ${alvoNome} na reta.`,
+          `${autorNome} usa o vácuo e passa ${alvoNome} na reta.`,
+          `${autorNome} abre a asa e leva ${alvoNome} na reta.`,
+          `${autorNome} passa ${alvoNome} com sobra na reta.`,
+        ]),
         autorId: params.autorId,
         autorNome,
         alvoId: params.alvoId,
@@ -83,7 +104,11 @@ export function narrarDisputa(params: {
         volta: params.volta,
         t: params.t,
         tipo: 'ULTRAPASSAGEM',
-        texto: `${autorNome} passa ${alvoNome} na saída da curva.`,
+        texto: escolher(v, [
+          `${autorNome} passa ${alvoNome} na saída da curva.`,
+          `${autorNome} sai melhor de curva e passa ${alvoNome}.`,
+          `${autorNome} ganha a saída e leva ${alvoNome}.`,
+        ]),
         autorId: params.autorId,
         autorNome,
         alvoId: params.alvoId,
@@ -94,7 +119,11 @@ export function narrarDisputa(params: {
       volta: params.volta,
       t: params.t,
       tipo: 'ULTRAPASSAGEM',
-      texto: `${autorNome} coloca por dentro e passa ${alvoNome}.`,
+      texto: escolher(v, [
+        `${autorNome} coloca por dentro e passa ${alvoNome}.`,
+        `${autorNome} enfia por dentro e passa ${alvoNome}.`,
+        `${autorNome} escolhe o lado de dentro e passa ${alvoNome}.`,
+      ]),
       autorId: params.autorId,
       autorNome,
       alvoId: params.alvoId,
@@ -108,7 +137,11 @@ export function narrarDisputa(params: {
         volta: params.volta,
         t: params.t,
         tipo: 'TENTATIVA',
-        texto: `${autorNome} tenta colocar por dentro de ${alvoNome} mas reconsidera a manobra.`,
+        texto: escolher(v, [
+          `${autorNome} tenta colocar por dentro de ${alvoNome} mas reconsidera a manobra.`,
+          `${autorNome} finta por dentro de ${alvoNome} e recua.`,
+          `${autorNome} ameaça ${alvoNome} por dentro e desiste da manobra.`,
+        ]),
         autorId: params.autorId,
         autorNome,
         alvoId: params.alvoId,
@@ -120,7 +153,11 @@ export function narrarDisputa(params: {
         volta: params.volta,
         t: params.t,
         tipo: 'TENTATIVA',
-        texto: `${autorNome} tira para passar ${alvoNome} mas não está suficientemente perto.`,
+        texto: escolher(v, [
+          `${autorNome} tira para passar ${alvoNome} mas não está suficientemente perto.`,
+          `${autorNome} tenta ${alvoNome} mas falta velocidade.`,
+          `${autorNome} chega em ${alvoNome} e não tem como passar.`,
+        ]),
         autorId: params.autorId,
         autorNome,
         alvoId: params.alvoId,
@@ -131,7 +168,11 @@ export function narrarDisputa(params: {
       volta: params.volta,
       t: params.t,
       tipo: 'TENTATIVA',
-      texto: `${autorNome} encosta em ${alvoNome} e tenta o lado de dentro.`,
+      texto: escolher(v, [
+        `${autorNome} encosta em ${alvoNome} e tenta o lado de dentro.`,
+        `${autorNome} cola em ${alvoNome} e procura espaço.`,
+        `${autorNome} chega junto de ${alvoNome} e ataca.`,
+      ]),
       autorId: params.autorId,
       autorNome,
       alvoId: params.alvoId,
@@ -174,26 +215,83 @@ export function narrarBox(params: {
 }
 
 /**
- * Mantém as últimas frases e não repete a mesma na mesma volta — sem isso a
- * narração vira papagaio a 60 quadros por segundo.
+ * Mantém as últimas frases e aplica as DUAS REGRAS do dono (DYN-F07 §4):
+ *
+ *   "Não repetir a mesma dupla em menos de 20 s."
+ *   "Variar as frases."
+ *
+ * O QUE ESTAVA ERRADO ANTES (medido): a única checagem era `chave ===
+ * ultimaChave`, ou seja, só barrava a repetição IMEDIATA e idêntica. Como o
+ * `avancar` chama `narrarDisputa` a cada passo de 1/60 s enquanto dois carros
+ * estão a menos de 12 m, a mesma dupla entrava dezenas de vezes por segundo com
+ * textos levemente diferentes ("encosta em", "tira para passar"…) — e a mesma
+ * dupla voltava na volta seguinte. A narração virava papagaio.
+ *
+ * AGORA há duas memórias:
+ *   - `ultimaDaDupla`: instante do último evento daquele PAR de pilotos. Se não
+ *     passaram 20 s, o evento é DESCARTADO para a dupla (o que aconteceu entre
+ *     eles não muda de assunto em 20 s);
+ *   - `indiceDaFrase`: gira as variantes de cada tipo, para a mesma situação não
+ *     sair sempre com a mesma palavra.
+ *
+ * O tempo é o de SIMULAÇÃO (`t`), não o de parede: a 4x, os 20 s de pista
+ * passam em 5 s de relógio — e é o de pista que importa para não repetir.
  */
 export class Narrador {
   private eventos: EventoDeCorrida[] = []
   private ultimaChave = ''
   private limite: number
+  /** Último instante (tempo de simulação) em que cada DUPLA foi narrada. */
+  private ultimaDaDupla = new Map<string, number>()
+  /** Giro das variantes de frase, por tipo de evento. */
+  private indiceDaFrase = new Map<string, number>()
+  /** Intervalo mínimo entre duas narrações da mesma dupla, em segundos. */
+  readonly intervaloDuplaS = 20
 
   constructor(limite = 40) {
     this.limite = limite
+  }
+
+  /** Chave do par, na ordem alfabética — A×B e B×A são a mesma dupla. */
+  private chaveDaDupla(e: EventoDeCorrida): string | null {
+    if (!e.autorId || !e.alvoId) return null
+    return [e.autorId, e.alvoId].sort().join('|')
   }
 
   adicionar(e: EventoDeCorrida | null): boolean {
     if (!e) return false
     const chave = `${e.volta}|${e.tipo}|${e.autorId}|${e.alvoId}|${e.texto}`
     if (chave === this.ultimaChave) return false
+
+    // REGRA DOS 20 s, por DUPLA. Uma ultrapassagem (ou toque) é notícia; a
+    // tentativa seguinte dos mesmos dois, dez segundos depois, não é.
+    const dupla = this.chaveDaDupla(e)
+    if (dupla) {
+      const anterior = this.ultimaDaDupla.get(dupla)
+      if (anterior != null && e.t - anterior < this.intervaloDuplaS) {
+        // Mas ULTRAPASSAGEM, TOQUE e BOX são fatos consumados: nesses casos
+        // atualiza o relógio da dupla e deixa passar — o dono quer saber que
+        // houve, mesmo que a disputa já estivesse sendo narrada.
+        const consumado = e.tipo === 'ULTRAPASSAGEM' || e.tipo === 'ERRO' || e.tipo === 'BOX'
+        if (!consumado) return false
+      }
+      this.ultimaDaDupla.set(dupla, e.t)
+    }
+
     this.ultimaChave = chave
+    // VARIAÇÃO: cada tipo gira as próprias variantes. O texto que chega é a
+    // variante 0; aqui marco quantas já saíram para a próxima pedir outra.
+    const k = `${e.tipo}|${e.autorId ?? ''}`
+    this.indiceDaFrase.set(k, (this.indiceDaFrase.get(k) ?? 0) + 1)
+
     this.eventos.push(e)
     if (this.eventos.length > this.limite) this.eventos.shift()
     return true
+  }
+
+  /** Quantas vezes este piloto já teve evento deste tipo (para variar a frase). */
+  varianteDe(tipo: TipoDeEvento, autorId: string): number {
+    return this.indiceDaFrase.get(`${tipo}|${autorId}`) ?? 0
   }
 
   ultimos(n = 3): EventoDeCorrida[] {
