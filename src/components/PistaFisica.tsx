@@ -154,8 +154,6 @@ const LIMITE_BOLINHA = 1.7
  */
 const DYN_UX01_SEMAFORO_NO_CANVAS = false
 
-const LIMITE_BOLINHA = 1.7
-
 /**
  * DYN-F01 — suavização da câmera, por quadro.
  *
