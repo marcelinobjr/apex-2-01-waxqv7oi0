@@ -26,12 +26,18 @@ export interface EstadoDaLargada {
   t: number
   luzes: number
   duracaoLuzes: number
+  /** VOLTA-FORM-01: duração da volta de apresentação DESTE circuito, em segundos. */
+  duracaoApresentacaoS?: number
   liberada: boolean
 }
 
 export const DURACAO = {
-  apresentacao: 5,
-  grade: 4,
+  /** VOLTA-FORM-01: a volta de apresentação é uma VOLTA de verdade, calculada
+   *  do traçado. Este valor é só o padrão de quem não informar a duração. */
+  apresentacao: 95,
+  /** Quanto tempo o pelotão leva para sair da vaga e se alinhar na pista. */
+  saidaGrid: 12,
+  grade: 6,
   intervaloEntreLuzes: 0.9,
   esperaMin: 0.9,
   esperaMax: 3.4,
@@ -67,7 +73,8 @@ export function avancarLargada(e: EstadoDaLargada, dt: number): EstadoDaLargada 
   const t = e.t + dt
 
   if (e.fase === 'APRESENTACAO') {
-    if (t >= DURACAO.apresentacao) return { ...e, fase: 'GRADE', t: t - DURACAO.apresentacao }
+    const dur = e.duracaoApresentacaoS ?? DURACAO.apresentacao
+    if (t >= dur) return { ...e, fase: 'GRADE', t: t - dur }
     return { ...e, t }
   }
   if (e.fase === 'GRADE') {
@@ -111,6 +118,20 @@ export function tempoDeReacao(params: {
   const bruto = 0.05 + doPiloto + doPneu + daPista + daTemp
   const variacao = (params.semente - 0.5) * 0.06
   return Math.max(0.05, Math.min(0.95, bruto + variacao))
+}
+
+/**
+ * PULA A VOLTA DE APRESENTAÇÃO — o botão que o dono pediu.
+ *
+ * Coloca o estado direto na GRADE, que é onde o carro fica esperando as luzes.
+ * Não pula as luzes: a contagem continua, porque é ela que dá a largada. O que
+ * se pula é só a volta — quem já viu uma vez não precisa ver de novo.
+ *
+ * Devolve `null` quando não há o que pular (a volta já acabou).
+ */
+export function pularApresentacao(e: EstadoDaLargada): EstadoDaLargada | null {
+  if (e.fase !== 'APRESENTACAO') return null
+  return { ...e, fase: 'GRADE', t: 0 }
 }
 
 /**

@@ -50,7 +50,9 @@ import {
 import {
   avancarLargada,
   criarLargada,
+  DURACAO,
   posicaoNoGrid,
+  pularApresentacao,
   sementeNumerica,
   tempoDeReacao,
   type EstadoDaLargada,
@@ -58,6 +60,15 @@ import {
 import { acharRetaDosBoxes, dentroDoTrecho, type TrechoDaVia } from '@/services/viaDeBoxes'
 import { baiaDaEquipe, montarPitLane, pontoNoArco, type PitLane } from '@/services/pitLane'
 import { Narrador, narrarBox, narrarDisputa, type EventoDeCorrida } from '@/services/narracao'
+import {
+  curvaParaZiguezague,
+  avancarVoltaDeFormacao,
+  criarVoltaDeFormacao,
+  bonusDeAderencia,
+  zigzagDoPiloto,
+  curvasDoTracado,
+  type EstadoDaVoltaDeFormacao,
+} from '@/services/voltaDeFormacao'
 import {
   CARRO,
   detectarToque,
@@ -188,6 +199,21 @@ export interface Cena {
   >
   /** Momento (tempo de simulação) em que as luzes apagaram. */
   instanteDaLargada?: number | null
+  /**
+   * VOLTA-FORM-01 — a volta de apresentação de verdade.
+   *
+   * Antes era um deslocamento de 5 s a 22 km/h (31 m de 4.290 m = 0,7% da volta)
+   * e o pneu saía com a mesma temperatura. Aqui a volta é percorrida inteira, com
+   * aquecimento medido de pneu e freio, ziguezague por piloto e a temperatura
+   * entrando na reação da largada via `bonusDeAderencia`.
+   */
+  voltaFormacao?: EstadoDaVoltaDeFormacao
+  /** Quantas manobras de ziguezague cada piloto faz — derivado do `starts`. */
+  zigzagDe?: Record<string, number>
+  /** Fase do seno de ziguezague por piloto, para não serpentear em sincronia. */
+  faseZigzag?: Record<string, number>
+  /** Quantas curvas o traçado tem — entra no aquecimento do pneu. */
+  curvasDoCircuito?: number
 }
 
 /** Suaviza o traçado (Catmull-Rom) e reamostra a cada 2 m. */
@@ -315,6 +341,17 @@ export function montarCena(
   // `tempoDeReacao` já existia em `largada.ts` e NUNCA era chamado; por isso todos
   // saíam no mesmo instante e o pelotão abria em bloco.
   const largadaDe: NonNullable<Cena['largadaDe']> = {}
+  const zigzagDe: NonNullable<Cena['zigzagDe']> = {}
+  const faseZigzag: NonNullable<Cena['faseZigzag']> = {}
+
+  // VOLTA-FORM-01 — quantas manobras cada piloto faz na volta de apresentação.
+  // Vem do `starts`: quem larga bem dosa o ziguezague (5 manobras), quem larga
+  // mal exagera (8) e é monitorado. A fase do seno é espalhada para os 22 não
+  // serpentearrem em sincronia — em sincronia parece um cardume, não uma corrida.
+  pilotos.forEach((p, idx) => {
+    zigzagDe[p.driverId] = zigzagDoPiloto(p.atributos.starts)
+    faseZigzag[p.driverId] = (idx / Math.max(1, pilotos.length)) * Math.PI * 2
+  })
 
   pilotos.forEach((p, idx) => {
     const composto: Composto =
@@ -395,12 +432,29 @@ export function montarCena(
     },
   })
 
+  // VOLTA-FORM-01 — a volta de apresentação, com a duração do CIRCUITO.
+  // A duração vem do tempo de volta de corrida dividido pelo ritmo de
+  // aquecimento (0,68): em Interlagos, 70,5 s de corrida viram 104 s de volta de
+  // formação — uma volta de verdade, não os 5 s de antes.
+  const largada = criarLargada(`${circuitoId}_${pilotos.length}_${totalVoltas}`)
+  const duracaoCorridaS = pista.comprimentoM / 55 // ~198 km/h de média
+  const voltaFormacao = criarVoltaDeFormacao(
+    pista.comprimentoM,
+    duracaoCorridaS,
+    pilotos.map((p) => p.driverId),
+  )
+  largada.duracaoApresentacaoS = voltaFormacao.duracaoVoltaS
+
   return {
-    largada: criarLargada(`${circuitoId}_${pilotos.length}_${totalVoltas}`),
+    largada,
     pista,
     circuitoId,
     pilotos,
     largadaDe,
+    voltaFormacao,
+    zigzagDe,
+    faseZigzag,
+    curvasDoCircuito: curvasDoTracado(pista.curvaturas),
     instanteDaLargada: null,
     estados,
     cfg,
@@ -426,6 +480,33 @@ export function montarCena(
 /** Muda a condição de chuva em tempo real. */
 export function mudarClima(cena: Cena, clima: CondicaoDeChuva): void {
   cena.clima = clima
+}
+
+/**
+ * PULA A VOLTA DE APRESENTAÇÃO — o botão que o dono pediu ("um botão é legal
+ * para termos opção").
+ *
+ * O que acontece ao pular, e é importante que seja exatamente isto:
+ *   - o carro vai direto para a GRADE, alinhado na própria vaga;
+ *   - o AQUECIMENTO não é inventado: o pneu e o freio ficam como estão, então
+ *     quem pula larga com o pneu mais frio e recebe menos bônus de aderência.
+ *     A volta tem valor esportivo, não é só cena;
+ *   - as luzes NÃO são puladas — a contagem é o que dá a largada.
+ *
+ * Devolve `true` se pulou, `false` se já não havia o que pular.
+ */
+export function pularVoltaDeApresentacao(cena: Cena): boolean {
+  const novo = pularApresentacao(cena.largada)
+  if (!novo) return false
+  cena.largada = novo
+  // Coloca cada carro na vaga de grid, sem inventar aquecimento.
+  cena.pilotos.forEach((p, idx) => {
+    const vaga = posicaoNoGrid(idx, cena.pista.larguraM)
+    const s =
+      ((vaga.centroS % cena.pista.comprimentoM) + cena.pista.comprimentoM) % cena.pista.comprimentoM
+    cena.estados[p.driverId] = { ...cena.estados[p.driverId], s, v: 0, off: vaga.offM }
+  })
+  return true
 }
 
 /**
@@ -708,6 +789,18 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
   for (let passoAtual = 0; passoAtual < passos; passoAtual++) {
     cena.tempo += dtSim
     cena.largada = avancarLargada(cena.largada, dtSim)
+    // A VOLTA DE FORMAÇÃO é medida a partir do próprio estado da largada: assim
+    // o botão "pular" funciona sem sincronizar dois relógios.
+    if (cena.voltaFormacao) {
+      cena.voltaFormacao = avancarVoltaDeFormacao(
+        cena.voltaFormacao,
+        dtSim,
+        DURACAO.saidaGrid,
+        DURACAO.grade,
+        cena.curvasDoCircuito ?? 12,
+        cena.zigzagDe,
+      )
+    }
     const liberada = cena.largada.fase === 'CORRIDA'
     if (liberada && cena.instanteDaLargada == null) cena.instanteDaLargada = cena.tempo
     for (const p of cena.pilotos) {
@@ -724,8 +817,58 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           const vaga = posicaoNoGrid(indice, pista.larguraM)
           const offVaga = vaga.offM
           if (cena.largada.fase === 'APRESENTACAO') {
-            const vApr = Math.min(est.v + 6 * dtSim, 22)
-            est = { ...est, v: vApr, s: est.s + vApr * dtSim, off: offVaga }
+            // VOLTA-FORM-01 — A VOLTA DE APRESENTAÇÃO DE VERDADE.
+            //
+            // ANTES: `vApr = min(v + 6·dt, 22)` — 22 km/h (6,1 m/s) para todos.
+            // Em 5 s o pelotão andava 31 m de 4.290 (0,7%). Não era volta.
+            //
+            // AGORA o carro percorre a volta inteira e o que muda entre eles é
+            // a MANOBRA: o ziguezague, que é o que aquece o pneu. Em fila, com
+            // 15 m de espaçamento (distância de segurança da volta de formação),
+            // todos no sentido da corrida e ninguém ultrapassando — é a regra.
+            const vf = cena.voltaFormacao
+            const distanciaEntreCarros = 15
+            const anterior = indice > 0 ? cena.pilotos[indice - 1] : null
+            const sDoDaFrente = anterior ? cena.estados[anterior.driverId].s : null
+
+            // Velocidade da volta: o comprimento dividido pela duração total.
+            const velVoltaM = vf && vf.duracaoVoltaS > 0 ? vf.comprimentoM / vf.duracaoVoltaS : 12
+            // Saída do grid: acelera de 0 até a velocidade da volta.
+            const limitadaSaida =
+              vf && vf.etapa === 'SAIDA_GRID'
+                ? Math.min(velVoltaM, (vf.t / Math.max(1, DURACAO.saidaGrid)) * velVoltaM)
+                : velVoltaM
+            let vel = limitadaSaida
+
+            // Fila: não encosta no da frente. Se encostar, acompanha a velocidade
+            // dele em vez de atravessar (ultrapassagem é proibida nesta volta).
+            let sNovo = est.s + vel * dtSim
+            if (sDoDaFrente != null) {
+              let ds = sNovo - sDoDaFrente
+              if (ds > pista.comprimentoM / 2) ds -= pista.comprimentoM
+              if (ds < -pista.comprimentoM / 2) ds += pista.comprimentoM
+              if (ds > -distanciaEntreCarros) {
+                sNovo = sDoDaFrente - distanciaEntreCarros
+                vel = Math.min(vel, cena.estados[anterior!.driverId]?.v ?? vel)
+              }
+            }
+            sNovo = ((sNovo % pista.comprimentoM) + pista.comprimentoM) % pista.comprimentoM
+
+            // ZIGUEZAGUE EM TODOS — a manobra que aquece o pneu (pedido do dono).
+            const fracao = vf?.fracaoDaVolta ?? 0
+            const manobras = cena.zigzagDe?.[p.driverId] ?? 6
+            const zig = curvaParaZiguezague({
+              fracao,
+              manobras,
+              amplitudeM: 2.6,
+              meiaLarguraM: pista.larguraM / 2,
+              fase: cena.faseZigzag?.[p.driverId] ?? 0,
+            })
+            const naVolta = vf?.etapa === 'VOLTA'
+            const offAlvo = naVolta ? offVaga * 0.55 + zig : offVaga
+            const novoOff = est.off + (offAlvo - est.off) * Math.min(1, 6 * dtSim)
+
+            est = { ...est, v: vel, s: sNovo, off: novoOff }
             cr.t += dtSim
             continue
           }
@@ -735,7 +878,16 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           if (ds > pista.comprimentoM / 2) ds -= pista.comprimentoM
           if (ds < -pista.comprimentoM / 2) ds += pista.comprimentoM
           const ld = cena.largadaDe?.[p.driverId]
-          const podeLargar = ld ? cena.tempo >= (cena.instanteDaLargada ?? 0) + ld.reacao : false
+          // VOLTA-FORM-01 — O AQUECIMENTO DA VOLTA ENTRA NA LARGADA.
+          // É a consequência real de existir a volta de formação: quem aqueceu o
+          // pneu e o freio melhor larga melhor. O bônus vai de 0 a 0,12 s, então
+          // decide o centésimo — não reescreve a corrida.
+          const aquec = cena.voltaFormacao?.aquecimento?.[p.driverId]
+          const bonus = aquec ? bonusDeAderencia(aquec) : 0
+          const reacaoEfetiva = ld ? Math.max(0.02, ld.reacao - bonus) : 0
+          const podeLargar = ld
+            ? cena.tempo >= (cena.instanteDaLargada ?? 0) + reacaoEfetiva
+            : false
           const avanco = podeLargar
             ? Math.min(18 * dtSim, ds) * (1 - 0.6 * (ld?.patinando ?? 0))
             : Math.max(-18 * dtSim, Math.min(18 * dtSim, ds))
