@@ -119,6 +119,8 @@ export interface PistaFisicaProps {
     luzes: number
     faltaApresentacaoS: number | null
     etapaApresentacao: string | null
+    /** DYN-UX01B — medição REAL do grid, lida do estado físico da cena. */
+    grid: { posicionados: number; total: number; todosPosicionados: boolean } | null
   }) => void
 }
 const GRAMA_A = '#244a2a'
@@ -1318,7 +1320,13 @@ export function PistaFisica({
                 ? Math.max(0, Math.ceil(vf.duracaoVoltaS - vf.t))
                 : null
             const chave =
-              largAtual.fase + '|' + largAtual.luzes + '|' + (faltaS == null ? '-' : faltaS)
+              largAtual.fase +
+              '|' +
+              largAtual.luzes +
+              '|' +
+              (faltaS == null ? '-' : faltaS) +
+              '|' +
+              (cena.grid ? cena.grid.posicionados + '/' + cena.grid.total : '-')
             if (chave !== chaveLargadaRef.current) {
               chaveLargadaRef.current = chave
               aoEstadoDaLargada({
@@ -1326,6 +1334,13 @@ export function PistaFisica({
                 luzes: largAtual.luzes,
                 faltaApresentacaoS: faltaS,
                 etapaApresentacao: vf?.etapa ?? null,
+                grid: cena.grid
+                  ? {
+                      posicionados: cena.grid.posicionados,
+                      total: cena.grid.total,
+                      todosPosicionados: cena.grid.todosPosicionados,
+                    }
+                  : null,
               })
             }
           }

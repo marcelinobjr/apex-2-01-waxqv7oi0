@@ -1,32 +1,20 @@
 /**
  * DYN-UX01 — SEMÁFORO DE LARGADA EM FAIXA PRÓPRIA (01/01/2027)
+ * DYN-UX01B — A LUZ PASSA A DEPENDER DO GRID MEDIDO (01/01/2027)
  *
- * O QUE ESTAVA ERRADO: o semáforo era desenhado DENTRO do canvas, no centro-alto
- * da pista. No celular ele descia para y=118 e ocupava 96 px de altura sobre a
- * área da disputa — e no desktop ficava em cima do traçado. O dono pediu:
- * "remover o semáforo sobreposto ao centro da pista; criar uma faixa horizontal
- * exclusiva acima do canvas".
+ * O QUE ESTAVA ERRADO (UX01): o semáforo era desenhado DENTRO do canvas, no
+ * centro-alto da pista. No celular descia para y=118 e ocupava 96 px de altura
+ * sobre a área da disputa. O dono pediu uma faixa horizontal acima do canvas.
  *
- * O QUE ESTE COMPONENTE FAZ: é a faixa. Ele NÃO tem relógio próprio e NÃO
- * simula nada — recebe `fase` e `luzes` da máquina que já existe em
- * `largada.ts` (`APRESENTACAO -> GRADE -> LUZES -> CORRIDA`) e só desenha.
+ * O QUE ESTAVA ERRADO (UX01B): a faixa mostrava "POSICIONANDO" para sempre
+ * porque eu passava `gridCompleto={null}` — ninguém media o grid. Agora a cena
+ * mede (`medirGridDaCena` → `medirGrid`) e manda `posicionados/total` reais.
+ * A primeira luz só acende com `todosPosicionados === true`, e a faixa DIZ
+ * quantos ainda faltam.
  *
- * Por que receber de fora, e não ter relógio próprio:
- *   - a contagem tem de rodar em TEMPO REAL em 1x/2x/4x, e isso já está em
- *     `avancarLargada` (divide o passo pela velocidade nas fases da contagem);
- *   - um segundo relógio aqui criaria duas contagens para a mesma largada — o
- *     mesmo defeito dos dois relógios da corrida ao vivo (DYN-00A H1).
- *
- * O QUE ELE MOSTRA, por fase:
- *   APRESENTACAO -> indicação compacta ("VOLTA DE APRESENTAÇÃO · mm:ss")
- *   GRADE        -> 5 colunas apagadas, "NA GRADE"
- *   LUZES        -> as colunas acendendo uma a uma, 2 luzes por coluna
- *   CORRIDA      -> desaparece (a faixa devolve a área para a pista)
- *
- * A PRIMEIRA LUZ E O GRID COMPLETO (UX-T04): `gridCompleto` vem de fora. Se a
- * lógica atual não permitir confirmar que todos os participantes válidos estão
- * posicionados, o pai passa `null` — e a faixa mostra "POSICIONANDO" sem acender
- * nada. Nada aqui inventa uma confirmação que o motor não deu.
+ * ESTE COMPONENTE NÃO TEM RELÓGIO E NÃO SIMULA NADA. Recebe `fase`, `luzes` e
+ * `grid` da cena e só desenha. A contagem roda em `avancarLargada`, que já
+ * defende o tempo real em 1x/2x/4x.
  */
 
 import type { FaseDaLargada } from '@/services/largada'
@@ -36,11 +24,10 @@ export interface SemaforoLargadaProps {
   /** Quantas colunas estão acesas (0..5), vindo de `EstadoDaLargada.luzes`. */
   luzes: number
   /**
-   * `true` = todos os participantes válidos estão posicionados.
-   * `false` = ainda há carro se posicionando -> não acende.
-   * `null` = o motor não informa -> mostra "POSICIONANDO", não acende.
+   * Medição real do grid, vinda do estado físico da cena.
+   * `null` = ainda não medido (primeiro quadro).
    */
-  gridCompleto: boolean | null
+  grid: { posicionados: number; total: number; todosPosicionados: boolean } | null
   /** Segundos que faltam para a volta de apresentação terminar, se houver. */
   faltaApresentacaoS?: number | null
   /** Etapa da volta de apresentação, para o texto compacto. */
@@ -61,42 +48,42 @@ function formatarFalta(segundos: number): string {
   return `${mm}:${String(ss).padStart(2, '0')}`
 }
 
-/**
- * A faixa. Altura fixa e pequena, para não roubar a pista no celular:
- * no celular ela ocupa ~44 px; no desktop, ~52 px.
- */
 export function SemaforoLargada({
   fase,
   luzes,
-  gridCompleto,
+  grid,
   faltaApresentacaoS = null,
   etapaApresentacao = null,
   circuitoNome,
   className = '',
 }: SemaforoLargadaProps) {
-  // Depois da largada a faixa some e a área volta para a pista (UX-T06/T07).
+  // Depois da largada a faixa some e a área volta para a pista (UXB-T12).
   if (fase === 'CORRIDA') return null
 
   const naApresentacao = fase === 'APRESENTACAO'
   const naGrade = fase === 'GRADE'
   const naContagem = fase === 'LUZES'
 
-  // REGRA DO GRID COMPLETO: só acende quando o pai CONFIRMA.
-  // `null` (não sei) e `false` (ainda posicionando) não acendem nada.
-  const podeAcender = gridCompleto === true
+  // REGRA DO GRID: só acende com a medição CONFIRMANDO todos posicionados.
+  // `null` (não medido) não acende. É a exigência do dono: nenhum temporizador
+  // independente decide isto — a fonte é `medirGrid`, sobre os carros da cena.
+  const podeAcender = grid != null && grid.todosPosicionados
   const acesas = podeAcender ? Math.max(0, Math.min(COLUNAS, luzes)) : 0
+  const faltam = grid ? Math.max(0, grid.total - grid.posicionados) : 0
 
   const rotulo = naApresentacao
     ? 'VOLTA DE APRESENTAÇÃO'
     : naGrade
       ? podeAcender
         ? 'NA GRADE'
-        : 'POSICIONANDO NO GRID'
+        : faltam > 0
+          ? `POSICIONANDO · FALTAM ${faltam}`
+          : 'POSICIONANDO NO GRID'
       : podeAcender
         ? acesas >= COLUNAS
           ? 'LARGADA IMINENTE'
           : `LUZES ${acesas}/${COLUNAS}`
-        : 'POSICIONANDO NO GRID'
+        : `POSICIONANDO · FALTAM ${faltam}`
 
   const corRotulo = naApresentacao
     ? 'text-amber-300'
@@ -121,15 +108,17 @@ export function SemaforoLargada({
         <div className="text-[9px] font-mono text-muted-foreground truncate leading-tight mt-0.5">
           {naApresentacao && faltaApresentacaoS != null
             ? `${etapaApresentacao || 'AQUECENDO'} · ${formatarFalta(faltaApresentacaoS)}`
-            : circuitoNome || ''}
+            : grid
+              ? `${grid.posicionados}/${grid.total} no grid`
+              : circuitoNome || ''}
         </div>
       </div>
 
       {/*
         AS CINCO COLUNAS.
-        Na apresentação elas NÃO aparecem (a faixa mostra só o texto compacto),
-        porque ainda não há contagem — e um pórtico apagado por 100 s não informa
-        nada. Na GRADE aparecem apagadas, o que já sinaliza "vai começar".
+        Na apresentação elas NÃO aparecem: um pórtico apagado por 100 s não
+        informa nada, e o dono pediu "só uma indicação compacta dessa fase".
+        Na GRADE aparecem apagadas, o que já sinaliza "vai começar".
       */}
       {!naApresentacao && (
         <div className="flex items-center gap-1 shrink-0" aria-hidden="true">

@@ -110,6 +110,8 @@ export default function Corrida2DPage() {
     luzes: number
     faltaApresentacaoS: number | null
     etapaApresentacao: string | null
+    /** DYN-UX01B — medição REAL do grid, vinda do estado físico da cena. */
+    grid: { posicionados: number; total: number; todosPosicionados: boolean } | null
   } | null>(null)
   const boxRef = useRef<HTMLDivElement | null>(null)
 
@@ -576,7 +578,7 @@ export default function Corrida2DPage() {
                 <SemaforoLargada
                   fase={estadoLargada.fase}
                   luzes={estadoLargada.luzes}
-                  gridCompleto={null}
+                  grid={estadoLargada.grid}
                   faltaApresentacaoS={estadoLargada.faltaApresentacaoS}
                   etapaApresentacao={estadoLargada.etapaApresentacao}
                   circuitoNome={circuito?.nome}
