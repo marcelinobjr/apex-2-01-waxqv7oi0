@@ -1102,14 +1102,9 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           meiaLarguraM: meioL,
         })
         const limiteLateral = Math.max(1, meioL - CARRO.larguraM * 0.55)
-        const FAIXAS = 6
-        const posFaixa = (indice % FAIXAS) - (FAIXAS - 1) / 2
-        const passoFaixa = Math.max(2.0, (2 * limiteLateral) / FAIXAS)
-        const faixaPiloto = posFaixa * passoFaixa
-        const semCurva = Math.max(0, 1 - Math.abs(curvAqui) * 90)
         let offAlvo = Math.max(
           -limiteLateral,
-          Math.min(limiteLateral, offsetBase + tremida + desvioDeLinha + faixaPiloto * semCurva),
+          Math.min(limiteLateral, offsetBase + tremida + desvioDeLinha),
         )
         if (frente) {
           offAlvo = limitarPorProa({
