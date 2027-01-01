@@ -19,6 +19,7 @@ import { PistaFisica } from '@/components/PistaFisica'
 import { SemaforoLargada } from '@/components/race/SemaforoLargada'
 import { SeletorDeModo, BarraInferior, type ModoCorrida } from '@/components/race/ControlesDosModos'
 import type { CarroDesenhado, Livery } from '@/services/cenaCorrida'
+import type { SnapshotCorrida } from '@/services/nucleoCorrida'
 import { circuits, type Circuit } from '@/data/game'
 import { buildCompetitorsList, simulateQualifying, simulateRace } from '@/services/raceEngine'
 import { careerService, type CareerRecord } from '@/services/career'
@@ -112,6 +113,15 @@ export default function Corrida2DPage() {
    * aqui seria inventar uma confirmação — fica registrado como pendência para a
    * DYN-04G (ver relatório).
    */
+  /**
+   * DYN-04B.1 — ÚLTIMO SNAPSHOT OFICIAL do núcleo esportivo.
+   *
+   * É a ÚNICA fonte de posição, classificação, velocidade, volta, cronometragem
+   * e gap. O `hud` que `avancar()` devolve fica só para apresentação (cor, sigla,
+   * arte). Sem este estado a tela recalcularia classificação por conta própria —
+   * que é a segunda fonte que a rodada veio eliminar.
+   */
+  const [oficial, setOficial] = useState<SnapshotCorrida | null>(null)
   const [estadoLargada, setEstadoLargada] = useState<{
     fase: 'APRESENTACAO' | 'GRADE' | 'LUZES' | 'CORRIDA'
     luzes: number
@@ -340,10 +350,49 @@ export default function Corrida2DPage() {
     })
   }, [volta, pilotosDoJogador, artes])
 
-  const classificacao = useMemo(
-    () => (hud.length > 0 ? [...hud].sort((a, b) => a.posicao - b.posicao) : []),
-    [hud],
-  )
+  /**
+   * DYN-04B.1 — A CLASSIFICAÇÃO VEM DO SNAPSHOT OFICIAL, NÃO DO HUD.
+   *
+   * Antes: `hud` (a lista que `avancar()` devolve) era ordenada por `posicao`
+   * calculada no próprio retorno do motor — uma segunda fonte de classificação.
+   * Agora a ordem, a posição, a volta e o gap vêm do núcleo (`SnapshotCorrida`),
+   * que é o dono dessas grandezas (§5 da DYN-04A e §2 desta rodada).
+   *
+   * O `hud` continua existindo para o que é puramente de APRESENTAÇÃO (cor,
+   * sigla, arte). Posição e gap não saem mais dele.
+   */
+  const classificacaoOficial = useMemo(() => {
+    if (!oficial) return []
+    return [...oficial.carros].sort((a, b) => a.posicao - b.posicao)
+  }, [oficial])
+
+  const classificacao = useMemo(() => {
+    if (classificacaoOficial.length > 0) {
+      // Projeta o oficial no formato que a tela já desenha.
+      return classificacaoOficial.map((c) => {
+        const doHud = hud.find((h) => h.driverId === c.driverId)
+        return {
+          driverId: c.driverId,
+          posicao: c.posicao,
+          sigla: doHud?.sigla ?? c.driverId,
+          cor: doHud?.cor ?? '#8b93a7',
+          velKmh: c.vKmh,
+          desgastePct: c.pneu.desgastePct,
+          gapLiderS: c.gapLiderS ?? 0,
+          voltas: c.voltasCompletadas,
+          intervaloFrenteS: c.intervaloFrenteS,
+          temperaturaPneuC: c.pneu.temperaturaC,
+          mu: doHud?.mu ?? 0,
+          noBox: c.estado === 'NO_BOX' || c.estado === 'NA_VIA_DE_BOX',
+          faseBox: doHud?.faseBox,
+          progressoBox: doHud?.progressoBox ?? 0,
+          trajetoria: c.trajetoria,
+        }
+      })
+    }
+    // Antes da primeira publicação do núcleo, mantém o caminho antigo.
+    return hud.length > 0 ? [...hud].sort((a, b) => a.posicao - b.posicao) : []
+  }, [classificacaoOficial, hud])
 
   // A1 — A CÂMERA É DO PILOTO, NÃO DA POSIÇÃO.
   // `foco` continua sendo o índice (conveniência de desenho), mas quem manda é
@@ -619,6 +668,7 @@ export default function Corrida2DPage() {
                 aoTrocarFoco={() => setFoco((f) => (f === 0 ? 1 : 0))}
                 mostrarDiagnostico={verDiag && modo === 'engenharia'}
                 aoEstadoDaLargada={setEstadoLargada}
+                aoEstadoOficial={setOficial}
               />
 
               {/* DYN-UX01B — A BARRA INFERIOR (pausa, 1x/2x/4x, camera, paineis). */}

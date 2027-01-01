@@ -64,6 +64,7 @@ import { entradaDaCamera } from '@/services/cameraAoVivo'
 import { pontoEm } from '@/services/fisicaCarro'
 import { lateralDaLinhaIdeal } from '@/data/linhaIdealInterlagos'
 import type { EtapaDaVolta as EtapaVolta } from '@/services/voltaDeFormacao'
+import type { SnapshotCorrida } from '@/services/nucleoCorrida'
 import {
   bitmapDoSafetyCar,
   desenharLuzesAmbar,
@@ -122,6 +123,14 @@ export interface PistaFisicaProps {
     /** DYN-UX01B — medição REAL do grid, lida do estado físico da cena. */
     grid: { posicionados: number; total: number; todosPosicionados: boolean } | null
   }) => void
+  /**
+   * DYN-04B.1 — ENTREGA O ESTADO OFICIAL DO NÚCLEO À PÁGINA.
+   *
+   * Recebe o `SnapshotCorrida` publicado por `nucleoCorrida.publicar` a cada
+   * passo. A página passa a classificar, cronometrar e exibir a partir DELE, e
+   * `avancar()` fica só como evolução da física — que é o que o §2 pede.
+   */
+  aoEstadoOficial?: (snap: SnapshotCorrida) => void
 }
 const GRAMA_A = '#244a2a'
 const GRAMA_B = '#1f4224'
@@ -514,6 +523,7 @@ export function PistaFisica({
   aoAvisarAbandono,
   mostrarDiagnostico = true,
   aoEstadoDaLargada,
+  aoEstadoOficial,
 }: PistaFisicaProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const miniRef = useRef<HTMLCanvasElement | null>(null)
@@ -1344,6 +1354,12 @@ export function PistaFisica({
               })
             }
           }
+          // ---- DYN-04B.1: O ESTADO OFICIAL VAI PARA A PÁGINA ----
+          //
+          // Publicado a cada quadro de TELA apenas para a interface acompanhar; a
+          // fonte continua sendo o passo do núcleo (`cena.oficial`). A página não
+          // recalcula nada: ela projeta o que está aqui.
+          if (aoEstadoOficial && cena.oficial) aoEstadoOficial(cena.oficial)
           // Idem para o safety car: só notifica a UI quando a fase ou as voltas
           // mudam. A posição dele é lida direto da cena no desenho.
           const scAtual = cena.safetyCar

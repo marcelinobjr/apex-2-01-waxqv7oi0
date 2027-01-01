@@ -47,12 +47,12 @@ export interface PneuOficial {
   desgastePct: number
   temperaturaC: number
   /**
-   * Coeficiente de aderência vigente. `-1` = INDISPONÍVEL.
+   * Coeficiente de aderência vigente. `null` = INDISPONÍVEL.
+   * A cena não o expõe hoje; `aderenciaDoComposto` o calcula no renderizador.
    * Não usar 0: zero seria um coeficiente legítimo e falso.
    */
-  mu: number
+  mu: number | null
 }
-
 export interface DanoOficial {
   /** 0..1 (0 = inteiro). */
   asa: number
@@ -292,7 +292,7 @@ export function emitirSnapshot(
         composto: String(cfg?.composto ?? 'DESCONHECIDO'),
         desgastePct: est.desgaste * 100,
         temperaturaC: est.temperatura,
-        mu: -1,
+        mu: null,
       },
       combustivel: est.combustivel,
       dano: { asa: dano?.asa ?? 0, suspensao: dano?.suspensao ?? 0 },
