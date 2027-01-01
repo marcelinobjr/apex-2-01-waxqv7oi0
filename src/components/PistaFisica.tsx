@@ -61,6 +61,7 @@ import {
 import { CARRO, type LinhaDeCorrida } from '@/services/tracado'
 import { GRID, posicaoNoGrid } from '@/services/largada'
 import { entradaDaCamera } from '@/services/cameraAoVivo'
+import { pontoEm } from '@/services/fisicaCarro'
 import { lateralDaLinhaIdeal } from '@/data/linhaIdealInterlagos'
 import type { EtapaDaVolta as EtapaVolta } from '@/services/voltaDeFormacao'
 import {
@@ -536,7 +537,7 @@ export function PistaFisica({
    * precisa RE-RENDERIZAR; por isso é atualizado no máximo 3x por segundo.
    */
   const [linhaDiag, setLinhaDiag] = useState({ ideal: 0, real: 0, delta: 0 })
-  const linhaDiagRef = useRef(0)
+  const linhaDiagRef = useRef({ ideal: 0, real: 0, delta: 0 })
 
   // PRÉ-CARREGA das três artes de safety car, UMA vez, antes da corrida começar.
   // É o que garante que o desenho nunca precise baixar nem decodificar: no laço

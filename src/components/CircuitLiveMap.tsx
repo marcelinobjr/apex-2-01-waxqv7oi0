@@ -387,7 +387,6 @@ export const CircuitLiveMap: React.FC<CircuitLiveMapProps> = ({
         equipe: res.teamColor,
         posicaoLargada: res.startGridPosition || 0,
         posicaoEsportiva: Number.isFinite(res.position) ? res.position : null,
-        tempoVoltaIndividualS: null,
         // H1: o gap inicial do grid não chega ao mapa — O MAPA NÃO CONHECE O GRID.
         // `null` = informação indisponível nesta camada (nunca 0, que seria
         // "largou na pole"). O valor real chega pela RaceLivePage, que registra
