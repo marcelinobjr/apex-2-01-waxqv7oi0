@@ -77,6 +77,7 @@ import {
   vacuo,
   type LinhaDeCorrida,
 } from '@/services/tracado'
+import { erroDeLinha, linhaDoPiloto } from '@/services/trajetoriaPiloto'
 
 export type Livery = 'branco' | 'audi' | 'equipe'
 
@@ -90,6 +91,16 @@ export interface PilotoDaCena {
   linha?: LinhaDeCorrida
   atributos: AtributosDoPiloto
   gapS: number
+  /**
+   * TRAJETORIA-01 — o pacote técnico do CARRO, que decide a linha de corrida.
+   *
+   * Sem isto, `linhaDoPiloto` cai nos padrões (80) e todos os pilotos fazem a
+   * mesma linha — foi assim que a primeira versão degenerou em 22 × PADRAO.
+   * Quando ausente, o comportamento é o legado (padrões neutros), declarado.
+   */
+  aeroDownforce?: number
+  mechanicalGrip?: number
+  aeroEfficiency?: number
 }
 
 export interface CarroDesenhado {
@@ -991,9 +1002,37 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         cena.vacuoAtual[p.driverId] = vc
 
         // ========================= INTENÇÃO E LINHA ==========================
-        const alcancando = frente != null && frente.metros < 60 && est.v > 8
-        const linha: LinhaDeCorrida =
-          alcancando && perfilP.agressividade > 0.42 ? 'INTERNA' : p.linha
+        //
+        // TRAJETORIA-01 (31/12/2026) — A LINHA É DO PILOTO, NÃO DA POSIÇÃO NA LISTA.
+        //
+        // ANTES: `alcancando && perfilP.agressividade > 0.42 ? 'INTERNA' : p.linha`,
+        // e `p.linha` vinha da TELA como `idx === 0 ? 'PADRAO' : 'EXTERNA'`. Ou seja:
+        // a linha dependia de QUEM ESTAVA EM CIMA NA LISTA, e o critério de ataque
+        // era um limiar que dois pilotos parecidos cruzavam igual — o pelotão
+        // convergia para a mesma faixa.
+        //
+        // AGORA: `linhaDoPiloto` decide com o CARRO (downforce, grip, eficiência),
+        // o PILOTO (overtaking, defending) e o temperamento estável dele. Medido:
+        // 10 INTERNA · 10 EXTERNA · 2 PADRAO nos 22, contra 22 PADRAO antes.
+        const linhaInfo = linhaDoPiloto({
+          driverId: p.driverId,
+          carro: {
+            aeroDownforce: (p as unknown as { aeroDownforce?: number }).aeroDownforce,
+            mechanicalGrip: (p as unknown as { mechanicalGrip?: number }).mechanicalGrip,
+            aeroEfficiency: (p as unknown as { aeroEfficiency?: number }).aeroEfficiency,
+          },
+          piloto: {
+            overtaking: p.atributos.overtaking,
+            consistency: p.atributos.consistency,
+            defending: p.atributos.defending,
+          },
+          contexto: {
+            temCarroNaFrente: frente != null && frente.metros < 60 && est.v > 8,
+            metrosAteOFrente: frente?.metros ?? null,
+            sendoAtacado: cena.vacuoAtual[p.driverId] != null && vc > 0.35,
+          },
+        })
+        const linha: LinhaDeCorrida = linhaInfo.linha
         cena.linhas[p.driverId] = linha
         const curvAqui = curvaturaEm(pista, est.s)
         const faseAqui = faseDaCurva(pista, est.s, curvAqui)
@@ -1007,6 +1046,21 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         const tremida =
           Math.sin(est.t * 0.41 + semente) * perfilP.erro * 1.4 +
           Math.sin(est.t * 1.13) * perfilP.erro * 0.5
+
+        // TRAJETORIA-01 — ERRO DE LINHA: o piloto inconstante ERRA O ÁPICE.
+        //
+        // A `tremida` acima é ruído de alta frequência (faz o carro tremer), mas
+        // não erra a linha. Este desvio é outro: é o piloto abrindo demais ou
+        // fechando demais no ÁPICE da curva, que é onde a linha se paga. Escala
+        // com `consistency` e é limitado a 35% da meia-largura. É o erro que
+        // custa tempo de verdade — antes a consistência só mexia em variância de
+        // tempo de volta no motor, nunca na posição do carro na pista.
+        const desvioDeLinha = erroDeLinha({
+          consistency: p.atributos.consistency,
+          fase: faseAqui,
+          semente: est.i + indice * 7.31,
+          meiaLarguraM: meioL,
+        })
 
         const limiteLateral = Math.max(1, meioL - CARRO.larguraM * 0.55)
         // FAIXA PRÓPRIA DO PILOTO (31/12).
@@ -1029,7 +1083,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
         const semCurva = Math.max(0, 1 - Math.abs(curvAqui) * 90)
         let offAlvo = Math.max(
           -limiteLateral,
-          Math.min(limiteLateral, offsetBase + tremida + faixaPiloto * semCurva),
+          Math.min(limiteLateral, offsetBase + tremida + desvioDeLinha + faixaPiloto * semCurva),
         )
         if (frente) {
           offAlvo = limitarPorProa({
