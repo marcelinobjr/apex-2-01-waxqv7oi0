@@ -31,6 +31,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Circuit } from '@/data/game'
 import {
   avancar,
+  encerrarSafetyCar,
   forcarSafetyCar,
   fronteira,
   mandarAoBox,
@@ -1394,27 +1395,56 @@ export function PistaFisica({
         </button>
       )}
 
-      {/* ===== BOTÃO DE DIAGNÓSTICO: ACIONAR O SAFETY CAR (§4) =====
-          Gatilho MANUAL exclusivo para homologação — o dono precisa poder ver o
-          safety car sem esperar um acidente. Só aparece com a corrida rodando e
-          sem neutralização em andamento. As artes carregadas aparecem no title,
-          para o diagnóstico dizer se o problema é rede ou lógica. */}
-      {pronto && tocando && !scFase && (
+      {/* ===== O SAFETY CAR: UM BOTÃO DE VERDADE, COM ESTADO VISÍVEL (§3) ===
+          O dono perguntou: "se for botão, mostrar claramente ligado/desligado.
+          Se for aviso, só aparecer quando ativo."
+
+          Ele era AMBÍGUO porque juntava as duas coisas num objeto só: parecia
+          um aviso (etiqueta no topo, texto "SAFETY CAR"), mas era clicável e
+          acionava o carro. E pior: quando o safety car ESTAVA na pista o botão
+          DESAPARECIA (a condição era `!scFase`), então no momento em que o
+          jogador mais precisava saber o estado, não havia nada na tela.
+
+          Agora são DOIS elementos separados, cada um com uma função:
+            1. O AVISO (acima) aparece SÓ quando há neutralização.
+            2. O BOTÃO (aqui) SEMPRE aparece com a corrida rodando, e diz o
+               estado no próprio texto e na cor:
+                 "ACIONAR SAFETY CAR"  âmbar  — desligado, pode acionar
+                 "SAFETY CAR ATIVO"    verde  — ligado, clique desliga
+          Ele é diagnóstico: fica no canto, pequeno, e não compete com o jogo. */}
+      {pronto && tocando && (
         <button
           type="button"
           onClick={() => {
             const cena = cenaRef.current
             if (!cena) return
+            const ativo =
+              cena.safetyCar && cena.safetyCar.fase !== 'NENHUMA' && cena.safetyCar.fase !== 'GREEN'
+            if (ativo) {
+              // DESLIGA: devolve a corrida ao verde
+              encerrarSafetyCar(cena)
+              setScFase(null)
+              setScVoltas(0)
+              return
+            }
             const novo = forcarSafetyCar(cena)
             if (!novo) return
             setScFase(novo.fase)
             setScVoltas(novo.voltasRestantes)
             setScModelo(cena.modeloSc || '')
           }}
-          className="absolute top-2 right-[200px] rounded-lg border border-amber-400/60 bg-black/80 px-2 py-1 text-[9px] font-mono font-bold text-amber-300 backdrop-blur hover:bg-amber-500/20"
-          title={`Acionar o safety car (diagnóstico) · ${artesSc}/3 artes carregadas`}
+          className={`absolute top-2 right-[200px] rounded-lg border px-2 py-1 text-[9px] font-mono font-bold backdrop-blur ${
+            scFase
+              ? 'border-emerald-400/80 bg-emerald-500/25 text-emerald-200 hover:bg-emerald-500/35'
+              : 'border-amber-400/60 bg-black/80 text-amber-300 hover:bg-amber-500/20'
+          }`}
+          title={
+            scFase
+              ? 'Safety car NA PISTA — clique para recolher e dar a largada'
+              : `Safety car fora da pista — clique para acionar (diagnóstico) · ${artesSc}/3 artes carregadas`
+          }
         >
-          SAFETY CAR
+          {scFase ? '● SAFETY CAR ATIVO' : '○ ACIONAR SAFETY CAR'}
         </button>
       )}
 
