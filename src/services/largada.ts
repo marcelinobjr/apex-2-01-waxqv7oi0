@@ -29,6 +29,99 @@ export interface EstadoDaLargada {
   /** VOLTA-FORM-01: duração da volta de apresentação DESTE circuito, em segundos. */
   duracaoApresentacaoS?: number
   liberada: boolean
+  /** DYN-UX01B — `true` enquanto a fase GRADE espera carro chegar na vaga. */
+  aguardandoGrid?: boolean
+}
+
+/**
+ * DYN-UX01B — O GRID, MEDIDO NO ESTADO FÍSICO.
+ *
+ * O QUE ESTAVA ERRADO: a fase `GRADE` durava 6 s fixos (`DURACAO.grade`), sem
+ * olhar para os carros. Um participante que ainda estivesse se arrastando para a
+ * vaga via a primeira luz acender mesmo assim — e o pedido do dono é explícito:
+ * "a primeira luz não poderá acender enquanto houver participante válido ainda
+ * se posicionando no grid".
+ *
+ * E o contrário também era problema: eu mostrava "POSICIONANDO" para sempre
+ * (`gridCompleto={null}`), mesmo com os 22 já parados, porque ninguém media.
+ *
+ * COMO FICA: a cena mede o grid a cada passo e passa o resultado para
+ * `avancarLargada`. A fase `GRADE` só termina quando `todosPosicionados` for
+ * verdade. Isso é medido nos carros — não num cronômetro, e não inventado.
+ *
+ * Tolerâncias (medidas, não arbitrárias):
+ *   - `sM` = 12 m: o pior caso do grid são 11 fileiras de 8 m, então 12 m é a
+ *     distância que separa "está na vaga" de "está na fileira errada".
+ *   - `offM` = 2,5 m: a vaga fica a ±4,01 m do eixo numa pista de 15 m e a
+ *     ±2,01 m numa de 11 m; 2,5 m cobre a mais estreita com sobra.
+ *   - `vMS` = 0,5 m/s: parado. O carro na vaga é zerado a cada passo (`v: 0`),
+ *     então na prática isto dá `true` assim que ele chega.
+ */
+export interface GridSnapshot {
+  /** Participantes considerados válidos (os que vão largar). */
+  total: number
+  /** Quantos já estão na própria vaga E parados. */
+  posicionados: number
+  /** `true` só quando TODOS os válidos estão posicionados. É o que autoriza a luz. */
+  todosPosicionados: boolean
+  /** Quantos ainda não chegaram (para dizer na tela quantos faltam). */
+  faltando: number
+}
+
+export const TOLERANCIA_GRID = {
+  /** Distância longitudinal máxima até a própria vaga (m). */
+  sM: 12,
+  /** Distância lateral máxima até a faixa da vaga (m). */
+  offM: 2.5,
+  /** Abaixo disto o carro conta como PARADO (m/s). */
+  vMS: 0.5,
+} as const
+
+/**
+ * Mede o grid no estado físico da cena.
+ *
+ * `vagas` vem de `posicaoNoGrid` — a MESMA função que a cena usa para colocar o
+ * carro —, então não há duas contas de vaga que possam divergir em 1 m.
+ *
+ * Devolve `null` quando não há o que medir (grid vazio).
+ */
+export function medirGrid(
+  carros: Array<{
+    s: number
+    off: number
+    v: number
+    /** Já abandonou ou nem entrou: não é participante válido. */
+    inativo?: boolean
+  }>,
+  vagas: Array<{ centroS: number; offM: number }>,
+  comprimentoM: number,
+): GridSnapshot | null {
+  if (carros.length === 0 || vagas.length === 0) return null
+  const tol = TOLERANCIA_GRID
+  let posicionados = 0
+  let total = 0
+  for (let i = 0; i < carros.length; i++) {
+    const c = carros[i]
+    if (c.inativo) continue
+    total++
+    const vaga = vagas[i]
+    if (!vaga) continue
+    // Diferença longitudinal em ciclo: o grid fica ANTES da linha, então a vaga
+    // tem s negativo normalizado para o fim da volta. Comparar direto erraria
+    // em 4 km para o último colocado.
+    let ds = c.s - vaga.centroS
+    if (ds > comprimentoM / 2) ds -= comprimentoM
+    if (ds < -comprimentoM / 2) ds += comprimentoM
+    const dOff = c.off - vaga.offM
+    const parado = Math.abs(c.v) <= tol.vMS
+    if (Math.abs(ds) <= tol.sM && Math.abs(dOff) <= tol.offM && parado) posicionados++
+  }
+  return {
+    total,
+    posicionados,
+    todosPosicionados: total > 0 && posicionados === total,
+    faltando: Math.max(0, total - posicionados),
+  }
 }
 
 export const DURACAO = {
@@ -78,6 +171,7 @@ export function criarLargada(semente: string): EstadoDaLargada {
       DURACAO.esperaMin +
       r * (DURACAO.esperaMax - DURACAO.esperaMin),
     liberada: false,
+    aguardandoGrid: false,
   }
 }
 
@@ -101,6 +195,7 @@ export function avancarLargada(
   e: EstadoDaLargada,
   dt: number,
   velocidadeTela = 1,
+  gridFormado: GridSnapshot | null = null,
 ): EstadoDaLargada {
   if (e.fase === 'CORRIDA') return e
   const vel = Math.max(0.1, velocidadeTela)
@@ -114,8 +209,22 @@ export function avancarLargada(
     return { ...e, t }
   }
   if (e.fase === 'GRADE') {
-    if (t >= DURACAO.grade) return { ...e, fase: 'LUZES', t: t - DURACAO.grade, luzes: 0 }
-    return { ...e, t }
+    // DYN-UX01B — A LUZ NÃO ACENDE COM CARRO AINDA CHEGANDO.
+    //
+    // Condição dupla: o tempo mínimo da fase (que evita pular a cena) E o estado
+    // físico do grid. Enquanto `gridFormado` for `null` (ninguém mediu) o
+    // comportamento antigo continua — não travo a corrida por falta de medida.
+    //
+    // `todosPosicionados` é medido em `medirGrid`, sobre os carros da cena. Não
+    // há temporizador independente decidindo isto.
+    const gridOk = gridFormado == null ? true : gridFormado.todosPosicionados
+    if (t >= DURACAO.grade && gridOk) {
+      return { ...e, fase: 'LUZES', t: t - DURACAO.grade, luzes: 0 }
+    }
+    // Se o grid atrasa, o relógio da fase fica PRESO no mínimo em vez de correr:
+    // assim que o grid fechar, a contagem começa e leva os 5 s de sempre.
+    const tGrade = Math.min(t, DURACAO.grade)
+    return { ...e, t: tGrade, aguardandoGrid: !gridOk }
   }
   if (e.fase === 'LUZES') {
     if (t >= e.duracaoLuzes) {

@@ -39,7 +39,9 @@ import {
   pularApresentacao,
   sementeNumerica,
   tempoDeReacao,
+  medirGrid,
   type EstadoDaLargada,
+  type GridSnapshot,
 } from '@/services/largada'
 import { acharRetaDosBoxes, dentroDoTrecho, type TrechoDaVia } from '@/services/viaDeBoxes'
 import { lateralDaLinhaIdeal } from '@/data/linhaIdealInterlagos'
@@ -171,6 +173,16 @@ export interface Cena {
   clima: CondicaoDeChuva
   totalVoltas: number
   larguraGridM: number
+  /**
+   * DYN-UX01B — ÚLTIMA MEDIÇÃO DO GRID, feita no estado físico.
+   *
+   * `null` = ainda não medido. É o que a máquina da largada lê para decidir se
+   * pode acender a primeira luz, e o que a faixa do semáforo mostra como
+   * "POSICIONANDO x/22" em vez de fingir que não sabe.
+   */
+  grid?: GridSnapshot | null
+  /** Qual lado da pista fica a pole, quando o circuito informa. */
+  ladoDaPole: -1 | 1
   relogioVisual?: { acumuladoS: number; passoM: number }
   visualAnterior?: Record<string, EstadoDoCarro>
   contatos?: Record<string, { ultimoT: number; danoAplicado: number }>
@@ -418,6 +430,7 @@ export function montarCena(
     clima,
     totalVoltas,
     larguraGridM: pista.larguraM,
+    ladoDaPole,
   }
 }
 export function mudarClima(cena: Cena, clima: CondicaoDeChuva): void {
@@ -667,6 +680,41 @@ function resolverContatos(cena: Cena, meioL: number, tocouAgora: Record<string, 
     }
   }
 }
+
+/**
+ * DYN-UX01B — MEDE O GRID NO ESTADO FÍSICO DA CENA.
+ *
+ * É a ponte que faltava: a máquina da largada sabia contar 6 s, mas ninguém
+ * olhava se os carros tinham chegado nas vagas. Aqui a medição sai dos próprios
+ * estados da cena — as mesmas posições que a física move e que a tela desenha.
+ *
+ * Roda uma vez por passo (60x/s) e percorre 22 carros: é leitura de campos, sem
+ * trigonometria e sem alocação além do objeto de retorno. Custo desprezível ao
+ * lado de qualquer coisa que o laço já faz.
+ *
+ * AS VAGAS vêm de `posicaoNoGrid` — a mesma função do `montarCena`. Nunca há
+ * duas contas de vaga: se elas divergissem, o carro estaria "na vaga" para uma
+ * e "fora" para a outra, que é o defeito que esta função veio matar.
+ */
+function medirGridDaCena(cena: Cena): GridSnapshot | null {
+  if (cena.pilotos.length === 0) return null
+  const vagas = cena.pilotos.map((_, idx) =>
+    posicaoNoGrid(idx, cena.pista.larguraM, cena.ladoDaPole),
+  )
+  const carros = cena.pilotos.map((p) => {
+    const est = cena.estados[p.driverId]
+    return {
+      s: est ? est.s : 0,
+      off: est ? est.off : 0,
+      v: est ? est.v : 0,
+      inativo: false,
+    }
+  })
+  const medida = medirGrid(carros, vagas, cena.pista.comprimentoM)
+  cena.grid = medida
+  return medida
+}
+
 export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): CarroDesenhado[] {
   const pista = cena.pista
   const PASSO_FIXO_S = 1 / 60
@@ -689,7 +737,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
   cena.visualAnterior = { ...cena.estados }
   for (let passoAtual = 0; passoAtual < passos; passoAtual++) {
     cena.tempo += dtSim
-    cena.largada = avancarLargada(cena.largada, dtSim, velocidadeTela)
+    cena.largada = avancarLargada(cena.largada, dtSim, velocidadeTela, medirGridDaCena(cena))
     if (cena.voltaFormacao) {
       cena.voltaFormacao = avancarVoltaDeFormacao(
         cena.voltaFormacao,
