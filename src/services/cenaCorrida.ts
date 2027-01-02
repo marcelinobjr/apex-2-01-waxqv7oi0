@@ -570,8 +570,33 @@ export function mandarAoBox(cena: Cena, driverId: string, trocarPneu = true, tro
     noBox: false,
   }
 }
+/**
+ * PROGRESSO ESPORTIVO de um carro, em metros de corrida.
+ *
+ * RODADA 02F §3 — NA VIA DE BOXES O CARRO NÃO PROGREDIA.
+ *
+ * MEDIDO (Interlagos, d0): ao entrar na via, a posição caiu de **P2 para P20**
+ * com o progresso CONGELADO em 17.021 m do começo ao fim. Causa: esta função
+ * somava `voltas*comprimento + s`, e o `s` fica parado enquanto o carro percorre
+ * os 600 m da via — ele andava 600 m e não ganhava nada por isso.
+ *
+ * Todo mundo que não parou passa à frente por construção, e não porque andou
+ * mais.
+ *
+ * CORREÇÃO: na via, o progresso é `sSaida - (comprimentoVia - arco)`. O carro
+ * entra em `sEntrada` e volta em `sSaida`; ao longo do percurso progride `arco`
+ * metros no MESMO sentido da corrida. Assim quem percorre a via continua
+ * avançando, e a perda de posição reflete só o tempo parado — que é o custo real.
+ */
 function progressoTotal(cena: Cena, driverId: string): number {
-  return cena.cron[driverId].voltas * cena.pista.comprimentoM + cena.estados[driverId].s
+  const base = cena.cron[driverId].voltas * cena.pista.comprimentoM
+  const bx = cena.box[driverId]
+  if (bx?.naVia && typeof bx.arcoM === 'number') {
+    const comprimentoVia = cena.pit.comprimentoM
+    const falta = comprimentoVia - bx.arcoM
+    return base + cena.pit.sSaida - falta
+  }
+  return base + cena.estados[driverId].s
 }
 function deltaLongitudinal(sAntes: number, sAgora: number, volta: number): number {
   let d = sAgora - sAntes
@@ -987,13 +1012,23 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           const equipeDoCarro = p.equipe ?? equipeDerivada(p.driverId, cena.equipeDoJogador)
           const baia = baiaDaEquipe(cena.pit, equipeDoCarro)
           const passoMax = Math.max(0.5, Math.max(0, passoBox.velMS) * dtSim * 1.05)
+          // ==================================================================
+          // VIS-T06 / RODADA 02F §2 — O CARRO ANDAVA 0,5 m POR PASSO A 0 km/h.
+          //
+          // REPRODUZIDO no motor: d1 em `fase=PARADO`, `v = 0,00 km/h`, e o arco
+          // subindo 0,9 → 1,4 → 1,9 → 2,4 m por passo, com o BOX em 0% → 1%.
+          // É exatamente o que o dono viu no vídeo (0 km/h com BOX 3%→8%→11%).
+          //
+          // Causa: `Math.max(passoMax, 12 * dtSim)` — um PUXÃO mínimo de 0,2 m por
+          // passo, aplicado mesmo com o carro parado, para "encostar" na vaga.
+          //
+          // CORREÇÃO: sem velocidade não há deslocamento. A vaga é alcançada
+          // ANDANDO até ela; se o carro já está dentro da tolerância, para ali.
+          // ==================================================================
           if (passoBox.estado.fase === 'PARADO' && baia) {
             const falta = baia.arcoM - arcoNovo
-            if (falta > 0.05) {
-              arcoNovo += Math.min(falta, Math.max(passoMax, 12 * dtSim))
-            } else if (falta < -0.05) {
-              arcoNovo -= Math.min(-falta, Math.max(passoMax, 12 * dtSim))
-            } else {
+            const naVaga = Math.abs(falta) <= 0.35
+            if (naVaga) {
               arcoNovo = baia.arcoM
             }
           }

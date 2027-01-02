@@ -17,11 +17,15 @@
  */
 
 export const BUILD = {
-  version: '0.0.1071',
-  commit: 'auto',
-  builtAt: '',
-  /** A entrega passa a vir do manifesto gerado no build. */
-  entrega: 'MANIFESTO',
+  version: 'nao-identificada',
+  commit: 'nao-identificado',
+  builtAt: 'nao-identificado',
+  /**
+   * VIS-T08 — quando o manifesto não responder, a tela diz NÃO IDENTIFICADA.
+   * Apresentar `0.0.1055` como se fosse a versão atual foi o defeito: um número
+   * antigo passando por verdadeiro é pior que não ter número.
+   */
+  entrega: 'nao-identificada',
 } as const
 
 export interface MarcaDeBuild {
