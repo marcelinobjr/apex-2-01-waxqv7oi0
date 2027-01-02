@@ -1212,20 +1212,59 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           meiaLarguraM: meioL,
         })
         const limiteLateral = Math.max(1, meioL - CARRO.larguraM * 0.55)
-        let offAlvo = Math.max(
-          -limiteLateral,
-          Math.min(limiteLateral, offsetBase + tremida + desvioDeLinha),
-        )
-        if (frente) {
-          offAlvo = limitarPorProa({
-            offPedido: offAlvo,
-            offOutro: cena.estados[frente.id].off,
-            dsOutro: cena.estados[frente.id].s - est.s,
-            comprimentoM: pista.comprimentoM,
-            meiaLargura: meioL,
+        // DYN-04C.3 §7 — DECISÃO DE TRAJETÓRIA: autoridade única.
+        cena.trajetoria ??= {}
+        const vizinhos: Vizinho[] = []
+        for (const outro of cena.pilotos) {
+          if (outro.driverId === p.driverId) continue
+          const eo = cena.estados[outro.driverId]
+          if (!eo) continue
+          let dsV = eo.s - est.s
+          if (dsV > pista.comprimentoM / 2) dsV -= pista.comprimentoM
+          if (dsV < -pista.comprimentoM / 2) dsV += pista.comprimentoM
+          if (Math.abs(dsV) > 26) continue
+          vizinhos.push({
+            driverId: outro.driverId,
+            dsM: dsV,
+            offM: eo.off,
+            vMS: eo.v,
+            voltas: eo.voltas,
           })
-          offAlvo = Math.max(-meioL, Math.min(meioL, offAlvo))
         }
+        const daFrenteNaLista = vizinhos.filter((v) => v.dsM > 0).sort((a, b) => a.dsM - b.dsM)[0]
+        const anteriorTr = cena.trajetoria[p.driverId]
+        const decisao = decidirTrajetoria({
+          offDaLinha: Math.max(
+            -limiteLateral,
+            Math.min(limiteLateral, offsetBase + tremida + desvioDeLinha),
+          ),
+          limiteLateralM: limiteLateral,
+          vMS: est.v,
+          meioLarguraM: meioL,
+          vizinhos,
+          estadoAnterior: anteriorTr?.estado ?? 'NORMAL',
+          ladoAnterior: anteriorTr?.lado ?? 0,
+          passosComLado: anteriorTr?.passosComLado ?? 0,
+          sendoAtacado: vc > 0.35,
+          emBox: false,
+          sobNeutralizacao: !!alvoNaFila,
+          agressividade: Math.max(0, Math.min(1, perfilP.agressividade ?? 0.6)),
+          ladoDoVizinho: daFrenteNaLista
+            ? (cena.trajetoria[daFrenteNaLista.driverId]?.lado ?? 0)
+            : 0,
+        })
+        cena.trajetoria[p.driverId] = {
+          estado: decisao.estado,
+          lado: decisao.lado,
+          passosComLado: decisao.passosComLado,
+          motivo: decisao.motivo,
+          offPretendido: decisao.offAlvo,
+          adversario: daFrenteNaLista?.driverId,
+          dsAdversarioM: daFrenteNaLista?.dsM,
+          dvAdversarioMS: daFrenteNaLista ? est.v - daFrenteNaLista.vMS : undefined,
+        }
+        let offAlvo = decisao.offAlvo
+        offAlvo = Math.max(-meioL, Math.min(meioL, offAlvo))
         const pena = penalidadePorDesgaste(est.desgaste * 100)
         const folga = 0.9 + 0.1 * perfilP.agressividade
         const alvoPuro =
