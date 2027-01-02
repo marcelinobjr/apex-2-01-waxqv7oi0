@@ -35,7 +35,13 @@ export const PIT = {
   saidaM: 90,
   /** Deslocamento lateral da baia em relação ao centro da pista (m). */
   distViaM: 7,
-  /** Velocidade máxima dentro da via (60 km/h = limite F1). */
+  /**
+   * Velocidade máxima dentro da via (60 km/h).
+   *
+   * DYN-04C.3 §2.D — este é o PADRÃO do regulamento, não a regra de todos os
+   * circuitos: cada um declara o seu (`pitLaneKmh` no circuito) e o chamador
+   * passa o valor. Aplicar 80 km/h fixo a todos era chute, não regulamento.
+   */
   velViaKmh: 60,
   /** Tempo parado na baia para trocar os pneus (s). */
   trocaPneuS: 2.4,
@@ -80,13 +86,15 @@ export function avancarParada(params: {
   estado: EstadoDaParada
   dt: number
   velocidadeAtual: number
+  /** DYN-04C.3 §2.D — limite da via DESTE circuito (km/h). Padrão: PIT.velViaKmh. */
+  velViaKmh?: number
 }): {
   estado: EstadoDaParada
   offM: number
   velMS: number
 } {
   let e = params.estado
-  const velVia = PIT.velViaKmh / 3.6
+  const velVia = (params.velViaKmh ?? PIT.velViaKmh) / 3.6
 
   if (e.fase === 'ENTRANDO') {
     const alvo = Math.max(velVia, params.velocidadeAtual - 6 * params.dt)

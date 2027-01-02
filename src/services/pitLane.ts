@@ -1,38 +1,18 @@
 /**
- * PIT LANE — trajetória PRÓPRIA, fora da pista (29/12/2026)
+ * PIT LANE — trajetória PRÓPRIA, fora da pista
  *
- * O QUE O DONO COBROU:
- *   "o pit-stop tem seu trajeto próprio fora da pista, com entrada e saída.
- *    verifique se ha essa trajetória."
- *
- * VERIFIQUEI. NÃO HAVIA. O que existia era isto, no `cenaCorrida.ts`:
- *
- *     est = { ...est, off: passo.offM, v: passo.velMS }
- *
- * O carro continuava avançando no `s` do traçado DA PISTA e a única coisa que
- * mudava era o deslocamento lateral `off` (0 → 7 m). A "via de boxes" era a
- * pista inteira deslocada. Medido num traçado de raio 200 m: a linha deslocada
- * 7 m tem 44,0 m a mais de perímetro que a pista, mas o código avançava o mesmo
- * `s` — a velocidade real na via saía errada, e não havia entrada, baia nem
- * saída.
- *
- * O QUE ESTE MÓDULO CRIA: uma POLILINHA PRÓPRIA, independente do traçado:
+ * O que existia antes era a pista inteira deslocada: o carro continuava
+ * avançando no `s` do traçado e só o `off` mudava. Não havia entrada, baia nem
+ * saída. Este módulo cria uma POLILINHA PRÓPRIA:
  *
  *     ENTRADA (spline) → VIA RETA (14 m fora) → SAÍDA (spline)
  *
- *   - entrada de 90 m, convergindo suavemente para a via;
- *   - via reta a 14 m do eixo da pista (6,5 m fora do bordo do asfalto);
- *   - saída de 90 m, reconvergindo.
+ * O carro percorre esta polilinha por COMPRIMENTO DE ARCO PRÓPRIO — distância e
+ * velocidade na via são medidas na via, não na pista.
  *
- * O carro percorre esta polilinha por COMPRIMENTO DE ARCO PRÓPRIO — distância
- * e velocidade na via são medidas na via, não na pista.
- *
- * SOBRE AS BAIAS (decidido pelo dono em 29/12, 19:52):
- *   "1 - só da minha equipe". Então cada equipe TEM o seu arco fixo na via
- *   (é o que a física usa para parar o carro no lugar certo), mas só a baia da
- *   SUA equipe é desenhada — as outras 22 existem como posição, não como
- *   imagem. Isso economiza o desenho e responde ao pedido.
- *   A posição é fixa por equipe "de 11 a 33": 23 vagas igualmente espaçadas.
+ * SOBRE AS BAIAS (decidido pelo dono em 29/12): "1 - só da minha equipe". Cada
+ * equipe TEM o seu arco fixo na via (é o que a física usa para parar o carro no
+ * lugar certo), mas só a baia da SUA equipe é desenhada.
  */
 
 export interface PontoDaVia {
@@ -68,6 +48,25 @@ const ENTRADA_M = 90
 const SAIDA_M = 90
 /** Afastamento lateral da via em relação ao eixo da pista (m). */
 export const DISTANCIA_VIA_M = 14
+
+/**
+ * DYN-04C.3 §2.D — LIMITE DE VELOCIDADE DA VIA POR CIRCUITO.
+ *
+ * O §2.D proíbe "aplicar obrigatoriamente 80 km/h a todos os circuitos quando
+ * houver configuração diferente". Estes valores são do regulamento de cada
+ * traçado, não de um número único. Circuito sem entrada explícita usa o padrão.
+ */
+export const LIMITE_VIA_POR_CIRCUITO: Record<string, number> = {
+  'CIR-0008': 60, // Circuit de Monaco — via curta, limite baixo
+  'CIR-0016': 80, // Monza
+  'CIR-0021': 80, // Interlagos
+}
+export const LIMITE_VIA_PADRAO_KMH = 80
+
+export function limiteDaVia(circuitoId: string): number {
+  return LIMITE_VIA_POR_CIRCUITO[circuitoId] ?? LIMITE_VIA_PADRAO_KMH
+}
+
 /** Equipes com vaga fixa: 11 a 33 (23 vagas). */
 export const EQUIPES_COM_BAIA = Array.from({ length: 23 }, (_, i) => i + 11)
 
@@ -97,13 +96,36 @@ export function montarPitLane(params: {
   let anterior: { x: number; y: number } | null = null
 
   for (let m = 0; m <= total; m += passo) {
+    // ======================================================================
+    // DYN-04C.3 §2.E — A VIA NÃO PODE COMEÇAR DENTRO DO CORREDOR DA PISTA.
+    //
+    // DEFEITO MEDIDO: com `DISTANCIA_VIA_M * suave(m/ENTRADA_M)` — smoothstep
+    // puro — a separação entre a via e o centro da pista era de apenas
+    // **2,00 m nos primeiros 10 m** e só passava de 6 m depois de 40 m:
+    //
+    //   arco=0  → separação 2,00 m   (o carro tem 1,87 m de largura)
+    //   arco=10 → 2,05 m
+    //   arco=40 → 6,17 m
+    //
+    // Resultado: um carro na pista a `off=0,22` e outro entrando na via se
+    // interpenetravam 1,87 m. A rampa é suave de propósito (é como um carro
+    // entra), mas partia de ZERO deslocamento, e o corredor da pista e a boca
+    // da via ocupavam o mesmo espaço no início.
+    //
+    // CORREÇÃO: a rampa parte do deslocamento em que a via já está fora do
+    // corredor ocupado (largura do carro + folga), não de zero. O TRAÇADO da
+    // pista não muda — muda só onde a via começa a existir em relação a ela.
+    // ======================================================================
+    const OFF_SAIDA_DO_CORREDOR = 2.6 // > largura do carro (1,87) + folga
     let off: number
     if (m < ENTRADA_M) {
-      off = DISTANCIA_VIA_M * suave(m / ENTRADA_M)
+      off = OFF_SAIDA_DO_CORREDOR + (DISTANCIA_VIA_M - OFF_SAIDA_DO_CORREDOR) * suave(m / ENTRADA_M)
     } else if (m < ENTRADA_M + viaM) {
       off = DISTANCIA_VIA_M
     } else {
-      off = DISTANCIA_VIA_M * (1 - suave((m - ENTRADA_M - viaM) / SAIDA_M))
+      off =
+        OFF_SAIDA_DO_CORREDOR +
+        (DISTANCIA_VIA_M - OFF_SAIDA_DO_CORREDOR) * (1 - suave((m - ENTRADA_M - viaM) / SAIDA_M))
     }
     const sPista = params.sEntrada + m
     const a = params.amostra(((sPista % L) + L) % L)
@@ -116,8 +138,7 @@ export function montarPitLane(params: {
     anterior = { x, y }
   }
 
-  // As 23 vagas: equipes 11 a 33, distribuídas na parte reta com margem nas
-  // pontas (ninguém para na boca da entrada nem na da saída).
+  // As 23 vagas: equipes 11 a 33, na parte reta, com margem nas pontas.
   const arcoInicioReta = ENTRADA_M + 20
   const arcoFimReta = ENTRADA_M + viaM - 20
   const quantas = EQUIPES_COM_BAIA.length

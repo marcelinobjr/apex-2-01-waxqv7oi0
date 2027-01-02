@@ -45,7 +45,18 @@ import {
 } from '@/services/largada'
 import { acharRetaDosBoxes, dentroDoTrecho, type TrechoDaVia } from '@/services/viaDeBoxes'
 import { lateralDaLinhaIdeal } from '@/data/linhaIdealInterlagos'
-import { baiaDaEquipe, montarPitLane, pontoNoArco, type PitLane } from '@/services/pitLane'
+import {
+  baiaDaEquipe,
+  limiteDaVia,
+  montarPitLane,
+  pontoNoArco,
+  type PitLane,
+} from '@/services/pitLane'
+import {
+  decidirTrajetoria,
+  type EstadoComportamental,
+  type Vizinho,
+} from '@/services/trajetoriaIndividual'
 import { Narrador, narrarBox, narrarDisputa, type EventoDeCorrida } from '@/services/narracao'
 import {
   criarMemoriaDoNucleo,
@@ -84,6 +95,18 @@ import {
   type EstadoDoSafetyCar,
   type GravidadeDoIncidente,
 } from '@/services/safetyCar'
+/**
+ * DYN-04C.3 §2.A — equipe estável para piloto sem `equipe` declarada.
+ * Hash do driverId → faixa 11..33, excluindo a equipe do jogador.
+ * Determinístico: mesma entrada, mesma vaga, sempre.
+ */
+function equipeDerivada(driverId: string, equipeDoJogador: number): number {
+  let h = 0
+  for (let i = 0; i < driverId.length; i++) h = (h * 31 + driverId.charCodeAt(i)) % 9973
+  let equipe = 11 + (h % 23)
+  if (equipe === equipeDoJogador) equipe = equipe === 33 ? 11 : equipe + 1
+  return equipe
+}
 export type Livery = 'branco' | 'audi' | 'equipe'
 export interface PilotoDaCena {
   driverId: string
@@ -216,6 +239,26 @@ export interface Cena {
   distanciaEntradaBoxM?: number
   /** DYN-04C.2 — contador de ordem de entrada na via (chegou primeiro, sai primeiro). */
   ordemVia?: number
+  /** DYN-04C.3 §2.D — limite da via DESTE circuito (km/h), do regulamento. */
+  pitLaneKmh?: number
+  /**
+   * DYN-04C.3 §8 — DECISÃO DE TRAJETÓRIA por piloto, do último passo.
+   * É intenção, não física: o estado físico continua em `estados[id].off`.
+   * `offPretendido` existe para o diagnóstico do §9 comparar pedido x executado.
+   */
+  trajetoria?: Record<
+    string,
+    {
+      estado: EstadoComportamental
+      lado: -1 | 0 | 1
+      passosComLado: number
+      motivo: string
+      offPretendido: number
+      adversario?: string
+      dsAdversarioM?: number
+      dvAdversarioMS?: number
+    }
+  >
 }
 export function prepararPista(brutos: Array<[number, number]>, larguraM: number): DadosPista {
   const n = brutos.length
@@ -442,6 +485,7 @@ export function montarCena(
     via,
     pit,
     equipeDoJogador,
+    pitLaneKmh: limiteDaVia(circuitoId),
     narrador: new Narrador(60),
     eventos: [],
     clima,
@@ -900,7 +944,26 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
             velocidadeAtual: est.v,
           })
           const arcoAtual = bx.arcoM ?? 0
-          let arcoNovo = arcoAtual + Math.max(0, passoBox.velMS) * dtSim
+          // ==================================================================
+          // DYN-04C.3 — O ARCO NÃO PODE ANDAR DURANTE `ENTRANDO`.
+          //
+          // DEFEITO MEDIDO (Interlagos, t~211 s): d2 estava em `fase=ENTRANDO`
+          // com `arco=110`, e d0 em `PARADO` com `arco=113`. Distância caindo de
+          // 3,10 m para 0,60 m — penetração 1,87 m.
+          //
+          // Causa: o arco somava velocidade em TODAS as fases. Mas `ENTRANDO` são
+          // 120 m de APROXIMAÇÃO NA PISTA (a fase já move `metros`), não
+          // deslocamento na via. Somar velocidade ao arco em `ENTRANDO` fazia o
+          // carro avançar 33 m dentro da via antes de chegar a ela.
+          // ==================================================================
+          let arcoNovo =
+            passoBox.estado.fase === 'ENTRANDO'
+              ? arcoAtual
+              : arcoAtual + Math.max(0, passoBox.velMS) * dtSim
+          // ==================================================================
+          // DYN-04C.3 §2.D — limite do circuito, não número fixo.
+          // ==================================================================
+          const VIA_MS = (cena.pitLaneKmh ?? 80) / 3.6
           // ==================================================================
           // DYN-04C.2 §3.3 — CADA CARRO PARA NA VAGA DA SUA EQUIPE.
           //
@@ -909,7 +972,19 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           // `fase=PARADO`, penetração 1,87 m — quatro carros na mesma vaga.
           // Era 85% de toda sobreposição real da corrida.
           // ==================================================================
-          const equipeDoCarro = p.equipe ?? cena.equipeDoJogador
+          // ==================================================================
+          // DYN-04C.3 §2.A — FALLBACK PROIBIDO: NENHUM ADVERSÁRIO USA A VAGA DO
+          // JOGADOR.
+          //
+          // O §2.A é explícito: "a ausência de identificação não poderá fazer um
+          // adversário utilizar automaticamente a vaga da equipe do jogador".
+          //
+          // Se o piloto não trouxer `equipe`, ele NÃO cai na vaga do jogador. Cai
+          // numa equipe derivada do PRÓPRIO piloto, estável e fora da faixa do
+          // jogador. Não é sorteio nem índice: é hash do driverId, então a mesma
+          // corrida com a mesma seed dá sempre a mesma vaga.
+          // ==================================================================
+          const equipeDoCarro = p.equipe ?? equipeDerivada(p.driverId, cena.equipeDoJogador)
           const baia = baiaDaEquipe(cena.pit, equipeDoCarro)
           const passoMax = Math.max(0.5, Math.max(0, passoBox.velMS) * dtSim * 1.05)
           if (passoBox.estado.fase === 'PARADO' && baia) {
@@ -926,17 +1001,7 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           if (Math.abs(andou) > passoMax * 2 && passoBox.estado.fase !== 'SAINDO') {
             arcoNovo = arcoAtual + Math.sign(andou) * passoMax * 2
           }
-          // ==================================================================
-          // DYN-04C.2 §3.2 — FILA NA VIA: CADA CARRO RESPEITA O DA FRENTE.
-          //
-          // DEFEITO MEDIDO: cada carro circulava a via IGNORANDO os outros. Dois
-          // carros a 2 m de arco se interpenetravam 1,87 m (a largura inteira).
-          // Não é falta de vaga — é falta de fila.
-          //
-          // A regra é a de um corredor de mão única: não posso chegar mais perto
-          // do da frente do que a distância de segurança. Se ele está parado, eu
-          // paro atrás; se ele anda, eu ando.
-          // ==================================================================
+          // FILA NA VIA: cada carro respeita o da frente (§3.2).
           const folgaVia = CARRO.comprimentoM + 1.5
           const isentoDaFila = bx.parada?.fase === 'SAINDO'
           const naBocaDeSaida = arcoAtual >= cena.pit.comprimentoM - 1
