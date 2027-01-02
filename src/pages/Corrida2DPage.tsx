@@ -329,6 +329,17 @@ export default function Corrida2DPage() {
       }
       const gripDoCockpit = tecnico.cockpitTechnicals?.mechanicalGrip
       const aeroEfDoCockpit = tecnico.cockpitTechnicals?.aeroEfficiency
+      // DYN-04C.2 §3.3 — a EQUIPE vai junto: é ela que define a vaga no pit lane.
+      // Sem este campo todos os 22 carros paravam na vaga do jogador, e a
+      // medição em coordenadas físicas flagrou 4 carros na mesma vaga.
+      const numeroDaEquipe = Number(
+        String(c.teamId || '')
+          .replace(/\D/g, '')
+          .slice(-2) || c.car.position + 10,
+      )
+      const equipeDoGrid = Number.isFinite(numeroDaEquipe)
+        ? Math.max(11, Math.min(33, numeroDaEquipe))
+        : 11
       return {
         driverId: c.car.driverId,
         sigla: c.res.driverShort || c.drv.sigla,
@@ -346,6 +357,7 @@ export default function Corrida2DPage() {
         aeroDownforce: tecnico.aeroDownforce,
         mechanicalGrip: gripDoCockpit,
         aeroEfficiency: aeroEfDoCockpit,
+        equipe: equipeDoGrid,
       }
     })
   }, [volta, pilotosDoJogador, artes])
