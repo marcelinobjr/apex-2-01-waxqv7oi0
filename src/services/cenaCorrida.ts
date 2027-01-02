@@ -98,6 +98,11 @@ export interface PilotoDaCena {
   aeroDownforce?: number
   mechanicalGrip?: number
   aeroEfficiency?: number
+  /**
+   * DYN-04C.2 §3.3 — número da equipe (11..33), que define a VAGA no pit lane.
+   * Sem isto todos os carros paravam na vaga do jogador.
+   */
+  equipe?: number
 }
 export interface CarroDesenhado {
   driverId: string
@@ -209,6 +214,8 @@ export interface Cena {
   modeloSc?: string
   scForcado?: boolean
   distanciaEntradaBoxM?: number
+  /** DYN-04C.2 — contador de ordem de entrada na via (chegou primeiro, sai primeiro). */
+  ordemVia?: number
 }
 export function prepararPista(brutos: Array<[number, number]>, larguraM: number): DadosPista {
   const n = brutos.length
@@ -894,7 +901,16 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           })
           const arcoAtual = bx.arcoM ?? 0
           let arcoNovo = arcoAtual + Math.max(0, passoBox.velMS) * dtSim
-          const baia = baiaDaEquipe(cena.pit, cena.equipeDoJogador)
+          // ==================================================================
+          // DYN-04C.2 §3.3 — CADA CARRO PARA NA VAGA DA SUA EQUIPE.
+          //
+          // DEFEITO MEDIDO: a linha era a vaga do JOGADOR para TODOS os 22.
+          // Medido em t~105 s: d9, d10, d11 e d12 todos em `arco=119`,
+          // `fase=PARADO`, penetração 1,87 m — quatro carros na mesma vaga.
+          // Era 85% de toda sobreposição real da corrida.
+          // ==================================================================
+          const equipeDoCarro = p.equipe ?? cena.equipeDoJogador
+          const baia = baiaDaEquipe(cena.pit, equipeDoCarro)
           const passoMax = Math.max(0.5, Math.max(0, passoBox.velMS) * dtSim * 1.05)
           if (passoBox.estado.fase === 'PARADO' && baia) {
             const falta = baia.arcoM - arcoNovo
@@ -909,6 +925,32 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
           const andou = arcoNovo - arcoAtual
           if (Math.abs(andou) > passoMax * 2 && passoBox.estado.fase !== 'SAINDO') {
             arcoNovo = arcoAtual + Math.sign(andou) * passoMax * 2
+          }
+          // ==================================================================
+          // DYN-04C.2 §3.2 — FILA NA VIA: CADA CARRO RESPEITA O DA FRENTE.
+          //
+          // DEFEITO MEDIDO: cada carro circulava a via IGNORANDO os outros. Dois
+          // carros a 2 m de arco se interpenetravam 1,87 m (a largura inteira).
+          // Não é falta de vaga — é falta de fila.
+          //
+          // A regra é a de um corredor de mão única: não posso chegar mais perto
+          // do da frente do que a distância de segurança. Se ele está parado, eu
+          // paro atrás; se ele anda, eu ando.
+          // ==================================================================
+          const folgaVia = CARRO.comprimentoM + 1.5
+          const isentoDaFila = bx.parada?.fase === 'SAINDO'
+          const naBocaDeSaida = arcoAtual >= cena.pit.comprimentoM - 1
+          let arcoDoDaFrente = Infinity
+          for (const outro of cena.pilotos) {
+            if (outro.driverId === p.driverId) continue
+            const bxO = cena.box[outro.driverId]
+            if (!bxO?.naVia) continue
+            const arcoO = bxO.arcoM ?? 0
+            if (arcoO > arcoAtual + 0.01 && arcoO < arcoDoDaFrente) arcoDoDaFrente = arcoO
+          }
+          if (!isentoDaFila && !naBocaDeSaida && arcoDoDaFrente < Infinity) {
+            const limite = arcoDoDaFrente - folgaVia
+            if (arcoNovo > limite) arcoNovo = Math.max(arcoAtual, limite)
           }
           const naVia = pontoNoArco(cena.pit, arcoNovo)
           bx = {
@@ -948,16 +990,19 @@ export function avancar(cena: Cena, dtReal: number, velocidadeTela: number): Car
             const arcoAgora = bx.arcoM ?? 0
             const faltaVia = arcoFim - arcoAgora
             if (faltaVia > 1.0) {
-              const avancaVia = Math.min(faltaVia, 28 * dtSim)
+              const avancaVia = Math.min(faltaVia, (80 / 3.6) * dtSim)
               const arcoMeio = arcoAgora + avancaVia
               const naViaMeio = pontoNoArco(cena.pit, arcoMeio)
               cena.box[p.driverId] = {
                 ...bx,
                 arcoM: arcoMeio,
                 naVia: naViaMeio,
+                ordemM:
+                  (bx as { ordemM?: number }).ordemM ?? (cena.ordemVia = (cena.ordemVia ?? 0) + 1),
                 progresso: arcoMeio / Math.max(1, cena.pit.comprimentoM),
               }
-              est = { ...est, v: 28, off: 0 }
+              // Limite da via: 80 km/h. Era 28 m/s = 101 km/h, acima do teto.
+              est = { ...est, v: 80 / 3.6, off: 0 }
               cena.estados[p.driverId] = est
               cr.t += dtSim
               cr.tVolta += dtSim
