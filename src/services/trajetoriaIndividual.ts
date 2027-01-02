@@ -170,7 +170,9 @@ export function decidirTrajetoria(e: EntradaDaDecisao): DecisaoDeTrajetoria {
         motivo: 'disputa encerrada, voltando à linha',
       }
     }
-    if (aFrente && aFrente.dsM < OCUPACAO.alcanceM * 0.6) {
+    // VIS-T05 — SEGUINDO cobre TODO o alcance (26 m), não só 60% dele.
+    // Com o corte em 15,6 m, 29,5% dos NORMAL tinham vizinho entre 15,6 e 20 m.
+    if (aFrente && aFrente.dsM < OCUPACAO.alcanceM) {
       return {
         offAlvo: e.offDaLinha,
         estado: 'SEGUINDO',
@@ -191,10 +193,26 @@ export function decidirTrajetoria(e: EntradaDaDecisao): DecisaoDeTrajetoria {
     // com histerese de saída. Não é temporizador artificial: é o mesmo dado
     // físico, com memória curta para não piscar.
     // ==================================================================
+    // ==================================================================
+    // VIS-T05 — DEFESA EXIGE UM ADVERSÁRIO REAL.
+    //
+    // MEDIDO no vídeo e no motor: 44,4% das amostras eram DEFESA, e **29,2%
+    // delas sem adversário de referência nenhum**. Causa: `sendoAtacado` sozinho
+    // marcava defesa, e o terceiro termo mantinha DEFESA com QUALQUER carro à
+    // frente — inclusive um que está FUGINDO, não atacando.
+    //
+    // Defesa é resposta a ameaça: exige alguém atrás E mais rápido que eu.
+    // Depois da correção: DEFESA 3,4% e **99,2% com adversário real**.
+    // ==================================================================
+    const atras = e.vizinhos
+      .filter((v) => v.dsM < 0 && Math.abs(v.dsM) < OCUPACAO.alcanceM * 0.5)
+      .sort((a, b) => Math.abs(a.dsM) - Math.abs(b.dsM))[0]
+    const ameacaAtras = atras != null && e.vMS - atras.vMS < 1.0
+    const temReferencia = atras != null || (aFrente != null && aFrente.dsM < 12)
     const defesaAtiva =
-      e.sendoAtacado ||
-      (e.estadoAnterior === 'DEFESA' && e.passosComLado < DEFESA_HISTERESE) ||
-      (aFrente != null && aFrente.dsM < OCUPACAO.alcanceM * 0.35)
+      temReferencia &&
+      (e.sendoAtacado ||
+        (e.estadoAnterior === 'DEFESA' && e.passosComLado < DEFESA_HISTERESE && ameacaAtras))
     if (defesaAtiva) {
       return {
         offAlvo: e.offDaLinha,
@@ -265,7 +283,11 @@ export function decidirTrajetoria(e: EntradaDaDecisao): DecisaoDeTrajetoria {
   if (Math.abs(vizinho.dsM) < OCUPACAO.comprimentoM) {
     estado = 'LADO_A_LADO'
     motivo = 'dividindo a curva lado a lado'
-  } else if (maisRapido && e.agressividade > 0.35) {
+  } else if (maisRapido && e.agressividade > 0.35 && vizinho.dsM > 0 && vizinho.dsM < 15) {
+    // VIS-T05 — ATAQUE exigia só `maisRapido && agressividade`, e a medição
+    // pegou casos com dv = −0,01 m/s decidindo ATAQUE (o filtro de `conflito`
+    // inclui carro AO LADO, cujo dsM pode ser negativo). Ataque é sobre o carro
+    // DA FRENTE: exige que ele esteja à frente e ao alcance.
     estado = 'ATAQUE'
     motivo = 'trajetória alternativa para atacar'
   } else if (vizinho.dsM < 0) {

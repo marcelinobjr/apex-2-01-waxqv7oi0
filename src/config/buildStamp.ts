@@ -17,11 +17,11 @@
  */
 
 export const BUILD = {
-  version: '0.0.1055',
-  commit: 'CARENAGEM-01',
-  builtAt: '2026-12-31T02:55Z',
-  /** Troca em toda publicação. É a prova de que o bundle servido é este. */
-  entrega: 'CARENAGEM-01-20261231',
+  version: '0.0.1071',
+  commit: 'auto',
+  builtAt: '',
+  /** A entrega passa a vir do manifesto gerado no build. */
+  entrega: 'MANIFESTO',
 } as const
 
 export interface MarcaDeBuild {
@@ -35,9 +35,50 @@ export function marcaDeBuild(): MarcaDeBuild {
   return { ...BUILD }
 }
 
-/** Uma linha para a tela: `0.0.1055 · CARENAGEM-01 · CARENAGEM-01-20261231` */
+/**
+ * Uma linha para a tela, vinda do MANIFESTO DE BUILD.
+ *
+ * VIS-T08 — o vídeo mostrava `0.0.1055 · CARENAGEM-01 · CARENAGEM-01-20261231`
+ * porque esses três valores estavam CONGELADOS neste arquivo desde 31/12.
+ * A versão efetiva da aplicação não mora aqui: mora em
+ * `app-build-manifest.json`, que é gerado pelo próprio build e diz
+ * `appVersion`, `buildId` e `generatedAt`. Este arquivo passa a ler de lá.
+ *
+ * `assinaturaDeBuild()` devolve o que já se sabe (constante) e é atualizada
+ * quando o manifesto chega — assim a tela nunca mostra número inventado.
+ */
+let marcaDoManifesto: MarcaDeBuild | null = null
+let promessaDoManifesto: Promise<void> | null = null
+
+/** Lê `app-build-manifest.json` — a fonte confiável da versão efetiva. */
+export function carregarManifesto(baseUrl = import.meta.env.BASE_URL || '/'): Promise<void> {
+  if (promessaDoManifesto) return promessaDoManifesto
+  promessaDoManifesto = fetch(`${baseUrl}app-build-manifest.json`)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((m: { appVersion?: string; buildId?: string; generatedAt?: string } | null) => {
+      if (!m || !m.appVersion) return
+      marcaDoManifesto = {
+        version: String(m.appVersion).replace(/^v/, ''),
+        commit: String(m.buildId ?? '—'),
+        builtAt: String(m.generatedAt ?? '—'),
+        entrega: String(m.buildId ?? '—'),
+      }
+    })
+    .catch(() => {
+      // Sem manifesto a tela mostra a constante; não inventa versão.
+    })
+  return promessaDoManifesto
+}
+
+/** Uma linha para a tela: versão efetiva do build, não constante antiga. */
 export function assinaturaDeBuild(): string {
-  return `${BUILD.version} · ${BUILD.commit} · ${BUILD.entrega}`
+  const m = marcaDoManifesto ?? BUILD
+  return `${m.version} · ${m.commit} · ${m.builtAt}`
+}
+
+/** A marca efetiva: manifesto quando disponível, constante como reserva. */
+export function marcaEfetiva(): MarcaDeBuild {
+  return marcaDoManifesto ?? { ...BUILD }
 }
 
 /**

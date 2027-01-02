@@ -26,7 +26,7 @@ import { careerService, type CareerRecord } from '@/services/career'
 import type { RaceDriverResult } from '@/services/raceEngine'
 import type { AtributosDoPiloto } from '@/services/parametrosDoJogo'
 import { prepararGridDoGp } from '@/services/carLiveryService'
-import { assinaturaDeBuild } from '@/config/buildStamp'
+import { assinaturaDeBuild, carregarManifesto } from '@/config/buildStamp'
 import { formatarDiferenca } from '@/services/cameraAoVivo'
 
 /**
@@ -131,6 +131,11 @@ export default function Corrida2DPage() {
     grid: { posicionados: number; total: number; todosPosicionados: boolean } | null
   } | null>(null)
   const boxRef = useRef<HTMLDivElement | null>(null)
+
+  // VIS-T08 — a versão no rodapé vem do MANIFESTO, não de constante antiga.
+  useEffect(() => {
+    void carregarManifesto()
+  }, [])
 
   // ------------------------------------------------- tecla C troca a câmera
   useEffect(() => {
